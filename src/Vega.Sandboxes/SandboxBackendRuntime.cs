@@ -40,18 +40,25 @@ public sealed record SandboxBackendLaunchOptions(
         string? sscStore = null;
         foreach (string argument in arguments)
         {
-            if (TryRead(argument, "--vega-backend-world-id", out string? value)) worldId = value;
-            else if (TryRead(argument, "--vega-backend-instance", out value)) instance = value;
-            else if (TryRead(argument, "--vega-backend-status", out value)) status = value;
-            else if (TryRead(argument, "--vega-backend-modules", out value)) modules = value;
-            else if (TryRead(argument, "--vega-backend-ssc-mode", out value)) sscMode = value;
-            else if (TryRead(argument, "--vega-backend-ssc-store", out value)) sscStore = value;
-            else if (TryRead(argument, "--vega-backend-primary-port", out value))
+            const string prefix = "--vega-backend-";
+            int separator = argument.IndexOf('=');
+            if (separator < prefix.Length || !argument.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                if (!int.TryParse(value, out primaryPort) || primaryPort is < 1 or > 65535)
-                    throw new ArgumentException(GetText("Invalid primary server port."));
+                remaining.Add(argument);
+                continue;
             }
-            else remaining.Add(argument);
+            string value = argument[(separator + 1)..];
+            switch (argument[prefix.Length..separator].ToLowerInvariant())
+            {
+                case "world-id": worldId = value; break;
+                case "instance": instance = value; break;
+                case "status": status = value; break;
+                case "modules": modules = value; break;
+                case "ssc-mode": sscMode = value; break;
+                case "ssc-store": sscStore = value; break;
+                case "primary-port": primaryPort = ParsePrimaryPort(value); break;
+                default: remaining.Add(argument); break;
+            }
         }
 
         bool requested = worldId is not null || instance is not null || status is not null;
@@ -70,27 +77,14 @@ public sealed record SandboxBackendLaunchOptions(
         if (string.IsNullOrWhiteSpace(worldId) || !Guid.TryParse(instance, out Guid instanceId) ||
             string.IsNullOrWhiteSpace(status) ||
             parsedSscMode != SandboxSscMode.Disabled && string.IsNullOrWhiteSpace(sscStore) ||
-            string.IsNullOrWhiteSpace(environment("VEGA_BACKEND_TOKEN")))
+            environment("VEGA_BACKEND_TOKEN") is not { } token || string.IsNullOrWhiteSpace(token))
         {
             throw new ArgumentException(GetText("Incomplete authenticated Vega sandbox backend launch context."));
         }
 
         var id = new WorldId(worldId);
         SandboxMaterializer.ValidateWorldId(id);
-        byte[] key;
-        try
-        {
-            key = Convert.FromBase64String(environment("VEGA_BACKEND_TOKEN")!);
-        }
-        catch (FormatException ex)
-        {
-            throw new ArgumentException("VEGA_BACKEND_TOKEN is invalid.", ex);
-        }
-
-        if (key.Length < 32)
-        {
-            throw new ArgumentException("VEGA_BACKEND_TOKEN must contain at least 256 bits.");
-        }
+        byte[] key = DecodeAuthenticationKey(token);
 
         return new SandboxBackendLaunchOptions(
             true,
@@ -106,16 +100,23 @@ public sealed record SandboxBackendLaunchOptions(
             Array.AsReadOnly(remaining.ToArray())) { PrimaryPort = primaryPort };
     }
 
-    private static bool TryRead(string argument, string option, out string? value)
-    {
-        if (argument.StartsWith(option + "=", StringComparison.OrdinalIgnoreCase))
-        {
-            value = argument[(option.Length + 1)..];
-            return true;
-        }
+    private static int ParsePrimaryPort(string value) =>
+        int.TryParse(value, out int port) && port is >= 1 and <= 65535
+            ? port : throw new ArgumentException(GetText("Invalid primary server port."));
 
-        value = null;
-        return false;
+    private static byte[] DecodeAuthenticationKey(string token)
+    {
+        byte[] key;
+        try
+        {
+            key = Convert.FromBase64String(token);
+        }
+        catch (FormatException ex)
+        {
+            throw new ArgumentException("VEGA_BACKEND_TOKEN is invalid.", ex);
+        }
+        if (key.Length < 32) throw new ArgumentException("VEGA_BACKEND_TOKEN must contain at least 256 bits.");
+        return key;
     }
 }
 

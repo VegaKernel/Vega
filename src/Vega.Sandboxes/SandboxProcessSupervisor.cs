@@ -1,0 +1,338 @@
+using static Vega.Contracts.Localization.VegaText;
+using System.Diagnostics;
+using System.Text;
+using Vega.Contracts.Operations;
+using Vega.Contracts.Sandboxes;
+using Vega.Contracts.Worlds;
+
+namespace Vega.Sandboxes;
+
+internal sealed class SandboxProcessSupervisor(
+    string dataRoot,
+    string executablePath,
+    SandboxOptions options,
+    IOperationsLogger logger)
+{
+    private readonly string instancesRoot = Path.Combine(dataRoot, "instances");
+    private readonly byte[] authenticationKey = SandboxKeyFile.LoadOrCreate(Path.Combine(dataRoot, "control.key"));
+
+    public async ValueTask<SandboxOperationResult> StartAsync(
+        SandboxRuntimeState state, string worldPath, int primaryPort, CancellationToken cancellationToken)
+    {
+        WorldId worldId = state.Descriptor.WorldId;
+        Guid instanceId = Guid.NewGuid();
+        string statusPath = StatusPath(worldId);
+        if (File.Exists(statusPath)) File.Delete(statusPath);
+        Process process = Launch(state.Descriptor, worldPath, instanceId, statusPath, primaryPort);
+        state.Process = process;
+        state.InstanceId = instanceId;
+        state.StartedAt = DateTimeOffset.UtcNow;
+        state.ReadyAt = null;
+        state.StatusPath = statusPath;
+        state.Log(logger, "starting");
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(options.StartTimeoutSeconds));
+        try
+        {
+            while (true)
+            {
+                if (process.HasExited)
+                {
+                    throw new InvalidOperationException(GetText($"Backend exited with code {process.ExitCode} before readiness."));
+                }
+
+                if (TryRefreshHeartbeat(state) && state.State == SandboxLifecycleState.Ready)
+                {
+                    state.Log(logger, "ready");
+                    return state.Applied(GetText($"Sandbox '{worldId}' is ready on port {state.Descriptor.ListenerPort}."));
+                }
+
+                await Task.Delay(250, timeout.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            state.State = SandboxLifecycleState.Failed;
+            state.Failure = GetText("Readiness handshake timed out.");
+            state.DesiredRunning = false;
+            TryTerminate(process);
+            if (process.HasExited) state.ReleaseProcess();
+            return new SandboxOperationResult(
+                SandboxOperationStatus.TimedOut,
+                state.Snapshot(),
+                "sandbox.start_timeout",
+                state.Failure);
+        }
+        catch
+        {
+            TryTerminate(process);
+            if (process.HasExited) state.ReleaseProcess();
+            throw;
+        }
+    }
+
+    public async ValueTask<SandboxOperationResult> StopAsync(
+        SandboxRuntimeState state,
+        bool preserveDesiredRunning,
+        CancellationToken cancellationToken)
+    {
+        WorldId worldId = state.Descriptor.WorldId;
+        if (!preserveDesiredRunning) state.DesiredRunning = false;
+        Process? process = state.Process;
+        if (process is null || process.HasExited)
+        {
+            state.State = SandboxLifecycleState.Stopped;
+            state.ReleaseProcess();
+            return state.Already(GetText($"Sandbox '{worldId}' is already stopped."));
+        }
+
+        state.State = SandboxLifecycleState.Stopping;
+        state.Log(logger, "stopping");
+        try
+        {
+            if (!process.StartInfo.RedirectStandardInput)
+            {
+                throw new IOException(GetText("The reconciled backend has no control stream."));
+            }
+
+            await process.StandardInput.WriteLineAsync("shutdown Sandbox control-plane stop").ConfigureAwait(false);
+            await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(options.GracefulStopTimeoutSeconds));
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException)
+        {
+            if (cancellationToken.IsCancellationRequested) cancellationToken.ThrowIfCancellationRequested();
+            logger.Log(OperationsLogLevel.Warning, "sandboxes", ServerText($"Forcing sandbox '{worldId}' to stop."), ex);
+            TryTerminate(process);
+            if (!process.HasExited)
+            {
+                state.State = SandboxLifecycleState.Failed;
+                state.Failure = ex.Message;
+                return new SandboxOperationResult(SandboxOperationStatus.Failed, state.Snapshot(), "sandbox.stop_failed", ex.Message);
+            }
+        }
+
+        state.ReleaseProcess();
+        state.State = SandboxLifecycleState.Stopped;
+        state.LastHeartbeatAt = DateTimeOffset.UtcNow;
+        state.Log(logger, "stopped");
+        return state.Applied(GetText($"Sandbox '{worldId}' stopped."));
+    }
+
+    private Process Launch(
+        SandboxDescriptor descriptor,
+        string worldPath,
+        Guid instanceId,
+        string statusPath,
+        int primaryPort)
+    {
+        bool managedDll = string.Equals(Path.GetExtension(executablePath), ".dll", StringComparison.OrdinalIgnoreCase);
+        string worldRuntime = Path.Combine(instancesRoot, descriptor.WorldId.Value, "runtime");
+        string saveDirectory = Path.Combine(worldRuntime, "saves");
+        Directory.CreateDirectory(saveDirectory);
+        var start = new ProcessStartInfo(managedDll ? "dotnet" : executablePath)
+        {
+            WorkingDirectory = worldRuntime,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            StandardInputEncoding = OperatingSystem.IsWindows() ? new UnicodeEncoding(false, false) : new UTF8Encoding(false),
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        if (managedDll) start.ArgumentList.Add(executablePath);
+        start.ArgumentList.Add($"--vega-backend-world-id={descriptor.WorldId.Value}");
+        start.ArgumentList.Add($"--vega-backend-instance={instanceId:D}");
+        start.ArgumentList.Add($"--vega-backend-status={statusPath}");
+        start.ArgumentList.Add($"--vega-backend-modules={string.Join(',', descriptor.EnabledModules)}");
+        start.ArgumentList.Add($"--vega-backend-ssc-mode={descriptor.SscMode}");
+        start.ArgumentList.Add($"--vega-backend-ssc-store={Path.Combine(dataRoot, "ssc.json")}");
+        start.ArgumentList.Add($"--vega-backend-primary-port={primaryPort}");
+        start.ArgumentList.Add("--vega-ui=headless");
+        start.ArgumentList.Add("-world");
+        start.ArgumentList.Add(worldPath);
+        start.ArgumentList.Add("-savedirectory");
+        start.ArgumentList.Add(saveDirectory);
+        start.ArgumentList.Add("-ip");
+        start.ArgumentList.Add(options.BackendBindAddress);
+        start.ArgumentList.Add("-port");
+        start.ArgumentList.Add(descriptor.ListenerPort.ToString());
+        start.ArgumentList.Add("-maxplayers");
+        start.ArgumentList.Add(descriptor.PlayerCapacity.ToString());
+        // Sandboxes are reached through the configured bind/proxy endpoint, never UPnP discovery.
+        start.ArgumentList.Add("-noupnp");
+        start.Environment["VEGA_BACKEND_TOKEN"] = Convert.ToBase64String(authenticationKey);
+        var process = new Process { StartInfo = start, EnableRaisingEvents = true };
+        process.OutputDataReceived += (_, args) => LogBackend(descriptor.WorldId, args.Data, false);
+        process.ErrorDataReceived += (_, args) => LogBackend(descriptor.WorldId, args.Data, true);
+        try
+        {
+            if (!process.Start()) throw new InvalidOperationException(GetText("Sandbox backend process did not start."));
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            return process;
+        }
+        catch
+        {
+            TryTerminate(process);
+            process.Dispose();
+            throw;
+        }
+    }
+
+    // Called while the control service holds its operation gate.
+    public SandboxProcessAction Observe(SandboxRuntimeState state, DateTimeOffset now)
+    {
+        if (state.Process is not { } process) return SandboxProcessAction.None;
+        if (process.HasExited)
+        {
+            state.ReleaseProcess();
+            bool restart = state.DesiredRunning && state.RestartCount < options.MaximumAutomaticRestarts;
+            state.State = restart ? SandboxLifecycleState.Degraded : SandboxLifecycleState.Failed;
+            state.Failure = restart ? GetText("Backend exited; restart scheduled.") : GetText("Backend exited; restart budget exhausted.");
+            if (!restart) return SandboxProcessAction.None;
+            state.DesiredRunning = false;
+            state.RestartCount++;
+            return SandboxProcessAction.Restart;
+        }
+
+        TryRefreshHeartbeat(state);
+        SampleCpu(state, process, now);
+        if (state.LastHeartbeatAt is DateTimeOffset heartbeat &&
+            now - heartbeat > TimeSpan.FromSeconds(options.HeartbeatTimeoutSeconds))
+        {
+            state.State = SandboxLifecycleState.Degraded;
+            state.Failure = GetText("Backend heartbeat is stale.");
+        }
+
+        state.CpuBudgetBreaches = state.CpuPercent > options.MaximumCpuPercent ? state.CpuBudgetBreaches + 1 : 0;
+        if (state.CpuBudgetBreaches >= 3)
+            state.Failure = GetText("Backend exceeded its sustained CPU budget.");
+        else if (state.WorkingSetBytes > checked((long)options.MaximumWorkingSetMegabytes * 1024 * 1024))
+            state.Failure = GetText("Backend exceeded its working-set budget.");
+        else if (state.OnlinePlayers != 0 || state.Descriptor.IdleTimeToLive is not TimeSpan ttl ||
+                 state.ReadyAt is not DateTimeOffset readyAt || now - readyAt < ttl)
+            return SandboxProcessAction.None;
+
+        state.DesiredRunning = false;
+        return SandboxProcessAction.Stop;
+    }
+
+    public void Reconcile(SandboxRuntimeState state)
+    {
+        state.State = SandboxLifecycleState.Stopped;
+        string statusPath = StatusPath(state.Descriptor.WorldId);
+        if (!File.Exists(statusPath) ||
+            !SandboxHeartbeatCodec.TryRead(statusPath, authenticationKey, out SandboxBackendHeartbeat? heartbeat) ||
+            heartbeat is null || heartbeat.WorldId != state.Descriptor.WorldId ||
+            !string.Equals(heartbeat.RuntimeVersion, RuntimeVersion, StringComparison.Ordinal) ||
+            DateTimeOffset.UtcNow - heartbeat.Timestamp > TimeSpan.FromSeconds(options.HeartbeatTimeoutSeconds))
+        {
+            return;
+        }
+
+        try
+        {
+            Process process = Process.GetProcessById(heartbeat.ProcessId);
+            if (process.HasExited)
+            {
+                process.Dispose();
+                return;
+            }
+            state.Process = process;
+            state.InstanceId = heartbeat.InstanceId;
+            state.StatusPath = statusPath;
+            state.DesiredRunning = true;
+            ApplyHeartbeat(state, heartbeat);
+            logger.Log(OperationsLogLevel.Information, "sandboxes", ServerText($"Reconciled running sandbox '{state.Descriptor.WorldId}' (PID {heartbeat.ProcessId})."));
+        }
+        catch (ArgumentException)
+        {
+        }
+    }
+
+    private bool TryRefreshHeartbeat(SandboxRuntimeState state)
+    {
+        if (state.StatusPath is null || !File.Exists(state.StatusPath) ||
+            !SandboxHeartbeatCodec.TryRead(state.StatusPath, authenticationKey, out SandboxBackendHeartbeat? heartbeat) ||
+            heartbeat is null || heartbeat.WorldId != state.Descriptor.WorldId ||
+            !string.Equals(heartbeat.RuntimeVersion, RuntimeVersion, StringComparison.Ordinal) ||
+            heartbeat.InstanceId != state.InstanceId || heartbeat.ProcessId != state.Process?.Id)
+        {
+            return false;
+        }
+
+        ApplyHeartbeat(state, heartbeat);
+        return true;
+    }
+
+    private static void ApplyHeartbeat(SandboxRuntimeState state, SandboxBackendHeartbeat heartbeat)
+    {
+        state.State = heartbeat.State;
+        state.LastHeartbeatAt = heartbeat.Timestamp;
+        state.StartedAt = heartbeat.StartedAt;
+        state.OnlinePlayers = heartbeat.OnlinePlayers;
+        state.TicksPerSecond = heartbeat.TicksPerSecond;
+        state.WorkingSetBytes = heartbeat.WorkingSetBytes;
+        state.ReadyAt ??= heartbeat.State == SandboxLifecycleState.Ready ? heartbeat.Timestamp : null;
+        if (heartbeat.State == SandboxLifecycleState.Ready) state.Failure = null;
+    }
+
+    private static void SampleCpu(SandboxRuntimeState state, Process process, DateTimeOffset now)
+    {
+        TimeSpan cpu;
+        try
+        {
+            cpu = process.TotalProcessorTime;
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+        if (state.LastCpuSampleAt is DateTimeOffset previousAt)
+        {
+            double elapsed = (now - previousAt).TotalSeconds;
+            if (elapsed > 0)
+            {
+                state.CpuPercent = Math.Max(0,
+                    (cpu - state.LastCpuTime).TotalSeconds / elapsed / Environment.ProcessorCount * 100);
+            }
+        }
+
+        state.LastCpuSampleAt = now;
+        state.LastCpuTime = cpu;
+    }
+
+    private string StatusPath(WorldId worldId) => Path.Combine(instancesRoot, worldId.Value, "backend-status.json");
+
+    private static string RuntimeVersion =>
+        typeof(SandboxProcessSupervisor).Assembly.GetName().Version?.ToString() ?? GetText("unknown");
+
+    private void LogBackend(WorldId worldId, string? text, bool error)
+    {
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            logger.Log(error ? OperationsLogLevel.Warning : OperationsLogLevel.Debug, $"sandbox:{worldId}", text);
+        }
+    }
+
+    private static void TryTerminate(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(true);
+                process.WaitForExit(5_000);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+}
+
+internal enum SandboxProcessAction { None, Restart, Stop }

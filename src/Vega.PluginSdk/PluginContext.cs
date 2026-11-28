@@ -12,11 +12,15 @@ namespace Vega.PluginSdk;
 /// </summary>
 public interface IVegaPluginContext
 {
+    /// <summary>Registers server commands for this activation and exposes the command catalog.</summary>
     IPluginCommands Commands { get; }
+    /// <summary>Builds messages using this plugin's translation catalogs and the recipient's language.</summary>
     IPluginLocalization Localization => throw new NotSupportedException("Plugin localization is unavailable.");
 
+    /// <summary>Reads online player snapshots and performs session-bound player operations.</summary>
     IPluginPlayers Players { get; }
 
+    /// <summary>Observes per-player packet activity and registers inbound packet policies.</summary>
     IPluginPackets Packets => throw new NotSupportedException("Inbound packet accounting is unavailable in this host.");
 
     /// <summary>Curated immutable-snapshot access to the world hosted by this process.</summary>
@@ -25,19 +29,30 @@ public interface IVegaPluginContext
     /// <summary>Game-thread notifications. Subscriptions detach automatically on unload.</summary>
     IPluginWorldEvents WorldEvents => throw new NotSupportedException("World gameplay events are unavailable in this host.");
 
+    /// <summary>Observes authenticated sessions, public chat and completed player commands.</summary>
     IPluginActivity Activity => throw new NotSupportedException("Player activity observations are unavailable in this host.");
 
+    /// <summary>Queries accounts and permissions and performs delegated group changes.</summary>
     IPluginIdentity Identity => throw new NotSupportedException("Identity queries are unavailable in this host.");
+    /// <summary>Reads player session and playtime statistics.</summary>
     IPluginStatistics Statistics => throw new NotSupportedException("Player statistics are unavailable in this host.");
+    /// <summary>Reads the public warp directory for the hosted world.</summary>
     IPluginWarps Warps => throw new NotSupportedException("Warp queries are unavailable in this host.");
 
+    /// <summary>Publishes and calls versioned services shared between plugins.</summary>
     IPluginServices Services => throw new NotSupportedException("Inter-plugin services are unavailable in this host.");
+    /// <summary>Reads and conditionally writes database documents owned by this plugin.</summary>
     IPluginData Data => throw new NotSupportedException("Plugin database storage is unavailable in this host.");
+    /// <summary>Registers or discovers currency providers used by NPC shops.</summary>
     IPluginNpcEconomy NpcEconomy => throw new NotSupportedException("Named NPC economy providers are unavailable in this host.");
+    /// <summary>Registers operations on the server's administrative REST interface.</summary>
     IPluginRest Rest => throw new NotSupportedException("Plugin REST operations are unavailable in this host.");
+    /// <summary>Adds plugin-owned pages to the operator's terminal interface.</summary>
     IPluginWindows Windows => throw new NotSupportedException("Operator windows are unavailable in this host.");
+    /// <summary>Exchanges versioned notifications with other servers.</summary>
     IPluginCluster Cluster => throw new NotSupportedException("Plugin cluster notifications are unavailable in this host.");
 
+    /// <summary>Schedules work through the host for the lifetime of this activation.</summary>
     IPluginTasks Tasks { get; }
     /// <summary>Plugin-owned disposable resources, retired with this activation.</summary>
     IPluginResources Resources => throw new NotSupportedException("Resource ownership is unavailable in this host.");
@@ -48,6 +63,7 @@ public interface IVegaPluginContext
     /// <summary>Arbitrary plugin-owned data files. Use <see cref="Configuration"/> for settings.</summary>
     IPluginStorage Storage { get; }
 
+    /// <summary>Writes entries to the operations log on behalf of this plugin.</summary>
     IPluginLog Log { get; }
 
     /// <summary>Sandbox discovery and lifecycle control supplied by the host.</summary>
@@ -60,28 +76,35 @@ public interface IVegaPluginContext
     IVegaDebugContext Debug { get; }
 }
 
+/// <summary>Registers commands and reads command metadata from the host.</summary>
 public interface IPluginCommands
 {
     /// <summary>Registers a command until the plugin is unloaded.</summary>
     void Register(ICommandHandler handler);
 
+    /// <summary>Reports whether the host exposes its command catalog.</summary>
     bool CatalogAvailable => false;
 
     /// <summary>Detached descriptors, including registrations from other plugins. Not an authorization grant or executable handle.</summary>
     IReadOnlyList<CommandDescriptor> Snapshot() => [];
 }
 
+/// <summary>Provides snapshots of connected players and operations on their sessions.</summary>
 public interface IPluginPlayers
 {
+    /// <summary>Gets snapshots of the players currently online.</summary>
     IReadOnlyList<PlayerSnapshot> Online { get; }
 
     /// <summary>Optimistic, game-thread-dispatched access to player inventory.</summary>
     IPluginPlayerInventory Inventory => VegaPluginRuntime.Inventory;
 
+    /// <summary>Gets native player actions for the observed session.</summary>
     IPluginPlayerActions Actions => throw new NotSupportedException("Player actions are unavailable in this host.");
 
+    /// <summary>Attempts to read the current player snapshot for a slot.</summary>
     bool TryGet(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player);
 
+    /// <summary>Attempts to find an online player by exact name.</summary>
     bool TryFindExact(string name, [NotNullWhen(true)] out PlayerSnapshot? player);
 
     /// <summary>Reads redacted metadata only while the observed world and native session still match.</summary>
@@ -108,14 +131,17 @@ public interface IPluginPlayers
     /// <summary>Send only to the observed session, including when work is dispatched later.</summary>
     void Message(PlayerSnapshot player, string message) => throw new NotSupportedException("Session-bound messaging is unavailable.");
 
+    /// <summary>Sends a message to the player occupying the specified slot and returns the delivery result.</summary>
     ValueTask<PlayerOperationResult> MessageAsync(
         PlayerId id,
         string message,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Sends a message only if the observed player session is still current.</summary>
     ValueTask<PlayerOperationResult> MessageAsync(PlayerSnapshot player, string message, CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
 
+    /// <summary>Requests disconnection of the player in the specified slot with the supplied reason.</summary>
     ValueTask<PlayerOperationResult> KickAsync(
         PlayerId id,
         string reason,
@@ -125,6 +151,7 @@ public interface IPluginPlayers
     ValueTask<PlayerOperationResult> KickAsync(PlayerSnapshot player, string reason, CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
 
+    /// <summary>Requests a teleport for the player in the specified slot to a world position.</summary>
     ValueTask<PlayerOperationResult> TeleportAsync(
         PlayerId id,
         PlayerPosition destination,
@@ -147,6 +174,7 @@ public interface IPluginPlayers
     void OnClosing(Action<PlayerSessionClosed> handler) => throw new NotSupportedException("Pre-reset events are unavailable.");
 }
 
+/// <summary>Tracks disposable resources for cleanup when this plugin activation ends.</summary>
 public interface IPluginResources
 {
     /// <summary>Transfers ownership of a resource to the activation. Register each resource once.</summary>
@@ -159,6 +187,7 @@ public interface IPluginResources
     void OnCleanup(Action cleanup);
 }
 
+/// <summary>Schedules host-tracked game-thread and background work for this plugin.</summary>
 public interface IPluginTasks
 {
     /// <summary>Queues one action on the authoritative game thread.</summary>
@@ -183,16 +212,22 @@ public interface IPluginTasks
     bool TryRunCpu<T>(string name, Func<CancellationToken, T> compute, Action<T> apply) => false;
 }
 
+/// <summary>Reads and writes JSON files in this plugin's data directory.</summary>
 public interface IPluginStorage
 {
+    /// <summary>Gets the data directory allocated to the plugin.</summary>
     string DataDirectory { get; }
 
+    /// <summary>Reads a JSON data file using the supplied defaults and optional validation.</summary>
     T LoadJson<T>(string fileName, Func<T> defaults, Func<T, string?>? validate = null);
 
+    /// <summary>Writes a value to a JSON file in the plugin's data directory.</summary>
     void SaveJson<T>(string fileName, T value);
 }
 
+/// <summary>Writes plugin-scoped messages to the server operations log.</summary>
 public interface IPluginLog
 {
+    /// <summary>Records a message at the specified level with optional exception details.</summary>
     void Write(OperationsLogLevel level, string message, Exception? exception = null);
 }

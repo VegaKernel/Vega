@@ -4,12 +4,20 @@ using Vega.Contracts.Worlds;
 namespace Vega.PluginSdk;
 
 /// <summary>Lease-scoped drag input with provider-local coordinates and the exact observing session.</summary>
+/// <param name="Input">Gesture observed by the host.</param>
+/// <param name="LocalOrigin">Tile where this gesture began, relative to the provider.</param>
+/// <param name="LocalPosition">Current tile relative to the provider.</param>
 public sealed record TileUiDragEvent(SceneGestureEvent Input, WorldTilePosition LocalOrigin, WorldTilePosition LocalPosition)
 {
+    /// <summary>Gets the player session that originated the drag.</summary>
     public SceneSessionObserver Observer => Input.Observer;
+    /// <summary>Gets the current phase of the drag gesture.</summary>
     public SceneGesturePhase Phase => Input.Phase;
+    /// <summary>Gets the identifier shared by events from this drag.</summary>
     public Guid GestureId => Input.GestureId;
+    /// <summary>Gets the signed horizontal displacement from the drag origin in tiles.</summary>
     public int DeltaX => LocalPosition.X - LocalOrigin.X;
+    /// <summary>Gets the signed vertical displacement from the drag origin in tiles.</summary>
     public int DeltaY => LocalPosition.Y - LocalOrigin.Y;
 }
 
@@ -39,6 +47,7 @@ public sealed class TileUiPanel : IDisposable
         this.dragHandlers = dragHandlers;
     }
 
+    /// <summary>Gets the underlying tile provider owned by this panel.</summary>
     public IPluginTileProvider Provider { get; }
 
     /// <summary>Redraw the original mutable canvas without resetting control registrations or active gestures.</summary>
@@ -93,6 +102,7 @@ public sealed class TileUiPanel : IDisposable
         return true;
     }
 
+    /// <summary>Releases the panel's provider and its input registrations.</summary>
     public void Dispose()
     {
         if (disposed) return;

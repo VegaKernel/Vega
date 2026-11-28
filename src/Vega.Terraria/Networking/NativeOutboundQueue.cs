@@ -298,8 +298,7 @@ internal sealed class NativeOutboundQueue
                 if (singleCancellationWake) token.ThrowIfCancellationRequested();
                 if (!edgeTriggeredWake) await WaitForSignalAsync(token).ConfigureAwait(false);
                 OwnedSend request;
-                byte[]? buffer = null;
-                int length = 0, count = 1;
+                WriteBatch write = default;
                 lock (gate)
                 {
                     if (state == QueueState.Aborted) return new(NativeOutboundWriterStatus.Aborted, sent, written);
@@ -315,22 +314,11 @@ internal sealed class NativeOutboundQueue
                     }
                     else
                     {
-                        buffer = request.Buffer;
                         inFlightSince = request.Completion.EnqueuedAt;
-                        length = request.Completion.Length;
-                        if (batch is not null && producerBatching)
-                        {
-                            TakeProducerBlockLocked(request, batch, out length, out count);
-                        }
-                        else if (batch is not null && TryCoalesceLocked(request, batch, out byte[]? merged, out int mergedLength, out int mergedCount))
-                        {
-                            buffer = merged!;
-                            length = mergedLength;
-                            count = mergedCount;
-                        }
+                        write = TakeWriteBatchLocked(request, batch);
                     }
                 }
-                if (buffer is null)
+                if (write.RequestCount == 0)
                 {
                     if (edgeTriggeredWake) await WaitForSignalAsync(token).ConfigureAwait(false);
                     continue;
@@ -341,47 +329,31 @@ internal sealed class NativeOutboundQueue
                 {
                     int offset = 0;
                     int completed = 0, nextBoundary = request.Completion.Length;
-                    while (offset < length)
+                    while (offset < write.Length)
                     {
                         token.ThrowIfCancellationRequested();
-                        int bytes = await writeSome(buffer.AsMemory(offset, length - offset), token).ConfigureAwait(false);
-                        if (bytes <= 0 || bytes > length - offset) throw new IOException(GetText("Socket writer returned an invalid byte count."));
+                        int remaining = write.Length - offset;
+                        int bytes = await writeSome(write.Buffer.AsMemory(offset, remaining), token).ConfigureAwait(false);
+                        if (bytes <= 0 || bytes > remaining) throw new IOException(GetText("Socket writer returned an invalid byte count."));
                         offset += bytes;
                         written += bytes;
-                        if (offset == length)
+                        if (offset == write.Length)
                         {
-                            sent += count - completed;
+                            sent += write.RequestCount - completed;
                             break;
                         }
-                        while (completed < count && offset >= nextBoundary)
+                        while (completed < write.RequestCount && offset >= nextBoundary)
                         {
                             sent++;
                             completed++;
-                            if (completed < count) nextBoundary += batch![completed].Length;
+                            if (completed < write.RequestCount) nextBoundary += batch![completed].Length;
                         }
                     }
                     succeeded = true;
                 }
                 finally
                 {
-                    // Return only after the asynchronous I/O has finished reading the owned memory.
-                    lock (gate)
-                    {
-                        ReturnBuffer(buffer);
-                        inFlightSince = 0;
-                        if (succeeded && state != QueueState.Aborted && !token.IsCancellationRequested)
-                        {
-                            long writtenAt = measureAge ? Stopwatch.GetTimestamp() : 0;
-                            lock (completionGate)
-                            {
-                                if (count == 1) completions.Enqueue(request.Completion with { WrittenAt = writtenAt });
-                                else for (int i = 0; i < count; i++) completions.Enqueue(batch![i] with { WrittenAt = writtenAt });
-                                if (skipEmptyCompletionGate && !hasCompletions) Volatile.Write(ref hasCompletions, true);
-                            }
-                        }
-                        else ReleaseEntries(count);
-                        if (count > 1) Array.Clear(batch!, 0, count);
-                    }
+                    FinishWrite(write, request.Completion, batch, succeeded, token);
                 }
             }
         }
@@ -397,26 +369,53 @@ internal sealed class NativeOutboundQueue
         }
     }
 
-    // All requests have been published under gate and in counted mode one credit already consumed for first.
-    // Inspect the adjacent prefix before reserving: if the temporary rental cannot fit, leave it untouched.
-    private bool TryCoalesceLocked(OwnedSend first, NativeSendCompletion[] batch, out byte[]? buffer, out int length, out int count)
+    private void FinishWrite(WriteBatch write, in NativeSendCompletion first, NativeSendCompletion[]? batch,
+        bool succeeded, CancellationToken token)
     {
-        buffer = null;
-        length = first.Completion.Length;
-        count = 1;
-        if (length >= BatchByteLimit || pending.Count == 0) return false;
+        lock (gate)
+        {
+            ReturnBuffer(write.Buffer);
+            inFlightSince = 0;
+            if (succeeded && state != QueueState.Aborted && !token.IsCancellationRequested)
+            {
+                long writtenAt = measureAge ? Stopwatch.GetTimestamp() : 0;
+                lock (completionGate)
+                {
+                    if (write.RequestCount == 1) completions.Enqueue(first with { WrittenAt = writtenAt });
+                    else for (int i = 0; i < write.RequestCount; i++) completions.Enqueue(batch![i] with { WrittenAt = writtenAt });
+                    if (skipEmptyCompletionGate && !hasCompletions) Volatile.Write(ref hasCompletions, true);
+                }
+            }
+            else ReleaseEntries(write.RequestCount);
+        }
+        // Only the writer uses this scratch array. Release callback references outside both queue locks.
+        if (write.RequestCount > 1) Array.Clear(batch!, 0, write.RequestCount);
+    }
+
+    private WriteBatch TakeWriteBatchLocked(in OwnedSend first, NativeSendCompletion[]? batch)
+    {
+        if (batch is null) return WriteBatch.Single(first);
+        return producerBatching ? TakeProducerBlockLocked(first, batch) : CoalescePendingLocked(first, batch);
+    }
+
+    private WriteBatch CoalescePendingLocked(in OwnedSend first, NativeSendCompletion[] batch)
+    {
+        // Inspect the adjacent prefix before reserving. If the extra rental cannot fit, leave the FIFO untouched.
+        int length = first.Completion.Length;
+        int count = 1;
+        if (length >= BatchByteLimit || pending.Count == 0) return WriteBatch.Single(first);
         foreach (OwnedSend next in pending)
         {
             if (count >= maxBatchRequests || next.Completion.Length > BatchByteLimit - length) break;
             length += next.Completion.Length;
             count++;
         }
-        if (count == 1 || length > maxRetainedBytes - retainedBytes) return false;
+        if (count == 1 || length > maxRetainedBytes - retainedBytes) return WriteBatch.Single(first);
         byte[] merged = pool.Rent(length);
         if (merged.Length > maxRetainedBytes - retainedBytes || (sharedBudget is not null && !sharedBudget.TryReserveBytes(merged.Length)))
         {
             pool.Return(merged);
-            return false;
+            return WriteBatch.Single(first);
         }
         retainedBytes += merged.Length;
         // Charge the additional capacity before returning any original rental. Retain only the merged
@@ -440,19 +439,18 @@ internal sealed class NativeOutboundQueue
         }
         retainedBytes -= returnedBytes;
         sharedBudget?.ReleaseBytes(returnedBytes);
-        buffer = merged;
-        return true;
+        return new(merged, length, count);
     }
 
-    private void TakeProducerBlockLocked(OwnedSend first, NativeSendCompletion[] batch, out int length, out int count)
+    private WriteBatch TakeProducerBlockLocked(in OwnedSend first, NativeSendCompletion[] batch)
     {
         if (ReferenceEquals(first.Buffer, pendingTailBuffer))
         {
             pendingTailBuffer = null;
             pendingTailLength = pendingTailCount = 0;
         }
-        length = first.Completion.Length;
-        count = 1;
+        int length = first.Completion.Length;
+        int count = 1;
         while (pending.TryPeek(out OwnedSend next) && ReferenceEquals(next.Buffer, first.Buffer))
         {
             if (!edgeTriggeredWake) _ = available.Wait(0);
@@ -461,6 +459,7 @@ internal sealed class NativeOutboundQueue
             batch[count++] = next.Completion;
             length += next.Completion.Length;
         }
+        return new(first.Buffer, length, count);
     }
 
     private void WakeWriterLocked()
@@ -507,7 +506,7 @@ internal sealed class NativeOutboundQueue
                 // All references to a producer block are adjacent in the pending FIFO.
                 if (!ReferenceEquals(returned, request.Buffer))
                 {
-                    ReturnBuffer(request);
+                    ReturnBuffer(request.Buffer);
                     returned = request.Buffer;
                 }
                 ReleaseEntries(1);
@@ -517,8 +516,6 @@ internal sealed class NativeOutboundQueue
             if (skipEmptyCompletionGate) Volatile.Write(ref hasCompletions, false);
         }
     }
-
-    private void ReturnBuffer(OwnedSend request) => ReturnBuffer(request.Buffer);
 
     private void ReturnBuffer(byte[] buffer)
     {
@@ -546,4 +543,9 @@ internal sealed class NativeOutboundQueue
     }
 
     private readonly record struct OwnedSend(byte[] Buffer, NativeSendCompletion Completion);
+
+    private readonly record struct WriteBatch(byte[] Buffer, int Length, int RequestCount)
+    {
+        public static WriteBatch Single(in OwnedSend request) => new(request.Buffer, request.Completion.Length, 1);
+    }
 }

@@ -50,7 +50,9 @@ public sealed class NpcShopTests
         HotModuleRegistrationScope? economyScope = null;
         if (namedProvider)
         {
-            economyScope = new(new CommandDispatcher([]), new QuietLogger(), "WalletService", root, npcEconomyRegistry: router);
+            economyScope = new(
+                new(new CommandDispatcher([]), new QuietLogger()) { Extensions = new(NpcEconomy: router) },
+                new("WalletService", root));
             economyScope.NpcEconomy.Register("wallet", 1, provider);
         }
         bool ready = true;

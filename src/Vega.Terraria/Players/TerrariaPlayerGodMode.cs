@@ -1,6 +1,8 @@
 using static Vega.Contracts.Localization.VegaText;
 using Microsoft.Xna.Framework;
 using Terraria.ID;
+using Terraria.GameContent.Creative;
+using Vega.Contracts.Threading;
 using Terraria.Localization;
 using Vega.Contracts.Players;
 using Game = Terraria.Main;
@@ -9,8 +11,9 @@ using Projectile = Terraria.Projectile;
 
 namespace Vega.Terraria.Players;
 
-public sealed partial class TerrariaPlayerBoundary
+internal sealed class TerrariaPlayerGodMode(IGameThreadDispatcher dispatcher, TerrariaPlayerDirectory players)
 {
+    private readonly Dictionary<int, GodModeGrant> adminGodMode = [];
     private static readonly string[] MissTexts = ["MISS", "NOPE", "NOT TODAY", "NICE TRY"];
     private static readonly int MissColor = unchecked((int)new Color(190, 220, 255).PackedValue);
     private bool observingGodModeProjectiles;
@@ -20,6 +23,45 @@ public sealed partial class TerrariaPlayerBoundary
         public PlayerSessionId Session { get; } = session;
         public uint? LastTextTick { get; set; }
         public int NextText { get; set; } = (int)((uint)session.GetHashCode() % (uint)MissTexts.Length);
+    }
+
+    internal PlayerOperationResult Set(PlayerSnapshot player, bool? enabled, out bool next)
+    {
+        next = false;
+        if (!players.TryGetSessionPlayer(player, out var live) || player.SessionId is not { } session) return PlayerOperationResult.NotFound();
+        if (live.ghost) return PlayerOperationResult.Failed("godmode.ghost");
+        var power = CreativePowerManager.Instance.GetPower<CreativePowers.GodmodePower>();
+        next = enabled ?? !power.IsEnabledForPlayer(live.whoAmI);
+        power.SetEnabledState(live.whoAmI, next);
+        if (next)
+        {
+            if (!adminGodMode.TryGetValue(live.whoAmI, out var grant) || grant.Session != session)
+                adminGodMode[live.whoAmI] = new GodModeGrant(session);
+        }
+        else adminGodMode.Remove(live.whoAmI);
+        UpdateGodModeProjectileSubscription();
+        return PlayerOperationResult.Applied();
+    }
+
+    // Native GodmodePower uses player indices. Retire only flags that these commands enabled;
+    // never let an administrative grant survive the original connection.
+    internal void Clear(int slot, PlayerSessionId session)
+    {
+        if (!adminGodMode.TryGetValue(slot, out var grant) || grant.Session != session) return;
+        try { CreativePowerManager.Instance.GetPower<CreativePowers.GodmodePower>().SetEnabledState(slot, false); }
+        catch (Exception ex) { Console.Error.WriteLine(ServerText($"Vega godmode cleanup failed: {ex}")); }
+        finally { adminGodMode.Remove(slot); UpdateGodModeProjectileSubscription(); }
+    }
+
+    internal void ClearStale(int slot, PlayerSessionId session)
+    {
+        if (adminGodMode.TryGetValue(slot, out var grant) && grant.Session != session) Clear(slot, grant.Session);
+    }
+
+    internal void Detach()
+    {
+        adminGodMode.Clear();
+        UpdateGodModeProjectileSubscription();
     }
 
     private void UpdateGodModeProjectileSubscription()
@@ -65,9 +107,9 @@ public sealed partial class TerrariaPlayerBoundary
             shot.playerImmune[target.whoAmI] <= 0 && (!shot.ownerHitCheck || shot.CanHitWithMeleeWeapon(target));
     }
 
-    internal void ObserveGodModeNpcContacts()
+    internal void ObserveNpcContacts()
     {
-        if (!dispatcher.IsGameThread) return;
+        if (adminGodMode.Count == 0 || !dispatcher.IsGameThread) return;
         try
         {
             foreach (var (slot, grant) in adminGodMode)
@@ -94,7 +136,7 @@ public sealed partial class TerrariaPlayerBoundary
         catch (Exception ex) { Console.Error.WriteLine(ServerText($"Godmode contact text failed: {ex.Message}")); }
     }
 
-    internal void ObserveBlockedGodModeHurt(Player victim)
+    internal void ObserveBlockedHurt(Player victim)
     {
         if (dispatcher.IsGameThread && adminGodMode.TryGetValue(victim.whoAmI, out var grant) &&
             CanShowMiss(victim.whoAmI, grant, out var player) && ReferenceEquals(victim, player))
@@ -105,7 +147,7 @@ public sealed partial class TerrariaPlayerBoundary
     {
         player = null!;
         return (grant.LastTextTick is not { } last || unchecked(Game.GameUpdateCount - last) >= 40) &&
-            TryGetSessionPlayer(new PlayerId(slot), grant.Session, out player) &&
+            players.TryGetSessionPlayer(new PlayerId(slot), grant.Session, out player) &&
             player is { creativeGodMode: true, dead: false, ghost: false, shimmering: false, immune: false };
     }
 

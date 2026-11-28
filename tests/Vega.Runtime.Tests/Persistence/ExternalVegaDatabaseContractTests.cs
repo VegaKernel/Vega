@@ -2,6 +2,7 @@ extern alias LegacyBCrypt;
 using NUnit.Framework;
 using System.Data.Common;
 using Microsoft.Data.Sqlite;
+using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Moderation;
@@ -184,8 +185,21 @@ public sealed class ExternalVegaDatabaseContractTests
         var preexisting = await database.Regions.SetAccessAsync(WorldId.Primary, original.Name, RegionAccessKind.Group,
             "architects", true, original.Revision, "operator");
         Assert.That(preexisting.Succeeded, Is.True);
+        var notifications = new List<string>();
+        ((IAccountChangeSource)database.Accounts).AccountChanged += change =>
+        {
+            var persisted = database.Accounts.SnapshotAccounts().Single(member => member.Id == account.Id);
+            notifications.Add($"{change.Operation}:{change.After!.GroupName}:{persisted.GroupName}");
+        };
+        ((IGroupChangeSource)groups).GroupChanged += change =>
+            notifications.Add($"{change.Operation}:{change.After!.Name}");
         Assert.That((await groups.RenameGroupAsync("builders", "builders-child", builders.Revision + 1, "operator")).Succeeded, Is.False);
+        Assert.That(notifications, Is.Empty);
         Assert.That((await groups.RenameGroupAsync("builders", "architects", builders.Revision + 1, "operator")).Succeeded, Is.True);
+        Assert.That(notifications, Is.EqualTo(new[]
+        {
+            "account.group:architects:architects", "group.renamed:architects", "group.parent:builders-child"
+        }));
         Assert.That(groups.TryGetGroup("builders", out _), Is.False);
         Assert.That(groups.TryGetGroup("architects", out var renamed), Is.True);
         Assert.That(renamed!.Presentation, Is.EqualTo(builders.Presentation));

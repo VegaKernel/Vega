@@ -31,6 +31,35 @@ public sealed class TerrariaWorldEnvironmentMutationTests
     }
 
     [Test]
+    public async Task InvasionSelectorValidatesTheWaveBeforeEndingTheCurrentInvasion()
+    {
+        var service = new TerrariaWorldEnvironmentService(new GameThread(), WorldId.Primary);
+        int previousSize = global::Terraria.Main.invasionSize;
+        bool previousMoon = global::Terraria.Main.pumpkinMoon;
+        try
+        {
+            global::Terraria.Main.invasionSize = 12;
+            global::Terraria.Main.pumpkinMoon = false;
+            var request = new NativeWorldEventChange(NativeWorldEvent.PumpkinMoon, true, Wave: 0)
+                { EndCurrentInvasionIfActive = true };
+            var invalid = await service.PatchAsync(new(WorldId.Primary, new(NativeEvent: request), "fixture"));
+            Assert.That(invalid.ErrorCode, Is.EqualTo("world.event.invalid_wave"));
+            Assert.That(global::Terraria.Main.invasionSize, Is.EqualTo(12));
+
+            var result = await service.PatchAsync(new(WorldId.Primary, new(NativeEvent: request with { Wave = 1 }), "fixture"));
+            Assert.That(result.Status, Is.EqualTo(WorldEnvironmentMutationStatus.Applied));
+            Assert.That(result.EndedCurrentInvasion, Is.True);
+            Assert.That(global::Terraria.Main.invasionSize, Is.Zero);
+            Assert.That(global::Terraria.Main.pumpkinMoon, Is.False);
+        }
+        finally
+        {
+            global::Terraria.Main.invasionSize = previousSize;
+            global::Terraria.Main.pumpkinMoon = previousMoon;
+        }
+    }
+
+    [Test]
     public async Task InvalidCompoundPatchNeverAppliesEarlierValidClockChanges()
     {
         double originalTime = global::Terraria.Main.time;

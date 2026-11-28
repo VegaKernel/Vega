@@ -4,7 +4,7 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.Terraria.Worlds;
 
-public sealed class TerrariaWorldEnvironmentService(
+public sealed partial class TerrariaWorldEnvironmentService(
     IGameThreadDispatcher dispatcher,
     WorldId worldId,
     IWorldClockController? clock = null) : IWorldEnvironmentService
@@ -231,139 +231,6 @@ public sealed class TerrariaWorldEnvironmentService(
             ForceChristmas = global::Terraria.Main.forceXMasForever,
             NativeEvents = Enum.GetValues<NativeWorldEvent>().Where(IsNativeEventActive).ToArray()
         };
-    }
-
-    private static bool IsNativeEventActive(NativeWorldEvent kind) => kind switch
-    {
-        NativeWorldEvent.SlimeRain => global::Terraria.Main.slimeRain,
-        NativeWorldEvent.Sandstorm => global::Terraria.GameContent.Events.Sandstorm.Happening,
-        NativeWorldEvent.PumpkinMoon => global::Terraria.Main.pumpkinMoon,
-        NativeWorldEvent.FrostMoon => global::Terraria.Main.snowMoon,
-        NativeWorldEvent.Meteor => false, // one-shot native operation
-        NativeWorldEvent.LanternNight => global::Terraria.GameContent.Events.LanternNight.ManualLanterns,
-        NativeWorldEvent.MeteorShower => global::Terraria.WorldGen.meteorShowerCount > 0,
-        NativeWorldEvent.CoinRain => global::Terraria.Main.coinRain > 0,
-        NativeWorldEvent.FullMoon => !global::Terraria.Main.dayTime && global::Terraria.Main.moonPhase == 0,
-        NativeWorldEvent.BloodMoon => global::Terraria.Main.bloodMoon,
-        NativeWorldEvent.Eclipse => global::Terraria.Main.eclipse,
-        NativeWorldEvent.Rain => global::Terraria.Main.raining,
-        NativeWorldEvent.CurrentInvasion => global::Terraria.Main.invasionSize > 0 || global::Terraria.GameContent.Events.DD2Event.Ongoing,
-        _ => global::Terraria.Main.invasionSize > 0 && global::Terraria.Main.invasionType == InvasionType(kind)
-    };
-
-    private static int InvasionType(NativeWorldEvent kind) => kind switch
-    {
-        NativeWorldEvent.GoblinArmy => InvasionID.GoblinArmy,
-        NativeWorldEvent.SnowLegion => InvasionID.SnowLegion,
-        NativeWorldEvent.PirateInvasion => InvasionID.PirateInvasion,
-        NativeWorldEvent.MartianMadness => InvasionID.MartianMadness,
-        _ => -1
-    };
-
-    private WorldEnvironmentMutationResult ApplyNativeEvent(NativeWorldEventChange change)
-    {
-        if (!Enum.IsDefined(change.Event)) return Invalid("world.event.unknown");
-        if (change.Wave.HasValue && (change.Event is not (NativeWorldEvent.FrostMoon or NativeWorldEvent.PumpkinMoon) || !change.Enabled || change.Wave < 1)) return Invalid("world.event.invalid_wave");
-        if (change.EndCurrentInvasionIfActive)
-        {
-            if (InvasionType(change.Event) < 0 && change.Event is not (NativeWorldEvent.PumpkinMoon or NativeWorldEvent.FrostMoon))
-                return Invalid("world.event.unknown");
-            if (IsNativeEventActive(NativeWorldEvent.CurrentInvasion))
-                return ApplyNativeEvent(new(NativeWorldEvent.CurrentInvasion, false)) with { EndedCurrentInvasion = true };
-        }
-        if (change.Event is NativeWorldEvent.Meteor or NativeWorldEvent.FullMoon && (!change.Enabled || change.Toggle)) return Invalid("world.event.start_only");
-        bool active = IsNativeEventActive(change.Event);
-        bool enabled = change.Toggle ? !active : change.Enabled;
-        if (change.Event == NativeWorldEvent.CurrentInvasion && (enabled || !active)) return Invalid("world.event.no_invasion");
-        if (active == enabled && change.Event != NativeWorldEvent.FullMoon && !change.Wave.HasValue)
-            return new(WorldEnvironmentMutationStatus.Applied, Capture());
-        switch (change.Event)
-        {
-            case NativeWorldEvent.FullMoon:
-                ApplyClockAndWeather(new(IsDaytime: false, TimeTicks: 0, MoonPhase: 0));
-                break;
-            case NativeWorldEvent.BloodMoon:
-                ApplyClockAndWeather(new(IsDaytime: enabled ? false : null, TimeTicks: enabled ? 0 : null,
-                    BloodMoon: enabled, Eclipse: enabled ? false : null));
-                break;
-            case NativeWorldEvent.Eclipse:
-                ApplyClockAndWeather(new(IsDaytime: enabled ? true : null, TimeTicks: enabled ? 0 : null,
-                    Eclipse: enabled, BloodMoon: enabled ? false : null));
-                break;
-            case NativeWorldEvent.Rain:
-                ApplyClockAndWeather(new(Raining: enabled));
-                break;
-            case NativeWorldEvent.SlimeRain:
-                if (enabled && global::Terraria.Main.raining) return Invalid("world.event.slime_rain_conflict");
-                if (enabled) global::Terraria.Main.StartSlimeRain(announce: true);
-                else global::Terraria.Main.StopSlimeRain(announce: true);
-                break;
-            case NativeWorldEvent.Sandstorm:
-                if (enabled) global::Terraria.GameContent.Events.Sandstorm.StartSandstorm();
-                else global::Terraria.GameContent.Events.Sandstorm.StopSandstorm();
-                break;
-            case NativeWorldEvent.Meteor:
-                if (!Array.Exists(global::Terraria.Main.player, static p => p is { active: true } && (uint)p.whoAmI < global::Terraria.Main.maxPlayers))
-                    return Invalid("world.event.meteor_no_players");
-                if (!global::Terraria.WorldGen.dropMeteor()) return new(WorldEnvironmentMutationStatus.Failed, ErrorCode: "world.event.meteor_declined");
-                global::Terraria.WorldGen.spawnMeteor = false;
-                break;
-            case NativeWorldEvent.LanternNight:
-                global::Terraria.GameContent.Events.LanternNight.ToggleManualLanterns();
-                break;
-            case NativeWorldEvent.MeteorShower:
-                if (enabled) global::Terraria.WorldGen.StartMeteorShower();
-                else global::Terraria.WorldGen.meteorShowerCount = 0;
-                break;
-            case NativeWorldEvent.CoinRain:
-                if (enabled)
-                {
-                    if (global::Terraria.Main.remixWorld || !global::Terraria.Main.isThereAWorldSurface)
-                        return Invalid("world.event.coin_rain_unavailable");
-                    // Terraria only rolls for coins when starting a fresh rainstorm.
-                    if (global::Terraria.Main.raining) global::Terraria.Main.StopRain();
-                    global::Terraria.Main.StartRain(guaranteeCoinRain: true);
-                }
-                else global::Terraria.Main.StopRain();
-                break;
-            case NativeWorldEvent.PumpkinMoon:
-            case NativeWorldEvent.FrostMoon:
-                if (enabled)
-                {
-                    // BusyWithAnyInvasionOfSorts also includes the native slime-rain
-                    // cooldown; that is not an active event for an explicit admin summon.
-                    if (global::Terraria.Main.slimeRain || global::Terraria.Main.invasionSize > 0 ||
-                        global::Terraria.GameContent.Events.DD2Event.Ongoing)
-                        return Invalid("world.event.conflict");
-                    ApplyClockAndWeather(new(IsDaytime: false, TimeTicks: 0, Eclipse: false, BloodMoon: false));
-                    if (change.Event == NativeWorldEvent.PumpkinMoon) global::Terraria.Main.startPumpkinMoon();
-                    else global::Terraria.Main.startSnowMoon();
-                    if (change.Wave is { } wave)
-                    {
-                        global::Terraria.NPC.waveNumber = wave;
-                        global::Terraria.NPC.waveKills = 0;
-                    }
-                }
-                else global::Terraria.Main.stopMoonEvent();
-                break;
-            case NativeWorldEvent.CurrentInvasion:
-                if (global::Terraria.GameContent.Events.DD2Event.Ongoing) global::Terraria.GameContent.Events.DD2Event.StopInvasion();
-                else global::Terraria.Main.invasionSize = 0;
-                break;
-            default:
-                if (!enabled) global::Terraria.Main.invasionSize = 0;
-                else
-                {
-                    if (IsNativeEventActive(NativeWorldEvent.CurrentInvasion)) return Invalid("world.event.conflict");
-                    global::Terraria.Main.StartInvasion(InvasionType(change.Event));
-                    if (!IsNativeEventActive(change.Event)) return Invalid("world.event.invasion_unavailable");
-                }
-                break;
-        }
-        if (global::Terraria.Main.netMode == 2) global::Terraria.NetMessage.SendData(MessageID.WorldData);
-        return change.Event == NativeWorldEvent.Meteor || IsNativeEventActive(change.Event) == enabled
-            ? new(WorldEnvironmentMutationStatus.Applied, Capture())
-            : new(WorldEnvironmentMutationStatus.Failed, ErrorCode: "world.event.native_not_applied");
     }
 
     private static bool InsideWorld(WorldTilePosition position) => position.X >= 40 && position.Y >= 40 &&

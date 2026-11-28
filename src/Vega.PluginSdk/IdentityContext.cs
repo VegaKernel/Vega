@@ -6,44 +6,83 @@ using Vega.Contracts.Worlds;
 namespace Vega.PluginSdk;
 
 /// <summary>Minimal account directory identity, never password material or private profile metadata.</summary>
+/// <param name="Id">Persistent account identifier.</param>
+/// <param name="Name">Account name in the server directory.</param>
+/// <param name="GroupName">Name of the account's assigned group.</param>
 public sealed record PluginAccountIdentity(AccountId Id, string Name, string GroupName);
 
+/// <summary>Describes a committed change to a server account.</summary>
+/// <param name="Operation">The account operation that was committed.</param>
+/// <param name="Actor">The identity credited with the change.</param>
+/// <param name="Before">The account state before the change, when present.</param>
+/// <param name="After">The account state after the change, when present.</param>
 public sealed record PluginAccountChanged(string Operation, string Actor, PluginAccountIdentity? Before, PluginAccountIdentity? After);
+/// <summary>Describes a committed change to a permission group.</summary>
+/// <param name="Operation">The group operation that was committed.</param>
+/// <param name="Actor">The identity credited with the change.</param>
+/// <param name="Before">The group state before the change, when present.</param>
+/// <param name="After">The group state after the change, when present.</param>
 public sealed record PluginGroupChanged(string Operation, string Actor, GroupSnapshot? Before, GroupSnapshot? After);
+/// <summary>Reports the outcome of a plugin-requested group assignment.</summary>
+/// <param name="Succeeded">Whether the requested change succeeded.</param>
+/// <param name="Code">The host's result code.</param>
+/// <param name="Account">The affected account, when returned.</param>
+/// <param name="TemporaryGroup">The associated temporary group lease, when returned.</param>
 public sealed record PluginIdentityMutationResult(bool Succeeded, string Code, PluginAccountIdentity? Account = null, RoleLeaseSnapshot? TemporaryGroup = null);
 
 /// <summary>Host identity queries, committed observations and explicitly delegated account group assignment.</summary>
 public interface IPluginIdentity
 {
+    /// <summary>Reports whether account directory queries are available.</summary>
     bool AccountsAvailable { get; }
+    /// <summary>Reports whether group directory queries are available.</summary>
     bool GroupsAvailable { get; }
+    /// <summary>Reports whether permissions can be checked against an authenticated session.</summary>
     bool AuthenticatedPermissionsAvailable { get; }
+    /// <summary>Reports whether the plugin can observe committed account changes.</summary>
     bool AccountChangesAvailable => false;
+    /// <summary>Reports whether the plugin can observe committed group changes.</summary>
     bool GroupChangesAvailable => false;
+    /// <summary>Reports whether the plugin can observe changes to temporary group leases.</summary>
     bool TemporaryGroupChangesAvailable => false;
     /// <summary>Explicit per-plugin server configuration permits assignment of specific groups.</summary>
     bool GroupAssignmentsAvailable => false;
+    /// <summary>Requests a permanent group assignment within this plugin's delegated permissions.</summary>
     ValueTask<PluginIdentityMutationResult> AssignGroupAsync(AccountId account, string group, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>Requests a group assignment for the account until the specified expiry time.</summary>
     ValueTask<PluginIdentityMutationResult> GrantTemporaryGroupAsync(AccountId account, string group, DateTimeOffset expiresAt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>Revokes a temporary group assignment owned by this plugin.</summary>
     ValueTask<PluginIdentityMutationResult> RevokeOwnTemporaryGroupAsync(AccountId account, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+    /// <summary>Subscribes to committed changes in the account directory.</summary>
     void OnAccountChanged(Action<PluginAccountChanged> handler) => throw new NotSupportedException();
+    /// <summary>Subscribes to committed changes in the group directory.</summary>
     void OnGroupChanged(Action<PluginGroupChanged> handler) => throw new NotSupportedException();
+    /// <summary>Subscribes to changes in temporary group assignments.</summary>
     void OnTemporaryGroupChanged(Action<RoleLeaseChange> handler) => throw new NotSupportedException();
+    /// <summary>Reads the temporary group lease for the specified account, when present.</summary>
     ValueTask<RoleLeaseSnapshot?> FindTemporaryGroupAsync(AccountId account, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+    /// <summary>Looks up an account by name and returns its public identity when found.</summary>
     ValueTask<PluginAccountIdentity?> FindAccountAsync(string name, CancellationToken cancellationToken = default);
+    /// <summary>Looks up an account by its persistent identifier.</summary>
     ValueTask<PluginAccountIdentity?> FindAccountByIdAsync(AccountId id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    /// <summary>Resolves the authenticated account for the observed player session.</summary>
     bool TryGetAuthenticatedAccount(PlayerSnapshot player, out PluginAccountIdentity? account);
+    /// <summary>Reads a detached snapshot of the server's permission groups.</summary>
     ValueTask<IReadOnlyList<GroupSnapshot>> SnapshotGroupsAsync(CancellationToken cancellationToken = default);
+    /// <summary>Looks up a permission group by name.</summary>
     ValueTask<GroupSnapshot?> FindGroupAsync(string name, CancellationToken cancellationToken = default);
+    /// <summary>Checks whether the named group grants the specified permission.</summary>
     ValueTask<bool> GroupHasPermissionAsync(string groupName, string permission, CancellationToken cancellationToken = default);
     /// <summary>Returns false when no exact current authentication exists. The output is observational, not a grant or authorization lease.</summary>
     bool TryHasAuthenticatedPermission(PlayerSnapshot player, string permission, out bool allowed);
 }
 
+/// <summary>Provides read access to public warps for the hosted world.</summary>
 public interface IPluginWarps
 {
+    /// <summary>Reports whether the host supplies a public warp directory.</summary>
     bool IsAvailable { get; }
     /// <summary>Public warps for the hosted persistent world; null when no current world identity exists.</summary>
     ValueTask<WorldWarpCatalogSnapshot?> SnapshotAsync(CancellationToken cancellationToken = default);

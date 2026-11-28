@@ -1,13 +1,8 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
-using System.Reflection;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
-using System.Runtime.Versioning;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Operations;
-using Vega.PluginSdk;
 
 namespace Vega.Core.Modules;
 
@@ -27,18 +22,16 @@ public sealed class ServerPluginHotReloadHost :
     private readonly string? pluginConfigurationRoot;
     private readonly Dictionary<string, LoadedPlugin> loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ModuleOperationsSnapshot> snapshots = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, long> changeVersions = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> changedFiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim mutation = new(1, 1);
     private readonly CancellationTokenSource shutdown = new();
-    private FileSystemWatcher? watcher;
+    private ServerPluginDirectoryWatcher? watcher;
     private DateTimeOffset? changedAt;
     private string? failure;
     private string? watcherFailure;
     private bool restartRequired;
     private bool started;
     private bool disposed;
-    private long nextChangeVersion;
 
     public ServerPluginHotReloadHost(string directory, ServerPluginHotReloadOptions options,
         ServerPluginHostServices services, string? pluginDataRoot = null, string? pluginConfigurationRoot = null)
@@ -121,20 +114,8 @@ public sealed class ServerPluginHotReloadHost :
 
         try
         {
-            watcher = new FileSystemWatcher(directory, "*.dll")
-            {
-                IncludeSubdirectories = false,
-                NotifyFilter = NotifyFilters.FileName |
-                    NotifyFilters.LastWrite |
-                    NotifyFilters.Size |
-                    NotifyFilters.CreationTime
-            };
-            watcher.Created += OnChanged;
-            watcher.Changed += OnChanged;
-            watcher.Deleted += OnChanged;
-            watcher.Renamed += OnRenamed;
-            watcher.Error += OnError;
-            watcher.EnableRaisingEvents = true;
+            watcher = new ServerPluginDirectoryWatcher(directory, options.DebounceMilliseconds, shutdown.Token,
+                ApplyDeploymentChangeAsync, ReportWatcherFailure);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -246,17 +227,8 @@ public sealed class ServerPluginHotReloadHost :
 
         disposed = true;
         shutdown.Cancel();
-        if (watcher is not null)
-        {
-            watcher.EnableRaisingEvents = false;
-            watcher.Created -= OnChanged;
-            watcher.Changed -= OnChanged;
-            watcher.Deleted -= OnChanged;
-            watcher.Renamed -= OnRenamed;
-            watcher.Error -= OnError;
-            watcher.Dispose();
-            watcher = null;
-        }
+        watcher?.Dispose();
+        watcher = null;
 
         mutation.Wait();
         try
@@ -285,7 +257,7 @@ public sealed class ServerPluginHotReloadHost :
 
     private async Task LoadInitialAsync(string path, CancellationToken cancellationToken)
     {
-        StagedPlugin? staged = await StageAsync(path, cancellationToken).ConfigureAwait(false);
+        StagedPlugin? staged = await StagedPlugin.TryLoadAsync(path, cancellationToken).ConfigureAwait(false);
         if (staged is null)
         {
             return;
@@ -305,7 +277,7 @@ public sealed class ServerPluginHotReloadHost :
         StagedPlugin? staged;
         try
         {
-            staged = await StageAsync(path, cancellationToken).ConfigureAwait(false);
+            staged = await StagedPlugin.TryLoadAsync(path, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -340,7 +312,7 @@ public sealed class ServerPluginHotReloadHost :
 
         if (unreclaimed)
         {
-            await DiscardAsync(staged).ConfigureAwait(false);
+            await staged.DiscardAsync().ConfigureAwait(false);
             return new ServerPluginOperationResult(false, true, GetText("The previous plugin activation was not reclaimed; restart is required."));
         }
 
@@ -349,7 +321,7 @@ public sealed class ServerPluginHotReloadHost :
             ServerPluginOperationResult unloaded = await UnloadCoreAsync(previous, cancellationToken).ConfigureAwait(false);
             if (!unloaded.Succeeded)
             {
-                await DiscardAsync(staged).ConfigureAwait(false);
+                await staged.DiscardAsync().ConfigureAwait(false);
                 MarkRestartRequired(path, unloaded.Message);
                 return unloaded with { RestartRequired = true };
             }
@@ -389,7 +361,7 @@ public sealed class ServerPluginHotReloadHost :
 
         if (duplicate)
         {
-            await DiscardAsync(staged).ConfigureAwait(false);
+            await staged.DiscardAsync().ConfigureAwait(false);
             return new ServerPluginOperationResult(
                 false,
                 false,
@@ -397,9 +369,8 @@ public sealed class ServerPluginHotReloadHost :
         }
 
         Guid activationId = Guid.NewGuid();
-        string activationPath = staged.Path;
-        var scope = services.CreateScope(staged.Name, activationId, pluginDataRoot, pluginConfigurationRoot,
-            pluginServices, options, () => QueueFaultRetirement(activationPath, activationId));
+        string activationPath = staged.AssemblyPath;
+        var scope = CreateScope(staged.Name, activationPath, activationId);
         long startedAt = Stopwatch.GetTimestamp();
         string startupFailure;
         try
@@ -447,6 +418,20 @@ public sealed class ServerPluginHotReloadHost :
             { State = cleanup.Succeeded ? ModuleLoadState.Failed : ModuleLoadState.Degraded, Failure = failure };
         }
         return new ServerPluginOperationResult(false, cleanup.RestartRequired, failure);
+    }
+
+    private HotModuleRegistrationScope CreateScope(string name, string assemblyPath, Guid activationId)
+    {
+        var activation = new PluginActivation(name, Path.Combine(pluginDataRoot, PluginActivation.SafeDirectoryName(name)))
+        {
+            Id = activationId,
+            ConfigurationRoot = pluginConfigurationRoot,
+            FaultThreshold = options.FaultThreshold,
+            FaultWindow = TimeSpan.FromSeconds(options.FaultWindowSeconds),
+            OnQuarantine = () => QueueFaultRetirement(assemblyPath, activationId),
+            AssignableGroups = options.IdentityGroupAssignments.GetValueOrDefault(name)
+        };
+        return new HotModuleRegistrationScope(services, activation, pluginServices);
     }
 
     private void QueueFaultRetirement(string path, Guid activationId) =>
@@ -658,136 +643,19 @@ public sealed class ServerPluginHotReloadHost :
         return !contextReference.IsAlive;
     }
 
-    private static async Task DiscardAsync(StagedPlugin staged)
+    private async Task ApplyDeploymentChangeAsync(string path, CancellationToken stopping)
     {
-        IHotReloadableVegaModule? module = staged.Module;
-        ServerPluginLoadContext? context = staged.Context;
-        staged.Detach();
-        if (module is not null)
-        {
-            await module.DisposeAsync().ConfigureAwait(false);
-        }
-
-        module = null;
-        context?.Unload();
-        context = null;
-    }
-
-    private static async Task<StagedPlugin?> StageAsync(string path, CancellationToken cancellationToken)
-    {
-        byte[] image = [];
-        Exception? readFailure = null;
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                image = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-                readFailure = null;
-                break;
-            }
-            catch (IOException ex)
-            {
-                readFailure = ex;
-                await Task.Delay(100 * (attempt + 1), cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        if (readFailure is not null)
-        {
-            throw readFailure;
-        }
-
-        if (!ReferencesHotModuleEntryPoint(image))
-        {
-            return null;
-        }
-
-        ValidatePluginMetadata(image, path);
-
-        var context = new ServerPluginLoadContext(path);
         try
         {
-            using var stream = new MemoryStream(image, writable: false);
-            Assembly assembly = context.LoadFromStream(stream);
-            Type[] moduleTypes = assembly.GetTypes()
-                .Where(static type =>
-                    !type.IsAbstract &&
-                    !type.IsInterface &&
-                    typeof(IHotReloadableVegaModule).IsAssignableFrom(type))
-                .ToArray();
-            if (moduleTypes.Length == 0)
-            {
-                context.Unload();
-                return null;
-            }
-
-            if (moduleTypes.Length != 1)
-            {
-                throw new InvalidOperationException(
-                    GetText($"Assembly '{Path.GetFileName(path)}' must export exactly one IHotReloadableVegaModule."));
-            }
-
-            if (Activator.CreateInstance(moduleTypes[0]) is not IHotReloadableVegaModule module)
-            {
-                throw new InvalidOperationException(
-                    GetText($"Hot module '{moduleTypes[0].FullName}' requires a public parameterless constructor."));
-            }
-
-            return new StagedPlugin(path, context, module);
+            await ProcessDeploymentAsync(path, stopping).ConfigureAwait(false);
         }
-        catch
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+        catch (Exception ex)
         {
-            context.Unload();
-            throw;
+            MarkRestartRequired(path, ex.Message);
+            logger.Log(OperationsLogLevel.Error, "plugin-loader",
+                ServerText($"ServerPlugins change processing failed for '{Path.GetFileName(path)}'."), ex);
         }
-    }
-
-    private void ScheduleChange(string path)
-    {
-        string fullPath = Path.GetFullPath(path);
-        long version;
-        lock (sync)
-        {
-            if (disposed)
-            {
-                return;
-            }
-
-            version = ++nextChangeVersion;
-            changeVersions[fullPath] = version;
-        }
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(options.DebounceMilliseconds, shutdown.Token).ConfigureAwait(false);
-                lock (sync)
-                {
-                    if (!changeVersions.TryGetValue(fullPath, out long current) || current != version)
-                    {
-                        return;
-                    }
-
-                    changeVersions.Remove(fullPath);
-                }
-
-                await ProcessDeploymentAsync(fullPath, shutdown.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
-            {
-            }
-            catch (Exception ex)
-            {
-                MarkRestartRequired(fullPath, ex.Message);
-                logger.Log(
-                    OperationsLogLevel.Error,
-                    "plugin-loader",
-                    ServerText($"ServerPlugins change processing failed for '{Path.GetFileName(fullPath)}'."),
-                    ex);
-            }
-        });
     }
 
     private async Task ProcessDeploymentAsync(string path, CancellationToken cancellationToken)
@@ -923,17 +791,8 @@ public sealed class ServerPluginHotReloadHost :
         }
     }
 
-    private void OnChanged(object sender, FileSystemEventArgs args) => ScheduleChange(args.FullPath);
-
-    private void OnRenamed(object sender, RenamedEventArgs args)
+    private void ReportWatcherFailure(Exception exception)
     {
-        ScheduleChange(args.OldFullPath);
-        ScheduleChange(args.FullPath);
-    }
-
-    private void OnError(object sender, ErrorEventArgs args)
-    {
-        Exception exception = args.GetException();
         lock (sync)
         {
             watcherFailure = exception.Message;
@@ -953,163 +812,16 @@ public sealed class ServerPluginHotReloadHost :
         string? failure = null) =>
         new(plugin.Name, plugin.Version, state, plugin.Dependencies, startupDuration, failure);
 
-    private static bool ReferencesHotModuleEntryPoint(byte[] image)
-    {
-        using var stream = new MemoryStream(image, writable: false);
-        using var pe = new PEReader(stream);
-        if (!pe.HasMetadata)
-        {
-            return false;
-        }
-
-        MetadataReader metadata = pe.GetMetadataReader();
-        foreach (TypeReferenceHandle handle in metadata.TypeReferences)
-        {
-            TypeReference reference = metadata.GetTypeReference(handle);
-            bool referencesLegacyContract =
-                metadata.StringComparer.Equals(reference.Namespace, "Vega.Contracts.Modules") &&
-                metadata.StringComparer.Equals(reference.Name, nameof(IHotReloadableVegaModule));
-            bool referencesPluginSdk =
-                metadata.StringComparer.Equals(reference.Namespace, "Vega.PluginSdk") &&
-                metadata.StringComparer.Equals(reference.Name, nameof(VegaPlugin));
-            if (referencesLegacyContract || referencesPluginSdk)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static void ValidatePluginMetadata(byte[] image, string path)
-    {
-        using var stream = new MemoryStream(image, writable: false);
-        using var pe = new PEReader(stream);
-        MetadataReader metadata = pe.GetMetadataReader();
-        string? targetFramework = null;
-        int? declaredGeneration = null;
-
-        foreach (CustomAttributeHandle handle in metadata.GetAssemblyDefinition().GetCustomAttributes())
-        {
-            CustomAttribute attribute = metadata.GetCustomAttribute(handle);
-            if (IsAttribute(metadata, attribute.Constructor, "Vega.PluginSdk", nameof(VegaPluginApiGenerationAttribute)))
-            {
-                BlobReader sdk = metadata.GetBlobReader(attribute.Value);
-                if (declaredGeneration.HasValue || sdk.RemainingBytes != 8 || sdk.ReadUInt16() != 1)
-                    throw new InvalidOperationException(GetText($"Server plugin '{Path.GetFileName(path)}' has an invalid or duplicate SDK API generation declaration."));
-                declaredGeneration = sdk.ReadInt32();
-                if (declaredGeneration <= 0 || sdk.ReadUInt16() != 0)
-                    throw new InvalidOperationException(GetText($"Server plugin '{Path.GetFileName(path)}' has an invalid SDK API generation declaration."));
-                continue;
-            }
-
-            if (targetFramework is not null || !IsAttribute(metadata, attribute.Constructor, "System.Runtime.Versioning", nameof(TargetFrameworkAttribute)))
-                continue;
-
-            BlobReader value = metadata.GetBlobReader(attribute.Value);
-            if (value.ReadUInt16() == 1)
-            {
-                targetFramework = value.ReadSerializedString();
-            }
-
-        }
-
-        if (declaredGeneration is { } generation && generation != VegaPluginApiGenerationAttribute.Current)
-            throw new InvalidOperationException(GetText($"Server plugin '{Path.GetFileName(path)}' declares SDK API generation {generation}, ") +
-                GetText($"but this Vega host supports generation {VegaPluginApiGenerationAttribute.Current}. Rebuild and qualify the plugin against the deployed Vega PluginSdk."));
-
-        string? hostTargetFramework = typeof(ServerPluginHotReloadHost).Assembly
-            .GetCustomAttribute<TargetFrameworkAttribute>()?
-            .FrameworkName;
-        if (string.IsNullOrWhiteSpace(targetFramework) || string.IsNullOrWhiteSpace(hostTargetFramework))
-        {
-            throw new InvalidOperationException(
-                GetText($"Server plugin '{Path.GetFileName(path)}' does not declare a target framework that Vega can validate."));
-        }
-
-        FrameworkName pluginFramework;
-        FrameworkName hostFramework;
-        try
-        {
-            pluginFramework = new FrameworkName(targetFramework);
-            hostFramework = new FrameworkName(hostTargetFramework);
-        }
-        catch (ArgumentException ex)
-        {
-            throw new InvalidOperationException(
-                GetText($"Server plugin '{Path.GetFileName(path)}' declares invalid target framework '{targetFramework}'."),
-                ex);
-        }
-
-        if (!string.Equals(pluginFramework.Identifier, hostFramework.Identifier, StringComparison.OrdinalIgnoreCase) ||
-            pluginFramework.Version > hostFramework.Version)
-        {
-            throw new InvalidOperationException(
-                GetText($"Server plugin '{Path.GetFileName(path)}' targets '{targetFramework}', but this Vega host targets ") +
-                GetText($"'net{hostFramework.Version.Major}.{hostFramework.Version.Minor}'. Rebuild the plugin for the host ") +
-                GetText("framework or an earlier compatible .NETCoreApp target."));
-        }
-    }
-
-    private static bool IsAttribute(MetadataReader metadata, EntityHandle constructor, string expectedNamespace, string expectedName)
-    {
-        EntityHandle declaringType = constructor.Kind switch
-        {
-            HandleKind.MemberReference => metadata.GetMemberReference((MemberReferenceHandle)constructor).Parent,
-            HandleKind.MethodDefinition => metadata.GetMethodDefinition((MethodDefinitionHandle)constructor).GetDeclaringType(),
-            _ => default
-        };
-
-        return declaringType.Kind switch
-        {
-            HandleKind.TypeReference => AttributeTypeMatches(metadata, metadata.GetTypeReference((TypeReferenceHandle)declaringType), expectedNamespace, expectedName),
-            HandleKind.TypeDefinition => AttributeTypeMatches(metadata, metadata.GetTypeDefinition((TypeDefinitionHandle)declaringType), expectedNamespace, expectedName),
-            _ => false
-        };
-    }
-
-    private static bool AttributeTypeMatches(MetadataReader metadata, TypeReference type, string expectedNamespace, string expectedName) =>
-        metadata.StringComparer.Equals(type.Namespace, expectedNamespace) && metadata.StringComparer.Equals(type.Name, expectedName);
-
-    private static bool AttributeTypeMatches(MetadataReader metadata, TypeDefinition type, string expectedNamespace, string expectedName) =>
-        metadata.StringComparer.Equals(type.Namespace, expectedNamespace) && metadata.StringComparer.Equals(type.Name, expectedName);
-
     private static ServerPluginOperationResult DisabledResult() => new(
         false,
         false,
         GetText("Server plugin hot reload is disabled in config/modules.json."));
 
-    private sealed class StagedPlugin
-    {
-        public StagedPlugin(string path, ServerPluginLoadContext context, IHotReloadableVegaModule module)
-        {
-            Path = System.IO.Path.GetFullPath(path);
-            Context = context;
-            Module = module;
-            Name = module.Descriptor.Name;
-            Version = module.Descriptor.Version;
-            Dependencies = Array.AsReadOnly(module.Descriptor.Dependencies.ToArray());
-        }
-
-        public string Path { get; }
-        public string Name { get; }
-        public string Version { get; }
-        public IReadOnlyList<string> Dependencies { get; }
-        public ServerPluginLoadContext? Context { get; private set; }
-        public IHotReloadableVegaModule? Module { get; private set; }
-
-        public void Detach()
-        {
-            Context = null;
-            Module = null;
-        }
-    }
-
     private sealed class LoadedPlugin
     {
         public LoadedPlugin(StagedPlugin staged, HotModuleRegistrationScope scope)
         {
-            Path = staged.Path;
+            Path = staged.AssemblyPath;
             Name = staged.Name;
             Version = staged.Version;
             Dependencies = staged.Dependencies;

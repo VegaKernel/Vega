@@ -21,8 +21,13 @@ public sealed class PluginCommandChatPolicyTests
         var command = new ProbeCommand("probe");
         var commands = new CommandDispatcher([command]);
         var principal = new Principal(player);
-        await using var scope = new HotModuleRegistrationScope(commands, new Logger(), "Policy.Commands", Path.GetTempPath(),
-            playerDirectory: players, activityWorldId: player.WorldId);
+        await using var scope = new HotModuleRegistrationScope(
+            new(commands, new Logger())
+            {
+                Players = new(Directory: players),
+                World = new(Id: player.WorldId)
+            },
+            new("Policy.Commands", Path.GetTempPath()));
         Assert.That(scope.Activity.PlayerCommandPolicyAvailable, Is.True);
         Assert.That(scope.Commands.CatalogAvailable, Is.True);
         scope.Commands.Register(new ProbeCommand("pluginprobe"));
@@ -59,8 +64,13 @@ public sealed class PluginCommandChatPolicyTests
         Assert.That(observed, Has.Count.EqualTo(1));
 
         // A pre-handler cannot make an earlier permission check survive revocation.
-        await using var revokingScope = new HotModuleRegistrationScope(commands, new Logger(), "Policy.Revocation", Path.GetTempPath(),
-            playerDirectory: players, activityWorldId: player.WorldId);
+        await using var revokingScope = new HotModuleRegistrationScope(
+            new(commands, new Logger())
+            {
+                Players = new(Directory: players),
+                World = new(Id: player.WorldId)
+            },
+            new("Policy.Revocation", Path.GetTempPath()));
         revokingScope.Activity.BeforePlayerCommand(_ => { principal.Authorized = false; return CommandPolicyDecision.Allow; });
         int executions = command.Executions;
         Assert.That((await commands.DispatchAsync(invocation)).ErrorCode, Is.EqualTo("command.permission_denied"));
@@ -73,8 +83,13 @@ public sealed class PluginCommandChatPolicyTests
         PlayerSnapshot player = Player();
         var players = new Players { Current = player };
         var chat = new ChatPipeline(moderation: [new RejectBlocked()]);
-        await using var scope = new HotModuleRegistrationScope(new CommandDispatcher([]), new Logger(), "Policy.Chat", Path.GetTempPath(),
-            playerDirectory: players, activityWorldId: player.WorldId, publicChat: chat);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new Logger())
+            {
+                Players = new(Directory: players),
+                World = new(Id: player.WorldId, Chat: chat)
+            },
+            new("Policy.Chat", Path.GetTempPath()));
         Assert.That(scope.Activity.PublicChatPolicyAvailable, Is.True);
         scope.Activity.BeforePublicChat(value => value.Content == "fault" ? throw new InvalidOperationException("fixture failure") : PublicChatPolicyDecision.Allow);
         scope.Activity.BeforePublicChat(value => value.Content switch

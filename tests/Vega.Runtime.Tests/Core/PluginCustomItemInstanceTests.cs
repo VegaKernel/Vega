@@ -113,8 +113,15 @@ public sealed class PluginCustomItemInstanceTests
     }
 
     private HotModuleRegistrationScope Scope(Sessions host, IPluginDocumentStore storage, string name = "fixture-items") =>
-        new(new CommandDispatcher([]), new NullLogger(), name, root, playerDirectory: host, playerOperations: host,
-            activityWorldId: WorldId.Primary, authentication: host, documentStore: storage);
+        new(
+            new(new CommandDispatcher([]), new NullLogger())
+            {
+                Players = new(Directory: host, Operations: host),
+                World = new(Id: WorldId.Primary),
+                Identity = new(Sessions: host),
+                Extensions = new(Documents: storage)
+            },
+            new(name, root));
 
     private sealed class Sessions : IPlayerDirectory, IPlayerOperations, IPlayerItemDelivery, IPlayerCustomWorldItemDelivery, IPlayerAccountSessionService
     {

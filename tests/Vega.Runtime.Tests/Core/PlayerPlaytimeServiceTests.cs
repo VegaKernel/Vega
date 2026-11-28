@@ -84,8 +84,13 @@ public sealed class PlayerPlaytimeServiceTests
                 await playtime.FlushOnceAsync();
                 Assert.That((await playtime.ReadCurrentAsync(first, default))!.Current, Is.EqualTo(TimeSpan.FromSeconds(10)));
                 var directorySnapshot = new DirectorySnapshot { Player = first };
-                await using (var plugin = new HotModuleRegistrationScope(new CommandDispatcher([]), logger, "playtime-test", directory,
-                    playerDirectory: directorySnapshot, activityWorldId: WorldId.Primary, playtime: playtime))
+                await using (var plugin = new HotModuleRegistrationScope(
+                    new(new CommandDispatcher([]), logger)
+                    {
+                        Players = new(Directory: directorySnapshot),
+                        World = new(Id: WorldId.Primary, Playtime: playtime)
+                    },
+                    new("playtime-test", directory)))
                 {
                     Assert.That(plugin.Statistics.IsAvailable, Is.True);
                     Assert.That((await plugin.Statistics.ReadPlaytimeAsync(first))!.Current, Is.EqualTo(TimeSpan.FromSeconds(10)));
@@ -144,8 +149,13 @@ public sealed class PlayerPlaytimeServiceTests
             { SessionId = PlayerSessionId.New(), WorldId = WorldId.Primary };
             var directory = new DirectorySnapshot { Player = player };
             var blocking = new BlockingReader();
-            var scope = new HotModuleRegistrationScope(new CommandDispatcher([]), new QuietLogger(), "stats-test", root,
-                playerDirectory: directory, activityWorldId: WorldId.Primary, playtime: blocking);
+            var scope = new HotModuleRegistrationScope(
+                new(new CommandDispatcher([]), new QuietLogger())
+                {
+                    Players = new(Directory: directory),
+                    World = new(Id: WorldId.Primary, Playtime: blocking)
+                },
+                new("stats-test", root));
             var query = scope.Statistics.ReadPlaytimeAsync(player).AsTask();
             await blocking.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
             directory.Player = player with { SessionId = PlayerSessionId.New() };

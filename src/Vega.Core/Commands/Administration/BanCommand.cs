@@ -46,40 +46,31 @@ public sealed class BanCommand(
         }
 
         string action = invocation.Arguments[0].ToLowerInvariant();
-        if (action == "add")
+        return action switch
         {
-            return await AddTypedAsync(invocation, cancellationToken).ConfigureAwait(false);
-        }
+            "add" => await AddTypedAsync(invocation, cancellationToken).ConfigureAwait(false),
+            "list" => List(invocation),
+            "show" or "details" => Show(invocation),
+            "revoke" or "remove" or "del" => await RevokeAsync(
+                invocation with { Arguments = invocation.Arguments.Skip(1).ToArray() }, cancellationToken).ConfigureAwait(false),
+            "help" or "identifiers" or "examples" when invocation.Arguments.Count == 1 => Help(action),
+            _ => await BanOnlinePlayerAsync(invocation, cancellationToken).ConfigureAwait(false)
+        };
+    }
 
-        if (action == "list")
+    private CommandExecutionResult Help(string topic)
+    {
+        string text = topic switch
         {
-            return List(invocation);
-        }
+            "identifiers" => GetText("Ban subject types: name, account, uuid, ip, cidr."),
+            "examples" => "ban add name ExamplePlayer 2h reason | ban list | ban del <id>",
+            _ => Descriptor.Syntax
+        };
+        return CommandExecutionResult.WithMessages(MessageDescriptor.Info("command.ban.help", text).WithDefaultText("{0}"));
+    }
 
-        if (action is "show" or "details")
-        {
-            return Show(invocation);
-        }
-
-        if (action is "revoke" or "remove" or "del")
-        {
-            return await RevokeAsync(invocation with
-            {
-                Arguments = invocation.Arguments.Skip(1).ToArray()
-            }, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (invocation.Arguments.Count == 1 && (action is "help" or "identifiers" or "examples"))
-        {
-            string text = action switch
-            {
-                "identifiers" => GetText("Ban subject types: name, account, uuid, ip, cidr."),
-                "examples" => "ban add name ExamplePlayer 2h reason | ban list | ban del <id>",
-                _ => Descriptor.Syntax
-            };
-            return CommandExecutionResult.WithMessages(MessageDescriptor.Info("command.ban.help", text).WithDefaultText("{0}"));
-        }
-
+    private async ValueTask<CommandExecutionResult> BanOnlinePlayerAsync(CommandInvocation invocation, CancellationToken cancellationToken)
+    {
         IReadOnlyList<PlayerSnapshot> matches = FindPlayers(invocation.Arguments[0], invocation.WorldId);
         if (matches.Count == 0)
         {
@@ -131,18 +122,12 @@ public sealed class BanCommand(
         PlayerOperationResult kick = await playerOperations
             .KickAsync(target, GetText($"Banned: {reason}"), cancellationToken)
             .ConfigureAwait(false);
-        if (!kick.IsSuccess)
-        {
-            return CommandExecutionResult.WithMessages(
-                MessageDescriptor.Success("command.ban.applied", target.Name, reason)
-                    .WithDefaultText("Banned {0} for '{1}'."),
-                MessageDescriptor.Warning("command.ban.kick-failed", target.Name)
-                    .WithDefaultText("The ban was saved, but {0} could not be disconnected immediately."));
-        }
-
-        return CommandExecutionResult.WithMessages(
-            MessageDescriptor.Success("command.ban.applied", target.Name, reason)
-                .WithDefaultText("Banned {0} for '{1}'."));
+        var appliedMessage = MessageDescriptor.Success("command.ban.applied", target.Name, reason)
+            .WithDefaultText("Banned {0} for '{1}'.");
+        return kick.IsSuccess
+            ? CommandExecutionResult.WithMessages(appliedMessage)
+            : CommandExecutionResult.WithMessages(appliedMessage, MessageDescriptor.Warning("command.ban.kick-failed", target.Name)
+                .WithDefaultText("The ban was saved, but {0} could not be disconnected immediately."));
     }
 
     private async ValueTask<CommandExecutionResult> ExecuteBanToolsAsync(CommandInvocation invocation, CancellationToken token)

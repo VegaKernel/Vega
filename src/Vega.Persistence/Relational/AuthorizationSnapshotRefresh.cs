@@ -11,7 +11,8 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
 
     public AuthorizationSnapshotRefresh(IVegaDatabase database)
     {
-        var groups = (RelationalIdentityService)database.Authorization;
+        var accounts = (RelationalAccountService)database.Accounts;
+        var groups = (RelationalGroupService)database.Authorization;
         var leases = (RelationalRoleLeaseService)database.RoleLeases;
         groups.BackgroundPermissionReads = true;
         leases.BackgroundPermissionReads = true;
@@ -23,6 +24,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
                 if (!database.IsReady) continue;
                 try
                 {
+                    accounts.RefreshOnlineAccounts();
                     groups.RefreshPermissionGroups();
                     leases.RefreshCache();
                 }

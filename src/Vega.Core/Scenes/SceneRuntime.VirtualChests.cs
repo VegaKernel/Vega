@@ -9,7 +9,6 @@ public sealed partial class SceneRuntime : IVirtualChestTransferAuthority
 {
     private const int MaximumVirtualObjectsPerOverlay = 256;
     private const double VirtualObjectReachPixels = 8 * 16;
-    private static readonly TimeSpan VirtualInteractionLifetime = TimeSpan.FromSeconds(5);
     // Latest intent per exact live player slot; never a growing packet/event queue.
     private readonly Dictionary<(WorldId World, PlayerId Player), SceneVirtualChestOpenRequest> pendingVirtualChestOpens = [];
     public bool SupportsVirtualChests => true;
@@ -237,8 +236,7 @@ public sealed partial class SceneRuntime : IVirtualChestTransferAuthority
             // Allocate and validate all scene state before the non-throwing native assignment.
             // No tile redraw is required for a logical item movement.
             commitInventory();
-            scene.Overlays[current.OverlayId] = next;
-            Volatile.Write(ref lookup, null);
+            ReplaceOverlay(scene, previous.Definition, next);
             return true;
         }
     }

@@ -68,7 +68,7 @@ public sealed partial class TerrariaPlayerBoundary
 
 	public bool TryGetItemType(PlayerId player, int slot, out int type)
 	{
-		if (TryGetActivePlayer(player, out var live) && (uint)slot < (uint)live.inventory.Length)
+		if (TerrariaPlayerDirectory.TryGetActivePlayer(player, out var live) && (uint)slot < (uint)live.inventory.Length)
 		{
 			type = live.inventory[slot].type;
 			return true;

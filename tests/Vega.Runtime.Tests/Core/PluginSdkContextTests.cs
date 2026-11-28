@@ -32,10 +32,10 @@ public sealed class PluginSdkContextTests
         var language = new Vega.Core.Localization.LocalizationService("ru-RU");
         var greeting = new Vega.LocalizedGreeting.GreetingPlugin();
         var other = new SecondGreeting();
-        await using var first = new HotModuleRegistrationScope(commands, new RecordingLogger(), greeting.Descriptor.Name,
-            Path.GetTempPath(), localization: language);
-        await using var second = new HotModuleRegistrationScope(commands, new RecordingLogger(), other.Descriptor.Name,
-            Path.GetTempPath(), localization: language);
+        var host = new ServerPluginHostServices(commands, new RecordingLogger()) { Localization = language };
+        await using var first = new HotModuleRegistrationScope(host, new(greeting.Descriptor.Name, Path.GetTempPath()));
+        await using var second = new HotModuleRegistrationScope(host, new(other.Descriptor.Name, Path.GetTempPath()));
+        Assert.That(second.ActivationId, Is.Not.EqualTo(first.ActivationId));
         await first.StartModule(greeting);
         await second.StartModule(other);
         async Task<MessageDescriptor> Reply(string command) =>
@@ -64,9 +64,14 @@ public sealed class PluginSdkContextTests
         var players = new RecordingPlayers { Current = sender };
         var pipeline = new Vega.Core.Messaging.ChatPipeline();
         var language = new Vega.Core.Localization.LocalizationService("en-US");
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Translator",
-            Path.GetTempPath(), players, players, gameThread: new ImmediateDispatcher(), activityWorldId: world,
-            publicChat: pipeline, localization: language);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(Directory: players, Messenger: players, GameThread: new ImmediateDispatcher()),
+                World = new(Id: world, Chat: pipeline),
+                Localization = language
+            },
+            new("Translator", Path.GetTempPath()));
         await using (scope)
         {
             scope.Localization.Register("fr-FR", new Dictionary<string, string> { ["ready"] = "Bonjour {0}" });
@@ -91,8 +96,9 @@ public sealed class PluginSdkContextTests
     public async Task OperatorWindowBelongsToOnePluginActivation()
     {
         var registry = new PluginWindowRegistry();
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Arena",
-            Path.GetTempPath(), windows: registry);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger()) { Extensions = new(Windows: registry) },
+            new("Arena", Path.GetTempPath()));
         var buttons = new[] { new OperatorPageCommand("Status", "arena status") };
         var window = scope.Windows.Register("round", "Round", buttons);
         window.SetText("Round 2");
@@ -114,7 +120,13 @@ public sealed class PluginSdkContextTests
         { SessionId = PlayerSessionId.New(), WorldId = world };
         var directory = new RecordingPlayers { Current = player };
         var commands = new CommandDispatcher([]);
-        var scope = new HotModuleRegistrationScope(commands, new RecordingLogger(), "Plugin.Convenience", Path.GetTempPath(), playerDirectory: directory, activityWorldId: world);
+        var scope = new HotModuleRegistrationScope(
+            new(commands, new RecordingLogger())
+            {
+                Players = new(Directory: directory),
+                World = new(Id: world)
+            },
+            new("Plugin.Convenience", Path.GetTempPath()));
         scope.Commands.Register("hello", "fixture.hello", invocation => scope.Players.TryGetCommandPlayer(invocation, out var current)
             ? PluginReply.Success($"Hello, {current.Name}!") : PluginReply.Error("fixture.stale", "Player is no longer connected."), aliases: ["hi"], allowServer: false);
         var invocation = new CommandInvocation("hi", [], new ActivityPrincipal(player.Id, player.SessionId!.Value), Output.Instance) { WorldId = world };
@@ -133,8 +145,9 @@ public sealed class PluginSdkContextTests
     {
         var registry = new RecordingCommandRegistry();
         var players = new RecordingPlayers();
-        await using var scope = new HotModuleRegistrationScope(registry, new RecordingLogger(), "Plugin.Retiring",
-            Path.GetTempPath(), playerLifecycle: players);
+        await using var scope = new HotModuleRegistrationScope(
+            new(registry, new RecordingLogger()) { Players = new(Lifecycle: players) },
+            new("Plugin.Retiring", Path.GetTempPath()));
         if (disposed) await scope.DisposeAsync();
         else await scope.DrainForRetirementAsync(CancellationToken.None);
 
@@ -153,8 +166,9 @@ public sealed class PluginSdkContextTests
     {
         var world = new WorldId("warp-test");
         var reader = new WarpReadFixture();
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Plugin.Warps",
-            Path.GetTempPath(), activityWorldId: world, warps: reader);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger()) { World = new(Id: world, Warps: reader) },
+            new("Plugin.Warps", Path.GetTempPath()));
         var catalog = new WorldWarpCatalogSnapshot(world, Guid.NewGuid(), [new("Home", new(10, 20))]);
         Assert.That(scope.Warps.IsAvailable, Is.True);
         reader.Immediate = catalog with { WorldId = new("foreign") };
@@ -200,8 +214,13 @@ public sealed class PluginSdkContextTests
             { WorldId = world, SessionId = PlayerSessionId.New() };
         var players = new RecordingPlayers { Current = original };
         var native = new PlayerActionsFixture(players);
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Plugin.Actions",
-            Path.GetTempPath(), playerDirectory: players, playerOperations: native, activityWorldId: world);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(Directory: players, Operations: native),
+                World = new(Id: world)
+            },
+            new("Plugin.Actions", Path.GetTempPath()));
         IVegaPluginContext context = scope;
         IPluginPlayerActions actions = context.Players.Actions;
         try
@@ -260,10 +279,20 @@ public sealed class PluginSdkContextTests
         { WorldId = world, SessionId = PlayerSessionId.New() };
         var players = new RecordingPlayers { Current = player };
         var native = new PlayerActionsFixture(players);
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Plugin.Recipes",
-            Path.GetTempPath(), playerDirectory: players, playerOperations: native, activityWorldId: world);
-        await using var other = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Plugin.OtherRecipes",
-            Path.GetTempPath(), playerDirectory: players, playerOperations: native, activityWorldId: world);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(Directory: players, Operations: native),
+                World = new(Id: world)
+            },
+            new("Plugin.Recipes", Path.GetTempPath()));
+        await using var other = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(Directory: players, Operations: native),
+                World = new(Id: world)
+            },
+            new("Plugin.OtherRecipes", Path.GetTempPath()));
         IPluginCustomItems recipes = scope.Players.Actions.CustomItems;
         try
         {
@@ -310,8 +339,13 @@ public sealed class PluginSdkContextTests
             { WorldId = world, SessionId = PlayerSessionId.New() };
         var players = new RecordingPlayers { Current = player };
         var native = new PlayerActionsFixture(players);
-        await using var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Plugin.WorldStats",
-            Path.GetTempPath(), playerDirectory: players, playerOperations: native, activityWorldId: world);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(Directory: players, Operations: native),
+                World = new(Id: world)
+            },
+            new("Plugin.WorldStats", Path.GetTempPath()));
         var recipes = scope.Players.Actions.CustomItems;
         Assert.That(recipes.SupportsWorldItemStats, Is.True);
         Assert.Throws<ArgumentException>(() => recipes.Register(new("bad", 24) { WorldStats = new() { UseTime = 0 } }));
@@ -337,8 +371,12 @@ public sealed class PluginSdkContextTests
         var player = new PlayerSnapshot(new(1), "fixture", false, 100, 100, 20, 20, new(0, 0), false, 0)
             { SessionId = PlayerSessionId.New() };
         players.Current = player;
-        await using var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Plugin.NoActions",
-            Path.GetTempPath(), playerDirectory: players, playerOperations: players);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(Directory: players, Operations: players)
+            },
+            new("Plugin.NoActions", Path.GetTempPath()));
         var actions = scope.Players.Actions;
         Assert.That(actions.VitalsAvailable || actions.ItemDeliveryAvailable, Is.False);
         Assert.That((await actions.HealAsync(player, 1)).Status, Is.EqualTo(PlayerOperationStatus.DispatcherUnavailable));
@@ -389,8 +427,13 @@ public sealed class PluginSdkContextTests
         var handler = new DeferredCommand();
         var commands = new CommandDispatcher([handler]);
         var dispatcher = new QueuedDispatcher();
-        await using var scope = new HotModuleRegistrationScope(commands, new RecordingLogger(), "Plugin.CommandActivity",
-            Path.GetTempPath(), gameThread: dispatcher, activityWorldId: world);
+        await using var scope = new HotModuleRegistrationScope(
+            new(commands, new RecordingLogger())
+            {
+                Players = new(GameThread: dispatcher),
+                World = new(Id: world)
+            },
+            new("Plugin.CommandActivity", Path.GetTempPath()));
         Assert.That(scope.Activity.CommandCompletionAvailable, Is.True);
         var observed = new List<CommandCompletedObservation>();
         scope.Activity.OnCommandCompleted(observed.Add);
@@ -441,9 +484,14 @@ public sealed class PluginSdkContextTests
         var auth = new ActivityAuth();
         var chat = new ActivityChat();
         var dispatcher = new QueuedDispatcher();
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Plugin.Activity",
-            Path.GetTempPath(), playerDirectory: players, gameThread: dispatcher, activityWorldId: world,
-            authentication: auth, publicChat: chat);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(Directory: players, GameThread: dispatcher),
+                World = new(Id: world, Chat: chat),
+                Identity = new(Sessions: auth)
+            },
+            new("Plugin.Activity", Path.GetTempPath()));
         IVegaPluginContext plugin = scope;
         Assert.That(plugin.Activity.AuthenticationAvailable, Is.True);
         Assert.That(plugin.Activity.PublicChatAvailable, Is.True);
@@ -531,8 +579,9 @@ public sealed class PluginSdkContextTests
                 { SessionId = PlayerSessionId.New() }
         };
         var logger = new RecordingLogger();
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), logger, "Plugin.Resources",
-            Path.GetTempPath(), playerDirectory: players, playerLifecycle: players);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), logger) { Players = new(Directory: players, Lifecycle: players) },
+            new("Plugin.Resources", Path.GetTempPath()));
         IVegaPluginContext plugin = scope;
         int entered = 0, closing = 0;
         plugin.Players.OnEnteredWorld(player => { Assert.That(player.SessionId, Is.EqualTo(players.Current!.SessionId)); entered++; });
@@ -568,8 +617,9 @@ public sealed class PluginSdkContextTests
             RemoteEndpoint = "192.0.2.1", Platform = ClientPlatformInfo.Unknown
         };
         var players = new RecordingPlayers { Current = player };
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Plugin.Platform",
-            Path.GetTempPath(), playerDirectory: players);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger()) { Players = new(Directory: players) },
+            new("Plugin.Platform", Path.GetTempPath()));
         IVegaPluginContext plugin = scope;
         try
         {
@@ -597,8 +647,12 @@ public sealed class PluginSdkContextTests
         var first = new PlayerSnapshot(new(1), "Viewer", false, 100, 100, 20, 20, new(0, 0), false, 0)
         { SessionId = PlayerSessionId.New() };
         players.Current = first;
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Plugin.SessionMessages",
-            Path.GetTempPath(), players, players);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(Directory: players, Messenger: players)
+            },
+            new("Plugin.SessionMessages", Path.GetTempPath()));
         IVegaPluginContext plugin = scope;
         try
         {
@@ -627,15 +681,11 @@ public sealed class PluginSdkContextTests
         var players = new RecordingPlayers();
         var dispatcher = new ImmediateDispatcher();
         var scope = new HotModuleRegistrationScope(
-            commands,
-            new RecordingLogger(),
-            "Vega.Test.PluginSdk",
-            dataDirectory,
-            players,
-            players,
-            players,
-            players,
-            dispatcher);
+            new(commands, new RecordingLogger())
+            {
+                Players = new(Directory: players, Messenger: players, Operations: players, Lifecycle: players, GameThread: dispatcher)
+            },
+            new("Vega.Test.PluginSdk", dataDirectory));
         IVegaPluginContext plugin = scope;
         var joins = 0;
         var leaves = 0;
@@ -701,15 +751,11 @@ public sealed class PluginSdkContextTests
         var dispatcher = new ImmediateDispatcher();
         var logger = new RecordingLogger();
         var scope = new HotModuleRegistrationScope(
-            commands,
-            logger,
-            "Vega.Test.FaultyPlugin",
-            dataDirectory,
-            players,
-            players,
-            players,
-            players,
-            dispatcher);
+            new(commands, logger)
+            {
+                Players = new(Directory: players, Messenger: players, Operations: players, Lifecycle: players, GameThread: dispatcher)
+            },
+            new("Vega.Test.FaultyPlugin", dataDirectory));
         IVegaPluginContext plugin = scope;
 
         plugin.Commands.Register(new ThrowingCommand());
@@ -793,8 +839,9 @@ public sealed class PluginSdkContextTests
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-config-guard-" + Guid.NewGuid().ToString("N"));
         string plugin = "Vega.Test.ConfigGuard." + Guid.NewGuid().ToString("N");
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), plugin, root,
-            pluginConfigurationRoot: root, faultThreshold: 2);
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger()),
+            new(plugin, root) { ConfigurationRoot = root, FaultThreshold = 2 });
         try
         {
             var config = scope.Configuration.Use("settings.json", () => 1,
@@ -817,8 +864,12 @@ public sealed class PluginSdkContextTests
     public async Task CompletedPluginIoIsNotRetainedAndUnloadStillWaitsForActiveWork()
     {
         string dataDirectory = Path.Combine(Path.GetTempPath(), "vega-plugin-task-tests", Guid.NewGuid().ToString("N"));
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(),
-            "Vega.Test.TaskLifetime", dataDirectory, gameThread: new ImmediateDispatcher());
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(GameThread: new ImmediateDispatcher())
+            },
+            new("Vega.Test.TaskLifetime", dataDirectory));
         var io = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         int applied = 0;
 
@@ -847,8 +898,12 @@ public sealed class PluginSdkContextTests
     public async Task CompletedFaultedTaskRemainsVisibleToUnload()
     {
         string dataDirectory = Path.Combine(Path.GetTempPath(), "vega-plugin-task-fault-tests", Guid.NewGuid().ToString("N"));
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new FaultingIoLogger(),
-            "Vega.Test.TaskFault", dataDirectory, gameThread: new ImmediateDispatcher());
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new FaultingIoLogger())
+            {
+                Players = new(GameThread: new ImmediateDispatcher())
+            },
+            new("Vega.Test.TaskFault", dataDirectory));
         // Plugin operation exceptions are normally logged inside the task. A logging fault is
         // an example of the remaining task fault that existing unload aggregation must retain.
         scope.Tasks.RunIo("fault", _ => ValueTask.FromException<int>(new InvalidOperationException("io")), _ => { });
@@ -862,8 +917,12 @@ public sealed class PluginSdkContextTests
     public async Task CpuLaneBoundsWorkAndNeverRunsComputeInlineWithScheduling()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-plugin-cpu-tests", Guid.NewGuid().ToString("N"));
-        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(),
-            "Vega.Test.CpuLane", root, gameThread: new ImmediateDispatcher());
+        var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(GameThread: new ImmediateDispatcher())
+            },
+            new("Vega.Test.CpuLane", root));
         using var ready = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         int workerThread = 0, applied = 0;

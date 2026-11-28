@@ -110,7 +110,7 @@ internal sealed partial class NativeGameplayEventHooks
         if (before is not { SessionId: { } session }) return result;
         try
         {
-            if (observeMiss && result == 0 && ExactPlayer(victim)?.SessionId == session) players?.ObserveBlockedGodModeHurt(victim);
+            if (observeMiss && result == 0 && ExactPlayer(victim)?.SessionId == session) players?.GodMode.ObserveBlockedHurt(victim);
             if (!observeHurt || !double.IsFinite(result) || result <= 0) return result;
             // A native call may close or replace a slot; no stale victim/attacker session may be published.
             if (ExactPlayer(victim)?.SessionId != session || !IsHurtObserved()) return result;

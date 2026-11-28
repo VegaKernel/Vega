@@ -34,8 +34,13 @@ public sealed class PluginRegionMutationTests
             var logger = new Logger();
             using var observations = new RegionObservations(database.Regions, players, events, world, dispatcher, logger);
             VegaPluginRuntime.Configure(new(world, new EnvironmentFixture(), null, null, null, null, null, Regions: database.Regions));
-            await using var scope = new HotModuleRegistrationScope(new Registry(), logger, "Plugin.RegionFixture", root,
-                gameThread: dispatcher, worldEvents: events, activityWorldId: world);
+            await using var scope = new HotModuleRegistrationScope(
+                new(new Registry(), logger)
+                {
+                    Players = new(GameThread: dispatcher),
+                    World = new(Id: world, Events: events)
+                },
+                new("Plugin.RegionFixture", root));
             var plugin = (IVegaPluginContext)scope;
             var regions = plugin.World.Regions;
             var changes = new List<RegionChangedEvent>();
@@ -96,8 +101,9 @@ public sealed class PluginRegionMutationTests
             var players = new Players();
             var logger = new Logger();
             using var observations = new RegionObservations(database.Regions, players, events, world, dispatcher, logger);
-            await using var scope = new HotModuleRegistrationScope(new Registry(), logger, "Plugin.MembershipFixture", root,
-                worldEvents: events, activityWorldId: world);
+            await using var scope = new HotModuleRegistrationScope(
+                new(new Registry(), logger) { World = new(Id: world, Events: events) },
+                new("Plugin.MembershipFixture", root));
             var plugin = (IVegaPluginContext)scope;
             var entered = new List<RegionEnteredEvent>();
             var left = new List<RegionLeftEvent>();
@@ -172,7 +178,9 @@ public sealed class PluginRegionMutationTests
             }
             global::Terraria.Main.tile = Load();
             VegaPluginRuntime.Configure(new(world, null, service, null, null, null, null));
-            await using var scope = new HotModuleRegistrationScope(new Registry(), new Logger(), "Plugin.History", Path.GetTempPath());
+            await using var scope = new HotModuleRegistrationScope(
+                new(new Registry(), new Logger()),
+                new("Plugin.History", Path.GetTempPath()));
             var api = ((IVegaPluginContext)scope).World.Tiles;
             var bounds = new SceneBounds(1, 1, 3, 1);
             var first = (await api.CaptureAsync(bounds))!;
@@ -229,7 +237,9 @@ public sealed class PluginRegionMutationTests
             global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = 4;
             global::Terraria.Main.netMode = 0;
             VegaPluginRuntime.Configure(new(world, null, tiles, null, null, null, null));
-            await using var scope = new HotModuleRegistrationScope(new Registry(), new Logger(), "Plugin.TileFixture", Path.GetTempPath());
+            await using var scope = new HotModuleRegistrationScope(
+                new(new Registry(), new Logger()),
+                new("Plugin.TileFixture", Path.GetTempPath()));
             var api = ((IVegaPluginContext)scope).World.Tiles;
             var bounds = new SceneBounds(1, 1, 2, 2);
             var original = (await api.CaptureAsync(bounds))!;

@@ -30,12 +30,14 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
             throw new InvalidOperationException(
                 GetText($"Cannot determine the database directory for '{options.DatabasePath}'."));
         GlobalBans = new SqliteGlobalBanReplica(connections, EnsureReady);
-        var identities = new RelationalIdentityService(
+        var identityStore = new RelationalIdentityStore(
             connections.Open,
             async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false),
             EnsureReady);
-        Accounts = identities;
-        Authorization = identities;
+        var accounts = new RelationalAccountService(identityStore);
+        var groups = new RelationalGroupService(identityStore, accounts);
+        Accounts = accounts;
+        Authorization = groups;
         RoleLeases = new RelationalRoleLeaseService(
             connections.Open,
             async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false),
@@ -48,8 +50,8 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
             connections.Open,
             async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false),
             EnsureReady);
-        identities.RegionGroupRenamed += ((RelationalRegionService)Regions).OnGroupRenamed;
-        identities.LeaseGroupRenamed += ((RelationalRoleLeaseService)RoleLeases).OnGroupRenamed;
+        groups.RegionGroupRenamed += ((RelationalRegionService)Regions).OnGroupRenamed;
+        groups.LeaseGroupRenamed += ((RelationalRoleLeaseService)RoleLeases).OnGroupRenamed;
         Playtime = new RelationalPlaytimeStore(
             async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false), EnsureReady);
         Homes = new RelationalHomeStore(async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false), EnsureReady);
@@ -163,7 +165,8 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
                 .InitializeAsync(connections, cancellationToken)
                 .ConfigureAwait(false);
             Volatile.Write(ref schemaVersion, version);
-            ((RelationalIdentityService)Authorization).RefreshPermissionGroups();
+            ((RelationalAccountService)Accounts).RefreshOnlineAccounts();
+            ((RelationalGroupService)Authorization).RefreshPermissionGroups();
             RoleLeases.SnapshotActive(DateTimeOffset.UtcNow);
             Mutes.SnapshotActive(DateTimeOffset.UtcNow);
             Regions.SnapshotRegions(WorldId.Primary);

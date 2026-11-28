@@ -7,50 +7,80 @@ namespace Vega.PluginSdk;
 /// <summary>Plugin-owned, world-local FakeProvider-style tile and visibility capabilities.</summary>
 public interface IPluginFakeProvider
 {
+    /// <summary>Reports whether this world can host plugin-owned tile overlays.</summary>
     bool IsAvailable { get; }
+    /// <summary>Reports whether providers can register virtual chests.</summary>
     bool SupportsVirtualChests => false;
+    /// <summary>Reports whether items can be transferred between a virtual chest and native inventory.</summary>
     bool SupportsVirtualChestTransfers => false;
+    /// <summary>Reports whether the host can manage the stock chest interface for virtual chests.</summary>
     bool SupportsManagedVirtualChestGui => false;
+    /// <summary>Reports whether the host can coordinate player inventory transfers for virtual displays.</summary>
     bool SupportsManagedDisplayInteractions => false;
+    /// <summary>Reports whether providers can create virtual signs.</summary>
     bool SupportsVirtualSigns => false;
+    /// <summary>Reports whether virtual signs can receive edit requests.</summary>
     bool SupportsVirtualSignEdits => false;
+    /// <summary>Reports whether the host can open the native sign interface for a virtual sign.</summary>
     bool SupportsVirtualSignUi => false;
+    /// <summary>Reports whether providers can register virtual item frames.</summary>
     bool SupportsVirtualItemFrames => false;
+    /// <summary>Reports whether providers can register virtual equipment displays.</summary>
     bool SupportsVirtualDisplays => false;
+    /// <summary>Reports whether overlays can receive switch presses at registered tiles.</summary>
     bool SupportsVirtualButtons => false;
+    /// <summary>Reports whether overlays can receive drag gestures in registered rectangles.</summary>
     bool SupportsVirtualGestures => false;
+    /// <summary>Creates a tile overlay visible to all observers in the hosted world.</summary>
     IPluginTileProvider CreateGlobal(string name, SceneBounds bounds, SceneTileArea tiles, int layer = 0);
+    /// <summary>Creates an overlay visible to the supplied player sessions.</summary>
     IPluginTileProvider CreatePersonal(string name, SceneBounds bounds, SceneTileArea tiles,
         IEnumerable<SceneSessionObserver> observers, int layer = 0);
+    /// <summary>Creates a personal overlay and selects whether observers see air outside its bounds.</summary>
     IPluginTileProvider CreatePersonal(string name, SceneBounds bounds, SceneTileArea tiles,
         IEnumerable<SceneSessionObserver> observers, bool fillOutsideWithAir, int layer = 0) =>
         fillOutsideWithAir ? throw new NotSupportedException("Personal air backgrounds are unavailable.")
             : CreatePersonal(name, bounds, tiles, observers, layer);
+    /// <summary>Creates a layer that restricts assigned entities to the supplied observer sessions.</summary>
     IPluginVisibilityLayer CreateVisibilityLayer(string name, IEnumerable<SceneSessionObserver> observers);
 }
 
 /// <summary>A provider lease; disposal restores canonical tiles and is automatic on plugin unload.</summary>
 public interface IPluginTileProvider : IDisposable
 {
+    /// <summary>Gets the identifier of this tile overlay.</summary>
     OverlayId Id { get; }
     /// <summary>Requested provider definition; disconnected observers never match the live runtime.</summary>
     SceneOverlayDefinition Definition { get; }
+    /// <summary>Moves the overlay by the specified horizontal and vertical tile offsets.</summary>
     void Move(int dx, int dy);
+    /// <summary>Replaces the overlay bounds and tile contents together.</summary>
     void Replace(SceneBounds bounds, SceneTileArea tiles);
+    /// <summary>Changes the overlay's stacking order.</summary>
     void SetLayer(int layer);
+    /// <summary>Raises the overlay above the other layers.</summary>
     void SetTop();
+    /// <summary>Shows or hides the overlay while retaining its definition.</summary>
     void SetEnabled(bool enabled);
+    /// <summary>Controls whether personal observers see air outside the overlay.</summary>
     void SetFillOutsideWithAir(bool enabled) => throw new NotSupportedException("Personal air backgrounds are unavailable.");
+    /// <summary>Replaces the set of player sessions observing this provider.</summary>
     void SetObservers(IEnumerable<SceneSessionObserver> observers);
+    /// <summary>Requests a redraw of the provider's current tile contents.</summary>
     void Draw();
+    /// <summary>Creates a virtual chest at provider-local tile coordinates with the supplied name and contents.</summary>
     IPluginVirtualChest CreateVirtualChest(int localX, int localY, string name, IReadOnlyList<ChestItemSnapshot> items) =>
         throw new NotSupportedException("Virtual chests are unavailable.");
+    /// <summary>Creates a read-only virtual sign at provider-local tile coordinates.</summary>
     IPluginVirtualSign CreateVirtualSign(int localX, int localY, string text) =>
         throw new NotSupportedException("Virtual signs are unavailable.");
+    /// <summary>Creates a virtual sign and selects whether player edit requests are accepted.</summary>
     IPluginVirtualSign CreateVirtualSign(int localX, int localY, string text, bool allowEdits) =>
         allowEdits ? throw new NotSupportedException("Virtual sign edits are unavailable.") : CreateVirtualSign(localX, localY, text);
+    /// <summary>Creates a virtual item frame at provider-local tile coordinates with the given item, stack and prefix.</summary>
     IPluginVirtualItemFrame CreateVirtualItemFrame(int localX, int localY, int itemType, int stack, byte prefix = 0) =>
         throw new NotSupportedException("Virtual item frames are unavailable.");
+    /// <summary>Creates a virtual equipment display at provider-local tile coordinates with item and dye slots.</summary>
     IPluginVirtualDisplay CreateVirtualDisplay(SceneVirtualDisplayKind kind, int localX, int localY,
         IReadOnlyList<SceneDisplayItem> items, IReadOnlyList<SceneDisplayItem> dyes) => throw new NotSupportedException("Virtual displays are unavailable.");
     /// <summary>Opt in to stock switch clicks at provider-local active tiles. Empty targets disable input.</summary>
@@ -66,30 +96,46 @@ public interface IPluginTileProvider : IDisposable
 /// <summary>Logical container owned by its provider. Explicit transfers use native inventory on the game thread.</summary>
 public interface IPluginVirtualChest : IDisposable
 {
+    /// <summary>Gets the identifier of this virtual chest.</summary>
     VirtualChestId Id { get; }
+    /// <summary>Gets the current chest contents and revision.</summary>
     SceneVirtualChestDefinition Definition { get; }
+    /// <summary>Replaces the chest name and contents if its revision matches.</summary>
     bool TryReplace(long expectedRevision, string name, IReadOnlyList<ChestItemSnapshot> items);
+    /// <summary>Consumes the next available request to open this chest.</summary>
     bool TryTakeOpenRequest(out SceneVirtualChestOpenRequest? request);
     /// <summary>Requires a current interaction and the native inventory revision. Invoke on the game thread (Tasks.Post).</summary>
     SceneVirtualChestTransferResult Transfer(SceneVirtualChestTransferRequest request) => new(VirtualChestTransferStatus.Unavailable);
     /// <summary>Opt an exact session into server-managed inventory until disconnect and present its stock chest GUI.</summary>
     bool TryPresentManagedGui(SceneVirtualChestOpenRequest open) => false;
+    /// <summary>Consumes a pending inventory transfer from the managed chest interface.</summary>
     bool TryTakeManagedGuiTransfer(out SceneVirtualChestGuiTransferIntent? intent) { intent = null; return false; }
+    /// <summary>Attempts to commit a pending transfer from the managed chest interface.</summary>
     SceneVirtualChestTransferResult AcceptManagedGuiTransfer(SceneVirtualChestGuiTransferIntent intent) => new(VirtualChestTransferStatus.Unavailable);
+    /// <summary>Rejects a pending transfer from the managed chest interface.</summary>
     bool RejectManagedGuiTransfer(SceneVirtualChestGuiTransferIntent intent) => false;
+    /// <summary>Attempts to close this chest's managed interface for the specified observer session.</summary>
     bool TryCloseManagedGui(SceneSessionObserver observer) => false;
 }
 
 /// <summary>Scoped entity visibility lease. NPC/projectile IDs remain native slot identities.</summary>
 public interface IPluginVisibilityLayer : IDisposable
 {
+    /// <summary>Gets the identifier of this entity visibility layer.</summary>
     VisibilityLayerId Id { get; }
+    /// <summary>Replaces the sessions that may see entities assigned to this layer.</summary>
     void SetObservers(IEnumerable<SceneSessionObserver> observers);
+    /// <summary>Attempts to assign the specified player session to the visibility layer.</summary>
     bool AssignPlayer(SceneSessionObserver player);
+    /// <summary>Removes the specified player session from the layer if present.</summary>
     bool RemovePlayer(SceneSessionObserver player);
+    /// <summary>Assigns the NPC in the specified slot to the visibility layer.</summary>
     void AssignNpc(int slot);
+    /// <summary>Assigns the projectile in the specified slot to the visibility layer.</summary>
     void AssignProjectile(int slot);
+    /// <summary>Removes the NPC slot from this layer if present.</summary>
     bool RemoveNpc(int slot);
+    /// <summary>Removes the projectile slot from this layer if present.</summary>
     bool RemoveProjectile(int slot);
 }
 

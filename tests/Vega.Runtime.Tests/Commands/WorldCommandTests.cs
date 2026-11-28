@@ -72,6 +72,31 @@ public sealed class WorldCommandTests
         Assert.That((await dispatcher.DispatchAsync(call with { Arguments = ["meteor", "off"] })).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
     }
 
+    [TestCase("pumpkin", null, 1)]
+    [TestCase("pumpkin", "12", 12)]
+    [TestCase("pumpkin", "0", null)]
+    [TestCase("pumpkin", "+2", null)]
+    [TestCase("pirates", "2", null)]
+    public async Task InvasionSelectorAcceptsPositiveWavesOnlyForMoonEvents(string selector, string? wave, int? expectedWave)
+    {
+        var world = new RecordingWorld();
+        var dispatcher = new CommandDispatcher([new WorldEventCommand(world)]);
+        var invocation = Invocation("worldevent", "invade") with
+        {
+            Arguments = wave is null ? ["INVADE", selector] : ["INVADE", selector, wave]
+        };
+        var result = await dispatcher.DispatchAsync(invocation);
+        if (expectedWave is null)
+        {
+            Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+            Assert.That(world.Request, Is.Null);
+            return;
+        }
+        Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(NativeWorldEvent.PumpkinMoon, true, Wave: expectedWave)
+            { EndCurrentInvasionIfActive = true }));
+    }
+
     [Test]
     public async Task WorldEventSelectsCorrectPhaseAndRequiresEventPermission()
     {

@@ -8,7 +8,9 @@ namespace Vega.PluginSdk;
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false, Inherited = false)]
 public sealed class VegaPluginApiGenerationAttribute(int generation) : Attribute
 {
+    /// <summary>Identifies the current generation of the plugin SDK contract.</summary>
     public const int Current = 1;
 
+    /// <summary>Gets the API generation declared by the attributed assembly.</summary>
     public int Generation { get; } = generation;
 }

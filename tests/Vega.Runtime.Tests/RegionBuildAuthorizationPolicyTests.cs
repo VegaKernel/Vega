@@ -60,7 +60,9 @@ public sealed class RegionBuildAuthorizationPolicyTests
         var accepted = new List<PlayerTileInteractionAcceptedEvent>();
         using var acceptance = worldEvents.Subscribe<PlayerTileInteractionAcceptedEvent>(accepted.Add);
         bool allow = true;
-        await using var scope = new HotModuleRegistrationScope(new CommandDispatcher([]), new TilePolicyLogger(), "Fixture.RegionPolicy", Path.GetTempPath(), worldEvents: worldEvents);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new TilePolicyLogger()) { World = new(Events: worldEvents) },
+            new("Fixture.RegionPolicy", Path.GetTempPath()));
         scope.WorldEvents.OnTileInteractionRequested(seen.Add);
         scope.WorldEvents.OnPlayerTileChangesCommitted(_ => { });
         scope.WorldEvents.AllowTileInteraction(_ => allow);

@@ -6,10 +6,15 @@ namespace Vega.PluginSdk;
 /// <summary>Opt-in one-shot placement into an empty display, with managed SSC inventory until session disconnect.</summary>
 public interface IPluginManagedDisplayInteraction
 {
+    /// <summary>Attempts to start a managed display interaction for the observed player session.</summary>
     bool TryArmManagedInteraction(PlayerSnapshot player) => false;
+    /// <summary>Consumes a pending item transfer for this display.</summary>
     bool TryTakeManagedTransfer(out SceneManagedDisplayTransferIntent? intent) { intent = null; return false; }
+    /// <summary>Attempts to commit the pending display transfer against the observed inventory.</summary>
     SceneManagedDisplayTransferResult AcceptManagedTransfer(SceneManagedDisplayTransferIntent intent) => new(ManagedDisplayTransferStatus.Unavailable);
+    /// <summary>Rejects the pending display transfer.</summary>
     bool RejectManagedTransfer(SceneManagedDisplayTransferIntent intent) => false;
+    /// <summary>Cancels the managed interaction for the observed player session.</summary>
     bool CancelManagedInteraction(PlayerSnapshot player) => false;
 }
 

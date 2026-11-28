@@ -19,11 +19,12 @@ var handler = new NoOpCommand();
 var joinCount = 0;
 var worldEvents = new WorldGameplayEventHub();
 var scope = new HotModuleRegistrationScope(
-    facadeRegistry,
-    new NullLogger(),
-    "Vega.Benchmarks.PluginSdk",
-    Path.Combine(Path.GetTempPath(), "vega-plugin-sdk-benchmark"),
-    playerLifecycle: facadeLifecycle, worldEvents: worldEvents);
+    new(facadeRegistry, new NullLogger())
+    {
+        Players = new(Lifecycle: facadeLifecycle),
+        World = new(Events: worldEvents)
+    },
+    new("Vega.Benchmarks.PluginSdk", Path.Combine(Path.GetTempPath(), "vega-plugin-sdk-benchmark")));
 IVegaPluginContext plugin = scope;
 using IDisposable directRegistration = directRegistry.Register(handler);
 plugin.Commands.Register(handler);

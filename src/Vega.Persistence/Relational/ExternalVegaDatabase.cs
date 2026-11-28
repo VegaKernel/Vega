@@ -40,12 +40,14 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
             regionSchemaSql,
             moderationSchemaSql);
         GlobalBans = new RelationalGlobalBanReplica(connections, globalBanSql, EnsureReady);
-        var identities = new RelationalIdentityService(
+        var identityStore = new RelationalIdentityStore(
             connections.Open,
             connections.OpenAsync,
             EnsureReady);
-        Accounts = identities;
-        Authorization = identities;
+        var accounts = new RelationalAccountService(identityStore);
+        var groups = new RelationalGroupService(identityStore, accounts);
+        Accounts = accounts;
+        Authorization = groups;
         RoleLeases = new RelationalRoleLeaseService(
             connections.Open,
             connections.OpenAsync,
@@ -58,8 +60,8 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
             connections.Open,
             connections.OpenAsync,
             EnsureReady);
-        identities.RegionGroupRenamed += ((RelationalRegionService)Regions).OnGroupRenamed;
-        identities.LeaseGroupRenamed += ((RelationalRoleLeaseService)RoleLeases).OnGroupRenamed;
+        groups.RegionGroupRenamed += ((RelationalRegionService)Regions).OnGroupRenamed;
+        groups.LeaseGroupRenamed += ((RelationalRoleLeaseService)RoleLeases).OnGroupRenamed;
         Playtime = new RelationalPlaytimeStore(connections.OpenAsync, EnsureReady, relationalProvider == RelationalProvider.MySql);
         Homes = new RelationalHomeStore(connections.OpenAsync, EnsureReady);
         PluginData = new RelationalPluginDocumentStore(connections.OpenAsync, EnsureReady, relationalProvider == RelationalProvider.MySql);
@@ -125,7 +127,8 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
                 .InitializeAsync(cancellationToken)
                 .ConfigureAwait(false);
             Volatile.Write(ref schemaVersion, version);
-            ((RelationalIdentityService)Authorization).RefreshPermissionGroups();
+            ((RelationalAccountService)Accounts).RefreshOnlineAccounts();
+            ((RelationalGroupService)Authorization).RefreshPermissionGroups();
             RoleLeases.SnapshotActive(DateTimeOffset.UtcNow);
             Mutes.SnapshotActive(DateTimeOffset.UtcNow);
             Regions.SnapshotRegions(WorldId.Primary);

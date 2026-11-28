@@ -6,10 +6,15 @@ namespace Vega.PluginSdk;
 /// <summary>Provider-owned logical text with revisioned edits and exact-session read intents.</summary>
 public interface IPluginVirtualSign : IDisposable
 {
+    /// <summary>Gets the identifier of this virtual sign.</summary>
     VirtualSignId Id { get; }
+    /// <summary>Gets the sign text, edit settings and revision.</summary>
     SceneVirtualSignDefinition Definition { get; }
+    /// <summary>Updates the text if the observed sign revision still matches.</summary>
     bool TrySetText(long expectedRevision, string text);
+    /// <summary>Consumes a pending request to read this sign.</summary>
     bool TryTakeReadRequest(out SceneVirtualSignReadRequest? request);
+    /// <summary>Consumes a player's proposed edit to this sign.</summary>
     bool TryTakeEditRequest(out SceneVirtualSignEditRequest? request) { request = null; return false; }
     /// <summary>Accept an opted-in edit after the plugin authorizes the intent. Revalidates the current observer, visibility, reach and revision.</summary>
     bool TryAcceptEdit(SceneVirtualSignEditRequest request) => false;

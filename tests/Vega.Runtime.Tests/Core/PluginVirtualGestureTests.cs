@@ -19,6 +19,40 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class PluginVirtualGestureTests
 {
     [Test]
+    public void IdenticalOverlaysInDifferentScenesRouteGesturesOnlyToTheVisibleRegistration()
+    {
+        var runtime = new SceneRuntime();
+        var world = WorldId.Primary;
+        var now = DateTimeOffset.UtcNow;
+        var opened = new PlayerSessionOpened(PlayerSessionId.New(), new(1), "viewer", now);
+        runtime.OpenSession(world, opened);
+        var player = new PlayerSnapshot(opened.PlayerId, opened.PlayerName, false, 100, 100, 20, 20, new(1600, 1600), false, 0)
+            { WorldId = world, SessionId = opened.SessionId };
+        using var back = runtime.CreateScene(world, "back", "plugin");
+        using var front = runtime.CreateScene(world, "front", "plugin");
+        var id = OverlayId.New();
+        var overlay = new SceneOverlayDefinition(id, "panel", new(100, 100, 2, 2), 1, SceneObserverScope.Global,
+            new SceneTileArea(2, 2, new SceneTile[4]));
+        back.AddOverlay(overlay);
+        front.AddOverlay(overlay);
+        SceneGestureTarget[] targets = [new("button", new(0, 0, 2, 2))];
+        var origin = new WorldTilePosition(100, 100);
+        Assert.That(runtime.SetGestureTargets(back.Id, id, targets), Is.True);
+        Assert.That(runtime.ObserveGesturePosition(player, 1, 1, origin, now), Is.False);
+        Assert.That(runtime.SetGestureTargets(front.Id, id, targets), Is.True);
+        Assert.That(runtime.ObserveGesturePosition(player, 1, 1, origin, now), Is.True);
+        Assert.That(runtime.TryTakeGesture(back.Id, id, out _), Is.False);
+        Assert.That(runtime.TryTakeGesture(front.Id, id, out var input), Is.True);
+        Assert.That(front.UpdateOverlay(id, overlay), Is.True);
+        Assert.That(runtime.IsCurrentGesture(player, input!), Is.True);
+        Assert.That(runtime.SetGestureTargets(front.Id, id, targets), Is.True);
+        Assert.That(runtime.IsCurrentGesture(player, input!), Is.False);
+        Assert.That(front.RemoveOverlay(id), Is.True);
+        Assert.That(runtime.ObserveGesturePosition(player, 1, 2, origin, now), Is.True);
+        Assert.That(runtime.TryTakeGesture(back.Id, id, out _), Is.True);
+    }
+
+    [Test]
     public async Task ReusableWidgetPanelRendersLabelsDispatchesExactInputAndOwnsItsLifetime()
     {
         var world = new WorldId("widgets");
@@ -33,7 +67,9 @@ public sealed class PluginVirtualGestureTests
         VegaPluginRuntime.Configure(new(world, null, null, null, null, scenes, null));
         try
         {
-            await using var scope = new HotModuleRegistrationScope(new Registry(), new Logger(), "WidgetOwner", Path.GetTempPath(), playerDirectory: directory);
+            await using var scope = new HotModuleRegistrationScope(
+                new(new Registry(), new Logger()) { Players = new(Directory: directory) },
+                new("WidgetOwner", Path.GetTempPath()));
             IVegaPluginContext plugin = scope;
             var background = new SceneTile(0, WallType: 4);
             var layout = new TileUiLayout(8, 6, background).Container(new(1, 1, 6, 4), container => container
@@ -97,7 +133,9 @@ public sealed class PluginVirtualGestureTests
         VegaPluginRuntime.Configure(new(world, null, null, null, null, scenes, null));
         try
         {
-            await using var scope = new HotModuleRegistrationScope(new Registry(), new Logger(), "GestureOwner", Path.GetTempPath(), playerDirectory: directory);
+            await using var scope = new HotModuleRegistrationScope(
+                new(new Registry(), new Logger()) { Players = new(Directory: directory) },
+                new("GestureOwner", Path.GetTempPath()));
             var fake = ((IVegaPluginContext)scope).World.FakeProvider;
             var layout = new TileUiLayout(4, 4).Button("action", 1, 3, new(136, Flags: SceneTileFlags.Active))
                 .Gesture("drag", new(0, 0, 4, 4));
@@ -167,6 +205,17 @@ public sealed class PluginVirtualGestureTests
             provider.SetObservers([SceneSessionObserver.From(next)]);
             provider.SetGestureTargets([]);
             Assert.That(Release(policy, player.Id, new(100, 100), new(103, 100)), Is.EqualTo(PacketProcessingDecision.Reject("scene.phantom_interaction")));
+
+            // An in-flight drag survives unload only long enough to consume its own stock wire release.
+            var origin = new WorldTilePosition(provider.Definition.Bounds.X, provider.Definition.Bounds.Y);
+            provider.SetGestureTargets([new("preview", new(0, 0, 4, 4), CaptureOutside: true)]);
+            Assert.That(scenes.ObserveGesturePosition(directory.Player, 4, 14, origin, DateTimeOffset.UtcNow), Is.True);
+            await scope.DisposeAsync();
+            Assert.That(scenes.HasGestureTargets, Is.False);
+            Assert.That(Release(policy, player.Id, origin, outside), Is.EqualTo(PacketProcessingDecision.Reject("scene.phantom_interaction")));
+            Assert.That(Release(policy, player.Id, origin, outside), Is.EqualTo(PacketProcessingDecision.Allow));
+            scenes.TickGestures(directory, directory, DateTimeOffset.UtcNow);
+            Assert.That(scenes.HasPendingGestures, Is.False);
         }
         finally { VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty); }
     }

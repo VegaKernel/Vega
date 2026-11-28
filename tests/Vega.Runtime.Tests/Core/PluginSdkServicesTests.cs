@@ -118,8 +118,10 @@ public sealed class PluginSdkServicesTests
     }
 
     private static HotModuleRegistrationScope Scope(string name, PluginServiceRegistry registry,
-        Vega.Contracts.Modules.IPluginDocumentStore? documents = null) => new(new CommandDispatcher([]), new Logger(), name,
-        Path.GetTempPath(), serviceRegistry: registry, documentStore: documents);
+        Vega.Contracts.Modules.IPluginDocumentStore? documents = null) => new(
+            new(new CommandDispatcher([]), new Logger()) { Extensions = new(Documents: documents) },
+            new(name, Path.GetTempPath()),
+            registry);
 
     [Test]
     public async Task NamedNpcEconomyRetirementNeverFallsBackAndPendingReservationSurvivesReplacement()
@@ -137,7 +139,9 @@ public sealed class PluginSdkServicesTests
             Guid operationId = Guid.NewGuid();
             await router.CreditAsync(scope, grant, Guid.NewGuid());
             Assert.That((await router.ReserveDebitAsync(named, grant, operationId)).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
-            await using (var plugin = new HotModuleRegistrationScope(new CommandDispatcher([]), new Logger(), address.Plugin, root, npcEconomyRegistry: router))
+            await using (var plugin = new HotModuleRegistrationScope(
+                new(new CommandDispatcher([]), new Logger()) { Extensions = new(NpcEconomy: router) },
+                new(address.Plugin, root)))
             {
                 plugin.NpcEconomy.Register(address.Name, address.Version, new FileNpcAccountStore(externalPath));
                 Assert.That(plugin.NpcEconomy.Snapshot().Single(), Is.EqualTo(address));
@@ -146,7 +150,9 @@ public sealed class PluginSdkServicesTests
             }
             Assert.That(await router.FinalizeDebitAsync(named, operationId, true), Is.False);
             Assert.That((await router.ReadBalanceAsync(scope, "coins")).Balance, Is.EqualTo(100));
-            await using (var replacement = new HotModuleRegistrationScope(new CommandDispatcher([]), new Logger(), address.Plugin, root, npcEconomyRegistry: router))
+            await using (var replacement = new HotModuleRegistrationScope(
+                new(new CommandDispatcher([]), new Logger()) { Extensions = new(NpcEconomy: router) },
+                new(address.Plugin, root)))
             {
                 replacement.NpcEconomy.Register(address.Name, address.Version, new FileNpcAccountStore(externalPath));
                 Assert.That((await router.ReserveDebitAsync(named, new("coins", 60), operationId)).Status, Is.EqualTo(NpcEconomyStatus.RecoveryRequired));

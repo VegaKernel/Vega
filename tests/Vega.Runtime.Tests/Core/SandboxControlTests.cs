@@ -159,14 +159,15 @@ public sealed class SandboxControlTests
         byte[] key = Enumerable.Range(0, 32).Select(static value => (byte)value).ToArray();
         SandboxBackendLaunchOptions launch = SandboxBackendLaunchOptions.Parse(
             [
-                "--vega-backend-world-id=arena",
+                "--vega-backend-world-id=first",
+                "--VEGA-BACKEND-WORLD-ID=arena",
                 $"--vega-backend-instance={Guid.NewGuid():D}",
-                "--vega-backend-status=status.json",
+                "--vega-backend-status=arena=status.json",
                 "--vega-backend-modules=WorldEdit,RegionVision",
                 "--vega-backend-primary-port=47131", "-port", "47137",
                 "--vega-backend-ssc-mode=Isolated",
                 $"--vega-backend-ssc-store={Path.Combine(Path.GetTempPath(), "ssc.json")}",
-                "-world",
+                "--vega-backend-future=x=y", "--vega-backend-instance", "-world",
                 "arena.wld"
             ],
             name => name == "VEGA_BACKEND_TOKEN" ? Convert.ToBase64String(key) : null);
@@ -175,11 +176,13 @@ public sealed class SandboxControlTests
         {
             Assert.That(launch.IsBackend, Is.True);
             Assert.That(launch.WorldId, Is.EqualTo(new WorldId("arena")));
+            Assert.That(launch.StatusPath, Is.EqualTo(Path.GetFullPath("arena=status.json")));
             Assert.That(launch.EnabledModules, Is.EquivalentTo(new[] { "WorldEdit", "RegionVision" }));
             Assert.That(launch.SscMode, Is.EqualTo(SandboxSscMode.Isolated));
             Assert.That(launch.SscStorePath, Is.Not.Empty);
             Assert.That(launch.PrimaryPort, Is.EqualTo(47131));
-            Assert.That(launch.ServerArguments, Is.EqualTo(new[] { "-port", "47137", "-world", "arena.wld" }));
+            Assert.That(launch.ServerArguments, Is.EqualTo(new[] { "-port", "47137", "--vega-backend-future=x=y",
+                "--vega-backend-instance", "-world", "arena.wld" }));
         });
     }
 
@@ -431,6 +434,12 @@ public sealed class SandboxControlTests
             Assert.That(File.ReadAllText(Path.Combine(isolatedRuntime, "backend-working-directory.txt")), Is.EqualTo(isolatedRuntime));
             Assert.That(File.ReadAllText(Path.Combine(isolatedRuntime, "backend-graceful-stop.txt")), Does.StartWith("shutdown"));
             Assert.That(Directory.Exists(Path.Combine(isolatedRuntime, "saves")), Is.True);
+            var secondStart = await control.StartAsync(new WorldId("ready"));
+            Assert.That(secondStart.IsSuccess, Is.True, secondStart.Message);
+            SandboxOperationResult restarted = await control.RestartAsync(new WorldId("ready"));
+            Assert.That(restarted.Sandbox?.State, Is.EqualTo(SandboxLifecycleState.Ready), restarted.Message);
+            Assert.That(restarted.Sandbox!.ProcessId, Is.Not.EqualTo(secondStart.Sandbox!.ProcessId));
+            Assert.That(File.ReadAllText(Path.Combine(isolatedRuntime, "primary-port.txt")), Is.EqualTo("49272"));
         }
         finally
         {
@@ -592,6 +601,75 @@ public sealed class SandboxControlTests
             {
                 Assert.That(status.RestartCount, Is.EqualTo(1));
                 Assert.That(status.State, Is.EqualTo(SandboxLifecycleState.Failed));
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Test]
+    public async Task MissingBackendReturnsFailedStartAndLeavesSandboxManageable()
+    {
+        string root = Directory.CreateTempSubdirectory("vega-missing-backend-").FullName;
+        try
+        {
+            string source = Path.Combine(root, "template.wld");
+            await File.WriteAllBytesAsync(source, [1, 2, 3]);
+            using var control = new SandboxControlService(root, SandboxOptions.Default, new RecordingLogger(), Path.Combine(root, "missing.exe"));
+            var id = new WorldId("missing");
+            var created = await control.CreateAsync(new SandboxCreateRequest(
+                id.Value, "Missing", source, SandboxPersistenceMode.Temporary, 8,
+                new SandboxAccessPolicy(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string>()));
+            Assert.That(created.IsSuccess, Is.True, created.Message);
+            var started = await control.StartAsync(id);
+            Assert.That(started.ErrorCode, Is.EqualTo("sandbox.start_failed"));
+            var status = control.Snapshot().Single();
+            Assert.That(status.State, Is.EqualTo(SandboxLifecycleState.Failed));
+            Assert.That(status.DesiredRunning, Is.False);
+            Assert.That(status.ProcessId, Is.Null);
+            Assert.That((await control.DestroyAsync(id)).IsSuccess, Is.True);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Test]
+    public async Task ManualStopDuringCrashBackoffCancelsScheduledRestart()
+    {
+        string root = Directory.CreateTempSubdirectory("vega-sandbox-backoff-").FullName;
+        try
+        {
+            string source = Path.Combine(root, "template.wld");
+            await File.WriteAllBytesAsync(source, [1, 2, 3]);
+            var options = SandboxOptions.Default with { RestartBackoffSeconds = 2 };
+            using var control = new SandboxControlService(root, options, new RecordingLogger(), FindTestBackend());
+            var id = new WorldId("manual-stop");
+            var created = await control.CreateAsync(new SandboxCreateRequest(
+                id.Value, "Manual stop", source, SandboxPersistenceMode.Temporary, 8,
+                new SandboxAccessPolicy(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string>()));
+            Assert.That(created.IsSuccess, Is.True, created.Message);
+            var started = await control.StartAsync(id);
+            Assert.That(started.IsSuccess, Is.True, started.Message);
+            using var child = System.Diagnostics.Process.GetProcessById(started.Sandbox!.ProcessId!.Value);
+            child.Kill();
+            await child.WaitForExitAsync();
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (control.Snapshot().Single().State != SandboxLifecycleState.Degraded)
+                await Task.Delay(50, timeout.Token);
+            var stopped = await control.StopAsync(id);
+            Assert.That(stopped.IsSuccess, Is.True, stopped.Message);
+            await Task.Delay(TimeSpan.FromSeconds(options.RestartBackoffSeconds + 1));
+            var status = control.Snapshot().Single();
+            Assert.Multiple(() =>
+            {
+                Assert.That(status.State, Is.EqualTo(SandboxLifecycleState.Stopped));
+                Assert.That(status.ProcessId, Is.Null);
+                Assert.That(status.DesiredRunning, Is.False);
             });
         }
         finally

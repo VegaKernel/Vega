@@ -64,6 +64,34 @@ public sealed class SqliteVegaDatabaseTests
     }
 
     [Test]
+    public async Task PermissionIndexResolvesExactRulesPrefixesAndWildcardsThroughInheritance()
+    {
+        var groups = (await OpenAsync()).Authorization;
+        var rules = new Dictionary<string, PermissionEffect?>
+        {
+            ["*"] = PermissionEffect.Grant,
+            ["world.*"] = PermissionEffect.Deny,
+            ["world.edit.*"] = PermissionEffect.Grant,
+            ["world.edit.spawn"] = PermissionEffect.Deny,
+            ["world.read"] = PermissionEffect.Grant
+        };
+        var parent = await groups.CreateGroupWithPermissionsAsync("builder", rules, "operator");
+        Assert.That(parent.Succeeded, Is.True);
+        Assert.That((await groups.CreateGroupAsync("junior", "builder", "operator")).Succeeded, Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(groups.HasPermission("junior", "chat"), Is.True);
+            Assert.That(groups.HasPermission("junior", "world.move"), Is.False);
+            Assert.That(groups.HasPermission("junior", "WORLD.EDIT.block"), Is.True);
+            Assert.That(groups.HasPermission("junior", "world.edit.spawn"), Is.False);
+            Assert.That(groups.HasPermission("junior", "world.read"), Is.True);
+        });
+        var denied = await groups.SetPermissionAsync("builder", "*", PermissionEffect.Deny, parent.After!.Revision, "operator");
+        Assert.That(denied.Succeeded, Is.True);
+        Assert.That(groups.HasPermission("junior", "world.read"), Is.False);
+    }
+
+    [Test]
     public async Task CleanDatabaseInitializesOneBaselineAndCanBeReopened()
     {
         SqliteVegaDatabase first = await OpenAsync();

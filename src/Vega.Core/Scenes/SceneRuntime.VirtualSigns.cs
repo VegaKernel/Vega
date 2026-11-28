@@ -172,8 +172,7 @@ public sealed partial class SceneRuntime
             var scene = scenes[current.SceneId];
             var previous = scene.Overlays[current.OverlayId];
             var signs = previous.Definition.VirtualSigns.Select(candidate => candidate.Id == replacement.Id ? replacement : candidate).ToArray();
-            scene.Overlays[current.OverlayId] = previous with { Definition = previous.Definition with { VirtualSigns = Array.AsReadOnly(signs) } };
-            Volatile.Write(ref lookup, null);
+            ReplaceOverlay(scene, previous.Definition, previous with { Definition = previous.Definition with { VirtualSigns = Array.AsReadOnly(signs) } });
             definition = replacement;
             return true;
         }

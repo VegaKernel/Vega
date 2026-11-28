@@ -26,6 +26,46 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture, NonParallelizable]
 public sealed class NativeSscLifecycleTests
 {
+    [Test]
+    public void ResizingPlayerSlotsPreservesSessionsAndLateCloseTargetsOnlyItsOriginalSocket()
+    {
+        using var native = new NativeFixture(false);
+        using var boundary = new TerrariaPlayerBoundary(native.Dispatcher);
+        boundary.Attach();
+        var opened = new List<PlayerSessionId>();
+        var closed = new List<PlayerSessionId>();
+        var closing = new List<PlayerSessionId>();
+        boundary.Opened += e => opened.Add(e.SessionId);
+        boundary.Closed += e => closed.Add(e.SessionId);
+        boundary.Closing += e => closing.Add(e.SessionId);
+        var players = global::Terraria.Main.player;
+        try
+        {
+            var first = native.Open(boundary);
+            var firstClient = native.Client;
+            global::Terraria.Main.player = players[..(NativeFixture.Slot + 1)];
+            TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(NativeFixture.Slot);
+            Assert.That(boundary.TryGet(first.Id, out var same), Is.True);
+            Assert.That((same!.SessionId, same.ConnectedAt), Is.EqualTo((first.SessionId, first.ConnectedAt)));
+
+            var second = native.Open(boundary);
+            Assert.That(second.SessionId, Is.Not.EqualTo(first.SessionId));
+            Assert.That(boundary.TryGetSessionPlayer(first, out _), Is.False);
+            TerrariaRuntime.Hooks.Netplay.NotifyServerConnectionClosing(firstClient);
+            TerrariaRuntime.Hooks.Netplay.NotifyServerConnectionClosing(native.Client);
+            Assert.That(closing, Is.EqualTo(new[] { second.SessionId!.Value }));
+            global::Terraria.Main.player = players[..NativeFixture.Slot];
+            TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(NativeFixture.Slot);
+            Assert.That(boundary.TryGet(first.Id, out _), Is.False);
+            Assert.That(opened, Is.EqualTo(new[] { first.SessionId!.Value, second.SessionId.Value }));
+            Assert.That(closed, Is.EqualTo(opened));
+        }
+        finally
+        {
+            global::Terraria.Main.player = players;
+        }
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void SourceCanContinueSavingAfterFailedSendAndTargetCanConsumeAfterDelivery(bool failSend)

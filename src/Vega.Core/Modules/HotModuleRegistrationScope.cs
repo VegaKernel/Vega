@@ -2,11 +2,9 @@ using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Modules;
-using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
-using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
 using Vega.Core.Localization;
@@ -32,88 +30,47 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
     private Task? retirementCancellation;
     private bool disposed;
 
-    public HotModuleRegistrationScope(
-        ICommandRegistry commands,
-        IOperationsLogger logger,
-        string pluginName,
-        string dataDirectory,
-        IPlayerDirectory? playerDirectory = null,
-        IPlayerMessenger? messenger = null,
-        IPlayerOperations? playerOperations = null,
-        IPlayerSessionLifecycle? playerLifecycle = null,
-        IGameThreadDispatcher? gameThread = null,
-        ISandboxDirectory? sandboxDirectory = null,
-        ISandboxControlService? sandboxControl = null,
-        IVegaDebugContext? debug = null,
-        string? pluginConfigurationRoot = null,
-        Guid? activationId = null, int faultThreshold = 5, TimeSpan? faultWindow = null,
-        Action? onQuarantine = null, IWorldGameplayEvents? worldEvents = null,
-        WorldId? activityWorldId = null,
-        Vega.Contracts.Accounts.IPlayerAccountSessionService? authentication = null,
-        Vega.Contracts.Messaging.IPublicChatObservations? publicChat = null,
-        Vega.Contracts.Accounts.IAccountService? accounts = null,
-        Vega.Contracts.Authorization.IAuthorizationService? groups = null,
-        Vega.Contracts.Authorization.IPlayerAuthorizationService? playerPermissions = null,
-        IWorldPublicWarpReader? warps = null,
-        IPlayerPlaytimeSessionReader? playtime = null,
-        PluginServiceRegistry? serviceRegistry = null,
-        IPluginDocumentStore? documentStore = null,
-        Vega.Contracts.Authorization.IRoleLeaseService? roleLeases = null,
-        PluginNpcEconomyRegistry? npcEconomyRegistry = null,
-        IReadOnlyList<string>? identityAssignmentGroups = null,
-        PluginRestRegistry? pluginRestRegistry = null,
-        PluginClusterRegistry? pluginClusterRegistry = null,
-        Vega.Contracts.Cluster.IClusterNotificationSender? clusterSender = null, IInboundPacketRateReader? packetRates = null,
-        PluginWindowRegistry? windows = null, Vega.Contracts.Localization.ILocalizationService? localization = null)
+    public HotModuleRegistrationScope(ServerPluginHostServices host, PluginActivation activation, PluginServiceRegistry? serviceRegistry = null)
     {
-        ArgumentNullException.ThrowIfNull(commands);
-        this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        ArgumentNullException.ThrowIfNull(host.Commands);
+        logger = host.Logger ?? throw new ArgumentNullException(nameof(host.Logger));
+        string pluginName = activation.Name;
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(activation.DataDirectory);
         logSource = $"plugin:{pluginName}";
-        localizationService = localization;
-        ActivationId = activationId ?? Guid.NewGuid();
-        executionGuard = new PluginExecutionGuard(logger, pluginName, faultThreshold, faultWindow, onQuarantine);
+        localizationService = host.Localization;
+        ActivationId = activation.Id ?? Guid.NewGuid();
+        executionGuard = new PluginExecutionGuard(logger, pluginName, activation.FaultThreshold, activation.FaultWindow, activation.OnQuarantine);
 
-        string configurationDirectory = Path.Combine(
-            pluginConfigurationRoot ?? Path.Combine(AppContext.BaseDirectory, "config", "plugins"),
-            SafeDirectoryName(pluginName));
-
-        VegaDebugProcess.EnsureConfigured(logger);
-        VegaDebugProcess.RegisterRoot("commands", commands);
-        if (playerDirectory is not null) VegaDebugProcess.RegisterRoot("players", playerDirectory);
-        if (messenger is not null) VegaDebugProcess.RegisterRoot("player-messenger", messenger);
-        if (playerOperations is not null) VegaDebugProcess.RegisterRoot("player-operations", playerOperations);
-        if (playerLifecycle is not null) VegaDebugProcess.RegisterRoot("player-lifecycle", playerLifecycle);
-        if (gameThread is not null) VegaDebugProcess.RegisterRoot("game-thread", gameThread);
-        if (sandboxDirectory is not null) VegaDebugProcess.RegisterRoot("sandboxes", sandboxDirectory);
-        if (sandboxControl is not null) VegaDebugProcess.RegisterRoot("sandbox-control", sandboxControl);
-
-        Commands = new PluginCommands(this, commands);
-        Players = new PluginPlayers(this, playerDirectory, messenger, playerOperations, playerLifecycle, activityWorldId);
-        WorldEvents = new PluginWorldEvents(this, worldEvents);
-        Packets = new PluginPackets(this, packetRates, worldEvents);
-        Activity = new PluginActivity(this, activityWorldId, playerDirectory, messenger, gameThread,
-            authentication, publicChat, commands as ICommandCompletionObservations, commands as ICommandPolicyEvents);
-        Identity = new PluginIdentity(this, activityWorldId, playerDirectory, authentication, accounts, groups, playerPermissions, gameThread, roleLeases, identityAssignmentGroups);
-        Statistics = new PluginStatistics(this, activityWorldId, playerDirectory, playtime);
-        Warps = new PluginWarps(this, activityWorldId, warps);
-        InitializePluginServices(pluginName, serviceRegistry, documentStore);
-        InitializeItemInstances(pluginName, documentStore, authentication, playerDirectory, activityWorldId);
-        InitializeNpcEconomy(pluginName, npcEconomyRegistry);
-        InitializePluginRest(pluginName, pluginRestRegistry);
-        Windows = new PluginWindows(this, pluginName, windows);
-        Localization = new PluginLocalization(this, localization, playerDirectory, activityWorldId);
-        InitializePluginCluster(pluginName, pluginClusterRegistry, clusterSender);
-        Tasks = new PluginTasks(this, gameThread);
+        host.RegisterDebugRoots();
+        var players = host.Players;
+        var world = host.World;
+        var identity = host.Identity;
+        var extensions = host.Extensions;
+        Commands = new PluginCommands(this, host.Commands);
+        Players = new PluginPlayers(this, players.Directory, players.Messenger, players.Operations, players.Lifecycle, world.Id);
+        WorldEvents = new PluginWorldEvents(this, world.Events);
+        Packets = new PluginPackets(this, host.PacketRates, world.Events);
+        Activity = new PluginActivity(this, world.Id, players.Directory, players.Messenger, players.GameThread,
+            identity.Sessions, world.Chat, host.Commands as ICommandCompletionObservations, host.Commands as ICommandPolicyEvents);
+        Identity = new PluginIdentity(this, world.Id, players.Directory, identity.Sessions, identity.Accounts,
+            identity.Groups, identity.Permissions, players.GameThread, identity.RoleLeases, activation.AssignableGroups);
+        Statistics = new PluginStatistics(this, world.Id, players.Directory, world.Playtime);
+        Warps = new PluginWarps(this, world.Id, world.Warps);
+        InitializePluginServices(pluginName, serviceRegistry, extensions.Documents);
+        InitializeItemInstances(pluginName, extensions.Documents, identity.Sessions, players.Directory, world.Id);
+        InitializeNpcEconomy(pluginName, extensions.NpcEconomy);
+        InitializePluginRest(pluginName, extensions.Rest);
+        Windows = new PluginWindows(this, pluginName, extensions.Windows);
+        Localization = new PluginLocalization(this, host.Localization, players.Directory, world.Id);
+        InitializePluginCluster(pluginName, extensions.Cluster, extensions.ClusterSender);
+        Tasks = new PluginTasks(this, players.GameThread);
         Resources = new PluginResources(this);
-        Configuration = new PluginConfiguration(this, pluginName, configurationDirectory);
-        Storage = new PluginStorage(dataDirectory);
+        Configuration = new PluginConfiguration(this, pluginName, activation.ConfigurationDirectory);
+        Storage = new PluginStorage(activation.DataDirectory);
         Log = new PluginLog(logger, logSource);
-        Sandboxes = new PluginSandboxFacade(
-            sandboxDirectory ?? VegaPluginSandboxRuntime.Directory,
-            sandboxControl ?? VegaPluginSandboxRuntime.Control);
-        Debug = debug ?? VegaDebugProcess.CreateContext(pluginName);
+        Sandboxes = new PluginSandboxFacade(VegaPluginSandboxRuntime.Directory, VegaPluginSandboxRuntime.Control);
+        Debug = VegaDebugProcess.CreateContext(pluginName);
         VegaDebugProcess.RegisterRoot($"plugin:{pluginName}", this);
         VegaDebugProcess.RegisterRoot($"plugin-config:{pluginName}", Configuration);
     }
@@ -435,16 +392,6 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
             ArgumentNullException.ThrowIfNull(message);
             logger.Log(level, source, message, exception);
         }
-    }
-
-    internal static string SafeDirectoryName(string pluginName)
-    {
-        char[] name = pluginName
-            .Select(character => char.IsLetterOrDigit(character) || character is '.' or '-' or '_'
-                ? character
-                : '_')
-            .ToArray();
-        return name.Length == 0 ? "plugin" : new string(name);
     }
 
     private sealed class CleanupRegistration(Action cleanup) : IDisposable

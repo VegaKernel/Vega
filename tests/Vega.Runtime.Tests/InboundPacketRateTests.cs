@@ -21,8 +21,13 @@ public sealed class InboundPacketRateTests
         var events = new WorldGameplayEventHub();
         var metrics = new NetworkMetricsCounter();
         using var rates = new TerrariaInboundPacketRates(events, metrics, clock);
-        await using var plugin = new HotModuleRegistrationScope(new CommandDispatcher([]), new StructuredOperationsLogger([]),
-            "Fixture.PacketPolicy", Path.GetTempPath(), worldEvents: events, packetRates: rates);
+        await using var plugin = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new StructuredOperationsLogger([]))
+            {
+                World = new(Events: events),
+                PacketRates = rates
+            },
+            new("Fixture.PacketPolicy", Path.GetTempPath()));
         const byte movement = global::Terraria.ID.MessageID.PlayerControls;
         var client = new global::Terraria.RemoteClient { Id = 3 };
         var other = new global::Terraria.RemoteClient { Id = 4 };

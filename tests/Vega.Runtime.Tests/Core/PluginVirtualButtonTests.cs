@@ -31,8 +31,12 @@ public sealed class PluginVirtualButtonTests
         VegaPluginRuntime.Configure(new(world, null, null, null, null, scenes, null));
         try
         {
-            await using var owner = new HotModuleRegistrationScope(new Registry(), new Logger(), "ButtonOwner", Path.GetTempPath(), playerDirectory: directory);
-            await using var otherOwner = new HotModuleRegistrationScope(new Registry(), new Logger(), "OtherButtons", Path.GetTempPath(), playerDirectory: directory);
+            await using var owner = new HotModuleRegistrationScope(
+                new(new Registry(), new Logger()) { Players = new(Directory: directory) },
+                new("ButtonOwner", Path.GetTempPath()));
+            await using var otherOwner = new HotModuleRegistrationScope(
+                new(new Registry(), new Logger()) { Players = new(Directory: directory) },
+                new("OtherButtons", Path.GetTempPath()));
             var fake = ((IVegaPluginContext)owner).World.FakeProvider;
             var other = ((IVegaPluginContext)otherOwner).World.FakeProvider;
             var switches = SceneTileArea.Fill(2, 2, new SceneTile(136, Flags: SceneTileFlags.Active));

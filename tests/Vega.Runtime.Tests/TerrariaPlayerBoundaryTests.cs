@@ -49,14 +49,14 @@ public sealed class TerrariaPlayerBoundaryTests
 	{
 		PlayerCombatSnapshot?[] previous = [new(new PlayerId(0), 10, 1, false), null, new(new PlayerId(2), 20, 0, true)];
 		PlayerCombatSnapshot?[]? next = null;
-		TerrariaPlayerBoundary.UpdateCombatSnapshot(previous, ref next, 0, 10, 1, false);
-		TerrariaPlayerBoundary.UpdateCombatSnapshot(previous, ref next, 1, null);
-		TerrariaPlayerBoundary.UpdateCombatSnapshot(previous, ref next, 2, 20, 0, true);
+		TerrariaPlayerDirectory.UpdateCombatSnapshot(previous, ref next, 0, 10, 1, false);
+		TerrariaPlayerDirectory.UpdateCombatSnapshot(previous, ref next, 1, null);
+		TerrariaPlayerDirectory.UpdateCombatSnapshot(previous, ref next, 2, 20, 0, true);
 		Assert.That(next, Is.Null);
 
-		TerrariaPlayerBoundary.UpdateCombatSnapshot(previous, ref next, 0, 10, 2, true);
-		TerrariaPlayerBoundary.UpdateCombatSnapshot(previous, ref next, 1, 15);
-		TerrariaPlayerBoundary.UpdateCombatSnapshot(previous, ref next, 2, null);
+		TerrariaPlayerDirectory.UpdateCombatSnapshot(previous, ref next, 0, 10, 2, true);
+		TerrariaPlayerDirectory.UpdateCombatSnapshot(previous, ref next, 1, 15);
+		TerrariaPlayerDirectory.UpdateCombatSnapshot(previous, ref next, 2, null);
 		Assert.That(next, Is.Not.SameAs(previous));
 		Assert.That(next![0], Is.EqualTo(new PlayerCombatSnapshot(new PlayerId(0), 10, 2, true)));
 		Assert.That(next[1], Is.EqualTo(new PlayerCombatSnapshot(new PlayerId(1), 15, 0, false)));
@@ -66,7 +66,7 @@ public sealed class TerrariaPlayerBoundaryTests
 		Assert.That(previous[2]!.HeldItemType, Is.EqualTo(20));
 
 		PlayerCombatSnapshot?[]? initialized = new PlayerCombatSnapshot?[2];
-		TerrariaPlayerBoundary.UpdateCombatSnapshot([], ref initialized, 1, 0);
+		TerrariaPlayerDirectory.UpdateCombatSnapshot([], ref initialized, 1, 0);
 		Assert.That(initialized![1]!.HeldItemType, Is.Zero);
 	}
 
@@ -81,7 +81,7 @@ public sealed class TerrariaPlayerBoundaryTests
 		{
 			PlayerCombatSnapshot?[]? next = null;
 			for (int i = 0; i < previous.Length; i++)
-				TerrariaPlayerBoundary.UpdateCombatSnapshot(previous, ref next, i, i < players ? (short)10 : null, 0, true);
+				TerrariaPlayerDirectory.UpdateCombatSnapshot(previous, ref next, i, i < players ? (short)10 : null, 0, true);
 			if (next is not null) throw new InvalidOperationException("Stable state changed.");
 		}
 		for (int i = 0; i < 100; i++) Refresh();

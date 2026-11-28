@@ -45,7 +45,9 @@ public sealed class LoopbackRestServiceTests
             var lifetime = new RuntimeLifecycleTracker(Stopwatch.GetTimestamp());
             var logger = new RecordingLogger();
             var routes = new PluginRestRegistry();
-            await using var plugin = new HotModuleRegistrationScope(new CommandDispatcher([]), logger, "test.plugin", root, pluginRestRegistry: routes);
+            await using var plugin = new HotModuleRegistrationScope(
+                new(new CommandDispatcher([]), logger) { Extensions = new(Rest: routes) },
+                new("test.plugin", root));
             var requestType = (JsonTypeInfo<PluginRequest>)JsonSerializerOptions.Default.GetTypeInfo(typeof(PluginRequest));
             var intType = (JsonTypeInfo<int>)JsonSerializerOptions.Default.GetTypeInfo(typeof(int));
             var stringType = (JsonTypeInfo<string>)JsonSerializerOptions.Default.GetTypeInfo(typeof(string));

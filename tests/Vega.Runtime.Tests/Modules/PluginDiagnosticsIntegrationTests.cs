@@ -23,10 +23,8 @@ public sealed class PluginDiagnosticsIntegrationTests
         string dataDirectory = Path.Combine(Path.GetTempPath(), $"vega-plugin-data-{Guid.NewGuid():N}");
         string configurationDirectory = Path.Combine(AppContext.BaseDirectory, "config", "plugins", pluginName);
         var scope = new HotModuleRegistrationScope(
-            new CommandDispatcher([]),
-            NullLogger.Instance,
-            pluginName,
-            dataDirectory);
+            new(new CommandDispatcher([]), NullLogger.Instance),
+            new(pluginName, dataDirectory));
         IVegaDebugContext debug = new VegaDebugRegistry(Options(allowStateMutation: true))
             .CreateContext("VegaToolsMCP");
 
@@ -79,10 +77,8 @@ public sealed class PluginDiagnosticsIntegrationTests
         string pluginName = $"Test.Sandbox.{Guid.NewGuid():N}";
         string dataDirectory = Path.Combine(Path.GetTempPath(), $"vega-plugin-data-{Guid.NewGuid():N}");
         var scope = new HotModuleRegistrationScope(
-            new CommandDispatcher([]),
-            NullLogger.Instance,
-            pluginName,
-            dataDirectory);
+            new(new CommandDispatcher([]), NullLogger.Instance),
+            new(pluginName, dataDirectory));
 
         try
         {

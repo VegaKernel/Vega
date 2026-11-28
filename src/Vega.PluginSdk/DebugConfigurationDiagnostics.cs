@@ -3,12 +3,21 @@ using System.Text.Json.Nodes;
 
 namespace Vega.PluginSdk;
 
+/// <summary>Describes a managed plugin configuration visible to diagnostic tools.</summary>
+/// <param name="Plugin">The name of the plugin that owns this configuration.</param>
+/// <param name="FileName">The registered configuration file name.</param>
+/// <param name="Path">The path to the managed configuration file.</param>
+/// <param name="Json">The configuration serialized as JSON.</param>
 public sealed record VegaDebugPluginConfigurationSnapshot(
     string Plugin,
     string FileName,
     string Path,
     string Json);
 
+/// <summary>Reports the outcome of a diagnostic configuration operation.</summary>
+/// <param name="Succeeded">Whether the configuration operation completed successfully.</param>
+/// <param name="Json">The configuration JSON when returned by the operation.</param>
+/// <param name="Error">The failure description when the operation cannot complete.</param>
 public sealed record VegaDebugPluginConfigurationResult(
     bool Succeeded,
     string? Json = null,
@@ -17,6 +26,7 @@ public sealed record VegaDebugPluginConfigurationResult(
 /// <summary>DEBUG-only helpers for inspecting and safely modifying registered plugin configuration.</summary>
 public static class VegaDebugConfigurationExtensions
 {
+    /// <summary>Lists the plugin configurations registered with the running host.</summary>
     public static IReadOnlyList<VegaDebugPluginConfigurationSnapshot> SnapshotPluginConfigurations(
         this IVegaDebugContext debug)
     {
@@ -24,6 +34,7 @@ public static class VegaDebugConfigurationExtensions
         return VegaManagedConfigurationDiagnostics.Snapshot();
     }
 
+    /// <summary>Reads the named plugin's registered configuration as JSON.</summary>
     public static VegaDebugPluginConfigurationResult ReadPluginConfiguration(
         this IVegaDebugContext debug,
         string plugin,
@@ -47,6 +58,7 @@ public static class VegaDebugConfigurationExtensions
         return VegaManagedConfigurationDiagnostics.Patch(plugin, fileName, patch);
     }
 
+    /// <summary>Validates and saves replacement JSON for the specified managed configuration.</summary>
     public static VegaDebugPluginConfigurationResult ReplacePluginConfiguration(
         this IVegaDebugContext debug,
         string plugin,
@@ -57,6 +69,7 @@ public static class VegaDebugConfigurationExtensions
         return VegaManagedConfigurationDiagnostics.Replace(plugin, fileName, json);
     }
 
+    /// <summary>Reloads the specified plugin configuration from its file.</summary>
     public static VegaDebugPluginConfigurationResult ReloadPluginConfiguration(
         this IVegaDebugContext debug,
         string plugin,

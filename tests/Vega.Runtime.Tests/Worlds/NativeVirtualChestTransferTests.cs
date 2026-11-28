@@ -66,7 +66,9 @@ public sealed class NativeVirtualChestTransferTests
             TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
             Assert.That(boundary.TryGet(new PlayerId(slot),out var snapshot),Is.True);
             VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world,null,null,null,null,scenes,inventory));
-            await using var scope = new HotModuleRegistrationScope(new NullRegistry(),new QuietLogger(),"Plugin.GUIView",Path.GetTempPath(),playerDirectory:boundary);
+            await using var scope = new HotModuleRegistrationScope(
+                new(new NullRegistry(), new QuietLogger()) { Players = new(Directory: boundary) },
+                new("Plugin.GUIView", Path.GetTempPath()));
             var fake = ((IVegaPluginContext)scope).World.FakeProvider;
             Assert.That(fake.SupportsManagedVirtualChestGui,Is.True);
             var area = new SceneTileArea(2,2,[new(21,FrameX:0,FrameY:0,Flags:SceneTileFlags.Active),new(21,FrameX:18,FrameY:0,Flags:SceneTileFlags.Active),
@@ -220,7 +222,9 @@ public sealed class NativeVirtualChestTransferTests
             // Native server output is counted by an in-process recording socket.
 
             VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, scenes, inventory));
-            await using var scope = new HotModuleRegistrationScope(new NullRegistry(), new QuietLogger(), "Plugin.NativeChest", Path.GetTempPath(), playerDirectory: boundary);
+            await using var scope = new HotModuleRegistrationScope(
+                new(new NullRegistry(), new QuietLogger()) { Players = new(Directory: boundary) },
+                new("Plugin.NativeChest", Path.GetTempPath()));
             var fake = ((IVegaPluginContext)scope).World.FakeProvider;
             Assert.That(fake.SupportsVirtualChestTransfers, Is.True);
             using var provider = fake.CreatePersonal("Reward", new(10, 10, 2, 2),

@@ -6,6 +6,43 @@ using Vega.Contracts.Worlds;
 using Vega.Core.Scenes;
 using Vega.Modules.Scenes;
 
+if (args.Contains("--gestures"))
+{
+    var scenes = new SceneRuntime();
+    using var scene = scenes.CreateScene(WorldId.Primary, "panel", "benchmark");
+    var overlay = scene.AddOverlay(new(default, "panel", new(100, 100, 4, 4), 1, SceneObserverScope.Global,
+        new SceneTileArea(4, 4, new SceneTile[16])));
+    var opened = new PlayerSessionOpened(PlayerSessionId.New(), new(1), "viewer", DateTimeOffset.UtcNow);
+    scenes.OpenSession(WorldId.Primary, opened);
+    var player = new PlayerSnapshot(opened.PlayerId, opened.PlayerName, false, 100, 100, 20, 20, new(1600, 1600), false, 0)
+        { WorldId = WorldId.Primary, SessionId = opened.SessionId };
+    SceneGestureTarget[] targets = [new("drag", new(0, 0, 4, 4))];
+    scenes.SetGestureTargets(scene.Id, overlay, targets);
+    var origin = new WorldTilePosition(100, 100);
+    var end = new WorldTilePosition(101, 100);
+    int key = 0;
+    void Drag()
+    {
+        var now = DateTimeOffset.UtcNow;
+        key++;
+        if (!scenes.ObserveGesturePosition(player, 1, key, origin, now) ||
+            !scenes.ObserveGesturePosition(player, 1, key, end, now) ||
+            !scenes.TryCompleteGesture(player, origin, end, true, now))
+            throw new InvalidOperationException("Gesture capture failed.");
+        Take(SceneGesturePhase.Begin);
+        Take(SceneGesturePhase.Move);
+        Take(SceneGesturePhase.End);
+    }
+    void Take(SceneGesturePhase phase)
+    {
+        if (!scenes.TryTakeGesture(scene.Id, overlay, out var input) || input?.Phase != phase || !scenes.IsCurrentGesture(player, input))
+            throw new InvalidOperationException("Unexpected gesture event.");
+    }
+    Measure("warmup", 50_000, Drag);
+    Console.WriteLine(JsonSerializer.Serialize(Measure("complete_drag", 500_000, Drag)));
+    return;
+}
+
 const int overlayCount = 64;
 const int lookupCount = 250_000;
 var runtime = new SceneRuntime();

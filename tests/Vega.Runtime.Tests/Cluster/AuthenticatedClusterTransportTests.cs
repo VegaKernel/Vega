@@ -223,7 +223,12 @@ public sealed class AuthenticatedClusterTransportTests
     }
 
     private static HotModuleRegistrationScope Scope(string name, PluginClusterRegistry registry, IClusterNotificationSender transport) =>
-        new(new CommandDispatcher([]), new Logger(), name, Path.GetTempPath(), pluginClusterRegistry: registry, clusterSender: transport);
+        new(
+            new(new CommandDispatcher([]), new Logger())
+            {
+                Extensions = new(Cluster: registry, ClusterSender: transport)
+            },
+            new(name, Path.GetTempPath()));
     private static JsonTypeInfo<T> TypeInfo<T>() => (JsonTypeInfo<T>)JsonSerializerOptions.Default.GetTypeInfo(typeof(T));
     private static string TestSecret() => RandomNumberGenerator.GetHexString(64);
     private static int FreePort()

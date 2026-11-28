@@ -74,7 +74,9 @@ public sealed class NativeManagedDisplayInteractionTests
             TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
             Assert.That(boundary.TryGet(new PlayerId(slot),out var snapshot),Is.True);
             VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world,null,null,null,null,scenes,inventory));
-            await using var scope=new HotModuleRegistrationScope(new NullRegistry(),new QuietLogger(),"Plugin.DisplayInteraction",Path.GetTempPath(),playerDirectory:boundary);
+            await using var scope=new HotModuleRegistrationScope(
+                new(new NullRegistry(), new QuietLogger()) { Players = new(Directory: boundary) },
+                new("Plugin.DisplayInteraction", Path.GetTempPath()));
             var fake=((IVegaPluginContext)scope).World.FakeProvider;
             Assert.That(fake.SupportsManagedDisplayInteractions,Is.True);
             var observer=SceneSessionObserver.From(snapshot!);

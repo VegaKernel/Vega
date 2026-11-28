@@ -35,16 +35,14 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
         PluginRestRegistry? Rest = null, PluginClusterRegistry? Cluster = null, IClusterNotificationSender? ClusterSender = null,
         PluginWindowRegistry? Windows = null);
 
-    internal HotModuleRegistrationScope CreateScope(string name, Guid activationId, string dataRoot, string? configurationRoot,
-        PluginServiceRegistry registry, ServerPluginHotReloadOptions options, Action onQuarantine) =>
-        new(Commands, Logger, name, Path.Combine(dataRoot, HotModuleRegistrationScope.SafeDirectoryName(name)),
-            Players.Directory, Players.Messenger, Players.Operations, Players.Lifecycle, Players.GameThread,
-            pluginConfigurationRoot: configurationRoot, activationId: activationId,
-            faultThreshold: options.FaultThreshold, faultWindow: TimeSpan.FromSeconds(options.FaultWindowSeconds),
-            onQuarantine: onQuarantine, worldEvents: World.Events, activityWorldId: World.Id, publicChat: World.Chat,
-            warps: World.Warps, playtime: World.Playtime, authentication: Identity.Sessions, accounts: Identity.Accounts,
-            groups: Identity.Groups, playerPermissions: Identity.Permissions, roleLeases: Identity.RoleLeases,
-            identityAssignmentGroups: options.IdentityGroupAssignments.GetValueOrDefault(name), serviceRegistry: registry,
-            documentStore: Extensions.Documents, npcEconomyRegistry: Extensions.NpcEconomy, pluginRestRegistry: Extensions.Rest,
-            pluginClusterRegistry: Extensions.Cluster, clusterSender: Extensions.ClusterSender, packetRates: PacketRates, windows: Extensions.Windows, localization: Localization);
+    internal void RegisterDebugRoots()
+    {
+        VegaDebugProcess.EnsureConfigured(Logger);
+        VegaDebugProcess.RegisterRoot("commands", Commands);
+        if (Players.Directory is { } directory) VegaDebugProcess.RegisterRoot("players", directory);
+        if (Players.Messenger is { } messenger) VegaDebugProcess.RegisterRoot("player-messenger", messenger);
+        if (Players.Operations is { } operations) VegaDebugProcess.RegisterRoot("player-operations", operations);
+        if (Players.Lifecycle is { } lifecycle) VegaDebugProcess.RegisterRoot("player-lifecycle", lifecycle);
+        if (Players.GameThread is { } gameThread) VegaDebugProcess.RegisterRoot("game-thread", gameThread);
+    }
 }

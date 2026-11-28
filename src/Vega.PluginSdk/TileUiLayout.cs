@@ -12,6 +12,7 @@ public sealed partial class TileUiLayout
     private readonly List<SceneButtonTarget> buttons = [];
     private readonly List<SceneGestureTarget> gestures = [];
 
+    /// <summary>Creates a canvas of the given tile dimensions and initializes it with the supplied fill.</summary>
     public TileUiLayout(int width, int height, SceneTile background = default)
     {
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), "Canvas dimensions must be positive.");
@@ -21,9 +22,12 @@ public sealed partial class TileUiLayout
         Array.Fill(tiles, background);
     }
 
+    /// <summary>Gets the canvas width in tiles.</summary>
     public int Width { get; }
+    /// <summary>Gets the canvas height in tiles.</summary>
     public int Height { get; }
 
+    /// <summary>Fills a layout-local rectangle with the supplied tile.</summary>
     public TileUiLayout Paint(SceneBounds rectangle, SceneTile tile)
     {
         ValidateBounds(rectangle);
@@ -55,12 +59,15 @@ public sealed partial class TileUiLayout
         return this;
     }
 
+    /// <summary>Captures the current tile contents of the layout.</summary>
     public SceneTileArea Snapshot() => new(Width, Height, tiles);
 
+    /// <summary>Creates a tile overlay for the specified observer sessions at world tile coordinates.</summary>
     public IPluginTileProvider CreatePersonal(IPluginFakeProvider fakeProvider, string name, int x, int y,
         IEnumerable<SceneSessionObserver> observers, int layer = 0) => Create(fakeProvider,
         () => fakeProvider.CreatePersonal(name, new(x, y, Width, Height), Snapshot(), observers, layer));
 
+    /// <summary>Creates a tile overlay for all observers at world tile coordinates.</summary>
     public IPluginTileProvider CreateGlobal(IPluginFakeProvider fakeProvider, string name, int x, int y, int layer = 0) => Create(fakeProvider,
         () => fakeProvider.CreateGlobal(name, new(x, y, Width, Height), Snapshot(), layer));
 

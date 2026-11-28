@@ -197,8 +197,7 @@ public sealed partial class SceneRuntime : IManagedDisplayAuthority
             var replacement = previous with { Definition = next };
             redraw = RenderRequest(scene,DisplayBounds(target),next.Observers);
             commitInventory();
-            scene.Overlays[target.OverlayId] = replacement;
-            Volatile.Write(ref lookup,null);
+            ReplaceOverlay(scene, previous.Definition, replacement);
             RecordDirty(scene,DisplayBounds(target));
             state.Display = null;
             state.Inventory = null;

@@ -37,7 +37,9 @@ public sealed class PluginSdkWorldContextTests
         var dispatcher = new EventGameThread { OnThread = true };
         using var hooks = new NativeGameplayEventHooks(world, events, dispatcher, new NullLogger());
         hooks.Attach();
-        await using var scope = new HotModuleRegistrationScope(new CommandDispatcher([]), new NullLogger(), "Fixture.Stages", Path.GetTempPath(), worldEvents: events);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new NullLogger()) { World = new(Events: events) },
+            new("Fixture.Stages", Path.GetTempPath()));
         var oldFile = Game.ActiveWorldFileData;
         int oldMode = Game.netMode;
         int netId = global::Terraria.ID.NPCID.KingSlime;
@@ -143,7 +145,7 @@ public sealed class PluginSdkWorldContextTests
             shot.position = target.position;
             shot.Damage();
             shot.Damage();
-            boundary.ObserveBlockedGodModeHurt(target);
+            boundary.GodMode.ObserveBlockedHurt(target);
             var message = messages.Single();
             Assert.That(message.Text, Is.AnyOf("MISS", "NOPE", "NOT TODAY", "NICE TRY"));
             Assert.That((message.Color, message.X, message.Y, message.Recipient), Is.EqualTo((
@@ -161,8 +163,8 @@ public sealed class PluginSdkWorldContextTests
                 active = true, friendly = false, damage = 8, type = global::Terraria.ID.NPCID.Zombie,
                 width = 16, height = 16, position = replacement.position, whoAmI = npcSlot
             };
-            boundary.ObserveGodModeNpcContacts();
-            boundary.ObserveGodModeNpcContacts();
+            boundary.GodMode.ObserveNpcContacts();
+            boundary.GodMode.ObserveNpcContacts();
             Assert.That(messages, Has.Count.EqualTo(2));
             Assert.That((await boundary.SetGodModeAsync(snapshot!, false)).Enabled, Is.False);
         }
@@ -194,8 +196,9 @@ public sealed class PluginSdkWorldContextTests
         var oldVictimClient = global::Terraria.Netplay.Clients[victimSlot];
         int oldMode = global::Terraria.Main.netMode, oldPlayer = global::Terraria.Main.myPlayer;
         bool oldDedicated = global::Terraria.Main.dedServ;
-        await using var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Fixture.Hurt", Path.GetTempPath(), worldEvents: events);
+        await using var scope = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Fixture.Hurt", Path.GetTempPath()));
         var observed = new List<PlayerHurtCompletedEvent>();
         scope.WorldEvents.OnPlayerHurtCompleted(observed.Add);
         try
@@ -281,8 +284,9 @@ public sealed class PluginSdkWorldContextTests
         int oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY;
         int oldMode = global::Terraria.Main.netMode, oldMyPlayer = global::Terraria.Main.myPlayer;
         bool oldDedicated = global::Terraria.Main.dedServ;
-        await using var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Fixture.TileCommit", Path.GetTempPath(), worldEvents: events);
+        await using var scope = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Fixture.TileCommit", Path.GetTempPath()));
         var observed = new List<PlayerTileChangesCommittedEvent>();
         scope.WorldEvents.OnPlayerTileChangesCommitted(observed.Add);
         const int side = 132;
@@ -394,8 +398,9 @@ public sealed class PluginSdkWorldContextTests
         var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(side, side);
         for (int tx = 0; tx < side; tx++)
             for (int ty = 0; ty < side; ty++) grid[tx, ty] = new global::Terraria.Tile();
-        await using var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Fixture.FallingSand", Path.GetTempPath(), worldEvents: events);
+        await using var scope = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Fixture.FallingSand", Path.GetTempPath()));
         var observed = new List<FallingBlockLandedEvent>();
         scope.WorldEvents.OnFallingBlockLanded(observed.Add);
         var relayed = new List<WorldTilePosition>();
@@ -494,7 +499,9 @@ public sealed class PluginSdkWorldContextTests
         using var hooks = new NativeGameplayEventHooks(world, events, dispatcher, new NullLogger());
         bool original = global::Terraria.Main.hardMode;
         hooks.Attach();
-        await using var scope = new HotModuleRegistrationScope(new CommandDispatcher([]), new NullLogger(), "Fixture.Progression", Path.GetTempPath(), worldEvents: events);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new NullLogger()) { World = new(Events: events) },
+            new("Fixture.Progression", Path.GetTempPath()));
         var observed = new List<WorldHardmodeChangedEvent>();
         scope.WorldEvents.OnHardmodeChanged(observed.Add);
         try
@@ -525,7 +532,9 @@ public sealed class PluginSdkWorldContextTests
         var foreign = legitimate with { Id = 2, WorldId = new("other") };
         var service = new RegionReadFixture([legitimate, foreign], legitimate);
         VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, null, null, Regions: service));
-        await using var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.Regions", Path.GetTempPath());
+        await using var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger()),
+            new("Plugin.Regions", Path.GetTempPath()));
         IVegaPluginContext plugin = scope;
         var regions = plugin.World.Regions;
         Assert.That(regions.IsAvailable, Is.True);
@@ -576,7 +585,9 @@ public sealed class PluginSdkWorldContextTests
             }
         };
         VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, null, null, NpcActors: actors));
-        var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.Actor", Path.GetTempPath());
+        var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger()),
+            new("Plugin.Actor", Path.GetTempPath()));
         try
         {
             global::Terraria.Main.rightWorld = global::Terraria.Main.bottomWorld = 10000;
@@ -639,10 +650,12 @@ public sealed class PluginSdkWorldContextTests
         var dispatcher = new EventGameThread();
         using var hooks = new NativeGameplayEventHooks(world, events, dispatcher, new NullLogger());
         hooks.Attach();
-        await using var faulty = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Plugin.FaultyStrike", Path.GetTempPath(), faultThreshold: 1, worldEvents: events);
-        await using var healthy = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Plugin.HealthyStrike", Path.GetTempPath(), worldEvents: events);
+        await using var faulty = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.FaultyStrike", Path.GetTempPath()) { FaultThreshold = 1 });
+        await using var healthy = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.HealthyStrike", Path.GetTempPath()));
         int oldMode = global::Terraria.Main.netMode, oldPlayer = global::Terraria.Main.myPlayer;
         bool oldDedicated = global::Terraria.Main.dedServ;
         try
@@ -690,10 +703,12 @@ public sealed class PluginSdkWorldContextTests
         var oldClient = global::Terraria.Netplay.Clients[slot];
         int oldMode = global::Terraria.Main.netMode, oldPlayer = global::Terraria.Main.myPlayer;
         bool oldDedicated = global::Terraria.Main.dedServ;
-        await using var faulty = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Plugin.FaultySource", Path.GetTempPath(), faultThreshold: 1, worldEvents: events);
-        await using var healthy = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Plugin.HealthySource", Path.GetTempPath(), worldEvents: events);
+        await using var faulty = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.FaultySource", Path.GetTempPath()) { FaultThreshold = 1 });
+        await using var healthy = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.HealthySource", Path.GetTempPath()));
         try
         {
             global::Terraria.Main.netMode = 2; global::Terraria.Main.myPlayer = 255; global::Terraria.Main.dedServ = true;
@@ -792,8 +807,13 @@ public sealed class PluginSdkWorldContextTests
         var world = new WorldId("inspection");
         var dispatcher = new EventGameThread { OnThread = true };
         using var boundary = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry(), world);
-        await using var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Fixture.Inspection", Path.GetTempPath(), playerDirectory: boundary, playerOperations: boundary, activityWorldId: world);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger())
+            {
+                Players = new(Directory: boundary, Operations: boundary),
+                World = new(Id: world)
+            },
+            new("Fixture.Inspection", Path.GetTempPath()));
         var oldPlayer = global::Terraria.Main.player[slot];
         var oldClient = global::Terraria.Netplay.Clients[slot];
         var oldBystander = global::Terraria.Netplay.Clients[bystander];
@@ -915,10 +935,12 @@ public sealed class PluginSdkWorldContextTests
         var oldClient = global::Terraria.Netplay.Clients[slot];
         int oldMode = global::Terraria.Main.netMode, oldPlayer = global::Terraria.Main.myPlayer;
         bool oldDedicated = global::Terraria.Main.dedServ;
-        await using var faulty = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Plugin.FaultyPlayerState", Path.GetTempPath(), faultThreshold: 1, worldEvents: events);
-        await using var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Plugin.PlayerState", Path.GetTempPath(), worldEvents: events);
+        await using var faulty = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.FaultyPlayerState", Path.GetTempPath()) { FaultThreshold = 1 });
+        await using var scope = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.PlayerState", Path.GetTempPath()));
         var vitals = new List<PlayerVitalsChangedEvent>();
         var deaths = new List<PlayerDeathObservedEvent>();
         var respawns = new List<PlayerRespawnObservedEvent>();
@@ -999,8 +1021,9 @@ public sealed class PluginSdkWorldContextTests
             replacement.statLife = 55; Tick();
             Assert.That(vitals, Has.Count.EqualTo(count));
             Assert.That(events.HasSubscribers<PlayerVitalsChangedEvent>(), Is.False);
-            await using var resumed = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-                "Plugin.ResumedPlayerState", Path.GetTempPath(), worldEvents: events);
+            await using var resumed = new HotModuleRegistrationScope(
+                WorldEventHost(events),
+                new("Plugin.ResumedPlayerState", Path.GetTempPath()));
             resumed.WorldEvents.OnPlayerVitalsChanged(vitals.Add);
             replacement.statLife = 54; Tick();
             Assert.That(vitals, Has.Count.EqualTo(count), "A new observation subscription establishes a fresh baseline.");
@@ -1025,10 +1048,12 @@ public sealed class PluginSdkWorldContextTests
         var dispatcher = new EventGameThread();
         using var hooks = new NativeGameplayEventHooks(world, events, dispatcher, new NullLogger());
         hooks.Attach();
-        var faulty = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.FaultyEvents",
-            Path.GetTempPath(), faultThreshold: 2, worldEvents: events);
-        var healthy = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.HealthyEvents",
-            Path.GetTempPath(), worldEvents: events);
+        var faulty = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.FaultyEvents", Path.GetTempPath()) { FaultThreshold = 2 });
+        var healthy = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.HealthyEvents", Path.GetTempPath()));
         try
         {
             int failures = 0;
@@ -1096,10 +1121,12 @@ public sealed class PluginSdkWorldContextTests
         var dispatcher = new EventGameThread();
         using var hooks = new NativeGameplayEventHooks(world, events, dispatcher, new NullLogger());
         hooks.Attach();
-        await using var faulty = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Plugin.FaultyLifecycle", Path.GetTempPath(), faultThreshold: 2, worldEvents: events);
-        await using var healthy = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
-            "Plugin.HealthyLifecycle", Path.GetTempPath(), worldEvents: events);
+        await using var faulty = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.FaultyLifecycle", Path.GetTempPath()) { FaultThreshold = 2 });
+        await using var healthy = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.HealthyLifecycle", Path.GetTempPath()));
         bool previousDedicated = global::Terraria.Main.dedServ;
         try
         {
@@ -1163,8 +1190,12 @@ public sealed class PluginSdkWorldContextTests
         var events = new WorldGameplayEventHub();
         using var hooks = new NativeGameplayEventHooks(WorldId.Primary, events, new EventGameThread(), new NullLogger());
         hooks.Attach();
-        var suspect = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.FaultyPolicy", Path.GetTempPath(), worldEvents: events);
-        var policy = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.TransformPolicy", Path.GetTempPath(), worldEvents: events);
+        var suspect = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.FaultyPolicy", Path.GetTempPath()));
+        var policy = new HotModuleRegistrationScope(
+            WorldEventHost(events),
+            new("Plugin.TransformPolicy", Path.GetTempPath()));
         try
         {
             suspect.WorldEvents.AllowNpcTransform(_ => throw new InvalidOperationException("policy fault"));
@@ -1203,7 +1234,9 @@ public sealed class PluginSdkWorldContextTests
         var source = new TestSchematicSource(dispatcher);
         var service = new SchematicSnapshotService(world, source, dispatcher);
         VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, null, null, Schematics: service));
-        await using var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.Schematic", Path.GetTempPath());
+        await using var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger()),
+            new("Plugin.Schematic", Path.GetTempPath()));
         var api = ((IVegaPluginContext)scope).World.Schematics;
         var pending = api.CaptureAsync(new SceneBounds(10, 20, 2, 2));
         Assert.That(pending.IsCompleted, Is.False);
@@ -1276,7 +1309,9 @@ public sealed class PluginSdkWorldContextTests
         scenes.OpenSession(world, opened);
         var player = new PlayerSnapshot(opened.PlayerId, opened.PlayerName, false, 100, 100, 20, 20, new(160, 160), false, 0)
         { WorldId = world, SessionId = opened.SessionId };
-        var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.Chests", Path.GetTempPath());
+        var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger()),
+            new("Plugin.Chests", Path.GetTempPath()));
         try
         {
             var fake = ((IVegaPluginContext)scope).World.FakeProvider;
@@ -1338,8 +1373,12 @@ public sealed class PluginSdkWorldContextTests
         var second = new PlayerSessionOpened(PlayerSessionId.New(), new PlayerId(2), "second", DateTimeOffset.UtcNow);
         scenes.OpenSession(world, first); scenes.OpenSession(world, second);
         visibility.OpenSession(world, first); visibility.OpenSession(world, second);
-        var a = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.A", Path.GetTempPath());
-        var b = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(), "Plugin.B", Path.GetTempPath());
+        var a = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger()),
+            new("Plugin.A", Path.GetTempPath()));
+        var b = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger()),
+            new("Plugin.B", Path.GetTempPath()));
         try
         {
             IPluginFakeProvider ownerA = ((IVegaPluginContext)a).World.FakeProvider;
@@ -1432,10 +1471,8 @@ public sealed class PluginSdkWorldContextTests
             inventory));
 
         var scope = new HotModuleRegistrationScope(
-            new NullCommandRegistry(),
-            new NullLogger(),
-            "Vega.Test.World",
-            dataDirectory);
+            new(new NullCommandRegistry(), new NullLogger()),
+            new("Vega.Test.World", dataDirectory));
         IVegaPluginContext plugin = scope;
 
         WorldEnvironmentSnapshot? environmentSnapshot = await plugin.World.Environment.CaptureAsync();
@@ -1680,6 +1717,9 @@ public sealed class PluginSdkWorldContextTests
             CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.Applied));
     }
+
+    private static ServerPluginHostServices WorldEventHost(IWorldGameplayEvents events) =>
+        new(new NullCommandRegistry(), new NullLogger()) { World = new(Events: events) };
 
     private sealed class NullCommandRegistry : ICommandRegistry
     {

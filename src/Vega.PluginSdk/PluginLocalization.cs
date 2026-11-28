@@ -3,6 +3,7 @@ using Vega.Contracts.Players;
 
 namespace Vega.PluginSdk;
 
+/// <summary>Creates translatable messages and registers catalogs for this plugin.</summary>
 public interface IPluginLocalization
 {
     /// <summary>Register this plugin's templates for one language. Unloading the plugin retires its catalogs.</summary>

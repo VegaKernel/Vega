@@ -6,8 +6,13 @@ namespace Vega.PluginSdk;
 /// </summary>
 public interface IPluginConfiguration
 {
+    /// <summary>Gets the directory containing this plugin's managed settings files.</summary>
     string Directory { get; }
 
+    /// <summary>Opens a typed JSON configuration using the supplied defaults and optional validation callback.</summary>
+    /// <param name="fileName">JSON file name within this plugin's configuration directory.</param>
+    /// <param name="defaults">Creates the initial configuration when the file is missing.</param>
+    /// <param name="validate">Returns an error message for an invalid value, or null to accept it.</param>
     IPluginConfig<T> Use<T>(
         string fileName,
         Func<T> defaults,
@@ -17,8 +22,10 @@ public interface IPluginConfiguration
 /// <summary>A strongly typed configuration file managed for the lifetime of a plugin.</summary>
 public interface IPluginConfig<T>
 {
+    /// <summary>Gets the name of the managed JSON file.</summary>
     string FileName { get; }
 
+    /// <summary>Gets the value from the last successful load or save.</summary>
     T Current { get; }
 
     /// <summary>Re-reads the file from disk, validates it and updates <see cref="Current"/>.</summary>

@@ -146,8 +146,13 @@ public sealed class PlayerAccountSessionServiceTests
         var sessionId = lifecycle.Open(playerId);
         Assert.That((await sessions.LoginAsync(playerId, "alice", "fixture password", expectedSession: sessionId)).Succeeded, Is.True);
         var dispatcher = new QueuedIdentityDispatcher();
-        var scope = new HotModuleRegistrationScope(new CommandDispatcher([]), new IdentityLogger(), "Plugin.Donations", Path.GetTempPath(), gameThread: dispatcher,
-            accounts: db.Accounts, groups: db.Authorization, roleLeases: db.RoleLeases, identityAssignmentGroups: ["default", "vip"]);
+        var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new IdentityLogger())
+            {
+                Players = new(GameThread: dispatcher),
+                Identity = new(Accounts: db.Accounts, Groups: db.Authorization, RoleLeases: db.RoleLeases)
+            },
+            new("Plugin.Donations", Path.GetTempPath()) { AssignableGroups = ["default", "vip"] });
         var identity = scope.Identity;
         var accountEvents = new List<PluginAccountChanged>();
         var groupEvents = new List<PluginGroupChanged>();
@@ -225,9 +230,14 @@ public sealed class PlayerAccountSessionServiceTests
         var player = new PlayerSnapshot(playerId, "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
         { WorldId = world, SessionId = lifecycle.Open(playerId) };
         var directory = new IdentityDirectory { Current = player };
-        await using var scope = new HotModuleRegistrationScope(new CommandDispatcher([]), new IdentityLogger(), "Plugin.Identity",
-            Path.GetTempPath(), playerDirectory: directory, activityWorldId: world, authentication: sessions,
-            accounts: database.Accounts, groups: database.Authorization, playerPermissions: permissions);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new IdentityLogger())
+            {
+                Players = new(Directory: directory),
+                World = new(Id: world),
+                Identity = new(Sessions: sessions, Accounts: database.Accounts, Groups: database.Authorization, Permissions: permissions)
+            },
+            new("Plugin.Identity", Path.GetTempPath()));
         var identity = scope.Identity;
         Assert.That(identity.AccountsAvailable && identity.GroupsAvailable && identity.AuthenticatedPermissionsAvailable, Is.True);
         var projected = new PluginAccountIdentity(created.After!.Id, "alice", "members");

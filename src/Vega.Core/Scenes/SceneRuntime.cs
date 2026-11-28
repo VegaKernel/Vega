@@ -11,6 +11,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
     private const int MaximumDirtyRegions = 128;
     private const int MaximumIndexedChunkEntries = 16_384;
     private const int ChunkShift = 6;
+    internal static readonly TimeSpan VirtualInteractionLifetime = TimeSpan.FromSeconds(5);
     private readonly object sync = new();
     private readonly Dictionary<SceneId, SceneState> scenes = [];
     private readonly Dictionary<(WorldId World, PlayerId Player), PlayerSessionId> sessions = [];
@@ -96,7 +97,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
     private void RemoveObserver(WorldId world, PlayerId player)
     {
         pendingButtonPresses.Remove((world, player));
-        gestureCaptures.Remove((world, player));
+        gestures.ForgetPlayer(world, player);
         pendingVirtualChestOpens.Remove((world, player));
         RemoveManagedChestPlayer(world, player);
         pendingVirtualSignReads.Remove((world, player));
@@ -112,8 +113,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
                 if (definition.Observers.IsGlobal || !definition.Observers.Contains(player)) continue;
                 var scope = SceneObserverScope.Personal(definition.Observers.Players.Where(id => id != player))
                     with { Sessions = definition.Observers.Sessions };
-                scene.Overlays[pair.Key] = pair.Value with { Definition = definition with { Observers = scope } };
-                Volatile.Write(ref lookup, null);
+                ReplaceOverlay(scene, definition, pair.Value with { Definition = definition with { Observers = scope } });
             }
         }
     }
@@ -309,11 +309,8 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
             }
 
             SceneOverlayDefinition stored = definition with { Id = overlayId, Observers = FreezeScope(scene.WorldId, definition.Observers) };
-            scene.Overlays[overlayId] = new OverlayState(stored, current.Sequence);
             InvalidateButtons(sceneId, overlayId);
-            if (stored.Bounds != current.Definition.Bounds || stored.Enabled != current.Definition.Enabled)
-                InvalidateGestureCaptures(sceneId, overlayId);
-            Volatile.Write(ref lookup, null);
+            ReplaceOverlay(scene, current.Definition, new OverlayState(stored, current.Sequence));
             // Logical inventory changes must not enqueue tile data when the visible
             // provider has not changed; the chest snapshots are published separately.
             if ((HasVirtualObjects(stored) || HasVirtualObjects(current.Definition)) &&
@@ -377,7 +374,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
             RemoveVirtualChestOpens(sceneId, overlayId);
             RemoveVirtualSignReads(sceneId, overlayId);
             RemoveButtons(sceneId, overlayId);
-            RemoveGestures(sceneId, overlayId);
+            gestures.Remove(sceneId, removed.Definition);
             Volatile.Write(ref lookup, null);
 
             RecordDirty(scene, removed.Definition.Bounds);
@@ -386,6 +383,14 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
 
         sink?.Invalidate(request);
         return true;
+    }
+
+    private void ReplaceOverlay(SceneState scene, SceneOverlayDefinition previous, OverlayState replacement)
+    {
+        scene.Overlays[previous.Id] = replacement;
+        if (!ReferenceEquals(previous, replacement.Definition))
+            gestures.UpdateOverlay(scene.Id, previous, replacement.Definition);
+        Volatile.Write(ref lookup, null);
     }
 
     private bool InvalidateOverlay(SceneId sceneId, OverlayId overlayId, bool bringToFront)
@@ -397,9 +402,8 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
             if (!scene.Overlays.TryGetValue(overlayId, out var overlay)) return false;
             if (bringToFront)
             {
-                scene.Overlays[overlayId] = overlay with { Sequence = ++nextSequence };
                 InvalidateButtons(sceneId, overlayId);
-                Volatile.Write(ref lookup, null);
+                ReplaceOverlay(scene, overlay.Definition, overlay with { Sequence = ++nextSequence });
             }
             RecordDirty(scene, overlay.Definition.Bounds);
             request = RenderRequest(scene, overlay.Definition.Bounds, overlay.Definition.Observers);
@@ -420,7 +424,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
             RemoveVirtualChestOpens(sceneId);
             RemoveVirtualSignReads(sceneId);
             RemoveButtons(sceneId);
-            RemoveGestures(sceneId);
+            gestures.Remove(sceneId);
             Volatile.Write(ref lookup, null);
 
             requests = scene.Overlays.Values

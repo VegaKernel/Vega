@@ -2,7 +2,16 @@ using Vega.Contracts.Scenes;
 
 namespace Vega.PluginSdk;
 
-public enum TileUiAlignment { Left, Center, Right }
+/// <summary>Controls horizontal placement of a label within its tile rectangle.</summary>
+public enum TileUiAlignment
+{
+    /// <summary>Places text against the left edge.</summary>
+    Left,
+    /// <summary>Centers text horizontally.</summary>
+    Center,
+    /// <summary>Places text against the right edge.</summary>
+    Right
+}
 
 public sealed partial class TileUiLayout
 {
@@ -62,6 +71,7 @@ public sealed partial class TileUiLayout
         _ => -1
     };
 
+    /// <summary>Registers a button at layout-local tile coordinates and invokes the callback on a press.</summary>
     public TileUiLayout Button(string key, int x, int y, SceneTile switchTile, Action<SceneButtonPress> onClick)
     {
         ArgumentNullException.ThrowIfNull(onClick);
@@ -88,6 +98,7 @@ public sealed partial class TileUiLayout
         return this;
     }
 
+    /// <summary>Creates a panel at world tile coordinates for the specified observer sessions.</summary>
     public TileUiPanel CreatePersonalPanel(IVegaPluginContext plugin, string name, int x, int y,
         IEnumerable<SceneSessionObserver> observers, int layer = 0)
     {
@@ -95,6 +106,7 @@ public sealed partial class TileUiLayout
         return BindPanel(plugin, CreatePersonal(plugin.World.FakeProvider, name, x, y, observers, layer));
     }
 
+    /// <summary>Creates a panel at world tile coordinates for all observers.</summary>
     public TileUiPanel CreateGlobalPanel(IVegaPluginContext plugin, string name, int x, int y, int layer = 0)
     {
         ArgumentNullException.ThrowIfNull(plugin);
@@ -119,13 +131,18 @@ public sealed class TileUiContainer
     private readonly SceneBounds bounds;
     internal TileUiContainer(TileUiLayout layout, SceneBounds bounds) { this.layout = layout; this.bounds = bounds; }
 
+    /// <summary>Gets the container width in tiles.</summary>
     public int Width => bounds.Width;
+    /// <summary>Gets the container height in tiles.</summary>
     public int Height => bounds.Height;
 
+    /// <summary>Fills a container-local rectangle with the supplied tile.</summary>
     public TileUiContainer Paint(SceneBounds rectangle, SceneTile tile) { layout.Paint(Translate(rectangle), tile); return this; }
+    /// <summary>Paints a label inside a container-local rectangle using the selected alignment.</summary>
     public TileUiContainer Label(SceneBounds rectangle, string text, byte color = 0, TileUiAlignment alignment = TileUiAlignment.Left,
         SceneTile background = default) { layout.Label(Translate(rectangle), text, color, alignment, background); return this; }
 
+    /// <summary>Adds a button at container-local tile coordinates.</summary>
     public TileUiContainer Button(string key, int x, int y, SceneTile switchTile, Action<SceneButtonPress> onClick)
     {
         var position = Translate(new(x, y, 1, 1));
@@ -133,8 +150,10 @@ public sealed class TileUiContainer
         return this;
     }
 
+    /// <summary>Registers a drag target inside a container-local rectangle.</summary>
     public TileUiContainer Drag(string key, SceneBounds rectangle, Action<TileUiDragEvent> onDrag) { layout.Drag(key, Translate(rectangle), onDrag); return this; }
 
+    /// <summary>Builds a child container within the specified local bounds.</summary>
     public TileUiContainer Container(SceneBounds rectangle, Action<TileUiContainer> build)
     { layout.Container(Translate(rectangle), build); return this; }
 

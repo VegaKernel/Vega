@@ -2,10 +2,14 @@ using Vega.Contracts.Scenes;
 
 namespace Vega.PluginSdk;
 
+/// <summary>Represents a provider-owned equipment display with item and dye slots.</summary>
 public interface IPluginVirtualDisplay : IDisposable, IPluginManagedDisplayInteraction
 {
+    /// <summary>Gets the identifier of this virtual display.</summary>
     VirtualDisplayId Id { get; }
+    /// <summary>Gets the current display slots, dyes and revision.</summary>
     SceneVirtualDisplayDefinition Definition { get; }
+    /// <summary>Replaces items and dyes if the observed display revision still matches.</summary>
     bool TryReplace(long expectedRevision, IReadOnlyList<SceneDisplayItem> items, IReadOnlyList<SceneDisplayItem> dyes);
 }
 

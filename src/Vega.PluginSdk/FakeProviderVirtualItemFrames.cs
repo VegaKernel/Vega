@@ -5,8 +5,11 @@ namespace Vega.PluginSdk;
 /// <summary>Read-only native item presentation attached to a provider's complete item-frame footprint.</summary>
 public interface IPluginVirtualItemFrame : IDisposable, IPluginManagedDisplayInteraction
 {
+    /// <summary>Gets the identifier of this virtual item frame.</summary>
     VirtualItemFrameId Id { get; }
+    /// <summary>Gets the item frame contents and revision.</summary>
     SceneVirtualItemFrameDefinition Definition { get; }
+    /// <summary>Replaces the displayed item if the observed frame revision still matches.</summary>
     bool TryReplace(long expectedRevision, int itemType, int stack, byte prefix = 0);
 }
 

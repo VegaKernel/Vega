@@ -456,6 +456,20 @@ public sealed class ServerPluginHotReloadHostTests
     }
 
     [Test]
+    public async Task RenamingAPluginRecordsBothDeploymentPaths()
+    {
+        string original = Path.Combine(directory, "Original.dll");
+        File.Copy(FindTestPlugin(), original);
+        using var host = new ServerPluginHotReloadHost(directory, new ServerPluginHotReloadOptions(false, 100, 5000),
+            new ServerPluginHostServices(new CommandDispatcher([]), new RecordingLogger()));
+        host.Start();
+
+        File.Move(original, Path.Combine(directory, "Renamed.dll"));
+        await WaitUntilAsync(() => host.Read().ChangedFiles.Count == 2);
+        Assert.That(host.Read().ChangedFiles, Is.EquivalentTo(new[] { "Original.dll", "Renamed.dll" }));
+    }
+
+    [Test]
     public async Task WatcherTracksPluginLifecycle()
     {
         var dispatcher = new CommandDispatcher([]);

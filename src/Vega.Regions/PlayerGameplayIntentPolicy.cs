@@ -31,8 +31,8 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
         bool restricted = events.HasPolicies<PlayerTileInteractionEvent>();
         bool observed = events.HasSubscribers<PlayerTileInteractionEvent>();
         bool committed = events.HasSubscribers<PlayerTileChangesCommittedEvent>() || events.HasSubscribers<FallingBlockLandedEvent>();
-        if ((!restricted && !observed && !committed) || !RegionBuildAuthorizationPolicy.TryGetInteractionArea(interactions, context.Packet,
-                out int x1, out int y1, out int x2, out int y2, out var access)) return PacketProcessingDecision.Allow;
+        if ((!restricted && !observed && !committed) ||
+            TileInteractionArea.FromPacket(context.Packet, interactions) is not { } target) return PacketProcessingDecision.Allow;
 
         PlayerSnapshot? player = Resolve(id, context.ConnectionId, out _);
         if (player?.SessionId is not { } session)
@@ -40,8 +40,7 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
 
         var (operation, contentType) = DescribeEdit(context.Packet);
         var intent = new PlayerTileInteractionEvent(world, id, session, Kind(context.Packet.PacketType),
-            access == RegionBuildAuthorizationPolicy.RegionInteraction.Build ? TileInteractionAccess.Build : TileInteractionAccess.Use,
-            new(x1, y1), new(x2, y2), operation, contentType) { Details = DescribeAction(context.Packet) };
+            target.Access, target.Start, target.End, operation, contentType) { Details = DescribeAction(context.Packet) };
         var decision = ObserveAndDecide(intent, player, observed, restricted, "packet.tile_policy");
         if (committed && decision.Kind == PacketDecisionKind.Allow)
         {
