@@ -9,6 +9,9 @@ namespace Vega.Terraria.Worlds;
 /// <summary>Copies the represented native data on the world thread. No live objects escape the capture.</summary>
 public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) : ISchematicCaptureSource
 {
+    public static Vega.Contracts.Worlds.WorldSectionImage CreateSection(SchematicDocument document, SceneTileArea tiles) =>
+        TerrariaSchematicObjects.ToSection(document, tiles);
+
     public SchematicDocument Capture(in SchematicBounds bounds)
     {
         dispatcher.AssertGameThread();
@@ -66,6 +69,9 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
         {
             TETrainingDummy => new SchematicTrainingDummyTileEntity(x, y),
             TEItemFrame frame => new SchematicItemFrameTileEntity(x, y, Item(frame.item)),
+            TEDeadCellsDisplayJar jar => new SchematicDisplayJar(x, y, Item(jar.item)),
+            TEKiteAnchor kite => new SchematicLeashAnchor(x, y, true, kite.itemType),
+            TECritterAnchor critter => new SchematicLeashAnchor(x, y, false, critter.itemType),
             TELogicSensor sensor => new SchematicLogicSensorTileEntity(x, y, (byte)sensor.logicCheck, sensor.On),
             TEDisplayDoll doll => new SchematicDisplayDollTileEntity(x, y, Items(doll._equip), Items(doll._dyes)),
             TEWeaponsRack rack => new SchematicWeaponsRackTileEntity(x, y, Item(rack.item)),

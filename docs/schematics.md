@@ -15,6 +15,13 @@ slots. Vega reads both versions. Older v1-only tools reject v2 files explicitly.
 package. Plugins can use `SchematicFile` / `SchematicBinary`; the optional
 `SchematicSceneProjection.Create` helper produces a shared `SceneOverlayDefinition`.
 
+Vega writes v3 when a document includes a Dead Cells display jar, kite anchor or critter anchor.
+V3 keeps the v2 chest encoding and adds three typed entity records. Native capture and
+materialization preserve the displayed item or the leash anchor's item type. Older documents
+keep their original v1/v2 encoding. For online editing, `World.Schematics.ReadClipboardAsync`
+converts a static schematic or WorldEdit 3.0/4.0 clipboard into a `WorldSectionImage`.
+Use `World.Tiles.ReplaceSectionAsync` with an editor session and a destination snapshot.
+
 ## Operator commands
 
 All commands require `vega.scenes.manage`. File names are resolved in the current
@@ -52,8 +59,8 @@ accidentally alter canonical tiles or spawn entities merely by previewing a file
 Expanded chest documents are rejected for virtual preview: the current virtual
 chest presentation/transfer API deliberately supports forty slots only. Native
 placement and automatic template creation do not depend on the virtual preview.
-The sandbox supervisor can create a new managed `.wld` instance from a base
-world and supported `.trschem` region in one operation; see `create-schematic`
+The sandbox supervisor can create a new managed `.wld` instance by placing a supported
+`.trschem` region on generated terrain or on a copy of a base world. See `create-schematic`
 in [sandbox lifecycle](sandboxes.md). A portable region still cannot represent
 full-world metadata or replace the native `.wld` format.
 

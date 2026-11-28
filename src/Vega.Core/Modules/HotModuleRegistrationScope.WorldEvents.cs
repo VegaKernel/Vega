@@ -26,6 +26,17 @@ internal sealed partial class HotModuleRegistrationScope
         public void OnRegionLeft(Action<Vega.Contracts.Regions.RegionLeftEvent> handler) => Register("world.region.left", handler);
         public void OnRegionChanged(Action<Vega.Contracts.Regions.RegionChangedEvent> handler) => Register("world.region.changed", handler);
         public void OnNpcCreating(Action<NpcCreatingEvent> handler) => Register("world.npc.creating", handler);
+        public void AllowNpcSpawn(Func<NpcSpawnIntent, bool> allow) => RegisterPolicy("world.npc.spawn.policy", allow);
+        public void OnNpcKillCredited(Action<NpcKillCreditedEvent> handler) => Register("world.npc.kill.credited", handler);
+        public void SetNpcScalingPlayerCount(Func<WorldId, int?> provider)
+        {
+            ArgumentNullException.ThrowIfNull(provider);
+            if (events is null) throw new NotSupportedException("World gameplay events are unavailable in this host.");
+            Func<WorldId, NpcScalingCount> guarded = world => new(provider(world));
+            owner.RegisterOwned(() => events.RegisterNpcScaling(world => owner.lifetime.IsCancellationRequested ? default :
+                owner.executionGuard.InvokePolicy("world.npc.scaling", guarded, world)));
+        }
+        public void AllowPlayerItemChange(Func<PlayerItemChangeRequest, bool> allow) => RegisterPolicy("world.item.policy", allow);
         public void OnNpcKilled(Action<NpcKilledEvent> handler) => Register("world.npc.killed", handler);
         public void OnNpcStrikeCompleted(Action<NpcStrikeCompletedEvent> handler) => Register("world.npc.strike-completed", handler);
         public void OnNpcStrikeCompletedWithSource(Action<NpcStrikeCompletedWithSourceEvent> handler) => Register("world.npc.strike-completed.source", handler);

@@ -104,6 +104,12 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
         }
 
         (SceneTileArea area, long fingerprint) = CaptureArea(global::Terraria.Main.tile, bounds);
+        return new WorldTileAreaSnapshot(requestedWorldId, bounds, TrackRevision(bounds, fingerprint), area, DateTimeOffset.UtcNow)
+            { WorldInstanceId = worldInstanceId, WorldFileId = observedFile };
+    }
+
+    private long TrackRevision(SceneBounds bounds, long fingerprint)
+    {
         if (!versions.TryGetValue(bounds, out VersionState state))
         {
             if (versions.Count == MaximumTrackedAreas) versions.Remove(areas.Dequeue());
@@ -112,12 +118,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
         }
         else if (state.Fingerprint != fingerprint)
             versions[bounds] = state = new(checked(++nextRevision), fingerprint);
-        return new WorldTileAreaSnapshot(
-            requestedWorldId,
-            bounds,
-            state.Revision,
-            area,
-            DateTimeOffset.UtcNow) { WorldInstanceId = worldInstanceId, WorldFileId = observedFile };
+        return state.Revision;
     }
 
     public ValueTask<WorldObjectReplayResult> ReplayObjectAsync(WorldObjectEdit edit, bool undo, CancellationToken token = default)

@@ -11,6 +11,18 @@ For account lifecycle and delegated group assignments see [Identity](plugin-iden
 
 Use `plugin.Packets.AllowInbound(p => p.PacketId != 13 || p.TypeCount <= 90)` in `Configure` to drop excess movement frames per connection. The example threshold applies to a fixed one-second window. `TypeCount` and `TotalCount` include attempted frames, including drops, from the handshake onward. Read both counters with `plugin.Packets.Read(new ConnectionId(slot), packetId)` from `Vega.Contracts.Networking`. An idle window reads zero, a closed slot returns null, and reconnecting starts fresh. Returning true passes the frame on to the remaining checks. Plugin retirement removes the rule.
 
+## Operator windows
+
+Register a page during plugin startup. Its title appears under **Details**. Call `SetText` from any thread when the data changes, with one filterable row per line.
+
+```csharp
+var page = plugin.Windows.Register("round", "Round",
+    new Vega.Contracts.Operations.OperatorPageCommand("Status", "arena status"));
+page.SetText("Round 1\nPlayers in arena: 4");
+```
+
+Buttons are optional. Clicking one executes its command as the server console. Unloading the plugin removes its menu entries and closes its active page.
+
 ## Create and build
 
 From a Vega checkout, install the maintained template and create a project:
@@ -520,3 +532,18 @@ Ordinary managed exceptions from commands, player lifecycle callbacks, posted ga
 ## Plugin-facing FakeProvider
 
 `context.World.FakeProvider` is a first-class SDK capability. It accepts immutable `SceneTileArea` data, creates global/personal `IPluginTileProvider` leases, and exposes `Move`, `Replace`, `SetLayer`, `SetTop`, `SetEnabled`, `SetObservers`, `Draw`, and `Dispose`. Personal providers accept `SceneSessionObserver.From(playerSnapshot)` or `.From(playerSessionOpened)` so previous connections cannot reappear on a reused slot. A single tracked owner releases all active providers and visibility layers on hot unload/reload; early disposal releases transient previews immediately. Names are descriptive, not cross-plugin lookup keys. `CreateVisibilityLayer` binds player observers and assignments to active sessions. NPC/projectile slots are native IDs and callers must remove assignments when their entity despawns. This is scene visibility, not full independent simulation or automatic entity resync. `CreatePersonal(..., fillOutsideWithAir: true)` and `SetFillOutsideWithAir(true)` enable a personal air background with cooperative refresh of loaded sections. This is visual only: canonical section data is still transmitted. Provider-owned logical chests are available through `SupportsVirtualChests` and `IPluginTileProvider.CreateVirtualChest(localX, localY, name, items)`. The handle supports revision-checked replacement, disposal and bounded exact-session `TryTakeOpenRequest`. `SupportsVirtualChestTransfers` and `Transfer(SceneVirtualChestTransferRequest)` allow explicit native inventory stack exchange on the game thread with authoritative SSC, exact-session/reach/visibility/revision checks and native item validation. `SupportsManagedVirtualChestGui` / `TryPresentManagedGui` provide an opt-in stock chest display with exact-session server-managed inventory until disconnect. Balanced one-slot native GUI movements become explicit `TryTakeManagedGuiTransfer` / `AcceptManagedGuiTransfer` intents; unsupported operations close and resynchronize. This constrained mode is for plugin-controlled minigame inventory, not unrestricted vanilla inventory. Graphical interaction qualification remains open. Logical signs use `SupportsVirtualSigns`, `IPluginTileProvider.CreateVirtualSign(localX, localY, text)`, `TrySetText` with a revision and `TryTakeReadRequest`. `SupportsVirtualSignEdits` and `CreateVirtualSign(..., allowEdits: true)` opt into edit requests after a current exact-session read; the plugin explicitly accepts via `TryTakeEditRequest` and `TryAcceptEdit` with revalidation. Provider lifetime, world/session visibility and footprint limits apply to both object types. When responding to an intent, use `plugin.Players.Message(playerSnapshot, text)` or `MessageAsync(playerSnapshot, text)`; the host rechecks the session and refuses unsupported exact delivery instead of using a numeric slot. `SupportsVirtualItemFrames`, `CreateVirtualItemFrame` and `TryReplace` provide read-only item-frame metadata rendered to exact sessions without canonical registration. `SupportsVirtualSignUi` and `TryPresentRead` send the stock opening response without canonical storage; `TryRefreshEdit` refreshes text without reopening, with a bounded exact-session index binding. `SupportsVirtualDisplays` and `CreateVirtualDisplay` provide read-only weapon racks, mannequins, hat racks and food platters through native metadata. `SupportsManagedDisplayInteractions` and `TryArmManagedInteraction` provide opt-in managed-SSC placement into an empty item frame or weapon rack. `TryTakeManagedTransfer` / `AcceptManagedTransfer` atomically commit a balanced inventory decrease and the exact display revision; rejection/cancellation resynchronizes. The managed scope lasts until disconnect. Unrestricted native chest UI, automatic display withdrawal, mannequin/hat-rack inventory interactions and graphical-client qualification remain open. See [scene contracts](scenes.md) and `samples/Vega.PluginSamples/VirtualChestPreviewCommand.cs`. Existing `World.Scenes.Create` remains available. See the Russian SDK guide for a region-copy preview example.
+## Porting TShock plugins
+
+For per-player command replies, call `cmd.Reply(GetString($"Hello, {cmd.Principal.Name}!"))` in a `VegaPlugin`.
+Vega's NuGet build props embed the project's `i18n/<culture>.po` files in the plugin DLL. The host reads those resources
+from the module's own assembly at activation. Use the English template as the singular PO `msgid`, e.g. `Hello, {0}!`.
+Translations may reorder placeholders. Empty and fuzzy translations fall back. Plural and context-specific
+PO entries are outside the singular `GetString` API. Reload the plugin DLL to update its translations.
+The [localized greeting sample](../samples/Vega.LocalizedGreeting/GreetingPlugin.cs) ships Russian, German and French.
+Other plugin classes can call `context.Localization.GetString(...)`. Code-defined catalogs remain available through
+`context.Localization.Register(culture, templates)`. Matching embedded entries take precedence in the same locale.
+To format an unsolicited
+notification, use `context.Localization.Format(recipient, descriptor)` and send it to that same session.
+The host retires the catalogs with the plugin. Registered languages appear in `/lang list`.
+Public-chat publication, the recipient list, WorldEdit clipboard conversion and SurvivalStages policies are described
+in the [migration guide](ru/plugin-migration-translator-worldedit-stages.md).

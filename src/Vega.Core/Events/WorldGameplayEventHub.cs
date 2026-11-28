@@ -7,6 +7,26 @@ namespace Vega.Core.Events;
 public sealed class WorldGameplayEventHub : IWorldGameplayEvents
 {
     private readonly ConcurrentDictionary<Type, object> slots = new();
+    private Func<WorldId, NpcScalingCount>? npcScaling;
+
+    public IDisposable RegisterNpcScaling(Func<WorldId, NpcScalingCount> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        if (Interlocked.CompareExchange(ref npcScaling, provider, null) is not null)
+            throw new InvalidOperationException("Another plugin already supplies the world NPC player count.");
+        return new ScalingRegistration(this, provider);
+    }
+
+    public int? NpcScalingOverride(WorldId world)
+    {
+        int? count = Volatile.Read(ref npcScaling)?.Invoke(world).PlayerCount;
+        return count is >= 0 and <= 255 ? count : null;
+    }
+
+    private sealed class ScalingRegistration(WorldGameplayEventHub owner, Func<WorldId, NpcScalingCount> provider) : IDisposable
+    {
+        public void Dispose() => Interlocked.CompareExchange(ref owner.npcScaling, null, provider);
+    }
 
     public IDisposable Subscribe<T>(Action<T> handler) where T : struct
     {

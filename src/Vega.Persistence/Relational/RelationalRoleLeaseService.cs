@@ -359,7 +359,19 @@ internal sealed class RelationalRoleLeaseService(
             CultureInfo.InvariantCulture) == 1;
     }
 
-    private static RoleLeaseSnapshot Read(DbDataReader reader) => new(
+    internal void OnGroupRenamed(RoleLeaseChange change)
+    {
+        var after = change.After!;
+        lock (cacheSync)
+        {
+            cacheGeneration++;
+            if (activeByAccount?.TryGetValue(after.AccountId, out var current) == true &&
+                current.Id == after.Id && current.Revision < after.Revision) activeByAccount[after.AccountId] = after;
+        }
+        Publish(change);
+    }
+
+    internal static RoleLeaseSnapshot Read(DbDataReader reader) => new(
         Guid.Parse(reader.GetString(0)),
         new AccountId(Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture)),
         reader.GetString(2),

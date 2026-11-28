@@ -1,0 +1,34 @@
+msgid ""
+msgstr ""
+"Language: ru-RU\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "platform.summary.title"
+msgstr "Платформы по данным клиентов ({0} игроков в этом мире):"
+
+msgid "platform.summary.unknown"
+msgstr "Неизвестно: {0}"
+
+msgid "platform.summary.unrecognized"
+msgstr "Не распознано: {0}"
+
+msgid "platform.summary.reported"
+msgstr "{0}: {1}"
+
+msgid "platform.player.unknown"
+msgstr "{0}: платформа клиента неизвестна."
+
+msgid "platform.player.unrecognized"
+msgstr "{0}: клиент сообщил нераспознанную платформу."
+
+msgid "platform.player.reported"
+msgstr "{0}: платформа по данным клиента: {1}."
+
+msgid "platform.player_not_found"
+msgstr "В текущем мире не найдена подходящая сессия игрока."
+
+msgid "platform.usage"
+msgstr "Использование: {0}."
+
+msgid "platform.others_permission"
+msgstr "Нет прав на просмотр платформ других игроков."

@@ -101,10 +101,15 @@ public sealed partial class TerrariaSceneRenderSink(
         }
 
         sessions = null;
+        borders.Clear();
         itemFrames.Clear();
     }
 
-    private void OnSessionClosed(PlayerSessionClosed closed) => itemFrames.Forget(closed.PlayerId, closed.SessionId);
+    private void OnSessionClosed(PlayerSessionClosed closed)
+    {
+        borders.TryRemove(new(closed.PlayerId, closed.SessionId), out _);
+        itemFrames.Forget(closed.PlayerId, closed.SessionId);
+    }
 
     private void OnSessionOpened(PlayerSessionOpened opened)
     {
@@ -269,10 +274,10 @@ public sealed partial class TerrariaSceneRenderSink(
     }
 
     private void RenderBatch((PlayerId Id, ISocket Socket)[] recipients, SceneBounds bounds, int offset, int count,
-        SceneSessionObserver? expectedRecipient)
+        SceneSessionObserver? expectedRecipient, Func<PlayerId, int, int, SceneTile>? resolve = null)
     {
         using var cache = new SceneTileSquarePacketCache(bounds.X, bounds.Y, bounds.Width, bounds.Height);
-        Func<PlayerId, int, int, SceneTile> resolve = ResolveTile;
+        resolve ??= ResolveTile;
         bool hasItemFrames = scenes!.HasVirtualItemFrames(currentWorld);
         bool hasDisplays = scenes.HasVirtualDisplays(currentWorld);
         for (int i = offset; i < offset + count; i++)

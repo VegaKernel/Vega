@@ -99,6 +99,24 @@ public sealed class NavigationModuleTests
         Assert.That((await fixture.Run(fixture.Bob, "spawn", [])).Status, Is.EqualTo(CommandExecutionStatus.Failed));
         Assert.That((await fixture.Run(fixture.Alice, "tp", ["Bob"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(fixture.Navigation.Last, Is.EqualTo((fixture.Alice, replacement)));
+        Assert.That((await fixture.Run(fixture.Alice, "tp", ["Alice"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(fixture.Navigation.Last, Is.EqualTo((fixture.Alice, fixture.Alice)));
+        Assert.That((await fixture.Run(fixture.Alice, "tphere", ["Alice"], "vega.navigation.others")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(fixture.Navigation.Last, Is.EqualTo((fixture.Alice, fixture.Alice)));
+    }
+
+    [Test]
+    public async Task MassTeleportsRequireIndependentPermissionAndSkipOtherWorldsAndBlockedPlayers()
+    {
+        var f = new Fixture();
+        using var module = f.Start();
+        Assert.That((await f.Run(f.Alice, "tp", ["*", "tsi:1"], "tshock.tp.others")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That(f.Navigation.Last, Is.Null);
+        await f.Run(f.Bob, "tpallow", []);
+        var result = await f.Run(f.Alice, "tphere", ["*"], "tshock.tp.others", "tshock.tp.allothers");
+        Assert.That(result.Messages!.Single().Arguments, Is.EqualTo(new object[] { 1, 2, "Alice" }));
+        Assert.That(f.Navigation.Last, Is.EqualTo((f.Bobby, f.Alice)));
+        Assert.That(f.Messenger.Notifications.Select(value => value.Player), Is.EqualTo(new[] { f.Bobby }));
     }
 
     [Test]
@@ -195,7 +213,8 @@ public sealed class NavigationModuleTests
         public PlayerSessionId? SessionId => player.SessionId;
         public string PlayerName => player.Name;
         public string? AccountName => null;
-        public bool HasPermission(string permission) => permission is not ("vega.navigation.others" or "vega.navigation.override" or "vega.navigation.warp.manage") || extra.Contains(permission);
+        public bool HasPermission(string permission) => permission is not ("vega.navigation.others" or "vega.navigation.override" or "vega.navigation.warp.manage" or
+            "tshock.tp.others" or "tshock.tp.override" or "tshock.admin.warp" or "tshock.tp.allothers" or "vega.navigation.allothers") || extra.Contains(permission);
     }
 
     private sealed class ServerPrincipal : ICommandPrincipal

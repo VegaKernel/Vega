@@ -10,7 +10,8 @@ public sealed class OperationsDashboardViewModel(
     IOperationsCommandService commands,
     IUnhandledOperationsCommandSink? unhandledCommands = null)
 {
-    private OperationsLogFilter logFilter = new(Limit: 100);
+    internal const int ConsoleHistory = 2_000;
+    private OperationsLogFilter logFilter = new(Limit: ConsoleHistory);
     private OperationsSnapshot? displayed;
     private IReadOnlyList<OperationsLogRecord>? pausedLogs;
 
@@ -99,7 +100,7 @@ public sealed class OperationsDashboardViewModel(
             }
 
             string message = result.Messages.Count > 0
-                ? string.Join(" | ", result.Messages)
+                ? string.Join(Environment.NewLine, result.Messages)
                 : result.ErrorCode ?? result.Status.ToString();
             return $"{result.Status}: {message}";
         }
@@ -163,7 +164,9 @@ public static class OperationsDashboardRenderer
 
         text.AppendLine($"SERVER  {server.ServerName} {server.Version}  {server.LifecycleStage}  uptime {FormatDuration(server.Uptime)}");
         text.AppendLine($"WORLD   {server.WorldName ?? "not loaded"}  ready={server.IsWorldReady}  network={server.IsNetworkReady}  port={server.ListenerPort}");
-        text.AppendLine($"PLAYERS {server.OnlinePlayers}/{server.MaximumPlayers}  TPS={server.TickRate.Current:F1} avg1m={server.TickRate.AverageOneMinute:F1} min={server.TickRate.Minimum:F1} max={server.TickRate.Maximum:F1}");
+        string tps = server.OnlinePlayers == 0 ? "—"
+            : $"{server.TickRate.Current:F1} avg1m={server.TickRate.AverageOneMinute:F1} min={server.TickRate.Minimum:F1} max={server.TickRate.Maximum:F1}";
+        text.AppendLine($"PLAYERS {server.OnlinePlayers}/{server.MaximumPlayers}  TPS={tps}");
         text.AppendLine($"TICKMS  p50={server.TickRate.TickDurationP50Milliseconds:F1} p95={server.TickRate.TickDurationP95Milliseconds:F1} p99={server.TickRate.TickDurationP99Milliseconds:F1}");
         if (server.TickRate.GameThreadCpuPercent is double threadCpu) text.AppendLine($"GAME CPU {threadCpu:F1}% of one logical core");
         text.AppendLine($"MEMORY  working={FormatBytes(snapshot.Runtime.Host.WorkingSetBytes)} managed={FormatBytes(snapshot.Runtime.ManagedMemoryBytes)} heap={FormatBytes(snapshot.Runtime.GcHeapBytes)}");

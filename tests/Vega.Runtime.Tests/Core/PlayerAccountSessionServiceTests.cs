@@ -10,6 +10,9 @@ using Vega.Contracts.Worlds;
 using Vega.Core.Authorization;
 using Vega.Core.Bans;
 using Vega.Core.Commands;
+using Vega.Core.Commands.Players;
+using Vega.Contracts.Commands;
+using Vega.Modules.Administration;
 using Vega.Core.Localization;
 using Vega.Core.Modules;
 using Vega.Persistence.Sqlite;
@@ -23,11 +26,118 @@ public sealed class PlayerAccountSessionServiceTests
     private string testDirectory = null!;
 
     [Test]
+    public async Task SuperUserIsSessionBoundAndSudoElevatesOnlyTheNestedInvocation()
+    {
+        var db = await OpenAsync();
+        var lifecycle = new FakeLifecycle();
+        var clock = new TestClock();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle, clock);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        await db.Accounts.CreateAsync("test-owner", "fixture password", "owner", "Server");
+        var slot = new PlayerId(4);
+        var session = lifecycle.Open(slot);
+        var caller = new TestPlayer(slot, session, permissions);
+        var dispatcher = new CommandDispatcher([]);
+        var protectedAction = new TestAction();
+        var setup = new SetupCommand(db.Accounts);
+        using var commands = dispatcher.RegisterBatch([new SuperUserCommand(permissions), new SuperUserDoCommand(dispatcher), setup, protectedAction]);
+        ValueTask<CommandExecutionResult> Run(string name, params string[] args) =>
+            dispatcher.DispatchAsync(new(name, args, caller, new Sink()));
+        Assert.That((await Run("sudo", "/action")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That(setup.Descriptor.IsAvailableTo(caller), Is.False);
+        Assert.That((await Run("setup", "test-owner")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await sessions.LoginAsync(slot, "test-owner", "fixture password", expectedSession: session)).Succeeded, Is.True);
+        Assert.That((await Run("action")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await Run("sudo", "/action")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(protectedAction.Count, Is.EqualTo(1));
+        Assert.That(protectedAction.Last!.HasPermission("fixture.private"), Is.False);
+        Assert.That((await Run("su")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await Run("action")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        clock.Now = clock.Now.AddMinutes(10);
+        Assert.That((await Run("action")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        await Run("su");
+        Assert.That(sessions.Logout(slot, session).Succeeded, Is.True);
+        Assert.That((await Run("action")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        var bootstrap = await dispatcher.DispatchAsync(new("setup", ["test-owner"], new TestConsole(), new Sink()));
+        Assert.That(bootstrap.Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await db.Accounts.FindByNameAsync("test-owner"))!.GroupName, Is.EqualTo("superadmin"));
+    }
+
+    [Test]
+    public async Task ConnectedAccountFollowsLocalAndRemoteGroupRenames()
+    {
+        var local = await OpenAsync();
+        var otherHost = await OpenAsync();
+        var marker = new Dictionary<string, PermissionEffect?> { ["group.marker"] = PermissionEffect.Grant };
+        var group = await local.Authorization.CreateGroupWithPermissionsAsync("old-rank", marker, "operator");
+        await local.Accounts.CreateAsync("member", "fixture password", "old-rank", "operator");
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(local.Accounts, local.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        using var refresh = local.StartAuthorizationRefresh();
+        var slot = new PlayerId(1);
+        var session = lifecycle.Open(slot);
+        Assert.That((await sessions.LoginAsync(slot, "member", "fixture password", expectedSession: session)).Succeeded, Is.True);
+        var renamed = await local.Authorization.RenameGroupAsync("old-rank", "new-rank", group.After!.Revision, "operator");
+        Assert.That(renamed.Succeeded, Is.True);
+        Assert.That(sessions.TryGetAccount(slot, out var account), Is.True);
+        Assert.That(account!.GroupName, Is.EqualTo("new-rank"));
+        Assert.That(permissions.HasPermission(slot, "group.marker"), Is.True);
+        Assert.That((await otherHost.Authorization.RenameGroupAsync("new-rank", "final-rank", renamed.After!.Revision, "operator")).Succeeded, Is.True);
+        Assert.That(() => sessions.TryGetAccount(slot, out var active) && active!.GroupName == "final-rank"
+            && permissions.HasPermission(slot, "group.marker"), Is.True.After(5000, 50));
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class Sink : ICommandOutput
+    {
+        public ValueTask InfoAsync(string message, CancellationToken token = default) => ValueTask.CompletedTask;
+        public ValueTask SuccessAsync(string message, CancellationToken token = default) => ValueTask.CompletedTask;
+        public ValueTask WarningAsync(string message, CancellationToken token = default) => ValueTask.CompletedTask;
+        public ValueTask ErrorAsync(string message, CancellationToken token = default) => ValueTask.CompletedTask;
+    }
+
+    private sealed class TestConsole : ICommandPrincipal
+    {
+        public string Name => "Server";
+        public bool IsServer => true;
+        public bool HasPermission(string permission) => true;
+    }
+
+    private sealed record TestPlayer(PlayerId PlayerId, PlayerSessionId? SessionId, PlayerSessionAuthorizationService Authority) : IPlayerCommandPrincipal
+    {
+        public string Name => "test-owner";
+        public string PlayerName => Name;
+        public string? AccountName => Name;
+        public string CultureSubjectId => Name;
+        public bool IsServer => false;
+        public bool HasPermission(string permission) => Authority.HasPermission(PlayerId, permission);
+    }
+
+    private sealed class TestAction : ICommandHandler
+    {
+        public int Count { get; private set; }
+        public ICommandPrincipal? Last { get; private set; }
+        public CommandDescriptor Descriptor { get; } = new("action", [], ["fixture.private"]);
+        public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
+        {
+            Last = invocation.Principal;
+            Count++;
+            return ValueTask.FromResult(CommandExecutionResult.Success);
+        }
+    }
+
+    [Test]
     public async Task IdentitySdkObservesCommittedChangesAndAllowsOnlyConfiguredGroupAssignments()
     {
         var db = await OpenAsync();
-        var vip = await db.Authorization.CreateGroupAsync("vip", "default", "Server");
-        await db.Authorization.SetPermissionAsync("vip", "fixture.vip", PermissionEffect.Grant, vip.After!.Revision, "Server");
+        Assert.That(db.Authorization.TryGetGroup("vip", out var vip), Is.True);
+        await db.Authorization.SetPermissionAsync("vip", "fixture.vip", PermissionEffect.Grant, vip!.Revision, "Server");
         var created = await db.Accounts.CreateAsync("alice", "fixture password", "default", "Server");
         var lifecycle = new FakeLifecycle();
         using var permissions = new PlayerSessionAuthorizationService(lifecycle);
@@ -207,17 +317,26 @@ public sealed class PlayerAccountSessionServiceTests
         using var sessions = new PlayerAccountSessionService(
             database.Accounts, database.Authorization, permissions, cultures, lifecycle);
         var playerId = new PlayerId(3);
+        var first = lifecycle.Open(playerId);
+        var current = lifecycle.Open(playerId);
+        lifecycle.Close(playerId, first);
+        Assert.That(permissions.HasPermission(playerId, "vega.group.guest"), Is.True);
+        Assert.That(permissions.HasPermission(playerId, "vega.chat.whisper"), Is.False);
 
         PlayerAccountSessionResult registered = await sessions.RegisterAsync(
             playerId, "Player", "initial password");
+        Assert.That(permissions.HasPermission(playerId, "vega.chat.whisper"), Is.True);
         Assert.That(await sessions.SetCultureAsync(playerId, "ru-RU"), Is.True);
         PlayerAccountSessionResult changed = await sessions.ChangePasswordAsync(
             playerId, "initial password", "replacement password");
         PlayerAccountSessionResult loggedOut = sessions.Logout(playerId);
+        Assert.That(permissions.HasPermission(playerId, "vega.group.guest"), Is.True);
+        Assert.That(permissions.HasPermission(playerId, "vega.chat.whisper"), Is.False);
         PlayerAccountSessionResult loggedIn = await sessions.LoginAsync(
             playerId, "player", "replacement password");
         PlayerCulture restoredCulture = cultures.Resolve("player:3");
-        lifecycle.Close(playerId);
+        lifecycle.Close(playerId, current);
+        Assert.That(permissions.HasPermission(playerId, "vega.group.guest"), Is.False);
 
         Assert.Multiple(() =>
         {

@@ -62,6 +62,15 @@ public sealed record WorldTileMutationResult(
 /// </summary>
 public interface IWorldTileService
 {
+    ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(Players.PlayerSnapshot editor, WorldTileAreaSnapshot expected,
+        int tileType, int style, CancellationToken token = default) =>
+        ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));
+    ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(WorldId world, SceneBounds bounds, CancellationToken token = default) =>
+        ValueTask.FromResult<WorldSectionSnapshot?>(null);
+    ValueTask<WorldSectionEditResult> ReplaceSectionAsync(Players.PlayerSnapshot editor, WorldSectionSnapshot expected,
+        WorldSectionImage replacement, CancellationToken token = default) =>
+        ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
+
     ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo,
         CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));

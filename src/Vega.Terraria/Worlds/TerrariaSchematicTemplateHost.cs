@@ -12,7 +12,7 @@ namespace Vega.Terraria.Worlds;
 /// <summary>One-shot native template materialization, with no runtime modules or account services.</summary>
 internal static class TerrariaSchematicTemplateHost
 {
-    public static int Build(string worldPath, SchematicDocument document, SceneTileArea tiles, SceneBounds bounds, long maximumBytes)
+    public static int Build(string worldPath, SchematicDocument document, SceneTileArea tiles, SceneBounds bounds, long maximumBytes, bool generateWorld)
     {
         string path = Path.GetFullPath(worldPath);
         string directory = Path.GetDirectoryName(path)!;
@@ -24,6 +24,17 @@ internal static class TerrariaSchematicTemplateHost
         listener.Stop();
         string[] args = ["-world", path, "-savedirectory", saveDirectory, "-ip", "127.0.0.1", "-port",
             port.ToString(CultureInfo.InvariantCulture), "-maxplayers", "1", "-password", Guid.NewGuid().ToString("N"), "-noupnp"];
+        if (generateWorld)
+        {
+            string size = (bounds.Right, bounds.Bottom) switch
+            {
+                (<= 4200, <= 1200) => "1",
+                (<= 6400, <= 1800) => "2",
+                (<= 8400, <= 2400) => "3",
+                _ => throw new InvalidDataException("Placement exceeds the largest native world.")
+            };
+            args = [.. args, "-autocreate", size, "-worldname", "Sandbox"];
+        }
         bool completed = false;
         void OnReady()
         {

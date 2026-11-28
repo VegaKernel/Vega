@@ -18,6 +18,93 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class PluginSdkContextTests
 {
+    private sealed class SecondGreeting : VegaPlugin
+    {
+        public override VegaModuleDescriptor Descriptor { get; } = new("SecondGreeting", "1", []);
+        protected override void Configure(IVegaPluginContext plugin) =>
+            plugin.Commands.Register("othergreet", "fixture.greet", cmd => cmd.Reply(GetString("Hello, {0}!", cmd.Principal.Name)));
+    }
+
+    [Test]
+    public async Task EmbeddedGreetingsResolveInTheSendingPluginForEachCultureAndRetireOnUnload()
+    {
+        var commands = new CommandDispatcher([]);
+        var language = new Vega.Core.Localization.LocalizationService("ru-RU");
+        var greeting = new Vega.LocalizedGreeting.GreetingPlugin();
+        var other = new SecondGreeting();
+        await using var first = new HotModuleRegistrationScope(commands, new RecordingLogger(), greeting.Descriptor.Name,
+            Path.GetTempPath(), localization: language);
+        await using var second = new HotModuleRegistrationScope(commands, new RecordingLogger(), other.Descriptor.Name,
+            Path.GetTempPath(), localization: language);
+        await first.StartModule(greeting);
+        await second.StartModule(other);
+        async Task<MessageDescriptor> Reply(string command) =>
+            (await commands.DispatchAsync(new(command, [], Principal.Instance, Output.Instance))).Messages!.Single();
+        var reply = await Reply("greet");
+        Assert.That(reply.Key, Is.EqualTo("Hello, {0}!"));
+        Assert.That(language.Format(reply, new("ru-RU")), Is.EqualTo("Привет, server!"));
+        Assert.That(language.Format(reply, new("de-DE")), Is.EqualTo("Hallo, server!"));
+        Assert.That(language.Format(reply, new("fr-FR")), Is.EqualTo("Bonjour, server !"));
+        Assert.That(language.Format(reply, new("en-US")), Is.EqualTo("Hello, server!"));
+        var otherReply = await Reply("othergreet");
+        Assert.That(language.Format(otherReply, new("ru-RU")), Is.EqualTo("Другой модуль: server"));
+        Assert.That(language.Format(second.Localization.GetString("Pending"), new("ru-RU")), Is.EqualTo("Pending"));
+        await first.DisposeAsync();
+        Assert.That(language.AvailableCultures.Select(c => c.Name), Does.Not.Contain("de-DE"));
+        Assert.That(language.Format(otherReply, new("ru-RU")), Is.EqualTo("Другой модуль: server"));
+    }
+
+    [Test]
+    public async Task TranslatorPublishesToAcceptedSessionsAndUsesOwnedLanguageCatalogs()
+    {
+        var world = WorldId.Primary;
+        var sender = new PlayerSnapshot(new(1), "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
+            { WorldId = world, SessionId = PlayerSessionId.New() };
+        var players = new RecordingPlayers { Current = sender };
+        var pipeline = new Vega.Core.Messaging.ChatPipeline();
+        var language = new Vega.Core.Localization.LocalizationService("en-US");
+        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Translator",
+            Path.GetTempPath(), players, players, gameThread: new ImmediateDispatcher(), activityWorldId: world,
+            publicChat: pipeline, localization: language);
+        await using (scope)
+        {
+            scope.Localization.Register("fr-FR", new Dictionary<string, string> { ["ready"] = "Bonjour {0}" });
+            Assert.That(language.TrySetSession("player:1", "fr", out _), Is.True);
+            Assert.That(scope.Localization.Format(sender, MessageDescriptor.Info("ready", sender.Name)), Is.EqualTo("Bonjour Alice"));
+            var observations = new List<PublicChatAcceptedObservation>();
+            scope.Activity.OnPublicChatAccepted(observations.Add);
+            Assert.That((await scope.Activity.PublishPublicChatAsync(sender, "Hello")).IsSuccess, Is.True);
+            Assert.That(observations.Single().Recipients, Is.EqualTo(new[] { new ChatRecipientSession(sender.Id, sender.SessionId.Value) }));
+            Assert.That(players.ExactMessages, Is.EqualTo(new[] { sender }));
+            pipeline.BeforePublicChat += _ => PublicChatPolicyDecision.Reject();
+            Assert.That((await scope.Activity.PublishPublicChatAsync(sender, "Another")).IsSuccess, Is.False);
+            players.Current = sender with { SessionId = PlayerSessionId.New() };
+            Assert.That((await scope.Activity.PublishPublicChatAsync(sender, "Late")).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
+            Assert.That(scope.Localization.Format(sender, MessageDescriptor.Info("ready")), Is.Null);
+            Assert.That(observations.Count, Is.EqualTo(1));
+        }
+        Assert.That(language.AvailableCultures.Any(c => c.Name == "fr-FR"), Is.False);
+    }
+
+    [Test]
+    public async Task OperatorWindowBelongsToOnePluginActivation()
+    {
+        var registry = new PluginWindowRegistry();
+        var scope = new HotModuleRegistrationScope(new RecordingCommandRegistry(), new RecordingLogger(), "Arena",
+            Path.GetTempPath(), windows: registry);
+        var buttons = new[] { new OperatorPageCommand("Status", "arena status") };
+        var window = scope.Windows.Register("round", "Round", buttons);
+        window.SetText("Round 2");
+        var page = registry.Pages.Single();
+        Assert.That(page.Title, Is.EqualTo("Arena / Round"));
+        Assert.That(page.ReadText(), Is.EqualTo("Round 2"));
+        buttons[0] = new("Other", "other");
+        Assert.That(page.Commands[0].Command, Is.EqualTo("arena status"));
+        Assert.Throws<InvalidOperationException>(() => scope.Windows.Register("ROUND", "Duplicate"));
+        await scope.DisposeAsync();
+        Assert.That(registry.Pages, Is.Empty);
+    }
+
     [Test]
     public async Task ConciseCommandsUseExistingGuardAuthorizationWorldAndRetirement()
     {

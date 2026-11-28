@@ -35,15 +35,24 @@ public sealed class AdministrationCommandSurfaceTests
         async ValueTask<CommandExecutionResult> Group(string[] args, ICommandPrincipal? principal = null) =>
             await dispatcher.DispatchAsync(new CommandInvocation("group", args, principal ?? ServerPrincipal.Instance, NullOutput.Instance));
         Assert.That((await Group(["help"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await Group(["add", "ambiguous", "administrator"])).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
-        Assert.That(database.Authorization.TryGetGroup("ambiguous", out _), Is.False);
+        Assert.That((await Group(["help", "2"])).Messages![0].Arguments[1], Is.EqualTo(2));
+        Assert.That((await Group(["list", "abc"])).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await Group(["listperm", "admin", "2"])).Messages![0].Arguments[1], Is.EqualTo(2));
+        Assert.That((await Group(["add", "ambiguous", "administrator"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(database.Authorization.TryGetGroup("ambiguous", out var ambiguous), Is.True);
+        Assert.That(ambiguous!.ParentName, Is.Null);
+        Assert.That(ambiguous.Permissions, Is.EquivalentTo(new[] { "administrator" }));
         Assert.That((await Group(["add", "builders"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That((await Group(["addperm", "builders", "vega.world.build"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await Group(["addperm", "builders", "x", "y"])).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await Group(["addperm", "builders", "x", "y,!z"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await Group(["addperm", "builders", "x", "restricted"], new LimitedPrincipal())).ErrorCode, Is.EqualTo("command.group.delegation-denied"));
+        Assert.That((await Group(["delperm", "builders", "x,y"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That((await Group(["listperm", "builders"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That((await Group(["prefix", "builders", "[Builder] "])).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That((await Group(["suffix", "builders", " !"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That((await Group(["color", "builders", "12,34,56"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await Group(["color", "builders"])).Messages!.Single().Arguments[2], Is.EqualTo("0C2238"));
+        Assert.That((await Group(["prefix", "builders"])).Messages!.Single().Arguments[2], Is.EqualTo("[Builder] "));
         Assert.That((await Group(["color", "builders", "999,0,0"])).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
         Assert.That((await Group(["prefix", "builders", "x"], new LimitedPrincipal())).ErrorCode,
             Is.EqualTo("command.group.delegation-denied"));
@@ -52,7 +61,10 @@ public sealed class AdministrationCommandSurfaceTests
         Assert.That(group.Presentation.Suffix, Is.EqualTo(" !"));
         Assert.That(group.Presentation.Color, Is.EqualTo("0C2238"));
         Assert.That((await Group(["delperm", "builders", "vega.world.build"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await Group(["del", "builders"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await Group(["rename", "builders", "builders-new"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(database.Authorization.TryGetGroup("builders-new", out group), Is.True);
+        Assert.That(group!.DeniedPermissions, Does.Contain("z"));
+        Assert.That((await Group(["del", "builders-new"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
     }
 
     [Test]

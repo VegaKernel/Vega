@@ -19,7 +19,8 @@ public static class SchematicBinary
 {
     public const uint Magic = 0x43535254; // "TRSC" in little-endian bytes.
     public const ushort LegacyVersion = 1;
-    public const ushort CurrentVersion = 2;
+    private const ushort ExtendedChestVersion = 2;
+    public const ushort CurrentVersion = 3;
     public const int HeaderSize = 32;
     public const int DirectoryEntrySize = 24;
 
@@ -43,8 +44,9 @@ public static class SchematicBinary
         document.Validate();
         // Ordinary 40-slot documents remain byte-for-byte v1 compatible. The
         // explicit capacity field is required only for expanded chests.
-        ushort version = document.Chests.Any(chest => chest.Capacity != SchematicLimits.DefaultChestCapacity)
-            ? CurrentVersion : LegacyVersion;
+        ushort version = document.TileEntities.Any(entity => entity is SchematicDisplayJar or SchematicLeashAnchor)
+            ? CurrentVersion : document.Chests.Any(chest => chest.Capacity != SchematicLimits.DefaultChestCapacity)
+                ? ExtendedChestVersion : LegacyVersion;
 
         SectionData[] sections =
         [
@@ -102,7 +104,9 @@ public static class SchematicBinary
         return result;
     }
 
-    public static SchematicDocument Deserialize(ReadOnlySpan<byte> data)
+    public static SchematicDocument Deserialize(ReadOnlySpan<byte> data) => Deserialize(data, SchematicLimits.MaxTileCount);
+
+    public static SchematicDocument Deserialize(ReadOnlySpan<byte> data, int maximumTiles)
     {
         if (data.Length < HeaderSize)
             throw new SchematicFormatException("Schematic header is truncated.");
@@ -112,7 +116,7 @@ public static class SchematicBinary
             throw new SchematicFormatException("Schematic magic is invalid.");
 
         ushort version = BinaryPrimitives.ReadUInt16LittleEndian(data[4..]);
-        if (version is not (LegacyVersion or CurrentVersion))
+        if (version is < LegacyVersion or > CurrentVersion)
             throw new SchematicFormatException($"Unsupported schematic version {version}.");
         if (BinaryPrimitives.ReadUInt16LittleEndian(data[6..]) != HeaderSize)
             throw new SchematicFormatException($"Schematic header size is invalid for version {version}.");
@@ -127,6 +131,8 @@ public static class SchematicBinary
             throw new SchematicFormatException("Reserved header bits must be zero.");
 
         SchematicValidator.ValidateHeader(contentVersion, width, height, originX, originY);
+        if ((long)width * height > maximumTiles)
+            throw new SchematicFormatException("Schematic exceeds the requested tile limit.");
         if (sectionCount == 0 || sectionCount > SchematicLimits.MaxSectionCount)
             throw new SchematicFormatException($"Invalid section count {sectionCount}.");
 
@@ -198,7 +204,7 @@ public static class SchematicBinary
         SchematicTile[] tiles = ReadTiles(GetSection(data, known, SchematicSectionKind.Tiles), width, height);
         SchematicChest[] chests = ReadChests(GetSection(data, known, SchematicSectionKind.Chests), version);
         SchematicSign[] signs = ReadSigns(GetSection(data, known, SchematicSectionKind.Signs));
-        SchematicTileEntity[] tileEntities = ReadTileEntities(GetSection(data, known, SchematicSectionKind.TileEntities));
+        SchematicTileEntity[] tileEntities = ReadTileEntities(GetSection(data, known, SchematicSectionKind.TileEntities), version);
         SchematicNpc[] npcs = ReadNpcs(GetSection(data, known, SchematicSectionKind.Npcs));
         SchematicWorldItem[] worldItems = ReadWorldItems(GetSection(data, known, SchematicSectionKind.WorldItems));
         SchematicMarker[] markers = ReadMarkers(GetSection(data, known, SchematicSectionKind.Markers));
@@ -382,7 +388,7 @@ public static class SchematicBinary
             writer.Write(chest.X);
             writer.Write(chest.Y);
             WriteString(writer, chest.Name, SchematicLimits.MaxChestNameUtf8Bytes, allowNull: false);
-            if (version == CurrentVersion) writer.Write(chest.Capacity);
+            if (version >= ExtendedChestVersion) writer.Write(chest.Capacity);
             WriteItems(writer, chest.Items);
         }
     }
@@ -397,7 +403,7 @@ public static class SchematicBinary
             int x = reader.ReadInt32();
             int y = reader.ReadInt32();
             string name = reader.ReadString(SchematicLimits.MaxChestNameUtf8Bytes, allowNull: false)!;
-            int capacity = version == CurrentVersion ? reader.ReadInt32() : SchematicLimits.DefaultChestCapacity;
+            int capacity = version >= ExtendedChestVersion ? reader.ReadInt32() : SchematicLimits.DefaultChestCapacity;
             SchematicValidator.ValidateChestCapacity(capacity);
             SchematicItemStack[] items = reader.ReadItems(capacity);
             result[index] = new SchematicChest(x, y, name, items) { Capacity = capacity };
@@ -444,6 +450,12 @@ public static class SchematicBinary
                 case SchematicItemFrameTileEntity itemFrame:
                     WriteItem(writer, itemFrame.Item);
                     break;
+                case SchematicDisplayJar jar:
+                    WriteItem(writer, jar.Item);
+                    break;
+                case SchematicLeashAnchor anchor:
+                    writer.Write(anchor.ItemType);
+                    break;
                 case SchematicLogicSensorTileEntity sensor:
                     writer.Write(sensor.LogicCheck);
                     writer.Write(sensor.On ? (byte)1 : (byte)0);
@@ -468,7 +480,7 @@ public static class SchematicBinary
         }
     }
 
-    private static SchematicTileEntity[] ReadTileEntities(ReadOnlySpan<byte> bytes)
+    private static SchematicTileEntity[] ReadTileEntities(ReadOnlySpan<byte> bytes, ushort version)
     {
         var reader = new SpanReader(bytes);
         int count = reader.ReadCount(SchematicLimits.MaxTileEntities, "tile entities");
@@ -488,6 +500,9 @@ public static class SchematicBinary
                 SchematicTileEntityKind.HatRack => new SchematicHatRackTileEntity(x, y, reader.ReadItems(SchematicLimits.MaxTileEntityItems), reader.ReadItems(SchematicLimits.MaxTileEntityItems)),
                 SchematicTileEntityKind.FoodPlatter => new SchematicFoodPlatterTileEntity(x, y, reader.ReadItem()),
                 SchematicTileEntityKind.TeleportationPylon => new SchematicTeleportationPylonTileEntity(x, y),
+                SchematicTileEntityKind.DeadCellsDisplayJar when version >= 3 => new SchematicDisplayJar(x, y, reader.ReadItem()),
+                SchematicTileEntityKind.KiteAnchor or SchematicTileEntityKind.CritterAnchor when version >= 3 =>
+                    new SchematicLeashAnchor(x, y, kind == SchematicTileEntityKind.KiteAnchor, reader.ReadInt32()),
                 _ => throw new SchematicFormatException($"Unknown tile entity kind {(ushort)kind}.")
             };
         }

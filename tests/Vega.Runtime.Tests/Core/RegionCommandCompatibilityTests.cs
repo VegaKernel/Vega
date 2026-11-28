@@ -1,9 +1,13 @@
 using Microsoft.Data.Sqlite;
+using Multiplicity.Packets;
 using NUnit.Framework;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Commands;
+using Vega.Contracts.Networking;
+using Vega.Contracts.Authorization;
 using Vega.Contracts.Players;
 using Vega.Contracts.Regions;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
 using Vega.Persistence.Sqlite;
@@ -88,20 +92,51 @@ public sealed class RegionCommandCompatibilityTests
         var db = await OpenAsync();
         var account = (await db.Accounts.CreateAsync("Alice", "fixture-password", "default", "Server")).After!;
         var player = new PlayerSnapshot(new(4), "Alice", false, 100, 100, 20, 20, new(160, 320), false, 0)
-        { SessionId = PlayerSessionId.New(), WorldId = Arena };
+        { SessionId = PlayerSessionId.New(), WorldId = Arena,
+            Connection = new(new(4), null, null, ConnectionForwardingProvenance.Direct, ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected) };
         var fixture = new PlayerFixture(player, account);
-        var dispatcher = new CommandDispatcher([new RegionCommand(db.Regions, fixture, fixture, db.Accounts, db.Authorization, new EnvironmentFixture(), fixture)]);
+        var previews = new List<SceneBounds>();
+        var command = new RegionCommand(db.Regions, fixture, fixture, db.Accounts, db.Authorization, new EnvironmentFixture(), fixture,
+            (editor, bounds, _) => { previews.Add(bounds); return ValueTask.FromResult(editor == player); });
+        var dispatcher = new CommandDispatcher([command]);
+        var corrected = new List<WorldTilePosition>();
+        var feedback = new List<Vega.Contracts.Messaging.MessageDescriptor?>();
+        var policy = new RegionBuildAuthorizationPolicy(db.Regions, fixture, fixture, fixture, selection: command,
+            correct: (_, first, _, message) => { feedback.Add(message); corrected.Add(first); });
         var principal = new Principal(player.SessionId, true, true);
         async Task<CommandExecutionResult> Run(params string[] args) => await Dispatch(dispatcher, principal, Arena, args);
         Assert.That((await Run("set", "1")).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await Run("set", "2", "20", "30")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await Run("define", "premature")).Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(policy, new Tile { Action = TileAction.KillTile, TileX = 8, TileY = 18 }).Reason,
+            Is.EqualTo("packet.region.point_selected"));
+        Assert.That((await Run("set", "2")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(policy, new MassWireOperation { StartX = 19, StartY = 29, EndX = 20, EndY = 30 }).Reason,
+            Is.EqualTo("packet.region.point_selected"));
+        Assert.That(corrected, Is.EqualTo(new WorldTilePosition[] { new(8,18), new(20,30) }));
+        Assert.That(feedback.All(message => message?.Key == "command.region.point-set"), Is.True);
         Assert.That((await Run("define", "selection")).Status, Is.EqualTo(CommandExecutionStatus.Success));
         var region = db.Regions.SnapshotRegions(Arena).Single();
-        Assert.That((region.X, region.Y, region.Width, region.Height), Is.EqualTo((10, 20, 11, 11)));
+        Assert.That((region.X, region.Y, region.Width, region.Height), Is.EqualTo((8, 18, 13, 13)));
         Assert.That(region.Owner, Is.EqualTo(account.Name));
+        Assert.That((await Run("info", "selection", "-d", "2")).Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That(previews, Is.Empty);
+        Assert.That((await Run("info", "selection", "-d")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(previews, Is.EqualTo(new[] { new SceneBounds(8, 18, 13, 13) }));
+        Assert.That((await Run("name", "-p", "-z")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        var hit = new Tile { Action = TileAction.KillTile, TileX = 9, TileY = 19 };
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(policy, hit).Kind, Is.EqualTo(PacketDecisionKind.Handled));
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(policy, hit).Kind, Is.EqualTo(PacketDecisionKind.Handled));
+        Assert.That(feedback[^1]!.Arguments.Single(), Is.EqualTo("selection (Z:0)"));
+        await Run("clear");
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(policy, hit).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That((await Run("set", "1")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        fixture.RegionManagement = false;
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(policy, hit).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        fixture.RegionManagement = true;
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(policy, hit).Kind, Is.EqualTo(PacketDecisionKind.Allow));
         Assert.That((await Run("define", "not-consumed")).Status, Is.EqualTo(CommandExecutionStatus.Failed));
         Assert.That((await Run("tp", "selection")).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(fixture.Teleports.Single(), Is.EqualTo((player, new PlayerPosition(248, 408))));
+        Assert.That(fixture.Teleports.Single(), Is.EqualTo((player, new PlayerPosition(232, 392))));
         Assert.That((await Dispatch(dispatcher, new Principal(player.SessionId, true, false), Arena, ["tp", "selection"])).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
         Assert.That((await Dispatch(dispatcher, new Principal(player.SessionId, false, true), Arena, ["tp", "selection"])).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
         Assert.That((await Dispatch(dispatcher, principal, WorldId.Primary, ["tp", "selection"])).Status, Is.EqualTo(CommandExecutionStatus.Failed));
@@ -148,10 +183,13 @@ public sealed class RegionCommandCompatibilityTests
         public ValueTask<WorldEnvironmentMutationResult> PatchAsync(WorldEnvironmentMutationRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class PlayerFixture(PlayerSnapshot player, AccountSnapshot account) : IPlayerDirectory, IPlayerNavigation, IPlayerAccountSessionService
+    private sealed class PlayerFixture(PlayerSnapshot player, AccountSnapshot account) : IPlayerDirectory, IPlayerNavigation, IPlayerAccountSessionService, IPlayerAuthorizationService
     {
         private readonly Guid authentication = Guid.NewGuid();
         public PlayerSnapshot Player { get; set; } = player;
+        public bool HasPermission(PlayerId playerId, string permission) => playerId == Player.Id &&
+            (permission == RegionBuildAuthorizationPolicy.BuildPermission || (RegionManagement && permission == "vega.regions.manage"));
+        public bool RegionManagement { get; set; } = true;
         public List<(PlayerSnapshot, PlayerPosition)> Teleports { get; } = [];
         public IReadOnlyList<PlayerSnapshot> SnapshotOnlinePlayers() => [Player];
         public bool TryGet(PlayerId id, out PlayerSnapshot? result) { result = Player.Id == id ? Player : null; return result is not null; }

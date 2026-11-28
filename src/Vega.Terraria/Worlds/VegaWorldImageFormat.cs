@@ -236,15 +236,15 @@ internal static class VegaWorldImageReader
         return null;
     }
 
+    // Terraria opens the world read/write even to list its name, and can replace it on save.
+    // The cache compiler validates the source and embedded section hashes before publishing.
+    internal static FileStream OpenSource(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+            64 * 1024, FileOptions.SequentialScan);
+
     internal static byte[] HashFile(string path)
     {
-        using var stream = new FileStream(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            64 * 1024,
-            FileOptions.SequentialScan);
+        using var stream = OpenSource(path);
         return SHA256.HashData(stream);
     }
 
@@ -356,7 +356,7 @@ internal static class VegaWorldImageReader
 
     private static int ReadTerrariaVersion(string sourcePath)
     {
-        using var stream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var stream = OpenSource(sourcePath);
         using var reader = new BinaryReader(stream);
         return reader.ReadInt32();
     }
@@ -409,13 +409,7 @@ internal static class VegaWorldImageCompiler
                        64 * 1024,
                        FileOptions.SequentialScan))
             {
-                using (var source = new FileStream(
-                           sourcePath,
-                           FileMode.Open,
-                           FileAccess.Read,
-                           FileShare.Read,
-                           64 * 1024,
-                           FileOptions.SequentialScan))
+                using (var source = VegaWorldImageReader.OpenSource(sourcePath))
                 {
                     source.CopyTo(output, 64 * 1024);
                 }
@@ -427,13 +421,7 @@ internal static class VegaWorldImageCompiler
                 }
                 else
                 {
-                    using var source = new FileStream(
-                        sourcePath,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.Read,
-                        64 * 1024,
-                        FileOptions.SequentialScan);
+                    using var source = VegaWorldImageReader.OpenSource(sourcePath);
                     using var sourceReader = new BinaryReader(source, Encoding.UTF8, leaveOpen: true);
                     using var writer = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true);
                     WriteTileRuns(sourceReader, writer, layout);
@@ -526,13 +514,7 @@ internal static class VegaWorldImageCompiler
 
     private static WorldSourceLayout ReadSourceLayout(string sourcePath, bool runtimeCaptured)
     {
-        using var stream = new FileStream(
-            sourcePath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            64 * 1024,
-            FileOptions.SequentialScan);
+        using var stream = VegaWorldImageReader.OpenSource(sourcePath);
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
 
         int version = reader.ReadInt32();

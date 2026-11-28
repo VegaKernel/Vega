@@ -69,7 +69,7 @@ internal static class PacketPipelineClassification
             PacketTypes.ProjectileDestroy or
             PacketTypes.SyncProjectileTrackers => PacketFamily.Projectile,
 
-            PacketTypes.Tile or
+            PacketTypes.Tile or PacketTypes.TileSendSquare or
             PacketTypes.DoorUse or
             PacketTypes.PaintTile or
             PacketTypes.PaintWall or

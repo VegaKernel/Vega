@@ -1,0 +1,8 @@
+msgid ""
+msgstr ""
+"Language: ru-RU\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+#, csharp-format
+msgid "Hello, {0}!"
+msgstr "Привет, {0}!"

@@ -1,4 +1,3 @@
-using System.Text;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
@@ -8,13 +7,11 @@ namespace Vega.Core.Commands.Players;
 public sealed class PlayingCommand(IPlayerDirectory players) : ICommandHandler
 {
     private const string SeePlayerIdsPermission = "vega.admin.seeplayerids";
-    private const int MaxLineLength = 80;
-    private const int LinesPerPage = 4;
 
     public CommandDescriptor Descriptor { get; } = new(
         "playing",
         ["online", "who"],
-        Array.Empty<string>(),
+        ["vega.commands.playing"],
         Syntax: "playing [-i] [page]");
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -43,9 +40,9 @@ public sealed class PlayingCommand(IPlayerDirectory players) : ICommandHandler
                     .WithDefaultText("There are currently no players online.")));
         }
 
-        IReadOnlyList<string> lines = BuildLines(onlinePlayers.Select(player =>
+        IReadOnlyList<string> lines = CommandPagination.BuildLines(onlinePlayers.Select(player =>
             displayIds ? $"{player.Name} (Index: {player.Id.Slot})" : player.Name));
-        int pageCount = (lines.Count - 1) / LinesPerPage + 1;
+        int pageCount = (lines.Count - 1) / CommandPagination.LinesPerPage + 1;
         pageNumber = Math.Min(pageNumber, pageCount);
 
         var messages = new List<MessageDescriptor>
@@ -55,8 +52,8 @@ public sealed class PlayingCommand(IPlayerDirectory players) : ICommandHandler
         };
 
         messages.AddRange(lines
-            .Skip((pageNumber - 1) * LinesPerPage)
-            .Take(LinesPerPage)
+            .Skip((pageNumber - 1) * CommandPagination.LinesPerPage)
+            .Take(CommandPagination.LinesPerPage)
             .Select(static line => MessageDescriptor.Info("command.playing.players", line)
                 .WithDefaultText("{0}")));
 
@@ -108,36 +105,6 @@ public sealed class PlayingCommand(IPlayerDirectory players) : ICommandHandler
         }
 
         return true;
-    }
-
-    private static IReadOnlyList<string> BuildLines(IEnumerable<string> terms)
-    {
-        var lines = new List<string>();
-        var line = new StringBuilder();
-
-        foreach (string term in terms)
-        {
-            if (line.Length == 0)
-            {
-                line.Append(term);
-            }
-            else if (line.Length + 2 + term.Length <= MaxLineLength)
-            {
-                line.Append(", ").Append(term);
-            }
-            else
-            {
-                lines.Add(line.ToString());
-                line.Clear().Append(term);
-            }
-        }
-
-        if (line.Length > 0)
-        {
-            lines.Add(line.ToString());
-        }
-
-        return lines;
     }
 
     private static CommandExecutionResult InvalidUsage() =>

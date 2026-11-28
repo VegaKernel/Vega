@@ -1,0 +1,11 @@
+msgid ""
+msgstr ""
+"Language: ru-RU\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Hello, {0}!"
+msgstr "Другой модуль: {0}"
+
+#, fuzzy
+msgid "Pending"
+msgstr "Черновик"

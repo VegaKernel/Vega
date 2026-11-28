@@ -13,6 +13,8 @@ public sealed record WorldSchematicPlacementResult(WorldSchematicPlacementStatus
 
 public interface IWorldSchematicService
 {
+    ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
     ValueTask<WorldSchematicCaptureResult> CaptureAsync(WorldId worldId, SceneBounds bounds,
         CancellationToken cancellationToken = default);
     ValueTask<WorldSchematicPlacementResult> PlaceAsync(WorldId worldId, ReadOnlyMemory<byte> data, int x, int y,

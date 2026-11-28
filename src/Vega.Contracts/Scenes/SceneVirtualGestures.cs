@@ -4,7 +4,7 @@ using Vega.Contracts.Worlds;
 namespace Vega.Contracts.Scenes;
 
 /// <summary>Provider-local rectangle accepting a stock WireKite gesture. Rectangles must not overlap.</summary>
-public sealed record SceneGestureTarget(string Key, SceneBounds LocalBounds);
+public sealed record SceneGestureTarget(string Key, SceneBounds LocalBounds, bool CaptureOutside = false);
 
 public enum SceneGesturePhase { Begin, Move, End, Cancel }
 

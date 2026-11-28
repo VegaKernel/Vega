@@ -20,12 +20,164 @@ using Vega.Terraria.Hooking;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Players;
 using Vega.Terraria.Scenes;
+using Game = Terraria.Main;
+using Creative = Terraria.GameContent.Creative;
 
 namespace Vega.Runtime.Tests.Core;
 
 [TestFixture]
 public sealed class PluginSdkWorldContextTests
 {
+    [Test]
+    [NonParallelizable]
+    public async Task NpcStageRulesGateAllocationOverrideScalingAndObservePersistentBestiaryCredits()
+    {
+        var world = new WorldId("stage");
+        var events = new WorldGameplayEventHub();
+        var dispatcher = new EventGameThread { OnThread = true };
+        using var hooks = new NativeGameplayEventHooks(world, events, dispatcher, new NullLogger());
+        hooks.Attach();
+        await using var scope = new HotModuleRegistrationScope(new CommandDispatcher([]), new NullLogger(), "Fixture.Stages", Path.GetTempPath(), worldEvents: events);
+        var oldFile = Game.ActiveWorldFileData;
+        int oldMode = Game.netMode;
+        int netId = global::Terraria.ID.NPCID.KingSlime;
+        var credits = global::Terraria.ID.ContentSamples.NpcBestiaryCreditIdsByNpcNetIds;
+        bool mapped = credits.TryGetValue(netId, out var priorCredit);
+        string credit = "Fixture.Stages." + Guid.NewGuid().ToString("N");
+        var originalTracker = Game.BestiaryTracker;
+        var originalDatabase = Game.BestiaryDB;
+        try
+        {
+            Game.netMode = 0;
+            Game.BestiaryTracker = new();
+            Game.BestiaryDB = new();
+            var kills = Game.BestiaryTracker.Kills;
+            Game.ActiveWorldFileData = new() { UniqueId = Guid.NewGuid(), CreationTime = new DateTime(2024, 10, 15) };
+            credits[netId] = credit;
+            var environment = new Vega.Terraria.Worlds.TerrariaWorldEnvironmentService(dispatcher, world);
+            Assert.That((await environment.CaptureAsync(world))!.FileCreationTime, Is.EqualTo(Game.ActiveWorldFileData.CreationTime));
+            int count = 4;
+            scope.WorldEvents.SetNpcScalingPlayerCount(_ => count);
+            Assert.That(global::Terraria.NPC.GetActivePlayerCount(), Is.EqualTo(4));
+            count = 256;
+            Assert.That(global::Terraria.NPC.GetActivePlayerCount(), Is.EqualTo(1));
+            NpcSpawnIntent? attempt = null;
+            scope.WorldEvents.AllowNpcSpawn(value => { attempt = value; return false; });
+            int allocated = global::Terraria.NPC.NewNPC(null!, 100, 230, netId);
+            Assert.That(allocated, Is.EqualTo(Game.maxNPCs));
+            Assert.That(attempt, Is.EqualTo(new NpcSpawnIntent(world, netId, new(100, 230))));
+            var observed = new List<NpcKillCreditedEvent>();
+            scope.WorldEvents.OnNpcKillCredited(observed.Add);
+            var npc = new global::Terraria.NPC { type = netId, netID = netId, whoAmI = 8 };
+            kills.RegisterKill(npc);
+            kills.RegisterKill(npc);
+            Assert.That(observed.Select(value => (value.IsFirstKill, value.PreviousCount, value.CurrentCount)), Is.EqualTo(new[] { (true, 0, 1), (false, 1, 2) }));
+            Assert.That(observed.All(value => value.WorldFileId == Game.ActiveWorldFileData.UniqueId && value.Npc.Slot == 8), Is.True);
+            Assert.That(await environment.GetBestiaryKillCountAsync(world, netId), Is.EqualTo(2));
+            Assert.That(await environment.GetBestiaryKillCountAsync(new("other"), netId), Is.Null);
+            await scope.DisposeAsync();
+            count = 4;
+            Assert.That(global::Terraria.NPC.GetActivePlayerCount(), Is.EqualTo(1));
+        }
+        finally
+        {
+            if (mapped) credits[netId] = priorCredit!;
+            else credits.Remove(netId);
+            Game.ActiveWorldFileData = oldFile;
+            Game.BestiaryTracker = originalTracker;
+            Game.BestiaryDB = originalDatabase;
+            Game.netMode = oldMode;
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public async Task NativeAdminGodModeShowsOneMissForOverlappingHitsAndRetiresOnSlotReuse()
+    {
+        const int slot = 238, npcSlot = 185;
+        var dispatcher = new EventGameThread();
+        using var boundary = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry(), WorldId.Primary);
+        var previousPlayer = Game.player[slot];
+        var clients = global::Terraria.Netplay.Clients;
+        var previousClients = (global::Terraria.RemoteClient[])clients.Clone();
+        var previousNpc = Game.npc[npcSlot];
+        var priorMode = (Game.netMode, Game.myPlayer, Game.dedServ);
+        Creative.CreativePowerManager.Initialize();
+        var power = Creative.CreativePowerManager.Instance.GetPower<Creative.CreativePowers.GodmodePower>();
+        var previousPower = power.IsEnabledForPlayer(slot);
+        var messages = new List<(string Text, int Color, float X, float Y, int Recipient)>();
+        void Capture(object? _, global::HookEvents.Terraria.NetMessage.SendDataEventArgs e)
+        {
+            if (e.msgType != global::Terraria.ID.MessageID.CombatTextString) return;
+            messages.Add((e.text.ToString(), e.number, e.number2, e.number3, e.remoteClient));
+            e.ContinueExecution = false;
+        }
+        global::Terraria.Player Connect()
+        {
+            var player = new global::Terraria.Player { active = true, whoAmI = slot, name = "GodModeFixture", statLife = 100 };
+            Game.player[slot] = player;
+            var client = new global::Terraria.RemoteClient { Id = slot };
+            global::Terraria.Netplay.Clients[slot] = client;
+            client.Activate(new StrikeFixtureSocket());
+            client.State = (int)TerrariaConnectionState.FullyConnected;
+            global::TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+            return player;
+        }
+        global::HookEvents.Terraria.NetMessage.SendData += Capture;
+        try
+        {
+            (Game.netMode, Game.myPlayer, Game.dedServ) = (2, 255, true);
+            for (int i = 0; i < clients.Length; i++) clients[i] ??= new global::Terraria.RemoteClient { Id = i };
+            boundary.Attach();
+            var target = Connect();
+            Assert.That(boundary.TryGet(new(slot), out var snapshot), Is.True);
+            Assert.That((await boundary.SetGodModeAsync(snapshot!, true)).Result, Is.EqualTo(PlayerOperationResult.Applied()));
+            target.creativeGodMode = true;
+            var shot = new global::Terraria.Projectile
+            {
+                type = global::Terraria.ID.ProjectileID.DeathLaser, active = true, hostile = true, damage = 12,
+                width = 8, height = 8, owner = 254, position = target.position + new Microsoft.Xna.Framework.Vector2(150, 0)
+            };
+            shot.Damage();
+            Assert.That(messages, Is.Empty);
+            shot.position = target.position;
+            shot.Damage();
+            shot.Damage();
+            boundary.ObserveBlockedGodModeHurt(target);
+            var message = messages.Single();
+            Assert.That(message.Text, Is.AnyOf("MISS", "NOPE", "NOT TODAY", "NICE TRY"));
+            Assert.That((message.Color, message.X, message.Y, message.Recipient), Is.EqualTo((
+                unchecked((int)new Microsoft.Xna.Framework.Color(190, 220, 255).PackedValue), target.Center.X, target.Center.Y, -1)));
+            Assert.That(target.statLife, Is.EqualTo(100));
+            Assert.That(shot.active, Is.True);
+            var replacement = Connect();
+            replacement.creativeGodMode = true;
+            shot.Damage();
+            Assert.That(messages, Has.Count.EqualTo(1));
+            Assert.That(boundary.TryGet(new(slot), out snapshot), Is.True);
+            Assert.That((await boundary.SetGodModeAsync(snapshot!, true)).Result, Is.EqualTo(PlayerOperationResult.Applied()));
+            Game.npc[npcSlot] = new global::Terraria.NPC
+            {
+                active = true, friendly = false, damage = 8, type = global::Terraria.ID.NPCID.Zombie,
+                width = 16, height = 16, position = replacement.position, whoAmI = npcSlot
+            };
+            boundary.ObserveGodModeNpcContacts();
+            boundary.ObserveGodModeNpcContacts();
+            Assert.That(messages, Has.Count.EqualTo(2));
+            Assert.That((await boundary.SetGodModeAsync(snapshot!, false)).Enabled, Is.False);
+        }
+        finally
+        {
+            global::HookEvents.Terraria.NetMessage.SendData -= Capture;
+            boundary.Dispose();
+            power.SetEnabledState(slot, previousPower);
+            Game.player[slot] = previousPlayer;
+            Game.npc[npcSlot] = previousNpc;
+            Array.Copy(previousClients, clients, clients.Length);
+            (Game.netMode, Game.myPlayer, Game.dedServ) = priorMode;
+        }
+    }
+
     [Test]
     [NonParallelizable]
     public async Task NativeHurtObservesPositiveReturnAndNeverTreatsDeclaredSourceAsVerifiedAttacker()

@@ -341,14 +341,16 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         logger.Log(OperationsLogLevel.Information, "sandboxes", "Authenticated primary character restored.", correlationId: session.SessionId.ToString());
     }
 
-    internal Func<bool>? AuthorizeCommand(CommandInvocation invocation, params string[] permissions)
+    internal Func<bool>? AuthorizeCommand(CommandInvocation invocation, CommandDescriptor command, IReadOnlyList<string>? additional = null)
     {
-        if (invocation.WorldId != worldId || !permissions.All(invocation.Principal.HasPermission)) return null;
-        if (invocation.Principal.IsServer) return () => permissions.All(invocation.Principal.HasPermission);
+        bool Authorized() => command.IsAvailableTo(invocation.Principal) &&
+            (additional is null || additional.Any(invocation.Principal.HasPermission));
+        if (invocation.WorldId != worldId || !Authorized()) return null;
+        if (invocation.Principal.IsServer) return Authorized;
         if (invocation.Principal is not IPlayerCommandPrincipal { SessionId: { } sessionId } principal ||
             !players.TryGet(principal.PlayerId, out var actor) || actor?.SessionId != sessionId || actor.WorldId != worldId ||
             !accounts.TryGetBinding(actor, out var binding)) return null;
-        return () => permissions.All(invocation.Principal.HasPermission) &&
+        return () => Authorized() &&
             players.TryGet(principal.PlayerId, out var current) && current?.SessionId == sessionId && current.WorldId == worldId &&
             accounts.TryGetBinding(current, out var currentBinding) && currentBinding == binding;
     }
@@ -568,7 +570,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         if (primaryCharacterStore is null || player.WorldId != worldId || player.SessionId is not { } sessionId ||
             player.Connection is not { LoginPhase: ConnectionLoginPhase.FullyConnected } connection || !string.IsNullOrWhiteSpace(connection.TrustedTransferAccountId)) return;
         // Client join-state is never used for initial provisioning: retain it only
-        // for an explicitly authorized /uploadssc confirmation on this connection.
+        // for an authorized /uploadssc on this connection.
         lock (sync) if (disposed || joinPayloads.ContainsKey(sessionId)) return;
         try
         {

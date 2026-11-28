@@ -84,12 +84,25 @@ public enum SchematicTileEntityKind : ushort
     WeaponsRack = 5,
     HatRack = 6,
     FoodPlatter = 7,
-    TeleportationPylon = 8
+    TeleportationPylon = 8,
+    DeadCellsDisplayJar = 9,
+    KiteAnchor = 10,
+    CritterAnchor = 11
 }
 
 public abstract record SchematicTileEntity(int X, int Y)
 {
     public abstract SchematicTileEntityKind Kind { get; }
+}
+
+public sealed record SchematicDisplayJar(int X, int Y, SchematicItemStack Item) : SchematicTileEntity(X, Y)
+{
+    public override SchematicTileEntityKind Kind => SchematicTileEntityKind.DeadCellsDisplayJar;
+}
+
+public sealed record SchematicLeashAnchor(int X, int Y, bool IsKite, int ItemType) : SchematicTileEntity(X, Y)
+{
+    public override SchematicTileEntityKind Kind => IsKite ? SchematicTileEntityKind.KiteAnchor : SchematicTileEntityKind.CritterAnchor;
 }
 
 public sealed record SchematicTrainingDummyTileEntity(int X, int Y) : SchematicTileEntity(X, Y)

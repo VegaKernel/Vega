@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\src\Vega.Runtime\Vega.Runtime.csproj" />
     <ProjectReference Include="..\..\src\Vega.Backups\Vega.Backups.csproj" />
     <ProjectReference Include="..\..\src\Vega.Core\Vega.Core.csproj" />
+    <ProjectReference Include="..\..\samples\Vega.LocalizedGreeting\Vega.LocalizedGreeting.csproj" />
     <ProjectReference Include="..\..\src\Vega.Cluster\Vega.Cluster.csproj" />
     <ProjectReference Include="..\..\src\Vega.Modules.Administration\Vega.Modules.Administration.csproj" />
     <ProjectReference Include="..\..\src\Vega.Modules.AutoWorldCleaner\Vega.Modules.AutoWorldCleaner.csproj" />
@@ -53,6 +54,7 @@
 
   <ItemGroup>
     <None Include="TestData\MaxMind\*.mmdb" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="TestData/i18n/ru-RU.po" WithCulture="false" LogicalName="i18n/ru-RU.po" />
     <None Include="..\..\config\security.json" Link="config\security.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

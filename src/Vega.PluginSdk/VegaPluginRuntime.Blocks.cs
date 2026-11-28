@@ -12,6 +12,9 @@ internal static partial class VegaPluginRuntime
 {
     private sealed class PluginSchematics : IPluginWorldSchematics
     {
+        public ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
+            (Services.Schematics ?? throw new NotSupportedException()).ReadClipboardAsync(data, cancellationToken);
+
         public ValueTask<WorldSchematicCaptureResult> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default)
         {
             VegaPluginRuntimeServices current = Services;
@@ -28,6 +31,11 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginEnvironment(IVegaPluginContext context) : IPluginWorldEnvironment
     {
+        public ValueTask<int?> GetBestiaryKillCountAsync(int npcNetId, CancellationToken cancellationToken = default)
+        {
+            var current = Services;
+            return current.Environment?.GetBestiaryKillCountAsync(current.WorldId, npcNetId, cancellationToken) ?? ValueTask.FromResult<int?>(null);
+        }
         public ValueTask<WorldEnvironmentSnapshot?> CaptureAsync(CancellationToken cancellationToken = default)
         {
             VegaPluginRuntimeServices current = Services;
@@ -52,6 +60,30 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginTiles(IVegaPluginContext context) : IPluginWorldTiles
     {
+        public ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(PlayerSnapshot editor, WorldTileAreaSnapshot expected,
+            int tileType, int style = 0, CancellationToken token = default)
+        {
+            var current = Services;
+            if (expected.WorldId != current.WorldId || editor.WorldId != current.WorldId)
+                return ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Invalid, ErrorCode: "world.tiles.wrong_world"));
+            return current.Tiles?.PlaceStyledTileAsync(editor, expected, tileType, style, token) ??
+                ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));
+        }
+        public ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(SceneBounds bounds, CancellationToken token = default)
+        {
+            var current = Services;
+            return current.Tiles?.CaptureSectionAsync(current.WorldId, bounds, token) ?? ValueTask.FromResult<WorldSectionSnapshot?>(null);
+        }
+
+        public ValueTask<WorldSectionEditResult> ReplaceSectionAsync(PlayerSnapshot editor, WorldSectionSnapshot expected,
+            WorldSectionImage replacement, CancellationToken token = default)
+        {
+            var current = Services;
+            if (expected.WorldId != current.WorldId || editor.WorldId != current.WorldId)
+                return ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Invalid, ErrorCode: "world.sections.wrong_world"));
+            return current.Tiles?.ReplaceSectionAsync(editor, expected, replacement, token) ??
+                ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
+        }
         public ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(edit);

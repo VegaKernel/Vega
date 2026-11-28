@@ -135,11 +135,6 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
             outcome VARCHAR(64) NOT NULL
         ) ENGINE=InnoDB;
 
-        INSERT IGNORE INTO vega_groups (name, parent_name, revision) VALUES ('guest', NULL, 1);
-        INSERT IGNORE INTO vega_groups (name, parent_name, revision) VALUES ('default', 'guest', 1);
-        INSERT IGNORE INTO vega_groups (name, parent_name, revision) VALUES ('administrator', 'default', 1);
-        INSERT IGNORE INTO vega_group_permissions (group_name, permission, effect)
-            VALUES ('administrator', '*', 1);
         """;
 
     private const string RegionSchemaSql =

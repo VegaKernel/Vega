@@ -68,7 +68,7 @@ public sealed class PlayerVitalAdministrationCommandTests
     public async Task CosmeticEffectsAreBoundedUniqueAndWorldScoped()
     {
         var fixture = new Fixture();
-        var dispatcher = new CommandDispatcher([new AnnoyCommand(fixture, fixture), new FireworkCommand(fixture, fixture), new SetupCommand()]);
+        var dispatcher = new CommandDispatcher([new AnnoyCommand(fixture, fixture), new FireworkCommand(fixture, fixture)]);
         Assert.That((await dispatcher.DispatchAsync(fixture.Command("annoy", ["Alice", "31"]))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
         Assert.That((await dispatcher.DispatchAsync(fixture.Command("annoy", ["Other", "5"]))).Status, Is.EqualTo(CommandExecutionStatus.Failed));
         Assert.That((await dispatcher.DispatchAsync(fixture.Command("firework", ["Alice", "unknown"]))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
@@ -77,7 +77,6 @@ public sealed class PlayerVitalAdministrationCommandTests
         Assert.That(fixture.Last, Is.EqualTo(("annoy", fixture.Alice, 30)));
         Assert.That((await dispatcher.DispatchAsync(fixture.Command("firework", ["1", "b2"]))).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(fixture.Last, Is.EqualTo(("firework", fixture.Alice, (int)FireworkStyle.Rings)));
-        Assert.That((await dispatcher.DispatchAsync(fixture.Command("setup", []))).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
     }
 
     [Test]

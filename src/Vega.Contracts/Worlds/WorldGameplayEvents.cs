@@ -2,12 +2,25 @@ using Vega.Contracts.Players;
 
 namespace Vega.Contracts.Worlds;
 
+public enum PlayerItemChangeKind { InventorySlot, NewWorldDrop, ChestSlot }
+/// <summary>Validated client intent in an entered world. Slot is the player slot, proposed world item index, or chest slot.</summary>
+public readonly record struct PlayerItemChangeRequest(WorldId WorldId, PlayerId PlayerId, PlayerSessionId SessionId,
+    PlayerItemChangeKind Kind, int Slot, int ItemType, int Stack, byte Prefix, int? ChestId = null);
+
 /// <summary>Native generation identity, not an optimistic mutation revision.</summary>
 public readonly record struct NpcEventSnapshot(WorldId WorldId, int Slot, int Generation, int Type,
     PlayerPosition Position, int Life, bool Friendly, bool Boss);
 
 /// <summary>Observed allocation request, before the native NPC is created; not a successful-spawn notification.</summary>
 public readonly record struct NpcCreatingEvent(WorldId WorldId, int Slot, int Generation, int Type, PlayerPosition RequestedPosition);
+/// <summary>Native NewNPC request before any slot allocation. Position uses pixels.</summary>
+public readonly record struct NpcSpawnIntent(WorldId WorldId, int Type, PlayerPosition RequestedPosition);
+/// <summary>Completion of a native world bestiary credit, including its persistent count on either side of the write.</summary>
+public readonly record struct NpcKillCreditedEvent(Guid WorldFileId, NpcEventSnapshot Npc, int PreviousCount, int CurrentCount)
+{
+    public bool IsFirstKill => PreviousCount == 0 && CurrentCount > 0;
+}
+public readonly record struct NpcScalingCount(int? PlayerCount);
 public readonly record struct NpcKilledEvent(NpcEventSnapshot Npc);
 /// <summary>Native completed strike with the NPC snapshot after the native finally block.
 /// NativeDamage is StrikeNPC's returned damage, not necessarily the exact life decrement (e.g. shared-life NPCs).</summary>
@@ -51,6 +64,8 @@ public readonly record struct WorldSaveCompletedEvent(WorldId WorldId, bool Succ
 /// <summary>Host-owned event transport; plugins receive only the curated registration facade.</summary>
 public interface IWorldGameplayEvents
 {
+    IDisposable RegisterNpcScaling(Func<WorldId, NpcScalingCount> provider);
+    int? NpcScalingOverride(WorldId world);
     IDisposable Subscribe<T>(Action<T> handler) where T : struct;
     bool HasSubscribers<T>() where T : struct;
     void Publish<T>(T value) where T : struct;

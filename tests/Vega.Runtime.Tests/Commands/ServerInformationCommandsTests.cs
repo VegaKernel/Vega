@@ -35,7 +35,8 @@ public sealed class ServerInformationCommandsTests
         var result = await dispatcher.DispatchAsync(admin);
         Assert.That(result.Messages!.Single().Key, Is.EqualTo("platform.player.unknown"));
         var localization = new LocalizationService("en-US");
-        using var catalog = PlatformCommand.RegisterRussianCatalog(localization);
+        using var catalogs = new Vega.Runtime.RuntimeResourceScope();
+        Vega.Runtime.RuntimeCompositionSupport.RegisterBuiltInCatalogs(localization, catalogs);
         Assert.That(localization.Format(result.Messages!.Single(), new PlayerCulture("ru-RU")), Is.EqualTo("Bob: платформа клиента неизвестна."));
         Assert.That((await dispatcher.DispatchAsync(admin with { Arguments = ["Other"] })).Status, Is.EqualTo(CommandExecutionStatus.Failed));
         var counts = (await dispatcher.DispatchAsync(admin with { Name = "platforms", Arguments = [] })).Messages!;
@@ -118,7 +119,7 @@ public sealed class ServerInformationCommandsTests
         public string Name => player.Name; public bool IsServer => false; public string CultureSubjectId => Name;
         public PlayerId PlayerId => player.Id; public PlayerSessionId? SessionId => player.SessionId;
         public string PlayerName => player.Name; public string? AccountName => null;
-        public bool HasPermission(string permission) => permitted;
+        public bool HasPermission(string permission) => permitted || permission == "vega.players.platform.self";
     }
 
     private sealed class Output : ICommandOutput

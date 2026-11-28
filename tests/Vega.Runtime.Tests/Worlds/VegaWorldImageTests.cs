@@ -61,7 +61,12 @@ public sealed class VegaWorldImageTests
         string imagePath = Path.Combine(directory.Path, "world.vworld");
         File.WriteAllBytes(sourcePath, CreateWorld(maxTilesX: 4, maxTilesY: 5));
 
-        WorldImageBuildResult result = VegaWorldImageCompiler.Build(sourcePath, imagePath);
+        // Terraria's world-list reader holds this read/write handle while it inspects the header.
+        WorldImageBuildResult result;
+        using (var menuReader = new FileStream(sourcePath, FileMode.Open))
+        {
+            result = VegaWorldImageCompiler.Build(sourcePath, imagePath);
+        }
         WorldImageValidationResult validation = VegaWorldImageReader.Validate(sourcePath, imagePath);
 
         Assert.Multiple(() =>

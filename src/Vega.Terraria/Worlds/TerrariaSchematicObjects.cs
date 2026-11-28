@@ -4,6 +4,7 @@ using Terraria.GameContent.Tile_Entities;
 using Terraria.ID;
 using TerraRuntime.Schematics;
 using Vega.Contracts.Scenes;
+using Vega.Contracts.Worlds;
 using Item = global::Terraria.Item;
 using Chest = global::Terraria.Chest;
 using Sign = global::Terraria.Sign;
@@ -13,7 +14,7 @@ using WorldItem = global::Terraria.WorldItem;
 namespace Vega.Terraria.Worlds;
 
 /// <summary>Prepare native object registrations before replacing tiles in an idle sandbox.</summary>
-internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
+internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(int, int), SceneBounds>? clipboardFootprints = null)
 {
     private readonly List<(SchematicChest Record, Item[] Items, int Slot)> chests = [];
     private readonly List<SchematicSign> signs = [];
@@ -21,9 +22,10 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
     private readonly List<(SchematicWorldItem Record, WorldItem Template)> worldItems = [];
     private readonly List<Action> rollback = [];
 
-    public static TerrariaSchematicObjects Prepare(SchematicDocument document, SceneTileArea tiles, SceneBounds bounds)
+    public static TerrariaSchematicObjects Prepare(SchematicDocument document, SceneTileArea tiles, SceneBounds bounds,
+        Dictionary<(int, int), SceneBounds>? clipboardFootprints = null)
     {
-        var result = new TerrariaSchematicObjects(bounds);
+        var result = new TerrariaSchematicObjects(bounds, clipboardFootprints);
         var covered = new bool[checked(bounds.Width * bounds.Height)];
         result.PrepareChests(document, tiles, covered);
         result.PrepareSigns(document, tiles, covered);
@@ -41,6 +43,7 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
     {
         if (x < 0 || y < 0 || x > bounds.Width - width || y > bounds.Height - height)
             throw new SchematicFormatException("Registered object footprint exceeds its schematic region.");
+        clipboardFootprints?.Add((x, y), new(x, y, width, height));
         var anchor = tiles[x, y];
         if (standardFrame && (anchor.FrameX < 0 || anchor.FrameX % (18 * width) != 0 || anchor.FrameY != 0))
             throw new SchematicFormatException("Registered object anchor is not a supported native frame.");
@@ -58,9 +61,9 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
 
     private void PrepareChests(SchematicDocument document, SceneTileArea tiles, bool[] covered)
     {
-        var freeChests = Enumerable.Range(0, Main.chest.Length).Where(i => Main.chest[i] is null)
+        var freeChests = clipboardFootprints is not null ? [] : Enumerable.Range(0, Main.chest.Length).Where(i => Main.chest[i] is null)
             .Take(document.Chests.Length).ToArray();
-        if (freeChests.Length != document.Chests.Length || document.Signs.Length > Main.sign.Count(sign => sign is null))
+        if (clipboardFootprints is null && (freeChests.Length != document.Chests.Length || document.Signs.Length > Main.sign.Count(sign => sign is null)))
             throw new SchematicFormatException("Insufficient native chest or sign slots.");
         for (int i = 0; i < document.Chests.Length; i++)
         {
@@ -71,10 +74,10 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
             if (type is not (TileID.Containers or TileID.Containers2 or TileID.Dressers) ||
                 record.Name.Length > Chest.MaxNameLength || record.Capacity < Chest.DefaultMaxItems ||
                 record.Capacity > Math.Min(SchematicLimits.MaxChestItems, Chest.AbsoluteMaxItemsWeCanEverReachInAChestForNow) || record.Items.Length > record.Capacity ||
-                Chest.FindChest(bounds.X + record.X, bounds.Y + record.Y) >= 0)
+                (clipboardFootprints is null && Chest.FindChest(bounds.X + record.X, bounds.Y + record.Y) >= 0))
                 throw new SchematicFormatException("Unsupported native chest type, name, capacity or existing registration.");
             Cover(tiles, covered, record.X, record.Y, type == TileID.Dressers ? 3 : 2, 2, type);
-            chests.Add((record, Items(record.Items), freeChests[i]));
+            chests.Add((record, Items(record.Items), clipboardFootprints is null ? freeChests[i] : -1));
         }
     }
 
@@ -94,7 +97,7 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
     private void PrepareEntities(SchematicDocument document, SceneTileArea tiles, bool[] covered)
     {
         var pylonTypes = new HashSet<TeleportPylonType>();
-        if (document.TileEntities.Any(entity => entity is SchematicTeleportationPylonTileEntity))
+        if (clipboardFootprints is null && document.TileEntities.Any(entity => entity is SchematicTeleportationPylonTileEntity))
             foreach (var existing in TileEntity.ByPosition.Values.OfType<TETeleportationPylon>())
                 if (existing.TryGetPylonType(out var existingType)) pylonTypes.Add(existingType);
         foreach (var record in document.TileEntities)
@@ -111,9 +114,15 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
                 SchematicHatRackTileEntity rack => (TileID.HatRack, 3, 4, TEHatRack.EntityTypeID, Items(rack.Items), Items(rack.Dyes)),
                 SchematicFoodPlatterTileEntity platter => (TileID.FoodPlatter, 1, 1, TEFoodPlatter.EntityTypeID, Items([platter.Item]), Array.Empty<Item>()),
                 SchematicTeleportationPylonTileEntity => (TileID.TeleportationPylon, 3, 4, TETeleportationPylon.EntityTypeID, Array.Empty<Item>(), Array.Empty<Item>()),
+                SchematicDisplayJar jar => (TileID.DeadCellsDisplayJar, 1, 2, TEDeadCellsDisplayJar.EntityTypeID, Items([jar.Item]), Array.Empty<Item>()),
+                SchematicLeashAnchor { IsKite: true } => (TileID.KiteAnchor, 1, 1, TEKiteAnchor._myEntityID, Array.Empty<Item>(), Array.Empty<Item>()),
+                SchematicLeashAnchor => (TileID.CritterAnchor, 1, 1, TECritterAnchor._myEntityID, Array.Empty<Item>(), Array.Empty<Item>()),
                 _ => throw new SchematicFormatException($"Native placement of {record.Kind} is not supported.")
             };
             var anchor = tiles[record.X, record.Y];
+            if (record is SchematicLeashAnchor { ItemType: > 0 } leash && (leash.ItemType >= ItemID.Count ||
+                !(leash.IsKite ? new TEKiteAnchor().FitsItem(leash.ItemType) : new TECritterAnchor().FitsItem(leash.ItemType))))
+                throw new SchematicFormatException("Item type is invalid for this native leash anchor.");
             if (record is SchematicLogicSensorTileEntity sensor &&
                 (sensor.LogicCheck is < 1 or > 7 || anchor.FrameX != (sensor.On ? 18 : 0) || anchor.FrameY != (sensor.LogicCheck - 1) * 18))
                 throw new SchematicFormatException("Logic sensor record and native frame state disagree.");
@@ -130,6 +139,7 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
 
     private void PrepareWorldItems(SchematicDocument document)
     {
+        if (document.WorldItems.Length == 0) return;
         int itemSlots = Math.Min(Main.maxItems, Math.Min(Main.item.Length, Main.timeItemSlotCannotBeReusedFor.Length));
         if (document.WorldItems.Length != 0 && document.WorldItems.Length > Enumerable.Range(0, itemSlots).Count(IsFreeItemSlot))
             throw new SchematicFormatException("Insufficient vacant native world item slots.");
@@ -143,6 +153,37 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
                 throw new SchematicFormatException("Dropped world item cannot be represented within the native world.");
             worldItems.Add((record, template));
         }
+    }
+
+    internal static WorldSectionImage ToSection(SchematicDocument document, SceneTileArea tiles)
+    {
+        if (document.Npcs.Length != 0 || document.WorldItems.Length != 0)
+            throw new SchematicFormatException("Moving actors and dropped items requires sandbox placement.");
+        if (tiles.Tiles.Any(tile => !TerrariaWorldTileService.IsValid(tile)))
+            throw new SchematicFormatException("Clipboard contains unsupported native tile fields.");
+        var footprints = new Dictionary<(int, int), SceneBounds>();
+        var prepared = Prepare(document, tiles, new(0, 0, tiles.Width, tiles.Height), footprints);
+        var objects = new List<WorldSectionObject>(footprints.Count);
+        foreach (var (record, items, _) in prepared.chests)
+        {
+            var chest = new Chest(0, record.X, record.Y, false, record.Capacity) { name = record.Name };
+            CopyItems(items, chest.item);
+            objects.Add(new(footprints[(record.X, record.Y)], new TerrariaObjectRegistration(0, chest: chest).Encode()));
+        }
+        foreach (var record in prepared.signs)
+        {
+            var sign = new Sign { x = record.X, y = record.Y, text = record.Text };
+            objects.Add(new(footprints[(record.X, record.Y)], new TerrariaObjectRegistration(0, sign: sign).Encode()));
+        }
+        foreach (var (record, type, items, dyes) in prepared.entities)
+        {
+            var entity = TileEntity.manager.GenerateInstance(type);
+            entity.type = type;
+            entity.Position = new(record.X, record.Y);
+            SetEntityState(record, entity, items, dyes);
+            objects.Add(new(footprints[(record.X, record.Y)], new TerrariaObjectRegistration(-1, entity: entity).Encode()));
+        }
+        return new(tiles, objects.AsReadOnly());
     }
 
     public void Apply()
@@ -208,24 +249,33 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
             }
             if (!TileEntity.ByID.TryGetValue(id, out var entity) || entity.Position != position)
                 throw new InvalidOperationException("Native tile entity registration failed.");
-            switch (record, entity)
+            if (record is SchematicLogicSensorTileEntity state && entity is TELogicSensor sensor)
             {
-                case (SchematicTrainingDummyTileEntity, TETrainingDummy): break;
-                case (SchematicItemFrameTileEntity, TEItemFrame frame): frame.item = items[0]; break;
-                case (SchematicLogicSensorTileEntity state, TELogicSensor sensor):
-                    if ((byte)sensor.logicCheck != state.LogicCheck) throw new InvalidOperationException("Native sensor type changed while placing.");
-                    sensor.On = state.On;
-                    // Native OnPlaced computes current-world state. Restore the represented state
-                    // without tripping wiring; ordinary future native updates may change it.
-                    Main.tile[x, y].frameX = state.On ? (short)18 : (short)0;
-                    break;
-                case (SchematicDisplayDollTileEntity, TEDisplayDoll doll): CopyItems(items, doll._equip); CopyItems(dyes, doll._dyes); break;
-                case (SchematicWeaponsRackTileEntity, TEWeaponsRack rack): rack.item = items[0]; break;
-                case (SchematicHatRackTileEntity, TEHatRack rack): CopyItems(items, rack._items); CopyItems(dyes, rack._dyes); break;
-                case (SchematicFoodPlatterTileEntity, TEFoodPlatter platter): platter.item = items[0]; break;
-                case (SchematicTeleportationPylonTileEntity, TETeleportationPylon): break;
-                default: throw new InvalidOperationException("Native tile entity type does not match the schematic.");
+                if ((byte)sensor.logicCheck != state.LogicCheck) throw new InvalidOperationException("Native sensor type changed while placing.");
+                Main.tile[x, y].frameX = state.On ? (short)18 : (short)0;
             }
+            SetEntityState(record, entity, items, dyes);
+        }
+    }
+
+    private static void SetEntityState(SchematicTileEntity record, TileEntity entity, Item[] items, Item[] dyes)
+    {
+        switch (record, entity)
+        {
+            case (SchematicTrainingDummyTileEntity, TETrainingDummy): break;
+            case (SchematicItemFrameTileEntity, TEItemFrame frame): frame.item = items[0]; break;
+            case (SchematicDisplayJar, TEDeadCellsDisplayJar jar): jar.item = items[0]; break;
+            case (SchematicLeashAnchor anchor, TELeashedEntityAnchorWithItem leash): leash.itemType = anchor.ItemType; break;
+            case (SchematicLogicSensorTileEntity state, TELogicSensor sensor):
+                sensor.logicCheck = (TELogicSensor.LogicCheckType)state.LogicCheck;
+                sensor.On = state.On;
+                break;
+            case (SchematicDisplayDollTileEntity, TEDisplayDoll doll): CopyItems(items, doll._equip); CopyItems(dyes, doll._dyes); break;
+            case (SchematicWeaponsRackTileEntity, TEWeaponsRack rack): rack.item = items[0]; break;
+            case (SchematicHatRackTileEntity, TEHatRack rack): CopyItems(items, rack._items); CopyItems(dyes, rack._dyes); break;
+            case (SchematicFoodPlatterTileEntity, TEFoodPlatter platter): platter.item = items[0]; break;
+            case (SchematicTeleportationPylonTileEntity, TETeleportationPylon): break;
+            default: throw new InvalidOperationException("Native tile entity type does not match the schematic.");
         }
     }
 

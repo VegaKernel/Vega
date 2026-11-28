@@ -20,14 +20,12 @@ internal sealed class NativeTcpTransportHost : IDisposable
     private readonly NativeTcpConnection?[] slots = new NativeTcpConnection?[256];
     private readonly NativeTcpListener listener;
     private readonly bool activeSlotSnapshot;
-    private readonly Func<ISocket> listenerFactory;
     private readonly Action afterEnqueue;
     private readonly Func<bool> shouldDeferWake;
     private readonly Action<long, NativeOutboundEnqueueResult>? onSendRejected;
     private readonly int pressureThreshold;
     private readonly int sendsBetweenPressureChecks;
     private readonly NativeSendCompletion[]? completionBatch;
-    private Func<ISocket>? previousFactory;
     private long generation;
     private int nextSlot;
     private int worldThreadId;
@@ -53,8 +51,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
         pressureThreshold = Math.Max(1, options.MaxOutstandingPerConnection / 2);
         sendsBetweenPressureChecks = Math.Clamp(pressureThreshold / 8, 1, 512);
         budget = new NativeOutboundBudget(options.MaxOutstandingPerWorld, options.MaxRetainedBytesPerWorld);
-        listener = new NativeTcpListener(bindEndpoint ?? ResolveNativeEndpoint, CreateAccepted);
-        listenerFactory = () => listener;
+        listener = new NativeTcpListener(bindEndpoint ?? ResolveNativeEndpoint, client => CreateAccepted(client.Client));
     }
 
     public NativeTcpListener Listener => listener;
@@ -82,8 +79,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
         {
             ObjectDisposedException.ThrowIf(stopped, this);
             if (attached) return;
-            previousFactory = Hooks.Netplay.ServerTcpListenerFactory;
-            Hooks.Netplay.ServerTcpListenerFactory = listenerFactory;
+            listener.Attach();
             Hooks.Netplay.ServerConnectionActivated += BindActivated;
             Hooks.Netplay.ServerConnectionClosing += UnbindClosing;
             Hooks.Netplay.ServerConnectionClosed += UnbindClosed;
@@ -271,8 +267,6 @@ internal sealed class NativeTcpTransportHost : IDisposable
             stopped = true;
             if (attached)
             {
-                if (ReferenceEquals(Hooks.Netplay.ServerTcpListenerFactory, listenerFactory))
-                    Hooks.Netplay.ServerTcpListenerFactory = previousFactory;
                 Hooks.Netplay.ServerConnectionActivated -= BindActivated;
                 Hooks.Netplay.ServerConnectionClosing -= UnbindClosing;
                 Hooks.Netplay.ServerConnectionClosed -= UnbindClosed;
@@ -283,7 +277,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
             snapshot = connections.ToArray();
             Array.Clear(slots);
         }
-        listener.StopListening();
+        listener.Dispose();
         foreach (NativeTcpConnection connection in snapshot) connection.Close();
     }
 
@@ -309,7 +303,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
         }
     }
 
-    private static IPEndPoint ResolveNativeEndpoint()
+    internal static IPEndPoint ResolveNativeEndpoint()
     {
         IPAddress address = IPAddress.Any;
         if (global::Terraria.Program.LaunchParameters.TryGetValue("-ip", out string? value) && IPAddress.TryParse(value, out IPAddress? configured))

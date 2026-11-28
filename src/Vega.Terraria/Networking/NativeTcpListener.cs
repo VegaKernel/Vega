@@ -6,12 +6,30 @@ using Terraria.Net.Sockets;
 namespace Vega.Terraria.Networking;
 
 /// <summary>Dedicated listener adapter; accepted sockets still enter vanilla through its accepted callback.</summary>
-internal sealed class NativeTcpListener(Func<IPEndPoint> bindEndpoint, Func<Socket, NativeTcpConnection?> createConnection) : ISocket
+internal sealed class NativeTcpListener(Func<IPEndPoint> bindEndpoint, Func<TcpClient, ISocket?> createConnection) : ISocket, IDisposable
 {
     private readonly object gate = new();
     private TcpListener? listener;
     private CancellationTokenSource? stopping;
     private Task? acceptLoop;
+    private SocketConnectionAccepted? accept;
+    private Func<ISocket>? factory;
+    private Func<ISocket>? previousFactory;
+
+    public void Attach()
+    {
+        previousFactory = TerrariaRuntime.Hooks.Netplay.ServerTcpListenerFactory;
+        factory = () => this;
+        TerrariaRuntime.Hooks.Netplay.ServerTcpListenerFactory = factory;
+    }
+
+    public void Dispose()
+    {
+        if (factory is not null && ReferenceEquals(TerrariaRuntime.Hooks.Netplay.ServerTcpListenerFactory, factory))
+            TerrariaRuntime.Hooks.Netplay.ServerTcpListenerFactory = previousFactory;
+        factory = null;
+        StopListening();
+    }
 
     public IPEndPoint? LocalEndPoint
     {
@@ -37,12 +55,50 @@ internal sealed class NativeTcpListener(Func<IPEndPoint> bindEndpoint, Func<Sock
                 candidate.Stop();
                 return false;
             }
-            listener = candidate;
-            var cancellation = new CancellationTokenSource();
-            stopping = cancellation;
-            acceptLoop = Task.Run(() => AcceptLoopAsync(candidate, callback, cancellation));
+            accept = callback;
+            Activate(candidate, callback);
             return true;
         }
+    }
+
+    public void ChangePort(int port, Action<int> publish)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
+        lock (gate)
+        {
+            if (listener?.LocalEndpoint is not IPEndPoint current || stopping?.IsCancellationRequested != false || accept is null)
+                throw new InvalidOperationException("The TCP listener is not running.");
+            if (current.Port == port) return;
+
+            var candidate = new TcpListener(current.Address, port);
+            try
+            {
+                candidate.Start();
+                publish(port);
+            }
+            catch
+            {
+                candidate.Stop();
+                throw;
+            }
+            StopListening();
+            Activate(candidate, accept);
+        }
+    }
+
+    private void Activate(TcpListener candidate, SocketConnectionAccepted callback)
+    {
+        listener = candidate;
+        var cancellation = new CancellationTokenSource();
+        stopping = cancellation;
+        Task? previous = acceptLoop;
+        acceptLoop = Task.Run(async () =>
+        {
+            // Vanilla assigns player slots in the accept callback. Keep callbacks serial across listeners.
+            if (previous is { IsCompleted: false }) await previous.ConfigureAwait(false);
+            await AcceptLoopAsync(candidate, callback, cancellation).ConfigureAwait(false);
+        });
     }
 
     public void StopListening()
@@ -76,8 +132,8 @@ internal sealed class NativeTcpListener(Func<IPEndPoint> bindEndpoint, Func<Sock
         {
             while (!token.IsCancellationRequested)
             {
-                Socket accepted = await owner.AcceptSocketAsync(token).ConfigureAwait(false);
-                NativeTcpConnection? connection = null;
+                TcpClient accepted = await owner.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                ISocket? connection = null;
                 try
                 {
                     if (token.IsCancellationRequested) continue;

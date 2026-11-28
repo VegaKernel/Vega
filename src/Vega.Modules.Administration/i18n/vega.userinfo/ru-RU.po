@@ -1,0 +1,37 @@
+msgid ""
+msgstr ""
+"Language: ru-RU\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "command.userinfo.usage"
+msgstr "Неверный синтаксис. Правильно: /userinfo <игрок>."
+
+msgid "command.userinfo.invalid_player"
+msgstr "Игрок не найден."
+
+msgid "command.userinfo.multiple_matches"
+msgstr "Найдено несколько игроков: {0}."
+
+msgid "command.userinfo.ip"
+msgstr "IP-адрес: {0}."
+
+msgid "command.userinfo.uuid"
+msgstr "Короткий UUID: {0}"
+
+msgid "command.userinfo.account"
+msgstr " -> Авторизован как: {0}; группа: {1}."
+
+msgid "command.userinfo.platform"
+msgstr "Платформа: {0}"
+
+msgid "command.userinfo.platform_unknown"
+msgstr "Платформа: Неизвестно"
+
+msgid "command.userinfo.country"
+msgstr "Страна: {0}"
+
+msgid "command.userinfo.asn"
+msgstr "ASN: {0}"
+
+msgid "command.userinfo.platform_unrecognized"
+msgstr "Платформа: Не распознана"

@@ -84,7 +84,7 @@ Owns toolkit-independent operational projections, bounded structured logging, ch
 
 ### Vega.TerminalUI
 
-Owns the optional Terminal.Gui host, rendering and view state. Terminal.Gui types are contained to this project. The UI consumes immutable operations snapshots and routes commands through the normal application boundary; it does not reference Terraria or TerrariaRuntime.
+Owns the optional XenoAtom.Terminal.UI host, rendering and view state. XenoAtom.Terminal.UI types are contained to this project. The UI consumes immutable operations snapshots and routes commands through the normal application boundary; it does not reference Terraria or TerrariaRuntime.
 
 ### Vega.Cluster
 

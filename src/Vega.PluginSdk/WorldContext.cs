@@ -46,6 +46,8 @@ public interface IPluginRegions
 
 public interface IPluginWorldEnvironment
 {
+    /// <summary>Saved world bestiary count. Null for unknown credit IDs or an unavailable world.</summary>
+    ValueTask<int?> GetBestiaryKillCountAsync(int npcNetId, CancellationToken cancellationToken = default);
     ValueTask<WorldEnvironmentSnapshot?> CaptureAsync(CancellationToken cancellationToken = default);
 
     ValueTask<WorldEnvironmentMutationResult> PatchAsync(
@@ -55,6 +57,16 @@ public interface IPluginWorldEnvironment
 
 public interface IPluginWorldTiles
 {
+    /// <summary>Place a platform, vine or minecart track at the empty center of an exact 3x3 snapshot, including native framing.</summary>
+    ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(PlayerSnapshot editor, WorldTileAreaSnapshot expected,
+        int tileType, int style = 0, CancellationToken token = default);
+    /// <summary>Capture tiles and complete native object registrations for a bounded live clipboard.</summary>
+    ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(SceneBounds bounds, CancellationToken token = default) =>
+        ValueTask.FromResult<WorldSectionSnapshot?>(null);
+    /// <summary>Recheck the editor session, build permissions and exact destination state on the world thread. For undo swap After and Before.Image.</summary>
+    ValueTask<WorldSectionEditResult> ReplaceSectionAsync(PlayerSnapshot editor, WorldSectionSnapshot expected, WorldSectionImage replacement,
+        CancellationToken token = default) => ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
+
     /// <summary>Atomically undo or redo recorded ordinary cells after testing their contents and persistent world identity.
     /// Cells in the rectangle outside the change list retain their current values.</summary>
     ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo,
@@ -135,6 +147,9 @@ public interface IPluginWorldScenes
 
 public interface IPluginWorldSchematics
 {
+    /// <summary>Decode a .trschem or WorldEdit 3/4 clipboard into the detached image accepted by Tiles.ReplaceSectionAsync.</summary>
+    ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
     /// <summary>Captures current world data and encodes the portable schematic format outside the game thread.</summary>
     ValueTask<WorldSchematicCaptureResult> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default);
     /// <summary>Materializes supported records into an empty, isolated sandbox; unsupported documents are refused.</summary>

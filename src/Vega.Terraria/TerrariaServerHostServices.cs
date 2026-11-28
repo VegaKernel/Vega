@@ -42,7 +42,8 @@ public sealed record TerrariaServerHostServices(
         TerrariaWorldMaintenanceService Maintenance,
         IWorldClockController Clock,
         IChestInteractionPolicy ChestPolicy,
-        IWorldGameplayEvents? Events = null);
+        IWorldGameplayEvents? Events = null,
+        WorldSpawnDefaults? SpawnDefaults = null);
 
     public sealed record NetworkServices(
         TerrariaConnectionMetadataRegistry Connections,
@@ -51,7 +52,8 @@ public sealed record TerrariaServerHostServices(
         ISecuritySignalRecorder SecuritySignals,
         TerrariaInboundPacketRates PacketRates,
         ServerNetworkOptions? Options = null,
-        IConnectionAdmissionPolicy? Admission = null);
+        IConnectionAdmissionPolicy? Admission = null,
+        Action<int>? PublishPrimaryPort = null);
 
     public sealed record PlayerServices(
         TerrariaPlayerBoundary Boundary,

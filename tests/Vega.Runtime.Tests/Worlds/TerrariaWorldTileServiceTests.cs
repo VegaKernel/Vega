@@ -5,6 +5,7 @@ using Terraria.GameContent;
 using Terraria.GameContent.Tile_Entities;
 using Terraria.ID;
 using TerraRuntime.Schematics;
+using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
@@ -17,6 +18,61 @@ namespace Vega.Runtime.Tests.Worlds;
 [TestFixture]
 public sealed class TerrariaWorldTileServiceTests
 {
+    [Test, NonParallelizable]
+    public async Task StyledPlacementChecksEditorFootprintAndConflictsBeforeCallingTerraria()
+    {
+        var oldGrid = global::Terraria.Main.tile;
+        var oldSize = (global::Terraria.Main.maxTilesX, global::Terraria.Main.maxTilesY, global::Terraria.Main.netMode);
+        var oldData = global::Terraria.ObjectData.TileObjectData._data;
+        var oldPlayers = global::Terraria.Main.player;
+        var oldNpcs = global::Terraria.Main.npc;
+        bool oldDedicated = global::Terraria.Main.dedServ;
+        bool oldImportant = global::Terraria.Main.tileFrameImportant[TileID.Platforms];
+        try
+        {
+            const int size = 44;
+            var grid = new global::TerrariaRuntime.DefaultCollection<ITile>(size, size);
+            for (int x = 0; x < size; x++)
+            for (int y = 0; y < size; y++) grid[x,y] = new Tile();
+            global::Terraria.Main.tile = grid;
+            global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = size;
+            global::Terraria.Main.netMode = 0;
+            global::Terraria.Main.dedServ = true;
+            global::Terraria.Main.player = Enumerable.Repeat(new global::Terraria.Player(), oldPlayers.Length).ToArray();
+            global::Terraria.Main.npc = Enumerable.Repeat(new global::Terraria.NPC(), oldNpcs.Length).ToArray();
+            global::Terraria.ObjectData.TileObjectData._data = Enumerable.Repeat<global::Terraria.ObjectData.TileObjectData>(null!, TileID.Count).ToList();
+            global::Terraria.Main.tileFrameImportant[TileID.Platforms] = true;
+            using var service = new TerrariaWorldTileService(new InlineGameThread(), WorldId.Primary);
+            var editor = new PlayerSnapshot(new(1), "editor", false, 100, 100, 20, 20, new(352, 352), false, 0)
+                { SessionId = PlayerSessionId.New(), WorldId = WorldId.Primary };
+            var bounds = new SceneBounds(21, 21, 3, 3);
+            var area = (await service.CaptureAsync(WorldId.Primary, bounds))!;
+            var denied = await service.PlaceStyledTileAsync(editor, area, TileID.Platforms, 0);
+            Assert.That(denied.ErrorCode, Is.EqualTo("world.sections.build_denied"));
+            service.ConfigureSectionEditing((actor, affected) => actor == editor && affected == bounds);
+            grid[21,22].active(true);
+            grid[21,22].type = TileID.Stone;
+            var conflict = await service.PlaceStyledTileAsync(editor, area, TileID.Platforms, 0);
+            Assert.That(conflict.Status, Is.EqualTo(WorldTileMutationStatus.RevisionConflict));
+            var current = (await service.CaptureAsync(WorldId.Primary, bounds))!;
+            Assert.That((await service.PlaceStyledTileAsync(editor, current, TileID.Containers, 0)).Status, Is.EqualTo(WorldTileMutationStatus.Invalid));
+            var applied = await service.PlaceStyledTileAsync(editor, current, TileID.Platforms, 0);
+            Assert.That(applied.Status, Is.EqualTo(WorldTileMutationStatus.Applied), applied.ErrorCode);
+            Assert.That(grid[22,22].type, Is.EqualTo(TileID.Platforms));
+            Assert.That(applied.After!.Tiles[1,1].Flags.HasFlag(SceneTileFlags.Active), Is.True);
+        }
+        finally
+        {
+            global::Terraria.Main.tile = oldGrid;
+            global::Terraria.Main.player = oldPlayers;
+            global::Terraria.Main.npc = oldNpcs;
+            global::Terraria.Main.dedServ = oldDedicated;
+            global::Terraria.ObjectData.TileObjectData._data = oldData;
+            global::Terraria.Main.tileFrameImportant[TileID.Platforms] = oldImportant;
+            (global::Terraria.Main.maxTilesX, global::Terraria.Main.maxTilesY, global::Terraria.Main.netMode) = oldSize;
+        }
+    }
+
     [Test]
     [NonParallelizable]
     public void SandboxRestoresNativeObjectRegistrationsAndRoundTripsTypedEntities()

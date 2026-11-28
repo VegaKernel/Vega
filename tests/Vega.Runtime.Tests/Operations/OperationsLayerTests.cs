@@ -669,6 +669,11 @@ public sealed class TerminalUiLayoutTests
             Assert.That(latest.InboundPacketsPerSecond, Is.EqualTo(10));
             Assert.That(latest.OutboundPacketsPerSecond, Is.EqualTo(20));
         });
+
+        var active = CreateSnapshot(24, started.AddSeconds(24));
+        var idle = active with { Server = active.Server with { OnlinePlayers = 0 } };
+        Assert.That(history.Add(idle).TicksPerSecond, Is.Null);
+        Assert.That(history.Add(active).TicksPerSecond, Is.EqualTo(24));
     }
 
     private static OperationsSnapshot CreateSnapshot(int index, DateTimeOffset sampledAt)
@@ -682,7 +687,7 @@ public sealed class TerminalUiLayoutTests
             "World",
             true,
             true,
-            0,
+            1,
             16,
             7777,
             index,
@@ -794,7 +799,7 @@ public sealed class TerminalOperationsTests
 
     [TestCase(OperationsUiMode.Plain)]
     [TestCase(OperationsUiMode.Headless)]
-    public void NonInteractiveModesNeverInitializeTerminalGui(OperationsUiMode mode)
+    public void NonInteractiveModesNeverInitializeTerminalUi(OperationsUiMode mode)
     {
         var logger = new StructuredOperationsLogger([new BoundedOperationsLogStore(4)]);
         using var host = new TerminalUiHost(
@@ -831,6 +836,29 @@ public sealed class TerminalOperationsTests
         lifecycle.Advance(RuntimeLifecycleStage.FullyWarmed);
 
         Assert.That(startCount, Is.EqualTo(1));
+    }
+
+    [TestCase(OperationsUiMode.Terminal, true)]
+    [TestCase(OperationsUiMode.Plain, false)]
+    [TestCase(OperationsUiMode.Headless, false)]
+    public async Task FirstDedicatedReadUsesTheSelectedInputOwner(OperationsUiMode mode, bool expectsUi)
+    {
+        var lifecycle = new MutableLifecycle();
+        int starts = 0;
+        using var gate = new TerminalUiReadinessGate(lifecycle, mode, false, _ => { starts++; return true; });
+        using var progress = new TerrariaStartupProgress();
+        progress.DedicatedInputStarting += gate.OnDedicatedInputStarting;
+        progress.Attach(() => starts != 0);
+
+        lifecycle.Advance(RuntimeLifecycleStage.WorldLoading);
+        Assert.That(starts, Is.Zero);
+        HookEvents.Terraria.Main.InvokestartDedInput(null, static () => { });
+        await progress.SubmitAsync("save");
+        var read = HookEvents.Terraria.Main.InvokeReadLineInput(null, static () => "native");
+        Assert.That(read.ContinueExecution, Is.EqualTo(!expectsUi));
+        if (expectsUi) Assert.That(read.HookReturnValue, Is.EqualTo("save"));
+        lifecycle.Advance(RuntimeLifecycleStage.WorldReady);
+        Assert.That(starts, Is.EqualTo(expectsUi ? 1 : 0));
     }
 
     [Test]
@@ -1009,7 +1037,7 @@ public sealed class TerrariaStartupProgressTests
         }
         finally
         {
-            progress.ReleaseConsoleOwnership(restartDedicatedInput: false);
+            progress.Dispose();
         }
 
         IReadOnlyList<OperationsLogRecord> records = store.Query(new OperationsLogFilter(Limit: 8));
@@ -1027,5 +1055,37 @@ public sealed class TerrariaStartupProgressTests
                     OperationsLogLevel.Information
                 }));
         });
+    }
+
+    [Test]
+    [NonParallelizable]
+    public void PlainNativeOutputIsMirroredOnceAndWritersAreRestored()
+    {
+        var before = Console.Out;
+        var beforeError = Console.Error;
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        try
+        {
+            Console.SetOut(output);
+            Console.SetError(error);
+            var original = Console.Out;
+            var originalError = Console.Error;
+            var store = new BoundedOperationsLogStore();
+            var logger = new StructuredOperationsLogger([new ConsoleOperationsLogSink(), store]);
+            using (var progress = new TerrariaStartupProgress(logger))
+            {
+                progress.ObserveConsole();
+                Console.WriteLine("native line");
+                logger.Log(OperationsLogLevel.Information, "plugin", "plugin line");
+                Console.Error.Write("partial error");
+            }
+            Assert.That(Console.Out, Is.SameAs(original));
+            Assert.That(Console.Error, Is.SameAs(originalError));
+            Assert.That(output.ToString().Split("native line"), Has.Length.EqualTo(2));
+            Assert.That(error.ToString(), Is.EqualTo("partial error"));
+            Assert.That(store.Query(new()).Select(record => record.Text), Is.EqualTo(new[] { "native line", "plugin line", "partial error" }));
+        }
+        finally { Console.SetOut(before); Console.SetError(beforeError); }
     }
 }

@@ -154,10 +154,7 @@ internal static partial class RuntimeHost
         string configuredCulture = launch.ServerConfiguration.Current.Values["defaultCulture"].DisplayValue;
         var localization = new LocalizationService(
             configuredCulture.StartsWith('<') ? "en-US" : configuredCulture);
-        resources.Own(RegisterCoreRussianCatalog(localization));
-        resources.Own(PlatformCommand.RegisterRussianCatalog(localization));
-        resources.Own(UserInfoCommand.RegisterRussianCatalog(localization));
-        resources.Own(PlaytimeCommand.RegisterRussianCatalog(localization));
+        RegisterBuiltInCatalogs(localization, resources);
 
         // Explicit composition root: no assembly scanning or reflection-based handler discovery.
         IEventPipeline<WorldHardmodeStarting> hardmodeStarting = new EventPipeline<WorldHardmodeStarting>(
@@ -191,6 +188,7 @@ internal static partial class RuntimeHost
             new PlayingCommand(playerBoundary)
         ];
         var commandDispatcher = new CommandDispatcher(commandHandlers);
+        resources.Own(commandDispatcher.RegisterBatch([new SuperUserCommand(playerAuthorization), new SuperUserDoCommand(commandDispatcher)]));
         resources.Own(RuntimeCommandRegistration.RegisterPlayer(commandDispatcher, playerBoundary, runtimeDataRoot));
         var lifecycle = new RuntimeLifecycleTracker(processStartedAt);
         var networkMetrics = new NetworkMetricsCounter();
@@ -212,7 +210,12 @@ internal static partial class RuntimeHost
 
         resources.Own(fileSink);
         var logger = new StructuredOperationsLogger(sinks);
-        return new(localization, hardmodeStarting, gameThreadDispatcher, runtimeWorldId, runtimeDataRoot, connectionMetadata, playerBoundary, playerAuthorization, extensionState, operationsState, moduleRouter, commandDispatcher, lifecycle, networkMetrics, securitySignals, logStore, logger);
+        var startupProgress = resources.Own(new TerrariaStartupProgress(logger));
+        startupProgress.ObserveConsole(useTerminalEncoding: launch.UiOptions.EffectiveMode == OperationsUiMode.Terminal);
+        commandDispatcher.Completed += command => logger.Log(OperationsLogLevel.Information, "commands",
+            $"{(command.IsServer ? "Console" : $"Player {command.PlayerId?.Slot}")} /{command.CommandName}: {command.Status}",
+            correlationId: command.SessionId?.ToString());
+        return new(localization, hardmodeStarting, gameThreadDispatcher, runtimeWorldId, runtimeDataRoot, connectionMetadata, playerBoundary, playerAuthorization, extensionState, operationsState, moduleRouter, commandDispatcher, lifecycle, networkMetrics, securitySignals, logStore, startupProgress, logger);
     }
 
     private static int RunNative(Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Characters characters, PacketPolicies packetPolicies, Operations operations, string[] serverArgs)
@@ -223,11 +226,11 @@ internal static partial class RuntimeHost
             Runtime: new(foundation.Lifecycle, foundation.GameThreadDispatcher, foundation.OperationsState,
                 [identity.Database], foundation.Logger),
             World: new(foundation.RuntimeWorldId, foundation.HardmodeStarting, operations.WorldImages,
-                world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, world.WorldEvents),
+                world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults),
             Network: new(foundation.ConnectionMetadata, packetPolicies.PlayerPacketPolicies,
                 foundation.NetworkMetrics, foundation.SecuritySignals, world.PacketRates,
                 ServerNetworkOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "network.json"), foundation.Logger),
-                admission.Whitelist),
+                admission.Whitelist, admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null),
             Players: new(foundation.PlayerBoundary, foundation.PlayerAuthorization, identity.AccountSessions),
             Commands: new(foundation.CommandDispatcher, identity.Chat, foundation.Localization, foundation.Localization),
             Scenes: new(world.Scenes, world.Visibility, world.SceneRenderer),
@@ -266,5 +269,6 @@ internal static partial class RuntimeHost
         NetworkMetricsCounter NetworkMetrics,
         BoundedSecuritySignalStore SecuritySignals,
         BoundedOperationsLogStore LogStore,
+        TerrariaStartupProgress StartupProgress,
         StructuredOperationsLogger Logger);
 }

@@ -2,6 +2,8 @@
   "worldPath": null,
   "port": 7777,
   "maximumPlayers": 16,
+  "defaultSpawnRate": 600,
+  "defaultMaximumSpawns": 5,
   "password": null,
   "defaultCulture": "en-US",
   "uiMode": "auto",

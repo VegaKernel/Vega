@@ -38,6 +38,7 @@ public sealed class MmdbIpMetadataProvider : IIpMetadataProvider, IDisposable
 
         if (!IPAddress.TryParse(ipAddress, out var address))
             return false;
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
 
         string? country = null;
         string? countryCode = null;
@@ -79,7 +80,7 @@ public sealed class MmdbIpMetadataProvider : IIpMetadataProvider, IDisposable
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             return null;
 
-        var reader = new DatabaseReader(path, FileAccessMode.Memory);
+        var reader = new DatabaseReader(path, FileAccessMode.MemoryMapped);
         if (reader.Metadata.DatabaseType.EndsWith(expectedDatabaseSuffix, StringComparison.Ordinal))
             return reader;
 

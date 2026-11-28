@@ -9,8 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Terminal.Gui" Version="2.6.0" />
-    <PackageReference Include="Terminal.Gui.Editor" Version="2.5.7" />
+    <PackageReference Include="XenoAtom.Terminal.UI" Version="3.12.0" />
   </ItemGroup>
 
   <ItemGroup>

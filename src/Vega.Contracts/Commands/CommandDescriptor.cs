@@ -9,10 +9,12 @@ public sealed record CommandDescriptor(
     bool AllowServer = true,
     string Syntax = "")
 {
+    public bool AllowPlayer { get; init; } = true;
+
     public bool IsAvailableTo(ICommandPrincipal principal)
     {
-         ArgumentNullException.ThrowIfNull(principal);
-        return (AllowServer || !principal.IsServer) &&
+        ArgumentNullException.ThrowIfNull(principal);
+        return (principal.IsServer ? AllowServer : AllowPlayer) &&
             (Permissions.Count == 0 || Permissions.Any(principal.HasPermission));
     }
 }

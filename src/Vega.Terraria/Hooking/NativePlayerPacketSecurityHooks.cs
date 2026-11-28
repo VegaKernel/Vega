@@ -146,7 +146,11 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
                 processor,
                 DateTimeOffset.UtcNow);
 
-            if (decision.Kind != PacketDecisionKind.Allow)
+            if (decision.Kind == PacketDecisionKind.Handled)
+            {
+                args.Result = HookResult.Cancel;
+            }
+            else if (decision.Kind != PacketDecisionKind.Allow)
             {
                 RecordRejection(args, slot, decision);
             }
@@ -161,6 +165,12 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
             {
                 logger.Log(OperationsLogLevel.Error, "packet-security", "Initial character synchronization could not be validated.", ex);
                 RecordRejection(args, slot, PacketProcessingDecision.Reject("packet.inventory.validation_failed"));
+                return;
+            }
+            if (PacketPipelineClassification.Get(args.PacketId).Family is PacketFamily.WorldInteraction or PacketFamily.Chest or PacketFamily.TileEntity)
+            {
+                RecordRejection(args, slot, PacketProcessingDecision.Reject("packet.world.validation_failed"));
+                logger.Log(OperationsLogLevel.Error, "packet-security", $"World interaction {args.PacketId} could not be validated.", ex);
                 return;
             }
             // Packet policy is an additional Vega guard, not the Terraria connection state machine.
@@ -178,6 +188,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         int slot,
         PacketProcessingDecision decision)
     {
+        args.Result = HookResult.Cancel;
         TerrariaConnectionState connectionState = GetConnectionState(slot);
         metrics.RecordSecurityDecision(decision);
         ConnectionMetadataSnapshot connection = connectionMetadata.Snapshot(
@@ -199,8 +210,6 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
                 : OperationsLogLevel.Debug,
             "packet-security",
             $"Inbound packet {args.PacketId} from slot {slot}: {decision.Kind} ({decision.Reason ?? "no-reason"}).");
-        args.Result = HookResult.Cancel;
-
         if (ShouldTerminateConnection(connectionState, decision.Kind))
         {
             TerminateConnection(slot, decision.Reason);

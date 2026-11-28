@@ -410,6 +410,14 @@ public sealed class SandboxControlTests
                 Assert.That(started.Sandbox?.ProcessId, Is.Not.Null);
             });
 
+            string sharedRoot = Path.Combine(root, "data", "sandboxes");
+            control.PublishPrimaryPort(49271);
+            static string Publish(int port, Action<int> write) { write(port); return port.ToString(); }
+            Assert.Throws<InvalidOperationException>(() => control.ChangePrimaryPort(started.Sandbox!.Descriptor.ListenerPort, Publish));
+            Assert.That(SandboxControlService.ReadPrimaryPort(sharedRoot, 7777), Is.EqualTo(49271));
+            control.ChangePrimaryPort(49272, Publish);
+            Assert.That(SandboxControlService.ReadPrimaryPort(sharedRoot, 7777), Is.EqualTo(49272));
+
             SandboxOperationResult stopped = await control.StopAsync(new WorldId("ready"));
             Assert.That(stopped.Sandbox?.State, Is.EqualTo(SandboxLifecycleState.Stopped));
             string isolatedRuntime = Path.Combine(root, "data", "sandboxes", "instances", "ready", "runtime");
@@ -616,7 +624,11 @@ public sealed class SandboxControlTests
         {
             var control = new FakeControl(Status(online: 8, capacity: 8));
             var tickets = new SandboxTransferTicketService(Path.Combine(root, "routing.key"));
-            var routing = new SandboxRoutingService(control, tickets, new SandboxEndpoint("127.0.0.1", 7777));
+            int returnPort = 7777;
+            var routing = new SandboxRoutingService(control, tickets, () => new SandboxEndpoint("127.0.0.1", returnPort));
+            Assert.That(routing.PrepareLeave("account", new WorldId("arena")).Endpoint?.Port, Is.EqualTo(7777));
+            returnPort = 7779;
+            Assert.That(routing.PrepareLeave("account", new WorldId("arena")).Endpoint?.Port, Is.EqualTo(7779));
             SandboxTransferResult full = routing.PrepareEnter(
                 "account",
                 new HashSet<string>(),

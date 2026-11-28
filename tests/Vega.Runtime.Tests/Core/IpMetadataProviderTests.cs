@@ -23,6 +23,7 @@ public sealed class IpMetadataProviderTests
 
         Assert.That(provider.TryLookup("81.2.69.160", out var metadata), Is.True);
         Assert.That(metadata.CountryCode, Is.EqualTo("GB"));
+        Assert.That(provider.TryLookup("::ffff:81.2.69.160", out var mapped) && mapped.CountryCode == "GB", Is.True);
         Assert.That(metadata.Asn, Is.Null);
     }
 

@@ -10,7 +10,7 @@ A continuously scrolling console log is useful as a transport and diagnostic str
 
 The operations surface must improve observability without becoming a privileged subsystem that reads or mutates Terraria globals directly. It must reuse the same player snapshots, application commands, authorization rules, structured logging and runtime contracts used by other administration surfaces.
 
-Terminal.Gui v2 remains the preferred first interactive TUI toolkit, but the architecture is not defined around that library. The reusable boundary is the Vega operations/read-model API.
+XenoAtom.Terminal.UI hosts the interactive dashboard, but the architecture is not defined around that library. The reusable boundary is the Vega operations/read-model API.
 
 ## Decision
 
@@ -34,7 +34,7 @@ Terraria / TerrariaRuntime
  Terminal UI    plain console    headless/API consumers
 ```
 
-The Core must not reference Terminal.Gui or any terminal/UI toolkit. UI types must not appear in Core or general application contracts.
+The Core must not reference XenoAtom.Terminal.UI or any terminal/UI toolkit. UI types must not appear in Core or general application contracts.
 
 ## Operations/read-model contracts
 
@@ -55,7 +55,7 @@ Initial read models should cover:
 
 Read models should be immutable records/value objects or otherwise read-only projections. They must not leak `Terraria.Player`, `Main`, TSAPI/TShock types, sockets, database connections or mutable module internals.
 
-The same operations contracts should be reusable by a future web/admin interface without depending on Terminal.Gui.
+The same operations contracts should be reusable by a future web/admin interface without depending on XenoAtom.Terminal.UI.
 
 ## Structured logging
 
@@ -179,7 +179,7 @@ Every action must use the same domain/security checks as equivalent non-UI opera
 Vega must support all of the following independently:
 
 1. **Interactive Terminal UI**
-   - optional Terminal.Gui host;
+   - optional XenoAtom.Terminal.UI host;
    - keyboard-first navigation;
    - mouse support may be added but is not required for operation.
 
@@ -236,7 +236,7 @@ Recommended order:
 2. establish structured logging and operations contracts;
 3. implement read-only server/player/module projections;
 4. add plain/headless operations hosting;
-5. add the optional Terminal.Gui dashboard;
+5. add the optional XenoAtom.Terminal.UI dashboard;
 6. add the bounded logs viewer;
 7. add runtime/network/GC metrics;
 8. add command palette and safe administrative actions through existing application/security boundaries.
@@ -255,7 +255,7 @@ Test the operations layer independently of terminal rendering:
 - shutdown/cancellation;
 - concurrent snapshot production/consumption without direct Terraria access.
 
-Terminal.Gui integration tests should be limited to behavior that actually depends on the toolkit.
+XenoAtom.Terminal.UI integration tests should be limited to behavior that actually depends on the toolkit.
 
 ## Consequences
 

@@ -1,0 +1,262 @@
+msgid ""
+msgstr ""
+"Language: ru-RU\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "command.lang.current"
+msgstr "Текущий язык: {0}. Используйте /lang list, /lang <культура> или /lang reset."
+
+msgid "command.lang.list"
+msgstr "Доступные языки: {0}."
+
+msgid "command.region.awaiting-point"
+msgstr "Ударьте блок или установите провод, чтобы выбрать точку {0}."
+
+msgid "command.region.awaiting-name"
+msgstr "Ударьте блок или установите провод, чтобы узнать регионы в этой точке."
+
+msgid "command.region.names-at-point"
+msgstr "Регионы в этой точке: {0}."
+
+msgid "command.region.none-at-point"
+msgstr "В этой точке нет регионов."
+
+msgid "command.region.box"
+msgstr "X: {0}, Y: {1}, ширина: {2}, высота: {3}, приоритет: {4}."
+
+msgid "command.region.owner"
+msgstr "Владелец региона: {0}."
+
+msgid "command.region.protected"
+msgstr "Защита: {0}."
+
+msgid "command.region.members"
+msgstr "Доступ игрокам: {0}."
+
+msgid "command.region.groups"
+msgstr "Доступ группам: {0}."
+
+msgid "command.region.info-page"
+msgstr "Информация о регионе {0} ({1}/{2}):"
+
+msgid "command.region.preview-unavailable"
+msgstr "Не удалось отобразить границы региона."
+
+msgid "command.region.point-set"
+msgstr "Точка региона {0} установлена на ({1},{2})."
+
+msgid "packet.region.use_denied"
+msgstr "В этом регионе запрещено взаимодействие."
+
+msgid "packet.region.build_denied"
+msgstr "В этом регионе запрещено строительство."
+
+msgid "packet.build.disabled"
+msgstr "В этом мире запрещено строительство."
+
+msgid "packet.build.permission"
+msgstr "У вас нет права на строительство."
+
+msgid "packet.build.spawn_protected"
+msgstr "Точка появления защищена."
+
+msgid "command.group.created"
+msgstr "Группа {0} успешно добавлена."
+
+msgid "command.group.deleted"
+msgstr "Группа {0} успешно удалена."
+
+msgid "command.group.renamed"
+msgstr "Группа {0} переименована в {1}."
+
+msgid "command.group.modified"
+msgstr "Группа {0} обновлена."
+
+msgid "command.group.help-page"
+msgstr "Подкоманды групп ({1}/{2}):"
+
+msgid "command.group.list-page"
+msgstr "Группы ({1}/{2}):"
+
+msgid "command.group.permission-page"
+msgstr "Права группы {0} ({1}/{2}):"
+
+msgid "command.group.line"
+msgstr "{0}"
+
+msgid "command.group.empty"
+msgstr "Список пуст."
+
+msgid "command.group.more"
+msgstr "Введите {0} {1}, чтобы продолжить."
+
+msgid "command.group.batch"
+msgstr "Права обновлены у групп: {0}."
+
+msgid "command.group.property"
+msgstr "{0} {1}: {2}"
+
+msgid "command.help.header"
+msgstr "Команды ({0}/{1}):"
+
+msgid "command.help.more"
+msgstr "Введите /help {0}, чтобы увидеть следующую страницу."
+
+msgid "command.help.usage"
+msgstr "Использование: /help [команда или страница]."
+
+msgid "command.help.empty"
+msgstr "Нет доступных команд."
+
+msgid "chat.whisper_usage"
+msgstr "Использование: /whisper <игрок> <сообщение>."
+
+msgid "chat.whisper_offline"
+msgstr "{0} не в сети и не может получить ваш ответ."
+
+msgid "chat.whisper_not_found"
+msgstr "Игрок «{0}» не найден."
+
+msgid "chat.whisper_self"
+msgstr "Нельзя отправить личное сообщение самому себе."
+
+msgid "chat.no_reply"
+msgstr "У вас ещё нет переписки."
+
+msgid "chat.reply_hint"
+msgstr "Отправить личное сообщение можно командой /w."
+
+msgid "chat.whisper_blocked"
+msgstr "{0} отключил личные сообщения."
+
+msgid "chat.whispers_on"
+msgstr "Вы снова принимаете личные сообщения."
+
+msgid "chat.whispers_off"
+msgstr "Вы отключили личные сообщения."
+
+msgid "chat.whispers_hint"
+msgstr "Изменить настройку можно командой /wa."
+
+msgid "chat.no_team"
+msgstr "Вы не состоите в команде!"
+
+msgid "worldevent.invasion_stopped"
+msgstr "Текущее вторжение завершено."
+
+msgid "world.event.slime_rain_conflict"
+msgstr "Сначала остановите обычный дождь."
+
+msgid "world.event.coin_rain_unavailable"
+msgstr "Для дождя из монет нужна обычная поверхность мира."
+
+msgid "command.help.not_found"
+msgstr "Команда {0} недоступна."
+
+msgid "command.lang.reset"
+msgstr "Язык сброшен на серверный по умолчанию: {0}."
+
+msgid "command.lang.changed"
+msgstr "Язык изменён на {0}."
+
+msgid "command.lang.unavailable"
+msgstr "Язык '{0}' недоступен. Доступные языки: {1}."
+
+msgid "command.lang.usage"
+msgstr "Использование: lang | lang list | lang <культура> | lang reset."
+
+msgid "command.time.current"
+msgstr "Время в мире: {0}."
+
+msgid "command.time.applied"
+msgstr "Время установлено на {0}."
+
+msgid "command.time.usage"
+msgstr "Использование: time [day|noon|night|midnight|HH:mm]."
+
+msgid "command.time.unavailable"
+msgstr "Не удалось получить или изменить время мира."
+
+msgid "command.wind.applied"
+msgstr "Скорость ветра установлена на {0} миль/ч."
+
+msgid "command.wind.usage"
+msgstr "Использование: wind <скорость от -40 до 40 миль/ч>."
+
+msgid "command.wind.unavailable"
+msgstr "Не удалось изменить ветер в мире."
+
+msgid "navigation.spawn"
+msgstr "Вы телепортированы на спавн мира."
+
+msgid "navigation.teleported"
+msgstr "Игрок {0} телепортирован к {1}."
+
+msgid "navigation.teleported_here"
+msgstr "Игрок {0} телепортирован к вам."
+
+msgid "navigation.teleported_to"
+msgstr "Вы телепортированы к {0}."
+
+msgid "navigation.teleported_all"
+msgstr "К {2} телепортировано игроков: {0} из {1}."
+
+msgid "navigation.teleported_position"
+msgstr "Телепортация к тайлу ({0}, {1}) выполнена."
+
+msgid "navigation.position"
+msgstr "Игрок {0} находится в тайле ({1}, {2})."
+
+msgid "navigation.teleports_allowed"
+msgstr "Входящие телепортации разрешены."
+
+msgid "navigation.teleports_blocked"
+msgstr "Входящие телепортации запрещены."
+
+msgid "navigation.player_not_found"
+msgstr "Игрок не найден в этом мире."
+
+msgid "navigation.teleport_disabled"
+msgstr "Игрок запретил входящие телепортации."
+
+msgid "navigation.same_player"
+msgstr "Исходный и целевой игроки должны различаться."
+
+msgid "navigation.ambiguous"
+msgstr "Найдено несколько игроков: {0}."
+
+msgid "navigation.usage"
+msgstr "Использование: {0}."
+
+msgid "navigation.failed"
+msgstr "Телепортация не выполнена."
+
+msgid "command.permission_denied"
+msgstr "Недостаточно прав для этой команды."
+
+msgid "command.not_found"
+msgstr "Неизвестная команда."
+
+msgid "command.lang.player-only"
+msgstr "Язык можно выбрать в игре. Консоль использует язык сервера."
+
+msgid "command.lang.persistence-failed"
+msgstr "Не удалось сохранить язык аккаунта. Попробуйте ещё раз."
+
+msgid "ssc.saved_all"
+msgstr "Сохранено персонажей авторизованных игроков: {0}."
+
+msgid "ssc.partial_save"
+msgstr "Сохранено персонажей: {0}. Не удалось сохранить: {1}."
+
+msgid "ssc.override_current"
+msgstr "Текущее состояние персонажа {0} сохранено."
+
+msgid "ssc.upload_usage"
+msgstr "Использование: /uploadssc [игрок]"
+
+msgid "ssc.upload_applied"
+msgstr "Данные персонажа {0} на момент подключения импортированы и применены."
+
+msgid "ssc.import_saved_apply_failed"
+msgstr "Персонаж сохранён. Переподключитесь, чтобы загрузить сохранённые данные."

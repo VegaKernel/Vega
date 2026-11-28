@@ -125,11 +125,6 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
             outcome VARCHAR(64) NOT NULL
         );
 
-        INSERT INTO vega_groups (name, parent_name, revision) VALUES ('guest', NULL, 1);
-        INSERT INTO vega_groups (name, parent_name, revision) VALUES ('default', 'guest', 1);
-        INSERT INTO vega_groups (name, parent_name, revision) VALUES ('administrator', 'default', 1);
-        INSERT INTO vega_group_permissions (group_name, permission, effect)
-            VALUES ('administrator', '*', 1);
         """;
 
     private const string RegionSchemaSql =

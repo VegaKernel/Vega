@@ -52,9 +52,9 @@ public sealed class WorldBuildProtection
     {
         if (world != worldId) return PacketProcessingDecision.Reject("packet.build.wrong_world");
         BuildProtectionState settings = Current;
-        if (settings.GlobalDisabled && !authorization.HasPermission(player, GlobalBypass))
+        if (settings.GlobalDisabled && !authorization.HasPermission(player, GlobalBypass) && !authorization.HasPermission(player, "tshock.admin.antibuild"))
             return PacketProcessingDecision.Reject("packet.build.disabled");
-        if (!settings.SpawnProtected || authorization.HasPermission(player, SpawnBypass)) return PacketProcessingDecision.Allow;
+        if (!settings.SpawnProtected || authorization.HasPermission(player, SpawnBypass) || authorization.HasPermission(player, "tshock.world.editspawn")) return PacketProcessingDecision.Allow;
         if (spawnPosition() is not { } spawn) return PacketProcessingDecision.Reject("packet.build.spawn_unavailable");
         int radius = settings.SpawnRadius;
         bool intersects = Math.Min(startX, endX) <= (long)spawn.X + radius && Math.Max(startX, endX) >= (long)spawn.X - radius &&
@@ -112,8 +112,8 @@ public sealed record BuildProtectionState(bool GlobalDisabled, bool SpawnProtect
 public sealed class WorldBuildProtectionCommand(WorldBuildProtection policy, bool spawn) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = spawn
-        ? new("protectspawn", [], ["vega.world.protectspawn"], Syntax: "protectspawn [on|off|status|radius <1..500>]")
-        : new("antibuild", [], ["vega.world.antibuild"], Syntax: "antibuild [on|off|status]");
+        ? new("protectspawn", [], ["vega.world.protectspawn", "tshock.world.editspawn"], Syntax: "protectspawn [on|off|status|radius <1..500>]")
+        : new("antibuild", [], ["vega.world.antibuild", "tshock.admin.antibuild"], Syntax: "antibuild [on|off|status]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

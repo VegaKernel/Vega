@@ -7,18 +7,29 @@ using Vega.Contracts.Authorization;
 
 namespace Vega.Persistence.Relational;
 
-internal sealed class RelationalIdentityService(
+internal sealed partial class RelationalIdentityService(
     Func<DbConnection> open,
     Func<CancellationToken, ValueTask<DbConnection>> openAsync,
-    Action ensureReady) : IAccountService, IAuthorizationService, IAccountChangeSource, IGroupChangeSource
+    Action ensureReady) : IAccountService, IAuthorizationService, IAccountChangeSource, IGroupChangeSource, IOnlineAccountRefreshSource
 {
     private const int PasswordIterations = 210_000;
     private readonly SemaphoreSlim mutations = new(1, 1);
     private readonly object groupCacheSync = new();
-    private sealed record GroupIndex(IReadOnlyList<GroupSnapshot> List, FrozenDictionary<string, GroupSnapshot> ByName, long LoadedAt);
+    private sealed record GroupIndex(IReadOnlyList<GroupSnapshot> List, FrozenDictionary<string, GroupSnapshot> ByName, long LoadedAt)
+    {
+        public FrozenDictionary<string, (string Prefix, bool Allow)[]> Prefixes { get; } = List.ToFrozenDictionary(
+            group => group.Name,
+            group => group.DeniedPermissions.Select(p => (Node: p, Allow: false))
+                .Concat(group.Permissions.Select(p => (Node: p, Allow: true)))
+                .Where(rule => rule.Node.EndsWith(".*", StringComparison.Ordinal))
+                .OrderByDescending(rule => rule.Node.Length)
+                .Select(rule => (rule.Node[..^1], rule.Allow)).ToArray(),
+            StringComparer.OrdinalIgnoreCase);
+    }
     private GroupIndex? groupCache;
     public event Action<AccountChange>? AccountChanged;
     public event Action<GroupChange>? GroupChanged;
+    public event Func<IReadOnlyList<AccountSnapshot>>? OnlineAccountsRequested;
 
     private static void Publish<T>(Action<T>? listeners, T change)
     {
@@ -312,7 +323,11 @@ internal sealed class RelationalIdentityService(
         return BackgroundPermissionReads && forPermission ? EmptyGroups : RefreshGroups();
     }
 
-    internal void RefreshPermissionGroups() => RefreshGroups();
+    internal void RefreshPermissionGroups()
+    {
+        RefreshOnlineAccounts();
+        RefreshGroups();
+    }
 
     private GroupIndex RefreshGroups()
     {
@@ -339,7 +354,8 @@ internal sealed class RelationalIdentityService(
             return false;
         }
 
-        var groups = ReadGroupIndex().ByName;
+        var index = ReadGroupIndex();
+        var groups = index.ByName;
         string? current = groupName;
         for (int depth = 0; depth < 64 && current is not null && groups.TryGetValue(current, out GroupSnapshot? group); depth++)
         {
@@ -348,10 +364,10 @@ internal sealed class RelationalIdentityService(
                 return false;
             }
 
-            if (group.Permissions.Contains(permission) || group.Permissions.Contains("*"))
-            {
-                return true;
-            }
+            if (group.Permissions.Contains(permission)) return true;
+            foreach (var rule in index.Prefixes[group.Name])
+                if (permission.StartsWith(rule.Prefix, StringComparison.OrdinalIgnoreCase)) return rule.Allow;
+            if (group.Permissions.Contains("*")) return true;
 
             current = group.ParentName;
         }
@@ -359,15 +375,24 @@ internal sealed class RelationalIdentityService(
         return false;
     }
 
-    public async ValueTask<GroupMutationResult> CreateGroupAsync(
+    public ValueTask<GroupMutationResult> CreateGroupAsync(
         string name,
         string? parentName,
         string actor,
         CancellationToken cancellationToken = default)
+        => CreateGroupCoreAsync(name, parentName, null, actor, cancellationToken);
+
+    public ValueTask<GroupMutationResult> CreateGroupWithPermissionsAsync(string name, IReadOnlyDictionary<string, PermissionEffect?> permissions,
+        string actor, CancellationToken cancellationToken = default) =>
+        CreateGroupCoreAsync(name, null, NormalizePermissions(permissions), actor, cancellationToken);
+
+    private async ValueTask<GroupMutationResult> CreateGroupCoreAsync(string name, string? parentName,
+        IReadOnlyDictionary<string, PermissionEffect?>? permissions, string actor, CancellationToken cancellationToken)
     {
         string normalized = NormalizeName(name, nameof(name));
         string? parent = string.IsNullOrWhiteSpace(parentName) ? null : NormalizeName(parentName, nameof(parentName));
         ValidateActor(actor);
+        if (normalized == "*") return new(false, "group.reserved-name");
         ensureReady();
         await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -396,7 +421,9 @@ internal sealed class RelationalIdentityService(
                     await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                GroupSnapshot after = new(normalized, parent, new HashSet<string>()) { Revision = 1 };
+                if (permissions is not null)
+                    await WritePermissionsAsync(connection, transaction, normalized, permissions, cancellationToken).ConfigureAwait(false);
+                GroupSnapshot after = (await FindGroupAsync(connection, transaction, normalized, cancellationToken).ConfigureAwait(false))!;
                 await WriteAuditAsync(connection, transaction, actor, "group.create", normalized, 0, 1, cancellationToken)
                     .ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -484,90 +511,10 @@ internal sealed class RelationalIdentityService(
             cancellationToken: cancellationToken);
     }
 
-    public async ValueTask<GroupMutationResult> SetPermissionAsync(
-        string name,
-        string permission,
-        PermissionEffect? effect,
-        long expectedRevision,
-        string actor,
-        CancellationToken cancellationToken = default)
-    {
-        string normalized = NormalizeName(name, nameof(name));
-        string normalizedPermission = NormalizeName(permission, nameof(permission));
-        ValidateRevision(expectedRevision);
-        ValidateActor(actor);
-        ensureReady();
-        await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            await using DbConnection connection = await openAsync(cancellationToken).ConfigureAwait(false);
-            await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken)
-                .ConfigureAwait(false);
-            try
-            {
-                GroupSnapshot? before = await FindGroupAsync(connection, transaction, normalized, cancellationToken)
-                    .ConfigureAwait(false);
-                if (before is null)
-                {
-                    return new GroupMutationResult(false, "group.not-found");
-                }
-
-                if (before.Revision != expectedRevision)
-                {
-                    return new GroupMutationResult(false, "group.revision-conflict", before);
-                }
-
-                await using (DbCommand delete = CreateCommand(connection, transaction,
-                    "DELETE FROM vega_group_permissions WHERE group_name = @name AND permission = @permission;"))
-                {
-                    delete.AddParameter("@name", normalized);
-                    delete.AddParameter("@permission", normalizedPermission);
-                    await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                if (effect is not null)
-                {
-                    await using DbCommand insert = CreateCommand(connection, transaction,
-                        "INSERT INTO vega_group_permissions (group_name, permission, effect) " +
-                        "VALUES (@name, @permission, @effect);");
-                    insert.AddParameter("@name", normalized);
-                    insert.AddParameter("@permission", normalizedPermission);
-                    insert.AddParameter("@effect", (int)effect.Value);
-                    await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                await using (DbCommand revision = CreateCommand(connection, transaction,
-                    "UPDATE vega_groups SET revision = revision + 1 WHERE name = @name AND revision = @revision;"))
-                {
-                    revision.AddParameter("@name", normalized);
-                    revision.AddParameter("@revision", expectedRevision);
-                    if (await revision.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
-                    {
-                        return new GroupMutationResult(false, "group.revision-conflict", before);
-                    }
-                }
-
-                GroupSnapshot after = (await FindGroupAsync(connection, transaction, normalized, cancellationToken)
-                    .ConfigureAwait(false))!;
-                await WriteAuditAsync(connection, transaction, actor, "group.permission", normalized,
-                        before.Revision, after.Revision, cancellationToken)
-                    .ConfigureAwait(false);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                InvalidateGroups();
-                Publish(GroupChanged, new GroupChange("group.permission-updated", actor, before, after));
-                return new GroupMutationResult(true, "group.permission-updated", before, after);
-            }
-            catch
-            {
-                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                throw;
-            }
-        }
-        finally
-        {
-            mutations.Release();
-        }
-    }
+    public ValueTask<GroupMutationResult> SetPermissionAsync(string name, string permission, PermissionEffect? effect,
+        long expectedRevision, string actor, CancellationToken cancellationToken = default) =>
+        SetPermissionsAsync(new Dictionary<string, long> { [name] = expectedRevision },
+            new Dictionary<string, PermissionEffect?> { [permission] = effect }, actor, cancellationToken);
 
     private async ValueTask<AccountMutationResult> MutateAccountAsync(
         string name,
@@ -656,6 +603,7 @@ internal sealed class RelationalIdentityService(
         string normalized = NormalizeName(name, nameof(name));
         ValidateRevision(expectedRevision);
         ValidateActor(actor);
+        if (delete && IsReservedGroup(normalized)) return new(false, "group.reserved-name");
         if (requiredParent is not null && requiredParent.Equals(normalized, StringComparison.OrdinalIgnoreCase))
         {
             return new GroupMutationResult(false, "group.inheritance-cycle");
@@ -680,6 +628,19 @@ internal sealed class RelationalIdentityService(
                 if (before.Revision != expectedRevision)
                 {
                     return new GroupMutationResult(false, "group.revision-conflict", before);
+                }
+
+                if (delete)
+                {
+                    using var references = CreateCommand(connection, transaction, """
+                        SELECT 1 WHERE EXISTS (SELECT 1 FROM vega_groups WHERE parent_name=@name)
+                        OR EXISTS (SELECT 1 FROM vega_accounts WHERE group_name=@name)
+                        OR EXISTS (SELECT 1 FROM vega_role_leases WHERE group_name=@name)
+                        OR EXISTS (SELECT 1 FROM vega_region_groups WHERE group_name=@name)
+                        """);
+                    references.AddParameter("@name", normalized);
+                    if (await references.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null)
+                        return new(false, "group.in-use", before);
                 }
 
                 if (requiredParent is not null)

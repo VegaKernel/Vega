@@ -9,4 +9,5 @@ namespace Vega.Contracts.Authorization;
 public interface IPlayerAuthorizationService
 {
     bool HasPermission(PlayerId playerId, string permission);
+    string? GetEffectiveGroupName(PlayerId playerId) => null;
 }

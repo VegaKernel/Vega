@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Vega.Contracts.Worlds;
 
 namespace Vega.Core.Configuration;
 
@@ -12,13 +13,16 @@ public sealed record VegaServerConfiguration(
     string? DefaultCulture,
     string? UiMode,
     bool? WorldImageEnabled,
-    bool? PagedTileStorageEnabled = null);
+    bool? PagedTileStorageEnabled = null,
+    int? DefaultSpawnRate = null,
+    int? DefaultMaximumSpawns = null);
 
 public sealed record EffectiveConfigurationValue(string DisplayValue, string Source);
 
 public sealed record EffectiveVegaServerConfiguration(
     IReadOnlyList<string> Arguments,
-    IReadOnlyDictionary<string, EffectiveConfigurationValue> Values);
+    IReadOnlyDictionary<string, EffectiveConfigurationValue> Values,
+    WorldSpawnDefaults SpawnDefaults);
 
 public sealed class VegaServerConfigurationState
 {
@@ -92,6 +96,11 @@ public static class VegaServerConfigurationStore
         VegaServerConfiguration file = LoadFile(path);
         var arguments = commandLine.ToList();
         var values = new Dictionary<string, EffectiveConfigurationValue>(StringComparer.OrdinalIgnoreCase);
+        var defaults = new WorldSpawnDefaults();
+        var spawn = new WorldSpawnDefaults(file.DefaultSpawnRate ?? defaults.DefaultSpawnRate, file.DefaultMaximumSpawns ?? defaults.DefaultMaximumSpawns);
+        if (!spawn.IsValid) throw new InvalidDataException("defaultSpawnRate must be 0..60000 and defaultMaximumSpawns must be 0..200.");
+        values["defaultSpawnRate"] = new(spawn.DefaultSpawnRate.ToString(CultureInfo.InvariantCulture), file.DefaultSpawnRate.HasValue ? "config/server.json" : "Vega/default");
+        values["defaultMaximumSpawns"] = new(spawn.DefaultMaximumSpawns.ToString(CultureInfo.InvariantCulture), file.DefaultMaximumSpawns.HasValue ? "config/server.json" : "Vega/default");
 
         ApplyString(arguments, values, "world", "-world", "VEGA_WORLD", file.WorldPath, environment);
         ApplyInt(arguments, values, "port", "-port", "VEGA_PORT", file.Port, environment, 1, 65535);
@@ -104,7 +113,7 @@ public static class VegaServerConfigurationStore
 
         return new EffectiveVegaServerConfiguration(
             Array.AsReadOnly(arguments.ToArray()),
-            new Dictionary<string, EffectiveConfigurationValue>(values, StringComparer.OrdinalIgnoreCase));
+            new Dictionary<string, EffectiveConfigurationValue>(values, StringComparer.OrdinalIgnoreCase), spawn);
     }
 
     private static VegaServerConfiguration LoadFile(string path)

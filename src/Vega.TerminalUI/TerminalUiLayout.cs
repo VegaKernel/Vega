@@ -111,9 +111,13 @@ public sealed class TerminalUiLayoutStore(string path, IOperationsLogger logger)
     };
 
     public string Path { get; } = System.IO.Path.GetFullPath(path);
+    private bool loaded;
+    private string? loadedText;
 
     public TerminalUiLayoutOptions Load()
     {
+        loaded = true;
+        loadedText = null;
         try
         {
             if (!File.Exists(Path))
@@ -121,8 +125,8 @@ public sealed class TerminalUiLayoutStore(string path, IOperationsLogger logger)
                 return TerminalUiLayoutOptions.Default;
             }
 
-            string json = File.ReadAllText(Path);
-            return TerminalUiLayoutOptions.Normalize(JsonSerializer.Deserialize<TerminalUiLayoutOptions>(json, SerializerOptions));
+            loadedText = File.ReadAllText(Path);
+            return TerminalUiLayoutOptions.Normalize(JsonSerializer.Deserialize<TerminalUiLayoutOptions>(loadedText, SerializerOptions));
         }
         catch (Exception ex)
         {
@@ -138,17 +142,24 @@ public sealed class TerminalUiLayoutStore(string path, IOperationsLogger logger)
     public bool TrySave(TerminalUiLayoutOptions layout)
     {
         string? directory = System.IO.Path.GetDirectoryName(Path);
-        string temporaryPath = Path + ".tmp";
+        string temporaryPath = Path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            if (loaded && (File.Exists(Path) ? File.ReadAllText(Path) : null) != loadedText)
+            {
+                logger.Log(OperationsLogLevel.Warning, "terminal-ui", "Layout changed on disk; keeping the edited configuration.");
+                return false;
+            }
             if (!string.IsNullOrEmpty(directory))
             {
                 Directory.CreateDirectory(directory);
             }
 
-            string json = JsonSerializer.Serialize(TerminalUiLayoutOptions.Normalize(layout), SerializerOptions);
-            File.WriteAllText(temporaryPath, json + Environment.NewLine);
+            string json = JsonSerializer.Serialize(TerminalUiLayoutOptions.Normalize(layout), SerializerOptions) + Environment.NewLine;
+            File.WriteAllText(temporaryPath, json);
             File.Move(temporaryPath, Path, true);
+            loadedText = json;
+            loaded = true;
             return true;
         }
         catch (Exception ex)
@@ -178,7 +189,7 @@ public sealed class TerminalUiLayoutStore(string path, IOperationsLogger logger)
 }
 
 public sealed record OperationsMetricSample(
-    double TicksPerSecond,
+    double? TicksPerSecond,
     double CpuPercent,
     double WorkingSetMiB,
     double GcHeapMiB,
@@ -205,8 +216,13 @@ public sealed class OperationsMetricHistory
     public OperationsMetricSample Add(OperationsSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        double? tps = snapshot.Server.OnlinePlayers == 0 ? null : snapshot.Server.TicksPerSecond;
         if (previous is not null && previous.Network.SampledAt == snapshot.Network.SampledAt &&
-            previous.Runtime.SampledAt == snapshot.Runtime.SampledAt) return latest!;
+            previous.Runtime.SampledAt == snapshot.Runtime.SampledAt && latest is { } last)
+        {
+            return last.TicksPerSecond.HasValue == tps.HasValue
+                ? last : Append(snapshot, last with { TicksPerSecond = tps });
+        }
         double elapsedSeconds = previous is null
             ? 0
             : (snapshot.Runtime.SampledAt - previous.Runtime.SampledAt).TotalSeconds;
@@ -228,16 +244,19 @@ public sealed class OperationsMetricHistory
             snapshot.Network.OutboundBytes,
             previous?.Network.OutboundBytes,
             networkSeconds) / 1024d;
-        var sample = new OperationsMetricSample(
-            snapshot.Server.TicksPerSecond,
+        return Append(snapshot, new OperationsMetricSample(
+            tps,
             cpuPercent,
             snapshot.Runtime.Host.WorkingSetBytes / 1024d / 1024d,
             snapshot.Runtime.GcHeapBytes / 1024d / 1024d,
             inboundRate,
             outboundRate,
             Rate(snapshot.Network.InboundPackets, previous?.Network.InboundPackets, networkSeconds),
-            Rate(snapshot.Network.OutboundPackets, previous?.Network.OutboundPackets, networkSeconds));
+            Rate(snapshot.Network.OutboundPackets, previous?.Network.OutboundPackets, networkSeconds)));
+    }
 
+    private OperationsMetricSample Append(OperationsSnapshot snapshot, OperationsMetricSample sample)
+    {
         if (samples.Count == capacity)
         {
             samples.Dequeue();

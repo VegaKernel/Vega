@@ -1,9 +1,9 @@
-using System.Collections.Concurrent;
-using Terminal.Gui.App;
-using Terminal.Gui.Drivers;
-using Terminal.Gui.Input;
-using Terminal.Gui.ViewBase;
-using Terminal.Gui.Views;
+using XenoAtom.Terminal;
+using XenoAtom.Terminal.UI;
+using XenoAtom.Terminal.UI.Commands;
+using XenoAtom.Terminal.UI.Controls;
+using XenoAtom.Terminal.UI.Hosting;
+using XenoAtom.Terminal.UI.Input;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
@@ -15,14 +15,14 @@ namespace Vega.TerminalUI;
 public sealed record TerminalUiOperatorServices(IPlayerGodModeOperations Players, ISandboxControlService? Sandboxes,
     Func<PlayerSnapshot, WorldId, CancellationToken, ValueTask<CommandExecutionResult>> MovePlayer,
     Func<PlayerSnapshot, bool, CancellationToken, ValueTask<OperationsActionResult>> ModeratePlayer,
-    Func<int, int, string>? SaveListenerDefaults);
+    Func<int, int, string>? SaveListenerDefaults, Func<string> GetWorldDirectory);
 
 public sealed class TerminalUiHost : IDisposable
 {
-    internal static readonly TimeSpan InputInterval = TimeSpan.FromMilliseconds(16);
     private const double TargetTicksPerSecond = 60d;
     private const double MinimumHealthyTicksPerSecond = TargetTicksPerSecond * 0.95d;
     private readonly OperationsDashboardViewModel viewModel;
+    private readonly IOperatorPageSource? pages;
     private readonly ICommandCatalog? commandCatalog;
     private readonly IOperationsCommandService commands;
     private readonly TerminalUiOperatorServices? operators;
@@ -34,6 +34,7 @@ public sealed class TerminalUiHost : IDisposable
     private readonly ManualResetEventSlim initialized = new(false);
     private Thread? uiThread;
     private int running;
+    private int disposed;
 
     public TerminalUiHost(
         IOperationsSnapshotProvider snapshots,
@@ -43,12 +44,13 @@ public sealed class TerminalUiHost : IDisposable
         IUnhandledOperationsCommandSink? unhandledCommands = null,
         ICommandCatalog? commandCatalog = null,
         string? layoutPath = null,
-        TerminalUiOperatorServices? operators = null)
+        TerminalUiOperatorServices? operators = null, IOperatorPageSource? pages = null)
     {
         viewModel = new OperationsDashboardViewModel(snapshots, commands, unhandledCommands);
         this.commandCatalog = commandCatalog;
         this.commands = commands;
         this.operators = operators;
+        this.pages = pages;
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.startupProgress = startupProgress ?? WaitingStartupProgressReader.Instance;
         layoutStore = new TerminalUiLayoutStore(
@@ -57,7 +59,7 @@ public sealed class TerminalUiHost : IDisposable
         layout = layoutStore.Load();
     }
 
-    public bool IsRunning => Volatile.Read(ref running) != 0;
+    public bool IsRunning => Volatile.Read(ref running) == 1;
 
     public event Action<int>? Started;
 
@@ -65,7 +67,7 @@ public sealed class TerminalUiHost : IDisposable
 
     public bool TryStart(OperationsUiMode mode)
     {
-        if (mode != OperationsUiMode.Terminal || uiThread is not null)
+        if (mode != OperationsUiMode.Terminal || uiThread is not null || Volatile.Read(ref disposed) != 0)
         {
             return false;
         }
@@ -78,7 +80,12 @@ public sealed class TerminalUiHost : IDisposable
                 Name = "Vega Terminal UI"
             };
             uiThread.Start();
-            initialized.Wait(TimeSpan.FromSeconds(5));
+            if (!initialized.Wait(TimeSpan.FromSeconds(5)) && Interlocked.CompareExchange(ref running, -1, 0) == 0)
+            {
+                // Terraria will now read from stdin. A late UI initialization must not take it back.
+                shutdown.Cancel();
+                return false;
+            }
             return IsRunning;
         }
         catch (Exception ex)
@@ -94,11 +101,10 @@ public sealed class TerminalUiHost : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         shutdown.Cancel();
-        if (uiThread is { IsAlive: true } && Thread.CurrentThread != uiThread)
-        {
-            uiThread.Join(TimeSpan.FromSeconds(2));
-        }
+        if (uiThread is { IsAlive: true } && (Thread.CurrentThread == uiThread || !uiThread.Join(TimeSpan.FromSeconds(2))))
+            return; // The UI thread still owns both signals until its finally block completes.
 
         initialized.Dispose();
         shutdown.Dispose();
@@ -106,548 +112,231 @@ public sealed class TerminalUiHost : IDisposable
 
     private void Run()
     {
+        var stopping = shutdown.Token;
+        TerminalApp? app = null;
         OperationsDashboardView? dashboard = null;
+        Task? sampler = null;
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         try
         {
-            using IApplication app = Application.Create();
-            app.Init(ProductionDriver);
-            Application.MaximumIterationsPerSecond = 60;
-            Theme.Apply();
-            Volatile.Write(ref running, 1);
-            Started?.Invoke(Environment.CurrentManagedThreadId);
-            initialized.Set();
-            using Window window = new()
+            dashboard = new OperationsDashboardView(layout);
+            var startup = new TextBlock("VEGA\nLoading Terraria world");
+            var status = new TextBlock();
+            var warning = new TextBlock("Terminal too small for dashboard. Resize to at least 72x22.");
+            var menu = new MenuBar();
+            var progressBar = new ProgressBar { MaxWidth = 58, IsVisible = false };
+            var startupScreen = new VStack(startup, progressBar);
+            var shortcuts = new HStack();
+            var screen = new DockLayout(menu, startupScreen, new HStack(shortcuts, status));
+            menu.IsVisible = shortcuts.IsVisible = status.IsVisible = false;
+            app = new TerminalApp(screen, options: new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen });
+            app.Root.Style(OperatorTheme.Palette);
+            OperationsSnapshot? latest = null;
+            OperatorWindow? currentDialog = null;
+            bool focusPending = true;
+            var workspace = new OperatorPageWorkspace(pages, name => dashboard.Desktop.SetVisible(name, true),
+                (input, output) => RunAction(() => viewModel.ExecutePaletteAsync(input, stopping).AsTask(), output));
+            workspace.Changed += () =>
             {
-                Title = "Vega Operations",
-                SchemeName = "Base"
+                if (IsTerminalSizeUsable(app.Root.Bounds.Width, app.Root.Bounds.Height))
+                    screen.Content = workspace.View ?? dashboard.Desktop;
             };
-            var startup = new View { Width = Dim.Fill(), Height = Dim.Fill(), SchemeName = "Base" };
-            var brand = new Label { Text = "VEGA\nSERVER RUNTIME · STARTUP", X = 3, Y = 1, Height = 2 };
-            var startupWorld = new Label { X = 3, Y = 4, Width = Dim.Fill(3) };
-            var startupStage = new Label { Text = "Loading Terraria world", X = 3, Y = 6, Width = Dim.Fill(3) };
-            var progress = new ProgressBar
-            {
-                X = 3, Y = 8, Width = Dim.Fill(3),
-                ProgressBarStyle = ProgressBarStyle.MarqueeContinuous, SyncWithTerminal = true,
-                SchemeName = "Base"
-            };
-            var startupDetails = new Label { X = 3, Y = 10, Width = Dim.Fill(3) };
-            startup.Add(brand, startupWorld, startupStage, progress, startupDetails);
+            workspace.Refresh();
+            void ShowLogs() { workspace.Close(); dashboard.Desktop.SetVisible("logs", true); }
 
-            var desktop = new View
+            void Open(OperatorWindow dialog)
             {
-                X = 0,
-                Y = 1,
-                Width = Dim.Fill(),
-                Height = Dim.Fill(1),
-                CanFocus = true,
-                SchemeName = "Base",
-                Visible = false
-            };
-            var results = new ConcurrentQueue<string>();
-            dashboard = new OperationsDashboardView(desktop, layout);
-            var terminalSizeWarning = new Label
-            {
-                Text = "Terminal too small for dashboard. Resize to at least 72x22.",
-                X = Pos.Center(),
-                Y = Pos.Center(),
-                Visible = false,
-                SchemeName = "Base"
-            };
-
-            var commandBar = new FrameView
-            {
-                X = 0,
-                Y = Pos.AnchorEnd(3),
-                Width = Dim.Fill(),
-                Height = 3,
-                CanFocus = true,
-                SchemeName = "Accent"
-            };
-            var prompt = new Label { Text = ">", SchemeName = "Accent" };
-            var command = new TextField
-            {
-                X = 2, Y = 0, Width = Dim.Fill(1), SchemeName = "Accent"
-            };
-            var commandSuggestions = new SingleWordSuggestionGenerator();
-            if (command.Autocomplete is { } autocomplete)
-            {
-                autocomplete.SuggestionGenerator = commandSuggestions;
-                autocomplete.SelectionKey = Key.Tab;
-                autocomplete.MaxWidth = 48;
-                autocomplete.MaxHeight = 8;
+                currentDialog = dialog;
+                dialog.Show();
+                if (latest is not null) dialog.Update(latest);
             }
-
-            string[] lastCommandSuggestions = Array.Empty<string>();
-
-            void RefreshCommandSuggestions()
+            void CommandFocus()
             {
-                if (commandCatalog is null)
+                ShowLogs();
+                app.Focus(dashboard.CommandLine);
+            }
+            void Follow() => dashboard.Feedback.Text = viewModel.ToggleFollowing() ? "Log following enabled." : "Log following paused.";
+            void SaveLayout() => dashboard.Feedback.Text = layoutStore.TrySave(dashboard.Desktop.Layout) ? "Window layout saved." : "Window layout could not be saved.";
+            void Help() => OperatorWindow.Message("Vega keyboard",
+                "F1 Help\nF2 Logs   F3 Filter   F5 Follow / pause\nCtrl+P Command palette   Tab Complete\nF10 Main menu   Ctrl+F5 Arrange window: arrows swap, Shift+arrows resize, Enter accepts, Esc cancels\nDouble-click title to maximize. Drag titles to swap windows or borders to resize.\nRight-click players, worlds and modules for actions.");
+            void Settings()
+            {
+                var dialog = new RuntimeSettingsWindow(commands, operators?.SaveListenerDefaults, stopping);
+                Open(dialog);
+                dialog.LoadSettings();
+            }
+            void Execute(string input)
+            {
+                if (dashboard.TryExecuteLayoutCommand(input, out var message, out bool save))
                 {
+                    if (save) SaveLayout(); else dashboard.Feedback.Text = message;
                     return;
                 }
-
-                string[] suggestions = commandCatalog
-                    .SnapshotCommands()
-                    .SelectMany(static descriptor => descriptor.Aliases.Prepend(descriptor.Name))
-                    .Where(static name => !string.IsNullOrWhiteSpace(name))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
-                if (lastCommandSuggestions.SequenceEqual(suggestions, StringComparer.OrdinalIgnoreCase))
+                RunAction(() => viewModel.ExecutePaletteAsync(input, stopping).AsTask());
+            }
+            void RunAction(Func<Task<string>> action, TextBlock? output = null)
+            {
+                _ = Task.Run(async () =>
                 {
-                    return;
-                }
-
-                lastCommandSuggestions = suggestions;
-                commandSuggestions.AllSuggestions = suggestions.ToList();
+                    string result;
+                    try { result = await action().ConfigureAwait(false); }
+                    catch (Exception ex) { result = ex.Message; }
+                    if (!stopping.IsCancellationRequested) app.Post(() =>
+                    {
+                        if (output is null) dashboard.ShowCommandResult(result);
+                        else output.Text = result;
+                    });
+                });
+            }
+            void CreateSandbox()
+            {
+                if (operators?.Sandboxes is { } control) Open(new SandboxCreateWindow(control.CreateAsync, stopping, operators.GetWorldDirectory()));
             }
 
-            var result = new Label
+            void EditConfigs() => new ConfigEditorWindow(Path.GetDirectoryName(layoutStore.Path)!,
+                app.Root.Bounds.Width, app.Root.Bounds.Height, latest?.Modules
+                    .Where(m => m.IsHotReloadable || m.Name.StartsWith("Vega.Modules.", StringComparison.Ordinal))
+                    .Select(m => m.Name)).Show();
+
+            menu.Items.AddRange(
+                new MenuItem("Actions").Items(new MenuItem("Command palette", CommandFocus),
+                    new MenuItem("Save world checkpoint", () => Execute("save")),
+                    new MenuItem("Create sandbox…", CreateSandbox) { IsEnabled = operators?.Sandboxes is not null }),
+                workspace.Menu,
+                new MenuItem("Settings").Items(new MenuItem("Runtime settings…", Settings)),
+                new MenuItem("View").Items(TerminalUiLayoutOptions.WindowNames.Select(name =>
+                    new MenuItem(WindowTitle(name), () => { workspace.Close(); dashboard.Desktop.SetVisible(name, !dashboard.Desktop.Layout.GetWindow(name).Visible); }))
+                    .Concat([MenuItem.Separator(), new MenuItem("Save layout", SaveLayout), new MenuItem("Reset layout", () => { dashboard.Desktop.Reset(); SaveLayout(); })]).ToArray()),
+                new MenuItem("Help").Items(new MenuItem("Keyboard", Help), new MenuItem("About", () =>
+                    OperatorWindow.Message("Vega Operations", "Terminal operations dashboard for Vega. Target server tick rate: 60 TPS."))),
+                new MenuItem("Configs").Items(new MenuItem("Edit configurations…", EditConfigs)));
+
+            OperatorMenuKeys.Bind(app, menu);
+            shortcuts.Children.AddRange(new Button("F1 Help").Click(Help),
+                new Button("F2 Logs").Click(ShowLogs),
+                new Button("F3 Filter").Click(() => Open(new LogFilterWindow(viewModel))),
+                new Button("F5 Follow").Click(Follow), new Button("Ctrl+P").Click(CommandFocus));
+            void Shortcut(string name, KeyGesture key, Action action) => screen.AddCommand(new Command
             {
-                X = 0,
-                Y = Pos.AnchorEnd(4),
-                Width = Dim.Fill(1),
-                Text = "Ready. F1 shows keyboard help."
-            };
-            bool dashboardVisible = false;
-            bool focusOnFirstLayout = true;
-
-            void FocusCommandPalette()
+                Id = "Vega." + name, LabelMarkup = name, Gesture = key,
+                CanExecute = _ => menu.IsVisible, Execute = _ => action()
+            });
+            Shortcut("Help", new(TerminalKey.F1), Help);
+            Shortcut("Logs", new(TerminalKey.F2), ShowLogs);
+            Shortcut("Filter", new(TerminalKey.F3), () => Open(new LogFilterWindow(viewModel)));
+            Shortcut("Follow", new(TerminalKey.F5), Follow);
+            Shortcut("Arrange", new(TerminalKey.F5, TerminalModifiers.Ctrl), dashboard.Desktop.ArrangeFocused);
+            Shortcut("Command", new(TerminalChar.CtrlP, TerminalModifiers.Ctrl), CommandFocus);
+            Shortcut("Menu", new(TerminalKey.F10), () => menu.OpenMenu());
+            dashboard.CommandLine.CompletionHandler((in PromptEditorCompletionRequest request) =>
             {
-                if (dashboardVisible)
-                {
-                    dashboard.FocusWindow(TerminalUiLayoutOptions.Logs);
-                    command.SetFocus();
-                }
-            }
-
-            void FocusLogs()
-            {
-                if (dashboardVisible)
-                {
-                    dashboard.FocusWindow(TerminalUiLayoutOptions.Logs);
-                }
-            }
-
-            void ToggleFollowing()
-            {
-                if (!dashboardVisible)
-                {
-                    return;
-                }
-
-                results.Enqueue(viewModel.ToggleFollowing()
-                    ? "Log following enabled."
-                    : "Log following paused; telemetry continues updating.");
-            }
-
-            void SaveLayout()
-            {
-                if (!dashboardVisible)
-                {
-                    return;
-                }
-
-                results.Enqueue(layoutStore.TrySave(dashboard.CaptureLayout())
-                    ? "Window layout saved."
-                    : "Window layout could not be saved; see logs.");
-            }
-
-            void ResetLayout()
-            {
-                if (!dashboardVisible)
-                {
-                    return;
-                }
-
-                dashboard.ResetLayout();
-                SaveLayout();
-            }
-
-            void ShowHelp()
-            {
-                MessageBox.Query(
-                    app,
-                    "Vega keyboard",
-                    "F1 Help\nF2 Focus logs\nF3 Log filter\nF5 Follow / pause logs\nCtrl+P Command palette\nTab Accept command suggestion / move focus\nCtrl+F5 Arrange focused window\nDouble-click title Maximize / restore\nRight-click Players / Modules Actions\nF10 Main menu\n\nLogs pause never freezes TPS, players, network or graphs.",
-                    "OK");
-            }
-
-            void ShowLogFilter()
-            {
-                if (dashboardVisible)
-                {
-                    ShowLogFilterDialog(app);
-                }
-            }
-
-            OperationsSnapshot? latestSnapshot = null;
-            void ShowOperatorWindow(OperatorWindow dialog)
-            {
-                using (dialog) dialog.Show(app, () => latestSnapshot, shutdown.Token);
-            }
-            dashboard.PlayerDetailsRequested += player =>
-                ShowOperatorWindow(new PlayerDetailsWindow(player, operators?.Players, shutdown.Token));
-            dashboard.FeedbackRequested += results.Enqueue;
+                string input = dashboard.CommandLine.Text ?? "";
+                if (commandCatalog is null || input.Length == 0 || request.CaretIndex != input.Length || input.Any(char.IsWhiteSpace)) return default;
+                var matches = commandCatalog.SnapshotCommands().SelectMany(c => c.Aliases.Prepend(c.Name))
+                    .Where(n => n.StartsWith(input, StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+                return new(matches.Length > 0, matches, 0, input.Length);
+            });
+            dashboard.CommandRequested += Execute;
+            dashboard.EnableSandboxCreation(operators?.Sandboxes is not null);
+            dashboard.SandboxCreateRequested += CreateSandbox;
+            dashboard.PlayerDetailsRequested += player => Open(new PlayerDetailsWindow(player, operators?.Players, stopping));
+            dashboard.ConsoleLogLevelChanged += level => viewModel.SetLogFilter(level, viewModel.LogFilter.Source, viewModel.LogFilter.Text);
             if (operators is not null)
             {
-                dashboard.ModerationRequested += (player, ban) => _ = Task.Run(async () =>
+                dashboard.ModerationRequested += (player, ban) => RunAction(async () =>
+                    string.Join(" ", (await operators.ModeratePlayer(player, ban, stopping)).Messages));
+                dashboard.PlayerMoveRequested += (player, world) => RunAction(async () =>
                 {
-                    try
-                    {
-                        var result = await operators.ModeratePlayer(player, ban, shutdown.Token).ConfigureAwait(false);
-                        results.Enqueue(string.Join(" ", result.Messages));
-                    }
-                    catch (Exception ex) { results.Enqueue(ex.Message); }
-                });
-                dashboard.PlayerMoveRequested += (player, target) => _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        var moved = await operators.MovePlayer(player, target, shutdown.Token);
-                        results.Enqueue(moved.Status == CommandExecutionStatus.Success ? $"Transferring {player.Name} to {target}."
-                            : moved.ErrorCode == "sandbox.transfer.dimensions_required" ? "Player transfer requires a trusted Dimensions connection."
-                            : moved.ErrorCode ?? moved.Status.ToString());
-                    }
-                    catch (Exception ex) { results.Enqueue(ex.Message); }
+                    var result = await operators.MovePlayer(player, world, stopping);
+                    return result.Status == CommandExecutionStatus.Success ? $"Transferring {player.Name} to {world}."
+                        : result.ErrorCode == "sandbox.transfer.dimensions_required" ? "Player transfer requires a trusted Dimensions connection."
+                        : result.ErrorCode ?? result.Status.ToString();
                 });
             }
-            dashboard.ConsoleLogLevelChanged += level =>
+            void Refresh(OperationsSnapshot captured)
             {
-                var filter = viewModel.LogFilter;
-                if (level != filter.MinimumLevel) viewModel.SetLogFilter(level, filter.Source, filter.Text);
-            };
-            dashboard.CommandRequested += input => _ = ExecuteAsync(input, results, dashboard);
-
-            command.Accepting += (_, eventArgs) =>
-            {
-                string input = command.Text;
-                command.Text = string.Empty;
-                eventArgs.Handled = true;
-                _ = ExecuteAsync(input, results, dashboard);
-            };
-
-            commandBar.Add(prompt, command);
-            dashboard.AttachConsoleControls(commandBar, result);
-
-            Action? createSandbox = operators?.Sandboxes is { } control
-                ? () => ShowOperatorWindow(new SandboxCreateWindow(control.CreateAsync, shutdown.Token))
-                : null;
-            dashboard.EnableSandboxCreation(createSandbox is not null);
-            dashboard.SandboxCreateRequested += createSandbox;
-            var menuBar = CreateMenuBar(
-                dashboard,
-                FocusCommandPalette,
-                () => ShowOperatorWindow(new RuntimeSettingsWindow(commands, operators?.SaveListenerDefaults, shutdown.Token)),
-                createSandbox,
-                () => _ = ExecuteAsync("save", results, dashboard),
-                SaveLayout,
-                ResetLayout,
-                ShowHelp,
-                () => MessageBox.Query(
-                    app,
-                    "Vega Operations",
-                    "Terminal operations dashboard for Vega.\nTarget server tick rate: 60 TPS.",
-                    "OK"));
-            menuBar.Visible = false;
-
-            var statusInfo = new Shortcut
-            {
-                Title = "TPS --/60 · logs FOLLOW"
-            };
-            var statusBar = new StatusBar([
-                CreateShortcut("Help", Key.F1, ShowHelp),
-                CreateShortcut("Logs", Key.F2, FocusLogs),
-                CreateShortcut("Filter", Key.F3, ShowLogFilter),
-                CreateShortcut("Follow", Key.F5, ToggleFollowing),
-                CreateShortcut("Command", Key.P.WithCtrl, FocusCommandPalette),
-                statusInfo
-            ])
-            {
-                SchemeName = "Menu",
-                Visible = false
-            };
-
-            window.Add(menuBar, startup, desktop, terminalSizeWarning, statusBar);
-            DateTimeOffset lastRefreshFailureLoggedAt = DateTimeOffset.MinValue;
-            Task<OperationsSnapshot>? snapshotCapture = null;
-            long nextCapture = 0, nextCatalogRefresh = 0;
-            var previousSize = window.Viewport.Size;
-            app.AddTimeout(InputInterval, () =>
-            {
-                if (shutdown.IsCancellationRequested)
+                latest = viewModel.Apply(captured);
+                if (!latest.Server.IsNetworkReady)
                 {
-                    app.RequestStop(window);
-                    return false;
+                    var progress = startupProgress.Read();
+                    progressBar.IsVisible = progress.Fraction.HasValue;
+                    progressBar.Value = Math.Clamp(progress.Fraction ?? 0, 0, 1);
+                    startup.Text = $"VEGA\nSERVER RUNTIME · STARTUP\n\nWORLD  {latest.Server.WorldName}\n{progress.Activity} {progress.Fraction:P0}\n{latest.Server.LifecycleStage} · elapsed {latest.Server.Uptime:g}";
+                    return;
                 }
-
-                try
+                menu.IsVisible = shortcuts.IsVisible = status.IsVisible = true;
+                bool usable = IsTerminalSizeUsable(app.Root.Bounds.Width, app.Root.Bounds.Height);
+                if (usable) workspace.Refresh();
+                screen.Content = usable ? workspace.View ?? dashboard.Desktop : warning;
+                status.Text = BuildStatus(latest, viewModel.IsFollowing, viewModel.LogFilter);
+                if (usable && workspace.View is null)
                 {
-                    while (results.TryDequeue(out string? message))
-                        result.Text = message;
-
-                    long nowTicks = Environment.TickCount64;
-                    bool fresh = snapshotCapture?.IsCompleted == true;
-                    if (fresh)
-                    {
-                        var completed = snapshotCapture!;
-                        snapshotCapture = null;
-                        latestSnapshot = viewModel.Apply(completed.GetAwaiter().GetResult());
-                    }
-                    if (snapshotCapture is null && nowTicks >= nextCapture)
-                    {
-                        nextCapture = nowTicks + layout.RefreshIntervalMilliseconds;
-                        snapshotCapture = Task.Run(viewModel.Capture);
-                    }
-                    var size = window.Viewport.Size;
-                    if (!fresh && size == previousSize) return true;
-                    previousSize = size;
-                    if (nowTicks >= nextCatalogRefresh)
-                    {
-                        RefreshCommandSuggestions();
-                        nextCatalogRefresh = nowTicks + 1000;
-                    }
-                    if (latestSnapshot is not OperationsSnapshot snapshot)
-                    {
-                        StartupProgressSnapshot current = startupProgress.Read();
-                        startupStage.Text = current.Activity;
-                        progress.Pulse();
-                        return true;
-                    }
-
-                    if (!snapshot.Server.IsNetworkReady)
-                    {
-                        StartupProgressSnapshot current = startupProgress.Read();
-                        startupStage.Text = current.Activity;
-                        startupWorld.Text = $"WORLD  {snapshot.Server.WorldName}";
-                        startupDetails.Text = $"{snapshot.Server.LifecycleStage} · elapsed {snapshot.Server.Uptime:mm\\:ss\\.f}";
-                        if (current.Fraction is double fraction)
-                        {
-                            progress.ProgressBarStyle = ProgressBarStyle.Blocks;
-                            progress.ProgressBarFormat = ProgressBarFormat.SimplePlusPercentage;
-                            progress.Fraction = (float)fraction;
-                        }
-                        else
-                        {
-                            progress.ProgressBarStyle = ProgressBarStyle.MarqueeContinuous;
-                            progress.ProgressBarFormat = ProgressBarFormat.Simple;
-                            progress.Pulse();
-                        }
-                    }
-                    else
-                    {
-                        if (!dashboardVisible)
-                        {
-                            dashboardVisible = true;
-                            startup.Visible = false;
-                            menuBar.Visible = true;
-                            statusBar.Visible = true;
-                        }
-
-                        bool usableSize = IsTerminalSizeUsable(window.Viewport.Width, window.Viewport.Height);
-                        terminalSizeWarning.Visible = !usableSize;
-                        desktop.Visible = usableSize;
-                        if (usableSize)
-                        {
-                            dashboard.Update(snapshot, viewModel.LogFilter);
-                            statusInfo.Title = BuildStatus(snapshot, viewModel.IsFollowing, viewModel.LogFilter);
-                            if (focusOnFirstLayout)
-                            {
-                                focusOnFirstLayout = false;
-                                command.SetFocus();
-                            }
-                        }
-                        else
-                        {
-                            statusInfo.Title = $"Terminal {window.Viewport.Width}x{window.Viewport.Height} · resize to >=72x22";
-                        }
-                    }
-
+                    dashboard.Update(latest, viewModel.LogFilter);
+                    if (focusPending) { app.Focus(dashboard.CommandLine); focusPending = false; }
                 }
-                catch (Exception ex)
-                {
-                    results.Enqueue($"UI refresh recovered: {ex.Message}");
-                    DateTimeOffset now = DateTimeOffset.UtcNow;
-                    if (now - lastRefreshFailureLoggedAt >= TimeSpan.FromSeconds(5))
-                    {
-                        lastRefreshFailureLoggedAt = now;
-                        logger.Log(
-                            OperationsLogLevel.Warning,
-                            "terminal-ui",
-                            "Terminal UI refresh failed and was recovered; the server and UI loop remain running.",
-                            ex);
-                    }
-                }
+                if (currentDialog?.IsOpen == true) currentDialog.Update(latest);
+                else currentDialog = null;
+            }
 
-                return true;
+            var token = lifetime.Token;
+            app.Post(() =>
+            {
+                if (Interlocked.CompareExchange(ref running, 1, 0) != 0) return;
+                Started?.Invoke(Environment.CurrentManagedThreadId);
+                initialized.Set();
             });
-            app.Run(window);
+            sampler = Task.Run(async () =>
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(layout.RefreshIntervalMilliseconds));
+                int queued = 0;
+                long nextWarning = 0;
+                void Report(Exception ex)
+                {
+                    long now = Environment.TickCount64;
+                    if (now < Interlocked.Read(ref nextWarning)) return;
+                    Interlocked.Exchange(ref nextWarning, now + 5000);
+                    logger.Log(OperationsLogLevel.Warning, "terminal-ui", "Dashboard refresh failed.", ex);
+                }
+                do
+                {
+                    if (Interlocked.Exchange(ref queued, 1) != 0) continue;
+                    try
+                    {
+                        var snapshot = viewModel.Capture();
+                        app.Post(() =>
+                        {
+                            try { Refresh(snapshot); }
+                            catch (Exception ex) { Report(ex); }
+                            finally { Volatile.Write(ref queued, 0); }
+                        });
+                    }
+                    catch (Exception ex) { Report(ex); Volatile.Write(ref queued, 0); }
+                } while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false));
+            }, token);
+            app.Run(stopping);
         }
-        catch (Exception ex)
-        {
-            logger.Log(
-                OperationsLogLevel.Warning,
-                "terminal-ui",
-                "Terminal UI initialization failed; server startup continues without it.",
-                ex);
-        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "terminal-ui", "Terminal UI stopped.", ex); }
         finally
         {
-            if (dashboard is not null)
-            {
-                layoutStore.TrySave(dashboard.CaptureLayout());
-                dashboard.Dispose();
-            }
-
+            lifetime.Cancel();
+            try { sampler?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
+            if (dashboard is not null) layoutStore.TrySave(dashboard.Desktop.Layout);
+            app?.DisposeAsync().AsTask().GetAwaiter().GetResult();
             Volatile.Write(ref running, 0);
             initialized.Set();
-            Stopped?.Invoke(!shutdown.IsCancellationRequested);
+            Stopped?.Invoke(!stopping.IsCancellationRequested);
         }
     }
 
-    private async Task ExecuteAsync(
-        string input,
-        ConcurrentQueue<string> results,
-        OperationsDashboardView dashboard)
+    private static string WindowTitle(string name) => name switch
     {
-        try
-        {
-            if (dashboard.TryExecuteLayoutCommand(input, out string layoutMessage, out bool saveRequested))
-            {
-                if (saveRequested)
-                {
-                    layoutStore.TrySave(dashboard.CaptureLayout());
-                }
-
-                results.Enqueue(layoutMessage);
-                return;
-            }
-
-            results.Enqueue(await viewModel
-                .ExecutePaletteAsync(input, shutdown.Token)
-                .ConfigureAwait(false));
-        }
-        catch (Exception ex)
-        {
-            results.Enqueue($"Error: {ex.Message}");
-            logger.Log(OperationsLogLevel.Error, "terminal-ui", "Command palette action failed.", ex);
-        }
-    }
-
-    private void ShowLogFilterDialog(IApplication app)
-    {
-        OperationsLogFilter filter = viewModel.LogFilter;
-        using Dialog dialog = new()
-        {
-            Title = "Log filter",
-            Width = 68,
-            Height = 16,
-            SchemeName = "Base"
-        };
-        var levelLabel = new Label { Text = "Minimum level", X = 1, Y = 1 };
-        var level = new OptionSelector<LogLevelSelection>
-        {
-            X = 18,
-            Y = 1,
-            Value = ToSelection(filter.MinimumLevel)
-        };
-        var sourceLabel = new Label { Text = "Source", X = 1, Y = 9 };
-        var source = new TextField
-        {
-            X = 18,
-            Y = 9,
-            Width = Dim.Fill(2),
-            Text = filter.Source ?? string.Empty
-        };
-        var textLabel = new Label { Text = "Contains", X = 1, Y = 10 };
-        var text = new TextField
-        {
-            X = 18,
-            Y = 10,
-            Width = Dim.Fill(2),
-            Text = filter.Text ?? string.Empty
-        };
-        var reset = new Button { Text = "_Reset" };
-        var cancel = new Button { Text = "_Cancel" };
-        var apply = new Button { Text = "_Apply" };
-        dialog.Buttons = [reset, cancel, apply];
-        reset.Accepted += (_, _) =>
-        {
-            viewModel.ClearLogFilters();
-            app.RequestStop(dialog);
-        };
-        cancel.Accepted += (_, _) => app.RequestStop(dialog);
-        apply.Accepted += (_, _) =>
-        {
-            viewModel.SetLogFilter(FromSelection(level.Value), source.Text, text.Text);
-            app.RequestStop(dialog);
-        };
-        dialog.Add(levelLabel, level, sourceLabel, source, textLabel, text);
-        app.Run(dialog);
-    }
-
-    internal static MenuBar CreateMenuBar(
-        OperationsDashboardView dashboard,
-        Action focusCommandPalette,
-        Action runtimeSettings,
-        Action? createSandbox,
-        Action saveWorld,
-        Action saveLayout,
-        Action resetLayout,
-        Action showHelp,
-        Action showAbout) =>
-        new([
-            new MenuBarItem("_Actions", [
-                new MenuItem("_Command palette", action: focusCommandPalette),
-                new MenuItem("_Save world checkpoint", action: saveWorld),
-                new MenuItem("Create sandbo_x…", action: createSandbox) { Enabled = createSandbox is not null }
-            ]),
-            new MenuBarItem("D_etails", [
-                new MenuItem("_Overview", action: () => dashboard.FocusWindow(TerminalUiLayoutOptions.Overview)),
-                new MenuItem("Worlds / _Players", action: () => dashboard.FocusWindow(TerminalUiLayoutOptions.Players)),
-                new MenuItem("N_etwork", action: () => dashboard.FocusWindow(TerminalUiLayoutOptions.Network)),
-                new MenuItem("_Logs", action: () => dashboard.FocusWindow(TerminalUiLayoutOptions.Logs))
-            ]),
-            new MenuBarItem("_Settings", [
-                new MenuItem("_Runtime settings…", action: runtimeSettings)
-            ]),
-            new MenuBarItem("_View", [
-                new MenuItem("_Overview", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Overview); }),
-                new MenuItem("_Performance / TPS", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Performance); }),
-                new MenuItem("_Memory", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Memory); }),
-                new MenuItem("_Network", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Network); }),
-                new MenuItem("P_layers", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Players); }),
-                new MenuItem("Mod_ules", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Modules); }),
-                new MenuItem("_Regions", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Regions); }),
-                new MenuItem("Mo_deration", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Moderation); }),
-                new MenuItem("Lo_gs", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Logs); }),
-                new MenuItem("_Chat", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Chat); }),
-                new Line(),
-                new MenuItem("_Save layout", action: saveLayout),
-                new MenuItem("Rese_t layout", action: resetLayout)
-            ]),
-            new MenuBarItem("_Help", [
-                new MenuItem("_Keyboard", action: showHelp),
-                new MenuItem("_About", action: showAbout)
-            ])
-        ])
-        {
-            SchemeName = "Menu"
-        };
-
-    private static Shortcut CreateShortcut(string title, Key key, Action action) => new()
-    {
-        Title = title,
-        Key = key,
-        Action = action,
-        BindKeyToApplication = true
+        "players" => "Worlds / Players", "performance" => "Performance / TPS", "logs" => "Logs",
+        _ => char.ToUpperInvariant(name[0]) + name[1..]
     };
 
     internal static bool IsTerminalSizeUsable(int width, int height) => width >= 72 && height >= 22;
-
-    // The .NET console driver accepts keys but misses native Windows mouse input records.
-    internal static string? ProductionDriver => OperatingSystem.IsWindows() ? DriverRegistry.Names.WINDOWS : null;
 
     private static string BuildStatus(
         OperationsSnapshot snapshot,
@@ -655,46 +344,14 @@ public sealed class TerminalUiHost : IDisposable
         OperationsLogFilter filter)
     {
         double current = snapshot.Server.TickRate.Current;
-        string tps = snapshot.Server.OnlinePlayers == 0 && current <= 0
-            ? "IDLE"
-            : current > 0 && current < MinimumHealthyTicksPerSecond
-                ? $"LOW {current:F1}/{TargetTicksPerSecond:F0}"
-                : $"{current:F1}/{TargetTicksPerSecond:F0}";
+        string tps = "—";
+        if (snapshot.Server.OnlinePlayers > 0)
+        {
+            string warning = current > 0 && current < MinimumHealthyTicksPerSecond ? "LOW " : "";
+            tps = $"{warning}{current:F1}/{TargetTicksPerSecond:F0} · avg {snapshot.Server.TickRate.AverageOneMinute:F1}";
+        }
         string level = filter.MinimumLevel?.ToString() ?? "all";
-        return $"TPS {tps} · avg {snapshot.Server.TickRate.AverageOneMinute:F1} · P {snapshot.Server.OnlinePlayers}/{snapshot.Server.MaximumPlayers} · {(isFollowing ? "FOLLOW" : "PAUSED")} {level}";
-    }
-
-    private static LogLevelSelection ToSelection(OperationsLogLevel? level) => level switch
-    {
-        OperationsLogLevel.Trace => LogLevelSelection.Trace,
-        OperationsLogLevel.Debug => LogLevelSelection.Debug,
-        OperationsLogLevel.Information => LogLevelSelection.Information,
-        OperationsLogLevel.Warning => LogLevelSelection.Warning,
-        OperationsLogLevel.Error => LogLevelSelection.Error,
-        OperationsLogLevel.Critical => LogLevelSelection.Critical,
-        _ => LogLevelSelection.All
-    };
-
-    private static OperationsLogLevel? FromSelection(LogLevelSelection? selection) => selection switch
-    {
-        LogLevelSelection.Trace => OperationsLogLevel.Trace,
-        LogLevelSelection.Debug => OperationsLogLevel.Debug,
-        LogLevelSelection.Information => OperationsLogLevel.Information,
-        LogLevelSelection.Warning => OperationsLogLevel.Warning,
-        LogLevelSelection.Error => OperationsLogLevel.Error,
-        LogLevelSelection.Critical => OperationsLogLevel.Critical,
-        _ => null
-    };
-
-    private enum LogLevelSelection
-    {
-        All,
-        Trace,
-        Debug,
-        Information,
-        Warning,
-        Error,
-        Critical
+        return $"TPS {tps} · P {snapshot.Server.OnlinePlayers}/{snapshot.Server.MaximumPlayers} · {(isFollowing ? "FOLLOW" : "PAUSED")} {level}";
     }
 
     private sealed class WaitingStartupProgressReader : IStartupProgressReader

@@ -162,7 +162,7 @@ public sealed class RuntimeDependencyTests
     }
 
     [Test]
-    public void TerminalGuiDependencyIsContainedToTerminalUiProject()
+    public void TerminalToolkitDependencyIsContainedToTerminalUiProject()
     {
         var repositoryRoot = FindRepositoryRoot();
         string coreProject = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Vega.Core", "Vega.Core.csproj"));
@@ -172,10 +172,10 @@ public sealed class RuntimeDependencyTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(coreProject, Does.Not.Contain("Terminal.Gui"));
-            Assert.That(contractsProject, Does.Not.Contain("Terminal.Gui"));
-            Assert.That(operationsProject, Does.Not.Contain("Terminal.Gui"));
-            Assert.That(terminalProject, Does.Contain("Terminal.Gui"));
+            Assert.That(coreProject, Does.Not.Contain("XenoAtom.Terminal.UI"));
+            Assert.That(contractsProject, Does.Not.Contain("XenoAtom.Terminal.UI"));
+            Assert.That(operationsProject, Does.Not.Contain("XenoAtom.Terminal.UI"));
+            Assert.That(terminalProject, Does.Contain("XenoAtom.Terminal.UI"));
         });
     }
 
@@ -380,7 +380,7 @@ public sealed class RuntimeDependencyTests
             "System.Reflection.Emit",
             "Terraria.",
             "TerrariaRuntime",
-            "Terminal.Gui"
+            "XenoAtom.Terminal.UI"
         ];
         string[] offenders = Directory
             .EnumerateFiles(contractsDirectory, "*.cs", SearchOption.AllDirectories)

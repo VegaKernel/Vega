@@ -31,6 +31,7 @@ public sealed class WorldMutationSanityPolicy(
         return context.Packet.PacketType switch
         {
             PacketTypes.Tile => ValidateTile(context.Packet.AsTileView()),
+            PacketTypes.TileSendSquare => ValidateSquare(context.Packet.AsTileSendSquareView()),
             PacketTypes.PlaceObject => ValidateObject(context.Packet.AsPlaceObjectView()),
             PacketTypes.DoorUse => ValidateDoor(context.Packet.AsDoorUseView()),
             PacketTypes.PaintTile => ValidatePaint(context.Packet.AsPaintTileView().X,
@@ -377,6 +378,13 @@ public sealed class WorldMutationSanityPolicy(
         return id < 0 || count <= 0 || id >= count
             ? PacketProcessingDecision.Violation("packet.chest.id_out_of_range")
             : PacketProcessingDecision.Allow;
+    }
+
+    private PacketProcessingDecision ValidateSquare(TileSendSquareView square)
+    {
+        if (square.Width == 0 || square.Height == 0 || square.TileX < 0 || square.TileY < 0)
+            return PacketProcessingDecision.Violation("packet.tile_square.invalid_bounds");
+        return ValidateCoordinates(square.TileX + square.Width - 1, square.TileY + square.Height - 1, "packet.tile_square.invalid_bounds");
     }
 
     private PacketProcessingDecision ValidateCoordinates(int x, int y, string reason)

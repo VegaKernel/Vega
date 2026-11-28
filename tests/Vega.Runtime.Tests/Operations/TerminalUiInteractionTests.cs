@@ -1,6 +1,10 @@
 using NUnit.Framework;
-using Terminal.Gui.Input;
-using Terminal.Gui.Views;
+using XenoAtom.Terminal;
+using XenoAtom.Terminal.Backends;
+using XenoAtom.Terminal.UI;
+using XenoAtom.Terminal.UI.Controls;
+using XenoAtom.Terminal.UI.Hosting;
+using XenoAtom.Terminal.UI.Testing;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Runtime;
@@ -12,122 +16,245 @@ namespace Vega.Runtime.Tests.Operations;
 [TestFixture]
 public sealed class TerminalUiInteractionTests
 {
-    // The live Terraria bootstrap exposes its embedded libraries before Terminal.Gui
-    // scans configuration attributes. The test host skips that bootstrap.
-    [OneTimeSetUp]
-    public void ResolveEmbeddedLibraries() => System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += ResolveEmbedded;
-
-    [OneTimeTearDown]
-    public void StopResolvingEmbeddedLibraries() => System.Runtime.Loader.AssemblyLoadContext.Default.Resolving -= ResolveEmbedded;
-
-    private static System.Reflection.Assembly? ResolveEmbedded(System.Runtime.Loader.AssemblyLoadContext context, System.Reflection.AssemblyName name)
+    private sealed class ScreenSession : IDisposable
     {
-        var runtime = typeof(global::Terraria.Main).Assembly;
-        string? resource = runtime.GetManifestResourceNames().FirstOrDefault(r => r.EndsWith("." + name.Name + ".dll", StringComparison.OrdinalIgnoreCase));
-        if (resource is null) return null;
-        using var stream = runtime.GetManifestResourceStream(resource)!;
-        return context.LoadFromStream(stream);
-    }
-
-    [Test]
-    [NonParallelizable]
-    public void OperatorCanNavigateMenusAfterStartupWithConsoleFocused()
-    {
-        using var app = Terminal.Gui.App.Application.Create().Init(Terminal.Gui.Drivers.DriverRegistry.Names.ANSI);
-        app.Driver!.SetScreenSize(100, 30);
-        using var window = new Window();
-        var desktop = new Terminal.Gui.ViewBase.View { Y = 1, CanFocus = true };
-        using var dashboard = new OperationsDashboardView(desktop, TerminalUiLayoutOptions.Default);
-        var input = new TextField();
-        var commandBar = new FrameView();
-        commandBar.Add(input);
-        dashboard.AttachConsoleControls(commandBar, new Label());
-        int settingsOpened = 0;
-        var menu = TerminalUiHost.CreateMenuBar(dashboard, () => { }, () => settingsOpened++, null,
-            () => { }, () => { }, () => { }, () => { }, () => { });
-        menu.Visible = false;
-        window.Add(menu, desktop);
-        var session = app.Begin(window)!;
-        try
+        private readonly TerminalInstance terminal = new(new InMemoryTerminalBackend(new TerminalSize(120, 32)));
+        internal readonly TerminalAppDriver Driver;
+        internal ScreenSession(Visual root)
         {
-            menu.Visible = true;
-            app.LayoutAndDraw();
-            input.SetFocus();
-            app.Keyboard.RaiseKeyDownEvent(Key.S.WithAlt);
-            app.LayoutAndDraw();
-            Assert.That(menu.IsOpen(), Is.True, "Alt+S");
-            app.Keyboard.RaiseKeyDownEvent(Key.R);
-            Assert.That(settingsOpened, Is.EqualTo(1));
-            app.Keyboard.RaiseKeyDownEvent(Key.F10);
-            Assert.That(menu.IsOpen(), Is.True, "F10");
-            app.Keyboard.RaiseKeyDownEvent(Key.Esc);
-            Assert.That(menu.IsOpen(), Is.False);
-            app.Keyboard.RaiseKeyDownEvent(Key.E.WithAlt);
-            app.Keyboard.RaiseKeyDownEvent(Key.P);
-            Assert.That(desktop.SubViews.Single(v => v.Title.Contains("Worlds / Players")).HasFocus, Is.True);
-            app.Keyboard.RaiseKeyDownEvent(Key.E.WithAlt);
-            app.Keyboard.RaiseKeyDownEvent(Key.P);
-            Assert.That(desktop.SubViews.Single(v => v.Title.Contains("Worlds / Players")).Visible, Is.True);
-            app.LayoutAndDraw();
-            var viewEntry = menu.SubViews.Single(v => v.Title.Contains("View"));
-            var hit = viewEntry.FrameToScreen().Location + new System.Drawing.Size(1, 0);
-            app.Mouse.RaiseMouseEvent(new Mouse { ScreenPosition = hit, Flags = MouseFlags.LeftButtonPressed });
-            app.Mouse.RaiseMouseEvent(new Mouse { ScreenPosition = hit, Flags = MouseFlags.LeftButtonReleased });
-            Assert.That(menu.IsOpen(), Is.True, "mouse click on View");
-            app.Keyboard.RaiseKeyDownEvent(Key.U);
-            Assert.That(desktop.SubViews.Single(v => v.Title.Contains("Modules")).Visible, Is.True);
+            Driver = new(new TerminalApp(root, terminal, new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen }));
+            Driver.Start();
+            Driver.Tick();
         }
-        finally { app.End(session); }
-    }
 
-    [Test, Platform("Win")]
-    public void WindowsOperatorConsoleUsesDriverWithNativeMouseInput() =>
-        Assert.That(TerminalUiHost.ProductionDriver, Is.EqualTo(Terminal.Gui.Drivers.DriverRegistry.Names.WINDOWS));
-
-    [Test]
-    [NonParallelizable]
-    public void DefaultDesktopKeepsConsoleAndFixedHeightNetworkAtDifferentSizes()
-    {
-        using var app = Terminal.Gui.App.Application.Create().Init(Terminal.Gui.Drivers.DriverRegistry.Names.ANSI);
-        app.Driver!.SetScreenSize(140, 55);
-        Theme.Apply();
-        using var window = new Terminal.Gui.Views.Window();
-        var desktop = new Terminal.Gui.ViewBase.View { CanFocus = true };
-        window.Add(desktop);
-        using var dashboard = new OperationsDashboardView(desktop, TerminalUiLayoutOptions.Default);
-        var command = new Terminal.Gui.Views.FrameView { Y = Terminal.Gui.ViewBase.Pos.AnchorEnd(3), Height = 3 };
-        dashboard.AttachConsoleControls(command, new Terminal.Gui.Views.Label());
-        var session = app.Begin(window)!;
-        try
+        internal (int X, int Y) Find(string text)
         {
-            foreach (var (width, height) in new[] { (80, 22), (123, 48) })
+            var lines = Driver.Screen.ToString().Split('\n');
+            for (int y = 0; y < lines.Length; y++)
             {
-                desktop.Width = width;
-                desktop.Height = height;
-                app.LayoutAndDraw();
-                var panels = desktop.SubViews.Where(view => view.Visible)
-                    .ToDictionary(view => view.Title.TrimStart('\u25b6', ' '));
-                Assert.That(panels.Keys, Is.EquivalentTo(new[] { "Console", "Network", "Worlds / Players" }));
-                int split = width * 64 / 100;
-                Assert.That(panels["Console"].Frame, Is.EqualTo(new System.Drawing.Rectangle(0, 0, split, height)));
-                Assert.That(panels["Network"].Frame, Is.EqualTo(new System.Drawing.Rectangle(split, 0, width - split, 8)));
-                Assert.That(panels["Worlds / Players"].Frame, Is.EqualTo(new System.Drawing.Rectangle(split, 8, width - split, height - 8)));
-                Assert.That(command.SuperView, Is.SameAs(panels["Console"]));
-                Assert.That(command.Frame.Bottom, Is.EqualTo(panels["Console"].Viewport.Height));
-                Assert.That(dashboard.CaptureLayout().GetWindow(TerminalUiLayoutOptions.Network).HeightRows, Is.EqualTo(8));
-                Assert.That(dashboard.CaptureLayout().GetWindow(TerminalUiLayoutOptions.Players).YRows, Is.EqualTo(8));
+                int x = lines[y].IndexOf(text, StringComparison.Ordinal);
+                if (x >= 0) return (x, y);
             }
-            var baseScheme = command.SuperView!.SubViews.OfType<CyclingDropDownList>().First().GetScheme();
-            Assert.That(baseScheme.Normal.Background, Is.EqualTo(new Terminal.Gui.Drawing.Color("#020806")));
-            Assert.That(baseScheme.Normal.Foreground, Is.EqualTo(new Terminal.Gui.Drawing.Color("#B7EFC8")));
+            throw new AssertionException($"Missing '{text}' in {Driver.Screen}");
         }
-        finally { app.End(session); }
+
+        internal void Click(string text)
+        {
+            var (x, y) = Find(text);
+            Driver.Click(x + 1, y);
+        }
+
+        internal void Mouse(int x, int y, TerminalMouseKind kind)
+        {
+            Driver.Backend.PushEvent(new TerminalMouseEvent { X = x, Y = y, Kind = kind, Button = TerminalMouseButton.Left });
+            Driver.Tick();
+        }
+
+        public void Dispose()
+        {
+            Driver.Dispose();
+            Driver.App.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            terminal.Dispose();
+        }
+    }
+
+    private sealed class TestPages : IOperatorPageSource
+    {
+        public IReadOnlyList<OperatorPage> Pages { get; set; } = [];
+    }
+
+    [Test]
+    public void ConfigEditorOpensPluginFileRejectsInvalidJsonAndCanSaveOrDiscard()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-editor-");
+        try
+        {
+            string folder = Directory.CreateDirectory(Path.Combine(root.FullName, "plugins", "Translator")).FullName;
+            string path = Path.Combine(folder, "languages.json");
+            const string initial = "{\"lang\":\"en\"}";
+            File.WriteAllText(path, initial);
+            File.WriteAllText(Path.Combine(root.FullName, "server.json"), "{}");
+            var menu = new MenuBar();
+            menu.Items.Add(new MenuItem("Configs").Items(new MenuItem("Edit configurations", () =>
+                new ConfigEditorWindow(root.FullName, 120, 32).Show())));
+            using var session = new ScreenSession(new DockLayout(menu, new TextBlock("Dashboard"), null));
+            session.Click("Configs");
+            session.Click("Edit configurations");
+            session.Click("Translator");
+            session.Driver.SendKey(TerminalKey.Right);
+            session.Click("languages.json");
+            session.Click(initial);
+            session.Driver.SendKey('a', TerminalModifiers.Ctrl);
+            session.Driver.SendText("{broken");
+            session.Click("Save");
+            Assert.That(session.Driver.Screen.ToString(), Does.Contain("Invalid JSON"));
+            Assert.That(File.ReadAllText(path), Is.EqualTo(initial));
+            session.Click("server.json");
+            Assert.That(session.Driver.Screen.ToString(), Does.Contain("{broken"));
+            session.Click("Cancel edits");
+            session.Click(initial);
+            session.Driver.SendKey('a', TerminalModifiers.Ctrl);
+            session.Driver.SendText("{\"lang\":\"de\"}");
+            session.Click("Save");
+            Assert.That(File.ReadAllText(path), Is.EqualTo("{\"lang\":\"de\"}"));
+            File.WriteAllText(path, "{\"lang\":\"fr\"}");
+            session.Click("Save    Cancel");
+            Assert.That(session.Driver.Screen.ToString(), Does.Contain("changed on disk"));
+            session.Click("Cancel edits");
+            session.Click("Close");
+            Assert.That(File.ReadAllText(path), Is.EqualTo("{\"lang\":\"fr\"}"));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
+    public void DetailsMenuSwitchesLivePagesAndRemovesAnOpenPluginPage()
+    {
+        string message = "first line\nsecond line";
+        var pages = new TestPages { Pages = [
+            new("Projectiles", () => "Wooden Arrow", []),
+            new("Arena / History", () => message, [new("Check arena", "arena status")])] };
+        string? invoked = null;
+        var workspace = new OperatorPageWorkspace(pages, _ => { }, (command, _) => invoked = command);
+        var menu = new MenuBar();
+        menu.Items.Add(workspace.Menu);
+        var home = new TextBlock("System dashboard");
+        var root = new DockLayout(menu, home, null);
+        workspace.Changed += () => root.Content = workspace.View ?? home;
+        workspace.Refresh();
+        using var session = new ScreenSession(root);
+        session.Click("Details");
+        session.Click("Projectiles");
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("Wooden Arrow"));
+        session.Click("Details");
+        session.Click("Arena / History");
+        session.Click("Check arena");
+        Assert.That(invoked, Is.EqualTo("arena status"));
+        message = "Round completed";
+        workspace.Refresh();
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain(message));
+        pages.Pages = [];
+        workspace.Refresh();
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("System dashboard"));
+        session.Click("Details");
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Arena / History"));
+    }
+
+    [Test]
+    public void MenuAcceptsKeyboardAndMouseWhileCommandLineHasFocus()
+    {
+        int opened = 0;
+        var command = new TextBox();
+        var bar = new MenuBar();
+        foreach (string name in new[] { "Actions", "Details", "Settings", "View", "Help" })
+            bar.Items.Add(new MenuItem(name).Items(new MenuItem("Runtime settings", () => opened++)));
+        using var session = new ScreenSession(new DockLayout(bar, command, null));
+        OperatorMenuKeys.Bind(session.Driver.App, bar);
+        session.Driver.App.Focus(command);
+        session.Driver.SendKey('s', TerminalModifiers.Alt);
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("Runtime settings"));
+        session.Driver.SendKey('r');
+        Assert.That(opened, Is.EqualTo(1));
+        session.Click("Settings");
+        session.Click("Runtime settings");
+        Assert.That(opened, Is.EqualTo(2));
+    }
+
+    [TestCase(80, 22)]
+    [TestCase(123, 48)]
+    public void DesktopKeepsConsoleAndFixedHeightNetworkWhenResized(int width, int height)
+    {
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        session.Driver.Resize(width, height);
+        var panels = dashboard.Desktop.Children.OfType<Group>().Where(g => g.IsVisible)
+            .ToDictionary(g => ((TextBlock)g.TopLeftText!).Text!);
+        Assert.That(panels.Keys, Is.EquivalentTo(new[] { "Console", "Network", "Worlds / Players" }));
+        Assert.That(panels["Console"].Bounds.Width, Is.EqualTo(width * 64 / 100));
+        Assert.That(panels["Console"].Bounds.Height, Is.EqualTo(height));
+        Assert.That(panels["Network"].Bounds.Height, Is.EqualTo(8));
+        Assert.That(panels["Worlds / Players"].Bounds.Y, Is.EqualTo(8));
+        Assert.That(dashboard.CommandLine.Bounds.Bottom, Is.LessThanOrEqualTo(height));
+        Assert.That(session.Find("+ Sandbox").X, Is.GreaterThan(width / 2));
+    }
+
+    [Test]
+    public void EnterSubmitsACommandWithAFullRoster()
+    {
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        var snapshot = new SequencedSnapshotProvider().Capture() with
+        {
+            Players = Enumerable.Range(0, 255).Select(slot =>
+                new PlayerSnapshot(new(slot), $"Player {slot:D3}", false, 100, 100, 20, 20, new(0, 0), false, 0)
+                    { SessionId = PlayerSessionId.New() }).ToArray()
+        };
+        dashboard.Update(snapshot, new());
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("255p"));
+        string? command = null;
+        dashboard.CommandRequested += input => command = input;
+        session.Driver.App.Focus(dashboard.CommandLine);
+        session.Driver.SendText("sandbox status arena");
+        session.Driver.SendKey(TerminalKey.Enter);
+        Assert.That(command, Is.EqualTo("sandbox status arena"));
+        Assert.That(dashboard.CommandLine.Text, Is.Empty);
+    }
+
+    [Test]
+    public void DragTitleSwapsPanelsAndDoubleClickRestoresSavedGeometry()
+    {
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        var start = dashboard.Desktop.Layout.GetWindow("network");
+        var target = dashboard.Desktop.Layout.GetWindow("players");
+        var (x, y) = session.Find("Network");
+        session.Mouse(x, y, TerminalMouseKind.Down);
+        session.Mouse(x, y + 9, TerminalMouseKind.Up);
+        Assert.That(dashboard.Desktop.Layout.GetWindow("network"), Is.EqualTo(target));
+        Assert.That(dashboard.Desktop.Layout.GetWindow("players"), Is.EqualTo(start));
+        (x, y) = session.Find("Network");
+        session.Driver.DoubleClick(x, y);
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Worlds / Players"));
+        (x, y) = session.Find("Network");
+        session.Driver.DoubleClick(x, y);
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("Worlds / Players"));
+        Assert.That(dashboard.Desktop.Layout.GetWindow("network"), Is.EqualTo(target));
+    }
+
+    [Test]
+    public void KeyboardArrangementCanResizeAndCancel()
+    {
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        session.Driver.App.Focus(dashboard.CommandLine);
+        var before = dashboard.Desktop.Layout;
+        dashboard.Desktop.ArrangeFocused();
+        session.Driver.SendKey(TerminalKey.Left, TerminalModifiers.Shift);
+        Assert.That(dashboard.Desktop.Layout.GetWindow("logs").WidthPercent, Is.LessThan(before.GetWindow("logs").WidthPercent));
+        session.Driver.SendKey(TerminalKey.Escape);
+        Assert.That(dashboard.Desktop.Layout, Is.EqualTo(before));
+    }
+
+    [Test]
+    public void DoubleClickCyclesAFeedSelector()
+    {
+        var select = new CyclingSelect<string>(["Chat ON", "Chat OFF"], 0);
+        using var session = new ScreenSession(new VStack(select, new TextBox()));
+        var (x, y) = session.Find("Chat ON");
+        session.Driver.Click(x + 1, y);
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("Chat OFF"));
+        session.Driver.Click(x + 1, y);
+        Assert.That(select.SelectedIndex, Is.EqualTo(1));
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Chat ON"));
     }
 
     [Test]
     public void NetworkWindowKeepsBothPacketDirectionsVisible()
     {
-        using var chart = new NetworkTrafficChartView();
+        var chart = new NetworkTrafficChartView();
         chart.SetSamples([new NetworkTrafficSample(10, 10000)]);
         var (inbound, outbound) = chart.GetBarHeightsForSmoke(0, 4);
         Assert.That(inbound, Is.GreaterThan(0).And.EqualTo(outbound));
@@ -149,93 +276,113 @@ public sealed class TerminalUiInteractionTests
     [Test, NonParallelizable]
     public void DragKeepsThePressedSessionUntilReleaseEvenWhenRowsChange()
     {
-        using var app = Terminal.Gui.App.Application.Create().Init(Terminal.Gui.Drivers.DriverRegistry.Names.ANSI);
-        app.Driver!.SetScreenSize(120, 32);
-        using var window = new Window();
-        var desktop = new Terminal.Gui.ViewBase.View { Width = Terminal.Gui.ViewBase.Dim.Fill(), Height = Terminal.Gui.ViewBase.Dim.Fill() };
-        window.Add(desktop);
-        using var dashboard = new OperationsDashboardView(desktop, TerminalUiLayoutOptions.Default);
-        var session = app.Begin(window)!;
-        try
-        {
-            var arena = new WorldId("arena");
-            var alice = new PlayerSnapshot(new(8), "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
-                { SessionId = PlayerSessionId.New() };
-            var bob = alice with { Id = new(9), Name = "Bob", SessionId = PlayerSessionId.New() };
-            var primary = new WorldContextSnapshot(WorldId.Primary, "Main", WorldContextKind.Primary,
-                WorldContextSimulationState.Running, [], 0, "", default);
-            var target = primary with { Id = arena, DisplayName = "Arena", Kind = WorldContextKind.Sandbox };
-            var state = new SequencedSnapshotProvider().Capture() with
-                { Players = [alice, bob], WorldContexts = [primary, target], CanMovePlayersBetweenWorlds = true };
-            var moves = new List<(PlayerSnapshot, WorldId)>();
-            dashboard.PlayerMoveRequested += (player, world) => moves.Add((player, world));
-            dashboard.Update(state, new());
-            app.LayoutAndDraw();
-            var roster = desktop.SubViews.Single(v => v.Title.Contains("Worlds / Players")).SubViews.OfType<ListView>().Single();
-            var origin = roster.FrameToScreen().Location;
-            Assert.That(roster.Viewport.Height, Is.GreaterThan(3));
-            void MouseAt(int row, MouseFlags flags, int x = 2) => app.Mouse.RaiseMouseEvent(new Mouse
-                { ScreenPosition = origin + new System.Drawing.Size(x, row), Flags = flags });
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        var arena = new WorldId("arena");
+        var alice = new PlayerSnapshot(new(8), "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
+            { SessionId = PlayerSessionId.New() };
+        var bob = alice with { Id = new(9), Name = "Bob", SessionId = PlayerSessionId.New() };
+        var primary = new WorldContextSnapshot(WorldId.Primary, "Main", WorldContextKind.Primary,
+            WorldContextSimulationState.Running, [], 0, "", default);
+        var target = primary with { Id = arena, DisplayName = "Arena", Kind = WorldContextKind.Sandbox };
+        var state = new SequencedSnapshotProvider().Capture() with
+            { Players = [alice, bob], WorldContexts = [primary, target], CanMovePlayersBetweenWorlds = true };
+        var moves = new List<(PlayerSnapshot, WorldId)>();
+        dashboard.PlayerMoveRequested += (player, world) => moves.Add((player, world));
+        dashboard.Update(state, new());
+        session.Driver.Tick();
+        var (x, y) = session.Find("Alice");
+        session.Mouse(x, y, TerminalMouseKind.Down);
+        session.Mouse(x, y + 1, TerminalMouseKind.Move);
+        dashboard.Update(state with { Players = [bob, alice with { Name = "Zed" }] }, new());
+        session.Driver.Tick();
+        session.Mouse(x, y + 2, TerminalMouseKind.Up);
+        Assert.That(moves, Is.EqualTo(new[] { (alice, arena) }));
 
-            MouseAt(1, MouseFlags.LeftButtonPressed);
-            MouseAt(2, MouseFlags.LeftButtonPressed | MouseFlags.PositionReport);
-            dashboard.Update(state with { Players = [bob, alice with { Name = "Zed" }] }, new());
-            app.LayoutAndDraw();
-            MouseAt(3, MouseFlags.LeftButtonReleased);
-            Assert.That(moves, Is.EqualTo(new[] { (alice, arena) }));
+        session.Mouse(x, y + 1, TerminalMouseKind.Down);
+        dashboard.Update(state with { Players = [bob, alice with { SessionId = PlayerSessionId.New() }] }, new());
+        session.Mouse(x, y + 2, TerminalMouseKind.Up);
+        session.Mouse(x, y, TerminalMouseKind.Down);
+        session.Mouse(0, y + 2, TerminalMouseKind.Up);
+        Assert.That(moves, Has.Count.EqualTo(1));
 
-            MouseAt(2, MouseFlags.LeftButtonPressed);
-            dashboard.Update(state with { Players = [bob, alice with { SessionId = PlayerSessionId.New() }] }, new());
-            MouseAt(3, MouseFlags.LeftButtonReleased);
-            MouseAt(1, MouseFlags.LeftButtonPressed);
-            MouseAt(3, MouseFlags.LeftButtonReleased, -3);
-            Assert.That(moves, Has.Count.EqualTo(1));
-
-            string? feedback = null;
-            dashboard.FeedbackRequested += text => feedback = text;
-            dashboard.Update(state with { CanMovePlayersBetweenWorlds = false,
-                WorldContexts = [primary, target with { SimulationState = WorldContextSimulationState.Stopped }] }, new());
-            MouseAt(1, MouseFlags.LeftButtonPressed);
-            MouseAt(3, MouseFlags.LeftButtonReleased);
-            Assert.That(feedback, Does.Contain("Start sandbox 'arena'"));
-            Assert.That(moves, Has.Count.EqualTo(1));
-        }
-        finally { app.End(session); }
+        dashboard.Update(state with { CanMovePlayersBetweenWorlds = false,
+            WorldContexts = [primary, target with { SimulationState = WorldContextSimulationState.Stopped }] }, new());
+        session.Mouse(x, y, TerminalMouseKind.Down);
+        session.Mouse(x, y + 2, TerminalMouseKind.Up);
+        Assert.That(dashboard.Feedback.Text, Does.Contain("Start sandbox 'arena'"));
+        Assert.That(moves, Has.Count.EqualTo(1));
     }
 
-    [Test]
-    [NonParallelizable]
-    public void SandboxDialogSubmitsTheDisplayedFieldsToTheSupervisor()
+    [TestCase(false, "Arena.wld", "Other.trschem")]
+    [TestCase(true, "Arena.trschem", "Other.wld")]
+    public void SandboxFilePickerListsTheRequestedFileType(bool schematic, string name, string other)
     {
-        using var app = Terminal.Gui.App.Application.Create().Init(Terminal.Gui.Drivers.DriverRegistry.Names.ANSI);
-        app.Driver!.SetScreenSize(80, 24);
+        DirectoryInfo worlds = Directory.CreateTempSubdirectory();
+        string file = Path.Combine(worlds.FullName, name);
+        string otherFile = Path.Combine(worlds.FullName, other);
+        try
+        {
+            File.WriteAllBytes(file, []);
+            File.WriteAllBytes(otherFile, []);
+            string? selected = null;
+            var browse = new Button("Browse").Click(() =>
+                new WorldFilePicker(worlds.FullName, null, path => selected = path, schematic).Show());
+            using var session = new ScreenSession(browse);
+            session.Click("Browse");
+            Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain(other));
+            session.Click(name);
+            session.Click("Open");
+            Assert.That(selected, Is.EqualTo(file));
+        }
+        finally
+        {
+            File.Delete(file);
+            File.Delete(otherFile);
+            worlds.Delete();
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    [NonParallelizable]
+    public void SandboxDialogSubmitsTheDisplayedFieldsToTheSupervisor(bool fromSchematic)
+    {
         var submitted = new TaskCompletionSource<Vega.Contracts.Sandboxes.SandboxCreateRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var dialog = new SandboxCreateWindow((request, _) =>
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        dashboard.SandboxCreateRequested += () => new SandboxCreateWindow((request, _) =>
         {
             submitted.TrySetResult(request);
             return ValueTask.FromResult(new Vega.Contracts.Sandboxes.SandboxOperationResult(Vega.Contracts.Sandboxes.SandboxOperationStatus.Applied));
-        }, CancellationToken.None);
-        var session = app.Begin(dialog)!;
-        try
+        }, CancellationToken.None, TestContext.CurrentContext.WorkDirectory).Show();
+        using var session = new ScreenSession(dashboard.Desktop);
+        session.Click("+ Sandbox");
+        void Create()
         {
-            app.LayoutAndDraw();
-            var fields = dialog.SubViews.OfType<Terminal.Gui.Views.TextField>().Where(f => f.GetType() == typeof(Terminal.Gui.Views.TextField)).ToArray();
-            fields[0].Text = "arena";
-            fields[1].Text = "Test Arena";
-            fields[2].Text = "worlds/my source.wld";
-            fields[3].Text = "12";
-            fields[4].Text = "7782";
-            dialog.SubViews.OfType<CyclingDropDownList>().Last().TrySelectNextCyclic();
-            dialog.SubViews.OfType<Terminal.Gui.Views.Button>().Single(b => b.Text.Contains("Create"))
-                .InvokeCommand(Terminal.Gui.Input.Command.Accept);
-            Assert.That(submitted.Task.Wait(TimeSpan.FromSeconds(3)), Is.True,
-                string.Join(" | ", dialog.SubViews.OfType<Terminal.Gui.Views.Label>().Select(label => label.Text)));
-            var request = submitted.Task.Result;
-            Assert.That((request.WorldId, request.DisplayName, request.SourceWorldPath, request.PlayerCapacity, request.ListenerPort),
-                Is.EqualTo(("arena", "Test Arena", "worlds/my source.wld", 12, 7782)));
-            Assert.That(request.SscMode, Is.EqualTo(Vega.Contracts.Sandboxes.SandboxSscMode.Inherit));
+            var (x, y) = session.Find("Close");
+            var line = session.Driver.Screen.ToString().Split('\n')[y];
+            session.Driver.Click(line.IndexOf("Create", StringComparison.Ordinal) + 1, y);
         }
-        finally { app.End(session); }
+        Create();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("Enter a world ID"));
+        void Fill(string label, string value)
+        {
+            var (x, y) = session.Find(label);
+            session.Driver.Click(x + 20, y);
+            session.Driver.SendText(value);
+        }
+        Fill("World ID", "arena");
+        Fill("Display name", "Test Arena");
+        if (fromSchematic) Fill("Schematic", "schematics/my arena.trschem");
+        else Fill("Source .wld", "worlds/my source.wld");
+        Fill("Port (optional)", "7782");
+        Create();
+        Assert.That(submitted.Task.Wait(TimeSpan.FromSeconds(3)), Is.True, session.Driver.Screen.ToString());
+        var request = submitted.Task.Result;
+        Assert.That((request.WorldId, request.DisplayName, request.SourceWorldPath, request.PlayerCapacity, request.ListenerPort),
+            Is.EqualTo(("arena", "Test Arena", fromSchematic ? null : "worlds/my source.wld", 8, 7782)));
+        Assert.That(request.Schematic, Is.EqualTo(fromSchematic
+            ? new Vega.Contracts.Sandboxes.SandboxSchematicBootstrap("schematics/my arena.trschem", 100, 100) : null));
     }
 
     [Test]
@@ -266,16 +413,18 @@ public sealed class TerminalUiInteractionTests
 
         OperationsSnapshot first = viewModel.Refresh();
         OperationsSnapshot captured = viewModel.Capture();
+        captured = captured with { Server = captured.Server with { OnlinePlayers = 1 } };
 
         Assert.Multiple(() =>
         {
             Assert.That(provider.CaptureCount, Is.EqualTo(2));
-            Assert.That(viewModel.Render(), Does.Contain(first.Server.TicksPerSecond.ToString("F1")));
+            Assert.That(viewModel.Render(), Does.Contain($"PLAYERS {first.Server.OnlinePlayers}/16  TPS=—{Environment.NewLine}"));
         });
 
         OperationsSnapshot applied = viewModel.Apply(captured);
 
         Assert.That(applied.Server.TicksPerSecond, Is.EqualTo(58));
+        Assert.That(viewModel.Render(), Does.Contain($"TPS={applied.Server.TicksPerSecond:F1} avg1m="));
     }
 
     [TestCase(71, 22, false)]
@@ -311,7 +460,7 @@ public sealed class TerminalUiInteractionTests
             Assert.That(viewModel.LogFilter.MinimumLevel, Is.Null);
             Assert.That(viewModel.LogFilter.Source, Is.Null);
             Assert.That(viewModel.LogFilter.Text, Is.Null);
-            Assert.That(viewModel.LogFilter.Limit, Is.EqualTo(100));
+            Assert.That(viewModel.LogFilter.Limit, Is.EqualTo(2_000));
         });
     }
 

@@ -127,16 +127,18 @@ internal static partial class RuntimeHost
             world.Scenes,
             identity.InventoryService,
             world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions));
+        var windows = new PluginWindowRegistry(TerrariaInspectionPages.Create(foundation.GameThreadDispatcher));
         var pluginServices = new ServerPluginHostServices(commandDispatcher, logger)
         {
             PacketRates = world.PacketRates,
+            Localization = foundation.Localization,
             Players = new(playerBoundary, playerBoundary, playerBoundary, playerBoundary, foundation.GameThreadDispatcher),
             World = new(runtimeWorldId, worldEvents, identity.Chat,
                 new WorldPublicWarpReader(world.WorldEnvironment, world.WarpStore), identity.Playtime),
             Identity = new(identity.AccountSessions, database.Accounts, database.Authorization,
                 foundation.PlayerAuthorization, database.RoleLeases),
             Extensions = new(database.PluginData, characters.NpcEconomy, operations.PluginRest,
-                Cluster: clusterTransport is null ? null : pluginCluster, ClusterSender: clusterTransport)
+                Cluster: clusterTransport is null ? null : pluginCluster, ClusterSender: clusterTransport, Windows: windows)
         };
         var serverPlugins = resources.Own(new ServerPluginHotReloadHost(
             Path.Combine(AppContext.BaseDirectory, "ServerPlugins"), hotReloadOptions, pluginServices,
@@ -153,7 +155,7 @@ internal static partial class RuntimeHost
         var modules = new CompositeModuleOperationsCatalog(
             staticModules,
             new HotReloadableModuleOperationsCatalog(serverPlugins));
-        return new(clusterTransport, serverPlugins, modules);
+        return new(clusterTransport, serverPlugins, modules, windows);
     }
 
     private static void StartDashboard(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Operations operations, Plugins plugins, SandboxPlayerTransferCommand playerTransfer)
@@ -200,7 +202,7 @@ internal static partial class RuntimeHost
             foundation.Localization,
             foundation.Localization,
             foundation.RuntimeWorldId);
-        var startupProgress = resources.Own(new TerrariaStartupProgress(logger));
+        var startupProgress = foundation.StartupProgress;
         var terminalUi = resources.Own(new TerminalUiHost(
             snapshots,
             operationsCommands,
@@ -208,16 +210,19 @@ internal static partial class RuntimeHost
             startupProgress,
             startupProgress,
             commandCatalog: foundation.CommandDispatcher,
+            pages: plugins.Windows,
             operators: new(playerBoundary, admission.SandboxControl, playerTransfer.TransferAsync, operationsCommands.ModerateAsync,
-                launch.BackendLaunch.IsBackend ? null : launch.ServerConfiguration.SaveListenerDefaults)));
+                launch.BackendLaunch.IsBackend ? null : launch.ServerConfiguration.SaveListenerDefaults,
+                static () => global::Terraria.Main.WorldPath)));
         startupProgress.Attach(() => terminalUi.IsRunning);
         terminalUi.Started += startupProgress.AcquireConsoleOwnership;
-        terminalUi.Stopped += startupProgress.ReleaseConsoleOwnership;
-        resources.Own(new TerminalUiReadinessGate(
+        terminalUi.Stopped += startupProgress.ResumeConsole;
+        var uiGate = resources.Own(new TerminalUiReadinessGate(
             lifecycle,
             launch.UiOptions.EffectiveMode,
             launch.TileStorageOptions.ServerArguments.Contains("-world", StringComparer.OrdinalIgnoreCase),
             terminalUi.TryStart));
+        startupProgress.DedicatedInputStarting += uiGate.OnDedicatedInputStarting;
         logger.Log(
             OperationsLogLevel.Information,
             "operations",
@@ -257,5 +262,6 @@ internal static partial class RuntimeHost
     private sealed record Plugins(
         AuthenticatedClusterTransport? ClusterTransport,
         ServerPluginHotReloadHost ServerPlugins,
-        CompositeModuleOperationsCatalog Modules);
+        CompositeModuleOperationsCatalog Modules,
+        PluginWindowRegistry Windows);
 }

@@ -27,7 +27,7 @@ public sealed class PlayerChatCommandsTests
         Assert.That(fixture.Deliveries, Is.Empty);
         PlayerSnapshot replacement = fixture.Bob with { SessionId = PlayerSessionId.New() };
         fixture.Replace(fixture.Bob, replacement);
-        Assert.That((await fixture.Run(fixture.Alice, "r", "hello")).ErrorCode, Is.EqualTo("chat.no_reply"));
+        Assert.That((await fixture.Run(fixture.Alice, "r", "hello")).ErrorCode, Is.EqualTo("chat.whisper_offline"));
         Assert.That((await fixture.Run(fixture.Alice, "w", "Bob", "hello")).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(fixture.Deliveries.First().Player, Is.EqualTo(replacement));
     }
@@ -42,13 +42,58 @@ public sealed class PlayerChatCommandsTests
         fixture.Deliveries.Clear();
         Assert.That((await fixture.Run(fixture.Alice, "me", "waves")).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(fixture.Deliveries.Select(d => d.Player), Is.EquivalentTo(new[] { fixture.Alice, fixture.Bob, fixture.OtherTeam }));
-        Assert.That(fixture.Deliveries.Select(d => d.Message), Is.All.EqualTo("* Alice waves"));
+        Assert.That(fixture.Deliveries.Select(d => d.Message), Is.All.EqualTo("*Alice waves"));
         fixture.Deliveries.Clear();
         fixture.Moderation.Muted = true;
         Assert.That((await fixture.Run(fixture.Alice, "w", "Bob", "muted")).ErrorCode, Is.EqualTo("chat.rejected"));
         Assert.That((await fixture.Run(fixture.Alice, "party", "muted")).ErrorCode, Is.EqualTo("chat.rejected"));
         Assert.That(fixture.Deliveries, Is.Empty);
         Assert.That((await fixture.Run(fixture.Alice, "w", "Remote", "message")).ErrorCode, Is.EqualTo("chat.target_not_unique"));
+    }
+
+    [Test]
+    public async Task ConsoleWhispersAndEmotesUseWorldAndSessionBoundDelivery()
+    {
+        var f = new Fixture();
+        using var commands = f.Start();
+        const string world = "arena";
+        Assert.That((await f.Console(world, "reply")).ErrorCode, Is.EqualTo("chat.no_reply"));
+        Assert.That((await f.Console(world, "wallow")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await f.Console(world, "pm", "tsi:2", "console message")).Messages!.Single().Arguments,
+            Is.EqualTo(new[] { "Bob", "console message" }));
+        Assert.That(f.Deliveries.Single(), Is.EqualTo((f.Bob, "<From Server> console message")));
+        Assert.That((await f.Run(f.Bob, "r", "to server")).ErrorCode, Is.EqualTo("chat.whisper_offline"));
+        Assert.That((await f.Console("other", "reply", "private")).ErrorCode, Is.EqualTo("chat.no_reply"));
+        await f.Run(f.Bob, "wa");
+        Assert.That((await f.Console(world, "r", "blocked")).ErrorCode, Is.EqualTo("chat.whisper_blocked"));
+        await f.Run(f.Bob, "wa");
+        await f.Console(world, "r", "again");
+        Assert.That(f.Deliveries.Last(), Is.EqualTo((f.Bob, "<From Server> again")));
+        f.Replace(f.Bob, f.Bob with { SessionId = PlayerSessionId.New() });
+        Assert.That((await f.Console(world, "r", "wrong session")).ErrorCode, Is.EqualTo("chat.whisper_offline"));
+        f.Deliveries.Clear();
+        await f.Console(world, "me", "waves");
+        Assert.That(f.Deliveries.Count, Is.EqualTo(3));
+        Assert.That(f.Deliveries.Select(d => d.Message), Is.All.EqualTo("*Server waves"));
+        Assert.That(f.Deliveries.All(d => d.Player.WorldId.Value == world), Is.True);
+    }
+
+    [Test]
+    public async Task PublicChatPoliciesCannotObserveWhispersPartyOrEmotesAndImportedPermissionsWork()
+    {
+        var f = new Fixture();
+        var pipeline = new ChatPipeline();
+        var exposed = new List<string>();
+        pipeline.BeforePublicChat += value => { exposed.Add(value.Content); return PublicChatPolicyDecision.Reject(); };
+        using var commands = f.Start(pipeline);
+        Assert.That((await f.RunWith(f.Alice, "unrelated", "w", "Bob", "secret")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await f.RunWith(f.Alice, "tshock.whisper", "w", "Bob", "secret")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(f.Deliveries.Select(d => d.Message), Is.EqualTo(new[] { "<From Alice> secret", "<To Bob> secret" }));
+        Assert.That((await f.RunWith(f.Alice, "tshock.partychat", "party", "team")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await f.RunWith(f.Alice, "tshock.thirdperson", "me", "waves")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(exposed, Is.Empty);
+        pipeline.Process(new(f.Alice.WorldId, f.Alice, "public", [f.Bob]));
+        Assert.That(exposed, Is.EqualTo(new[] { "public" }));
     }
 
     private sealed class Fixture : IPlayerDirectory, IPlayerMessenger, IPlayerSessionLifecycle
@@ -64,7 +109,12 @@ public sealed class PlayerChatCommandsTests
         public event Action<PlayerSessionClosed>? Closed;
 
         public Fixture() => players = [Alice, Bob, OtherTeam, Player(4, "Remote", 1, "other")];
-        public PlayerChatCommands Start() => new(dispatcher, this, this, this, new ChatPipeline(moderation: [Moderation]));
+        public PlayerChatCommands Start(ChatPipeline? pipeline = null) => new(dispatcher, this, this, this,
+            pipeline ?? new ChatPipeline(moderation: [Moderation]), static _ => new ChatColor(255, 0, 0));
+        public ValueTask<CommandExecutionResult> Console(string world, string command, params string[] args) =>
+            dispatcher.DispatchAsync(new(command, args, new ConsolePrincipal(), new Output()) { WorldId = new(world) });
+        public ValueTask<CommandExecutionResult> RunWith(PlayerSnapshot actor, string permission, string command, params string[] args) =>
+            dispatcher.DispatchAsync(new(command, args, new Principal(actor, permission), new Output()) { WorldId = actor.WorldId });
         public ValueTask<CommandExecutionResult> Run(PlayerSnapshot actor, string command, params string[] args) =>
             dispatcher.DispatchAsync(new(command, args, new Principal(actor), new Output()) { WorldId = actor.WorldId });
         public IReadOnlyList<PlayerSnapshot> SnapshotOnlinePlayers() => players;
@@ -93,7 +143,14 @@ public sealed class PlayerChatCommandsTests
         public ChatModerationDecision Evaluate(ChatMessageContext context, string content) => Muted ? ChatModerationDecision.Reject("Muted") : ChatModerationDecision.Allow;
     }
 
-    private sealed class Principal(PlayerSnapshot player) : IPlayerCommandPrincipal
+    private sealed class ConsolePrincipal : ICommandPrincipal
+    {
+        public string Name => "Server";
+        public bool IsServer => true;
+        public bool HasPermission(string permission) => true;
+    }
+
+    private sealed class Principal(PlayerSnapshot player, string? grant = null) : IPlayerCommandPrincipal
     {
         public string Name => player.Name;
         public bool IsServer => false;
@@ -102,7 +159,7 @@ public sealed class PlayerChatCommandsTests
         public PlayerSessionId? SessionId => player.SessionId;
         public string PlayerName => player.Name;
         public string? AccountName => null;
-        public bool HasPermission(string permission) => true;
+        public bool HasPermission(string permission) => grant is null || grant == permission;
     }
 
     private sealed class Output : ICommandOutput

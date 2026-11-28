@@ -75,3 +75,9 @@ public interface IAccountChangeSource
 }
 
 public sealed record AccountChange(string Operation, string Actor, AccountSnapshot? Before, AccountSnapshot? After);
+
+/// <summary>Supplies only authenticated, online accounts to a shared database's background refresh.</summary>
+public interface IOnlineAccountRefreshSource
+{
+    event Func<IReadOnlyList<AccountSnapshot>>? OnlineAccountsRequested;
+}

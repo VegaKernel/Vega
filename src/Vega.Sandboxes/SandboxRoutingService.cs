@@ -6,7 +6,7 @@ namespace Vega.Sandboxes;
 public sealed class SandboxRoutingService(
     ISandboxDirectory sandboxes,
     ISandboxTransferTicketService tickets,
-    SandboxEndpoint primaryEndpoint,
+    Func<SandboxEndpoint> primaryEndpoint,
     ISandboxSscStore? sscStore = null) : ISandboxRoutingService
 {
     public SandboxTransferResult PrepareEnter(
@@ -18,6 +18,7 @@ public sealed class SandboxRoutingService(
 
     public SandboxTransferResult PrepareLeave(string accountId, WorldId originWorldId)
     {
+        SandboxEndpoint endpoint = primaryEndpoint();
         SandboxSscMode originMode = ModeFor(originWorldId);
         SandboxSscMode targetMode = sscStore is null ? SandboxSscMode.Disabled : SandboxSscMode.Inherit;
         SandboxSscTransferPreparation prepared = PrepareSsc(
@@ -30,7 +31,7 @@ public sealed class SandboxRoutingService(
 
         SandboxTransferTicket ticket = tickets.Issue(
             accountId, originWorldId, WorldId.Primary, prepared.Lease?.LeaseId);
-        return new SandboxTransferResult(true, WorldId.Primary, primaryEndpoint, ticket);
+        return new SandboxTransferResult(true, WorldId.Primary, endpoint, ticket);
     }
 
     public SandboxTransferResult PrepareTransfer(

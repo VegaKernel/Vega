@@ -14,7 +14,7 @@ public sealed class SandboxControlService : ISandboxControlService
     private readonly string executablePath;
     private readonly string instancesRoot;
     private readonly SandboxOptions options;
-    private readonly int primaryPort;
+    private int primaryPort;
     private readonly SandboxCatalog catalog;
     private readonly SandboxMaterializer materializer;
     private readonly SandboxSchematicTemplateBuilder schematicBuilder;
@@ -94,12 +94,10 @@ public sealed class SandboxControlService : ISandboxControlService
                 return DescribeExistingCreation(worldId, request, existing);
 
             ValidateCreate(request);
-            string source = Path.GetFullPath(request.SourceWorldPath);
-            string instance = request.Persistence == SandboxPersistenceMode.External
-                ? source
-                : materializer.InstancePath(worldId);
+            string instance = materializer.InstancePath(worldId);
+            string source;
             int port = request.ListenerPort ?? NextPort();
-            if (states.Values.Any(state => state.Descriptor.ListenerPort == port))
+            if (port == primaryPort || states.Values.Any(state => state.Descriptor.ListenerPort == port))
             {
                 return Conflict("sandbox.port_in_use", $"Sandbox port {port} is already assigned.");
             }
@@ -107,8 +105,13 @@ public sealed class SandboxControlService : ISandboxControlService
             if (request.Schematic is { } schematic)
             {
                 if (CheckSchematicCreation(request, instance) is { } rejection) return rejection;
-                generatedTemplate = await schematicBuilder.BuildAsync(worldId, source, schematic, cancellationToken).ConfigureAwait(false);
+                generatedTemplate = await schematicBuilder.BuildAsync(worldId, request.SourceWorldPath, schematic, cancellationToken).ConfigureAwait(false);
                 source = generatedTemplate;
+            }
+            else
+            {
+                source = Path.GetFullPath(request.SourceWorldPath ?? throw new ArgumentException("A source world is required."));
+                if (request.Persistence == SandboxPersistenceMode.External) instance = source;
             }
 
             var descriptor = CreateDescriptor(request, worldId, source, instance, port);
@@ -158,6 +161,7 @@ public sealed class SandboxControlService : ISandboxControlService
     {
         if (request.Schematic is not null)
             return Conflict("sandbox.exists", $"Schematic creation requires an unused sandbox ID; '{worldId}' already exists.");
+        if (request.SourceWorldPath is null) return Rejected("sandbox.missing_source", "A source world is required.");
         string requestedSource = Path.GetFullPath(request.SourceWorldPath);
         return string.Equals(existing.Descriptor.DisplayName, request.DisplayName.Trim(), StringComparison.Ordinal) &&
                string.Equals(existing.Descriptor.SourceWorldPath, requestedSource, StringComparison.OrdinalIgnoreCase) &&
@@ -786,10 +790,48 @@ public sealed class SandboxControlService : ISandboxControlService
         HashSet<int> occupied = states.Values.Select(static state => state.Descriptor.ListenerPort).ToHashSet();
         for (int port = options.BasePort; port <= 65535; port++)
         {
-            if (!occupied.Contains(port)) return port;
+            if (port != primaryPort && !occupied.Contains(port)) return port;
         }
 
         throw new InvalidOperationException("No sandbox listener port remains in the configured range.");
+    }
+
+    public void PublishPrimaryPort(int port)
+    {
+        string path = Path.Combine(baseDirectory, "data", "sandboxes", "primary-port");
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            File.Move(temporary, path, true);
+            Volatile.Write(ref primaryPort, port);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    public string ChangePrimaryPort(int port, Func<int, Action<int>, string> change)
+    {
+        if (!operationGate.Wait(0)) throw new InvalidOperationException("A sandbox operation is in progress. Retry when it finishes.");
+        try
+        {
+            if (states.Values.Any(state => state.Descriptor.ListenerPort == port))
+                throw new InvalidOperationException($"Port {port} is assigned to a sandbox.");
+            return change(port, PublishPrimaryPort);
+        }
+        finally { operationGate.Release(); }
+    }
+
+    public static int ReadPrimaryPort(string dataRoot, int fallback)
+    {
+        string path = Path.Combine(dataRoot, "primary-port");
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return int.TryParse(reader.ReadToEnd(), out int port) && port is >= 1 and <= 65535
+                ? port : throw new InvalidDataException("Invalid primary listener port.");
+        }
+        catch (FileNotFoundException) { return fallback; }
     }
 
     private static void ValidateCreate(SandboxCreateRequest request)
@@ -802,8 +844,6 @@ public sealed class SandboxControlService : ISandboxControlService
         {
             throw new ArgumentException("Sandbox descriptor contains an invalid display name, capacity, port, TTL or access policy.");
         }
-
-        if (request.Schematic is null) _ = SandboxMaterializer.ComputeRevision(Path.GetFullPath(request.SourceWorldPath));
     }
 
     private bool TryGet(WorldId worldId, [NotNullWhen(true)] out RuntimeState? state)

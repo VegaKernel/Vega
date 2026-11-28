@@ -1,0 +1,59 @@
+using Terraria;
+using Vega.Contracts.Operations;
+using Vega.Contracts.Threading;
+
+namespace Vega.Terraria.Operations;
+
+public static class TerrariaInspectionPages
+{
+    public static OperatorPage[] Create(IGameThreadDispatcher dispatcher) =>
+    [
+        Page("NPCs", dispatcher, () => Main.npc.Take(Main.maxNPCs).Where(n => n is { active: true })
+            .Select(n => (n.whoAmI, n.type, Name: Lang.GetNPCNameValue(n.netID), n.life, n.lifeMax,
+                X: (int)n.position.X / 16, Y: (int)n.position.Y / 16)).ToArray(),
+            npcs => npcs.Select(n => $"#{n.whoAmI}  {n.Name} ({n.type})  HP {n.life}/{n.lifeMax}  tile {n.X}, {n.Y}")),
+        Page("Projectiles", dispatcher, () => Main.projectile.Take(Main.maxProjectiles).Where(p => p is { active: true })
+            .Select(p => (p.type, Name: Lang.GetProjectileName(p.type).Value, p.owner)).ToArray(),
+            shots => shots.GroupBy(p => p).OrderByDescending(g => g.Count())
+                .Select(g => $"{g.Count(),4} × {g.Key.Name} ({g.Key.type})  owner {g.Key.owner}")),
+        Page("Dropped items", dispatcher, () => Main.item.Take(Main.maxItems).Where(i => i is { active: true })
+            .Select(i => (i.type, Name: Lang.GetItemNameValue(i.type), i.stack)).ToArray(),
+            items => items.GroupBy(i => (i.type, i.Name)).OrderByDescending(g => g.Sum(i => (long)i.stack))
+                .Select(g => $"{g.Sum(i => (long)i.stack),6} × {g.Key.Name} ({g.Key.type})  stacks {g.Count()}")),
+        Page("World", dispatcher, () => new[] { (Main.worldName, Main.worldID, Main.maxTilesX, Main.maxTilesY,
+                Main.spawnTileX, Main.spawnTileY, Main.dayTime, Main.raining) },
+            worlds => worlds.Select(w => $"{w.worldName}  ID {w.worldID}\nSize {w.maxTilesX} × {w.maxTilesY} tiles\n" +
+                $"Spawn {w.spawnTileX}, {w.spawnTileY}\n{(w.dayTime ? "Day" : "Night")} · {(w.raining ? "Rain" : "Clear")}"))
+    ];
+
+    private static OperatorPage Page<T>(string title, IGameThreadDispatcher dispatcher, Func<T[]> capture,
+        Func<T[], IEnumerable<string>> format)
+    {
+        T[]? snapshot = null, displayed = null;
+        long nextRead = 0;
+        int pending = 0;
+        string text = "Waiting for the game thread…";
+        string Read()
+        {
+            long now = Environment.TickCount64;
+            if (now >= nextRead && Interlocked.CompareExchange(ref pending, 1, 0) == 0)
+            {
+                nextRead = now + 1000;
+                if (!dispatcher.TryPost("operator-" + title, () =>
+                {
+                    try { Volatile.Write(ref snapshot, capture()); }
+                    finally { Volatile.Write(ref pending, 0); }
+                })) Volatile.Write(ref pending, 0);
+            }
+            var current = Volatile.Read(ref snapshot);
+            if (current is not null && current != displayed)
+            {
+                text = current.Length == 0 ? $"No active {title.ToLowerInvariant()}."
+                    : string.Join(Environment.NewLine, format(current));
+                displayed = current;
+            }
+            return text;
+        }
+        return new(title, Read, []);
+    }
+}

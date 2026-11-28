@@ -11,7 +11,7 @@ namespace Vega.Core.Modules;
 internal sealed partial class HotModuleRegistrationScope
 {
     private sealed class PluginActivity(HotModuleRegistrationScope owner, WorldId? worldId,
-        IPlayerDirectory? players, IGameThreadDispatcher? gameThread,
+        IPlayerDirectory? players, IPlayerMessenger? messenger, IGameThreadDispatcher? gameThread,
         IPlayerAccountSessionService? authentication, IPublicChatObservations? publicChat,
         ICommandCompletionObservations? commands, ICommandPolicyEvents? commandPolicy) : IPluginActivity
     {
@@ -20,6 +20,27 @@ internal sealed partial class HotModuleRegistrationScope
         public bool CommandCompletionAvailable => worldId.HasValue && gameThread is not null && commands is not null;
         public bool PlayerCommandPolicyAvailable => worldId.HasValue && players is not null && commandPolicy is not null;
         public bool PublicChatPolicyAvailable => worldId.HasValue && players is not null && publicChat is IPublicChatPolicyEvents;
+
+        public async ValueTask<PlayerOperationResult> PublishPublicChatAsync(PlayerSnapshot sender, string text, CancellationToken cancellationToken = default)
+        {
+            if (gameThread?.IsGameThread != true || players is null || messenger?.SupportsSessionBoundMessages != true ||
+                publicChat is not IChatPipeline pipeline || publicChat is not IPublicChatObservationSink observations)
+                return PlayerOperationResult.DispatcherUnavailable();
+            if (owner.lifetime.IsCancellationRequested || cancellationToken.IsCancellationRequested) return PlayerOperationResult.Cancelled();
+            if (!Messaging.ChatPipeline.IsValidReplacement(text)) return PlayerOperationResult.Failed("chat.invalid_text");
+            if (sender.WorldId != worldId || sender.SessionId is null || !players.TryGet(sender.Id, out var current) ||
+                current?.SessionId != sender.SessionId || current.WorldId != worldId) return PlayerOperationResult.NotFound();
+            var audience = players.SnapshotOnlinePlayers().Where(p => p.WorldId == worldId && p.SessionId.HasValue).ToArray();
+            var context = new ChatMessageContext(current.WorldId, current, text, audience);
+            var result = pipeline.Process(context);
+            if (!result.Allowed) return PlayerOperationResult.Failed("chat.rejected");
+            if (!IsCurrentSession(current.WorldId, current.Id, sender.SessionId.Value)) return PlayerOperationResult.NotFound();
+            observations.ObserveAccepted(context, result);
+            var recipients = audience.ToDictionary(p => p.Id);
+            foreach (var delivery in result.Deliveries)
+                await messenger.SendChatMessageAsync(recipients[delivery.RecipientId], delivery.Content, delivery.Color, cancellationToken).ConfigureAwait(false);
+            return PlayerOperationResult.Applied();
+        }
 
         public bool TryGetAuthentication(PlayerSnapshot player, out PlayerAccountBinding binding)
         {

@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <PackageReference Include="MaxMind.GeoIP2" Version="6.2.0" />
+    <PackageReference Include="Karambolo.PO" Version="1.13.0" />
     <PackageReference Include="Multiplicity" Version="4.0.2" />
   </ItemGroup>
 

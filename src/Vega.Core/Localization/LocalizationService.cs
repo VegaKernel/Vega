@@ -7,25 +7,27 @@ namespace Vega.Core.Localization;
 public sealed class LocalizationService : ILocalizationService, IPlayerCultureService
 {
     private readonly object sync = new();
-    private readonly Dictionary<(string Source, string Culture), CatalogRegistration> catalogs = [];
+    private readonly Dictionary<(string Source, string Culture, bool Embedded), CatalogRegistration> catalogs = [];
     private readonly Dictionary<string, PlayerCulture> sessionCultures = new(StringComparer.Ordinal);
     private long nextRegistrationId;
+    private readonly PlayerCulture[] configuredCultures;
+    private IReadOnlyList<PlayerCulture> availableCultures;
 
     public LocalizationService(string serverCulture, IEnumerable<string>? supportedCultures = null)
     {
         ServerCulture = Normalize(serverCulture);
-        PlayerCulture[] configured = (supportedCultures ?? ["en-US", "ru-RU"])
+        configuredCultures = (supportedCultures ?? ["en-US", "ru-RU"])
             .Append(ServerCulture.Name)
             .Select(Normalize)
             .DistinctBy(static culture => culture.Name, StringComparer.OrdinalIgnoreCase)
             .OrderBy(static culture => culture.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        AvailableCultures = Array.AsReadOnly(configured);
+        availableCultures = Array.AsReadOnly(configuredCultures);
     }
 
     public PlayerCulture ServerCulture { get; }
 
-    public IReadOnlyList<PlayerCulture> AvailableCultures { get; }
+    public IReadOnlyList<PlayerCulture> AvailableCultures => Volatile.Read(ref availableCultures);
 
     public PlayerCulture Resolve(
         string subjectId,
@@ -77,10 +79,14 @@ public sealed class LocalizationService : ILocalizationService, IPlayerCultureSe
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(culture);
+        string neutral = Neutral(culture.Name);
         string? template = FindTemplate(message.Source, culture.Name, message.Key) ??
-            FindTemplate(message.Source, Neutral(culture.Name), message.Key) ??
-            FindTemplate(message.Source, ServerCulture.Name, message.Key) ??
-            FindTemplate(message.Source, Neutral(ServerCulture.Name), message.Key);
+            FindTemplate(message.Source, neutral, message.Key);
+        if (template is null && neutral == "en")
+            template = FindTemplate(message.Source, "en-US", message.Key) ?? message.DefaultText;
+        template ??= FindTemplate(message.Source, ServerCulture.Name, message.Key) ??
+            FindTemplate(message.Source, Neutral(ServerCulture.Name), message.Key) ??
+            FindTemplate(message.Source, "en-US", message.Key) ?? FindTemplate(message.Source, "en", message.Key);
         if (template is null)
         {
             return MessageFallbackFormatter.Format(message);
@@ -102,7 +108,12 @@ public sealed class LocalizationService : ILocalizationService, IPlayerCultureSe
     public IDisposable RegisterCatalog(
         string source,
         string culture,
-        IReadOnlyDictionary<string, string> messages)
+        IReadOnlyDictionary<string, string> messages) => RegisterCatalog(source, culture, messages, false);
+
+    public IDisposable RegisterResourceCatalog(string source, string culture, IReadOnlyDictionary<string, string> messages) =>
+        RegisterCatalog(source, culture, messages, true);
+
+    private IDisposable RegisterCatalog(string source, string culture, IReadOnlyDictionary<string, string> messages, bool embedded)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentNullException.ThrowIfNull(messages);
@@ -114,10 +125,11 @@ public sealed class LocalizationService : ILocalizationService, IPlayerCultureSe
         }
 
         long id = Interlocked.Increment(ref nextRegistrationId);
-        var key = (source.Trim().ToLowerInvariant(), normalized.Name.ToLowerInvariant());
+        var key = (source.Trim().ToLowerInvariant(), normalized.Name.ToLowerInvariant(), embedded);
         lock (sync)
         {
             catalogs[key] = new CatalogRegistration(id, copy);
+            RefreshAvailableCultures();
         }
 
         return new Registration(this, key, id);
@@ -134,8 +146,11 @@ public sealed class LocalizationService : ILocalizationService, IPlayerCultureSe
         try
         {
             PlayerCulture normalized = Normalize(value);
-            culture = AvailableCultures.FirstOrDefault(candidate =>
+            var available = AvailableCultures;
+            culture = available.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, normalized.Name, StringComparison.OrdinalIgnoreCase));
+            if (culture is null && CultureInfo.GetCultureInfo(normalized.Name).IsNeutralCulture)
+                culture = available.FirstOrDefault(candidate => Neutral(candidate.Name) == normalized.Name);
             return culture is not null;
         }
         catch (CultureNotFoundException)
@@ -148,12 +163,12 @@ public sealed class LocalizationService : ILocalizationService, IPlayerCultureSe
     {
         lock (sync)
         {
-            return catalogs.TryGetValue(
-                    (source.Trim().ToLowerInvariant(), culture.ToLowerInvariant()),
-                    out CatalogRegistration? catalog) &&
-                catalog.Messages.TryGetValue(key, out string? template)
-                    ? template
-                    : null;
+            var domain = source.Trim().ToLowerInvariant();
+            var locale = culture.ToLowerInvariant();
+            if (catalogs.TryGetValue((domain, locale, true), out var embedded) && embedded.Messages.TryGetValue(key, out var translation))
+                return translation;
+            return catalogs.TryGetValue((domain, locale, false), out var catalog) && catalog.Messages.TryGetValue(key, out translation)
+                ? translation : null;
         }
     }
 
@@ -163,22 +178,27 @@ public sealed class LocalizationService : ILocalizationService, IPlayerCultureSe
     private static string Neutral(string culture) =>
         CultureInfo.GetCultureInfo(culture).TwoLetterISOLanguageName;
 
-    private void Unregister((string Source, string Culture) key, long id)
+    private void Unregister((string Source, string Culture, bool Embedded) key, long id)
     {
         lock (sync)
         {
             if (catalogs.TryGetValue(key, out CatalogRegistration? current) && current.Id == id)
             {
                 catalogs.Remove(key);
+                RefreshAvailableCultures();
             }
         }
     }
 
     private sealed record CatalogRegistration(long Id, IReadOnlyDictionary<string, string> Messages);
 
+    private void RefreshAvailableCultures() => Volatile.Write(ref availableCultures, Array.AsReadOnly(
+        configuredCultures.Concat(catalogs.Keys.Select(key => Normalize(key.Culture)))
+            .DistinctBy(c => c.Name, StringComparer.OrdinalIgnoreCase).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToArray()));
+
     private sealed class Registration(
         LocalizationService owner,
-        (string Source, string Culture) key,
+        (string Source, string Culture, bool Embedded) key,
         long id) : IDisposable
     {
         private LocalizationService? owner = owner;

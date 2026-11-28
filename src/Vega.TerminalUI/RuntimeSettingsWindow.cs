@@ -1,58 +1,60 @@
-using Terminal.Gui.ViewBase;
-using Terminal.Gui.Views;
-using Terminal.Gui.Editor;
-using Terminal.Gui.Editor.Document;
+using XenoAtom.Terminal.UI;
+using XenoAtom.Terminal.UI.Controls;
 using Vega.Contracts.Operations;
 
 namespace Vega.TerminalUI;
 
 internal sealed class RuntimeSettingsWindow : OperatorWindow
 {
-    private readonly Label status = LabelAt(0);
-    private readonly Editor settings = new()
-    {
-        X = 1, Y = 2, Width = Dim.Fill(1), Height = 6, ReadOnly = true,
-        GutterOptions = GutterOptions.None, Document = new TextDocument(string.Empty),
-        ViewportSettings = ViewportSettingsFlags.HasScrollBars
-    };
+    private readonly TextBlock status = new();
+    private readonly TextBlock settings = new();
+    private Action<ServerDashboardSnapshot>? initializeFields;
+    private readonly Action<string> execute;
 
-    internal RuntimeSettingsWindow(IOperationsCommandService commands, Func<int, int, string>? saveListener, CancellationToken stopping) : base("Runtime settings")
+    internal RuntimeSettingsWindow(IOperationsCommandService commands, Func<int, int, string>? saveListener,
+        CancellationToken stopping) : base("Runtime settings")
     {
-        Add(status, settings);
+        Body.Children.Add(status);
+        Body.Children.Add(new ScrollViewer(settings).MinHeight(5).MaxHeight(8));
+        execute = action => Submit(async () =>
+        {
+            var result = await commands.ExecuteAsync("config " + action, stopping);
+            return result.Messages.Count > 0 ? string.Join(Environment.NewLine, result.Messages) : result.ErrorCode ?? result.Status.ToString();
+        });
         if (saveListener is not null)
         {
-            var port = new TextField { X = 7, Y = 9, Width = 7 };
-            var slots = new TextField { X = 33, Y = 9, Width = 6 };
-            Add(LabelAt(9, "Port"), port, new Label { X = 18, Y = 9, Text = "Max players" }, slots);
-            ActionButton(41, 9, "Save for restart", () =>
+            var port = new TextBox();
+            var slots = new TextBox();
+            Field("Port", port);
+            Field("Max players", slots);
+            initializeFields = server => { port.Text = server.ListenerPort.ToString(); slots.Text = server.MaximumPlayers.ToString(); };
+            var apply = new Button("Apply port now").Click(() =>
+            {
+                if (!int.TryParse(port.Text, out int value) || value is < 1 or > 65535)
+                { Feedback.Text = "Enter a port from 1 to 65535."; return; }
+                execute("port " + value);
+            });
+            var save = new Button("Save for restart").Click(() =>
             {
                 if (!int.TryParse(port.Text, out int value) || !int.TryParse(slots.Text, out int maximum))
                 { Feedback.Text = "Enter the port and maximum players."; return; }
                 Submit(() => Task.FromResult(saveListener(value, maximum)));
             });
-            initializeFields = server => { port.Text = server.ListenerPort.ToString(); slots.Text = server.MaximumPlayers.ToString(); };
+            Body.Children.Add(new HStack(apply, save));
         }
-        void Run(string action) => Submit(async () =>
-        {
-            var result = await commands.ExecuteAsync("config " + action, stopping);
-            return result.Messages.Count > 0 ? string.Join(Environment.NewLine, result.Messages) : result.ErrorCode ?? result.Status.ToString();
-        });
-        ActionButton(1, 11, "_Show", () => Run("show"));
-        ActionButton(14, 11, "_Validate", () => Run("validate"));
-        ActionButton(32, 11, "_Reload", () => Run("reload"));
-        Run("show");
+        foreach (string action in new[] { "show", "validate", "reload" })
+            ActionButton(action, () => execute(action));
     }
+
+    internal void LoadSettings() => execute("show");
 
     protected override void ShowResult(string text)
     {
-        settings.Document!.Text = text;
-        settings.SetNeedsDraw();
+        settings.Text = text;
         Feedback.Text = "";
     }
 
-    private Action<ServerDashboardSnapshot>? initializeFields;
-
-    protected override void UpdateState(OperationsSnapshot snapshot)
+    internal override void Update(OperationsSnapshot snapshot)
     {
         initializeFields?.Invoke(snapshot.Server);
         initializeFields = null;

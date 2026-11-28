@@ -1,5 +1,6 @@
 using TerrariaRuntime;
 using Vega.Contracts.Runtime;
+using Vega.Contracts.Worlds;
 using HookWorldFile = HookEvents.Terraria.IO.WorldFile;
 using HookWorldGen = HookEvents.Terraria.WorldGen;
 
@@ -12,11 +13,13 @@ namespace Vega.Terraria.Hooking;
 internal sealed class NativeLifecycleHooks : IDisposable
 {
     private readonly IRuntimeLifecycleController lifecycle;
+    private readonly WorldSpawnDefaults spawn;
     private bool attached;
 
-    public NativeLifecycleHooks(IRuntimeLifecycleController lifecycle)
+    public NativeLifecycleHooks(IRuntimeLifecycleController lifecycle, WorldSpawnDefaults spawn)
     {
         this.lifecycle = lifecycle;
+        this.spawn = spawn;
     }
 
     public void Attach()
@@ -63,6 +66,8 @@ internal sealed class NativeLifecycleHooks : IDisposable
 
     private void OnDedicatedWorldReady()
     {
+        global::Terraria.NPC.defaultSpawnRate = spawn.DefaultSpawnRate;
+        global::Terraria.NPC.defaultMaxSpawns = spawn.DefaultMaximumSpawns;
         if (lifecycle.CurrentStage != RuntimeLifecycleStage.WorldLoading)
         {
             return;

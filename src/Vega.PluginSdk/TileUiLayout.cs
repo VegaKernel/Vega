@@ -45,13 +45,13 @@ public sealed partial class TileUiLayout
     }
 
     /// <summary>Declare a drag handle/canvas region without changing its visual appearance.</summary>
-    public TileUiLayout Gesture(string key, SceneBounds rectangle)
+    public TileUiLayout Gesture(string key, SceneBounds rectangle, bool captureOutside = false)
     {
         ValidateControlKey(key);
         ValidateBounds(rectangle);
         if (gestures.Count == 256 || gestures.Any(target => target.Key == key || target.LocalBounds.Intersects(rectangle)))
             throw new ArgumentException("Gesture keys must be unique and rectangles nonoverlapping; a panel accepts at most 256 gestures.", nameof(key));
-        gestures.Add(new(key, rectangle));
+        gestures.Add(new(key, rectangle, captureOutside));
         return this;
     }
 

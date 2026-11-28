@@ -1,86 +1,46 @@
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
+using Vega.Contracts.Worlds;
 
 namespace Vega.Core.Messaging;
 
 /// <summary>Explicit recipient audiences for TShock-style private and team chat.</summary>
-public sealed class PlayerChatCommands : IDisposable
+public sealed partial class PlayerChatCommands : IDisposable
 {
     private readonly IPlayerDirectory players;
     private readonly IPlayerMessenger messenger;
     private readonly IPlayerSessionLifecycle sessions;
     private readonly IChatPipeline chat;
+    private readonly Func<int, ChatColor?> teamColor;
     private readonly object sync = new();
-    private readonly Dictionary<PlayerSessionId, PlayerSnapshot> partners = [];
+    private readonly Dictionary<PlayerSessionId, PlayerSnapshot?> partners = [];
+    private readonly Dictionary<WorldId, PlayerSnapshot> consolePartners = [];
     private readonly HashSet<PlayerSessionId> blocked = [];
     private readonly List<IDisposable> registrations = [];
 
     public PlayerChatCommands(ICommandRegistry registry, IPlayerDirectory players, IPlayerMessenger messenger,
-        IPlayerSessionLifecycle sessions, IChatPipeline chat)
+        IPlayerSessionLifecycle sessions, IChatPipeline chat, Func<int, ChatColor?> teamColor)
     {
         this.players = players;
         this.messenger = messenger;
         this.sessions = sessions;
         this.chat = chat;
+        this.teamColor = teamColor;
         try
         {
-            Register("whisper", ["w", "tell", "pm", "dm"], "vega.chat.whisper", "whisper <player> <message>", WhisperAsync);
-            Register("reply", ["r"], "vega.chat.whisper", "reply <message>", ReplyAsync);
-            Register("wallow", ["wa"], "vega.chat.whisper", "wallow", ToggleAsync);
-            Register("party", ["p"], "vega.chat.party", "party <message>", PartyAsync);
-            Register("me", [], "vega.chat.me", "me <action>", ActionAsync);
+            Register("whisper", ["w", "tell", "pm", "dm"], ["tshock.whisper", "vega.chat.whisper"], true, "whisper <player> <message>", WhisperAsync);
+            Register("reply", ["r"], ["tshock.whisper", "vega.chat.whisper"], true, "reply <message>", ReplyAsync);
+            Register("wallow", ["wa"], ["tshock.whisper", "vega.chat.whisper"], false, "wallow", ToggleAsync);
+            Register("party", ["p"], ["tshock.partychat", "vega.chat.party"], false, "party <message>", PartyAsync);
+            Register("me", [], ["tshock.thirdperson", "vega.chat.me"], true, "me <action>", ActionAsync);
             sessions.Closed += OnClosed;
         }
         catch { Dispose(); throw; }
 
-        void Register(string name, string[] aliases, string permission, string syntax,
+        void Register(string name, string[] aliases, string[] permissions, bool allowServer, string syntax,
             Func<CommandInvocation, CancellationToken, ValueTask<CommandExecutionResult>> execute) =>
-            registrations.Add(registry.Register(new Handler(new(name, aliases, [permission], AllowServer: false, Syntax: syntax), execute)));
-    }
-
-    private async ValueTask<CommandExecutionResult> WhisperAsync(CommandInvocation invocation, CancellationToken token)
-    {
-        if (invocation.Arguments.Count < 2) return Usage();
-        if (Self(invocation) is not { } sender) return Unavailable();
-        var candidates = players.SnapshotOnlinePlayers().Where(p => p.WorldId == sender.WorldId && p.SessionId.HasValue).ToArray();
-        var matches = candidates.Where(p => p.Name.Equals(invocation.Arguments[0], StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (matches.Length == 0) matches = candidates.Where(p => p.Name.StartsWith(invocation.Arguments[0], StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (matches.Length != 1 || matches[0].SessionId == sender.SessionId) return Failure("chat.target_not_unique", "Choose one other online player.");
-        return await PrivateAsync(sender, matches[0], string.Join(' ', invocation.Arguments.Skip(1)), token).ConfigureAwait(false);
-    }
-
-    private async ValueTask<CommandExecutionResult> ReplyAsync(CommandInvocation invocation, CancellationToken token)
-    {
-        if (invocation.Arguments.Count == 0) return Usage();
-        if (Self(invocation) is not { SessionId: { } session } sender) return Unavailable();
-        PlayerSnapshot? partner;
-        lock (sync) partners.TryGetValue(session, out partner);
-        return partner is null ? Failure("chat.no_reply", "There is no active whisper conversation.") :
-            await PrivateAsync(sender, partner, string.Join(' ', invocation.Arguments), token).ConfigureAwait(false);
-    }
-
-    private async ValueTask<CommandExecutionResult> PrivateAsync(PlayerSnapshot sender, PlayerSnapshot partner, string content, CancellationToken token)
-    {
-        if (!Valid(content)) return Usage();
-        if (!IsCurrent(sender) || !IsCurrent(partner) || sender.WorldId != partner.WorldId ||
-            sender.SessionId is not { } from || partner.SessionId is not { } to) return Unavailable();
-        lock (sync)
-            if (blocked.Contains(to)) return Failure("chat.whisper_blocked", "This player is not accepting whispers.");
-        var result = chat.Process(new(sender.WorldId, sender, content, [partner]));
-        if (!result.Allowed) return Failure("chat.rejected", result.RejectionReason ?? "Chat rejected.");
-        if (result.Deliveries.SingleOrDefault(d => d.RecipientId == partner.Id) is not { } delivery ||
-            !(await messenger.SendChatMessageAsync(partner, $"[Whisper] {delivery.Content}", delivery.Color, token).ConfigureAwait(false)).IsSuccess) return Unavailable();
-        lock (sync)
-        {
-            if (IsCurrent(sender) && IsCurrent(partner))
-            {
-                partners[from] = partner;
-                partners[to] = sender;
-            }
-        }
-        await messenger.SendMessageAsync(sender, $"[Whisper to {partner.Name}] {content}", token).ConfigureAwait(false);
-        return new(CommandExecutionStatus.Success);
+            registrations.Add(registry.Register(new Handler(new(name, aliases, permissions, allowServer, syntax), execute)));
     }
 
     private ValueTask<CommandExecutionResult> ToggleAsync(CommandInvocation invocation, CancellationToken token)
@@ -89,8 +49,10 @@ public sealed class PlayerChatCommands : IDisposable
         if (Self(invocation) is not { SessionId: { } session }) return ValueTask.FromResult(Unavailable());
         bool enabled;
         lock (sync) { enabled = blocked.Remove(session); if (!enabled) blocked.Add(session); }
-        return ValueTask.FromResult(CommandExecutionResult.WithMessages(MessageDescriptor.Info("chat.whispers", enabled)
-            .WithDefaultText("Accepting whispers: {0}.")));
+        return ValueTask.FromResult(CommandExecutionResult.WithMessages(enabled
+            ? MessageDescriptor.Info("chat.whispers_on").WithDefaultText("You may now receive whispers from other players.")
+            : MessageDescriptor.Info("chat.whispers_off").WithDefaultText("You will no longer receive whispers from other players."),
+            MessageDescriptor.Info("chat.whispers_hint").WithDefaultText("You can use /wa to toggle this setting.")));
     }
 
     private ValueTask<CommandExecutionResult> PartyAsync(CommandInvocation invocation, CancellationToken token) => SendAudienceAsync(invocation, true, token);
@@ -100,11 +62,17 @@ public sealed class PlayerChatCommands : IDisposable
     {
         string content = string.Join(' ', invocation.Arguments);
         if (!Valid(content)) return Usage();
+        if (invocation.Principal.IsServer && !party)
+        {
+            foreach (var player in players.SnapshotOnlinePlayers().Where(p => p.WorldId == invocation.WorldId && p.SessionId.HasValue))
+                await messenger.SendChatMessageAsync(player, $"*Server {content}", EmoteColor, token).ConfigureAwait(false);
+            return CommandExecutionResult.Success;
+        }
         if (Self(invocation) is not { } sender) return Unavailable();
-        if (party && sender.Team == 0) return Failure("chat.no_team", "Join a team first.");
+        if (party && sender.Team == 0) return Failure("chat.no_team", "You are not in a party!");
         var audience = players.SnapshotOnlinePlayers().Where(p => p.SessionId.HasValue && p.WorldId == sender.WorldId &&
             (!party || p.Team == sender.Team)).ToArray();
-        var result = chat.Process(new(sender.WorldId, sender, content, audience));
+        var result = chat.Process(new(sender.WorldId, sender, content, audience) { IsCommandMessage = true });
         if (!result.Allowed) return Failure("chat.rejected", result.RejectionReason ?? "Chat rejected.");
         var byId = audience.ToDictionary(p => p.Id);
         foreach (var delivery in result.Deliveries)
@@ -115,12 +83,14 @@ public sealed class PlayerChatCommands : IDisposable
                 party && (!players.TryGet(recipient.Id, out var current) || current?.Team != sender.Team)) continue;
             string displayName = delivery.SenderDisplayName ?? sender.Name;
             string prefix = $"{displayName}: ";
-            string message = party ? $"[Party] {delivery.Content}" : delivery.Content.StartsWith(prefix, StringComparison.Ordinal)
-                ? $"* {displayName} {delivery.Content[prefix.Length..]}" : $"* {delivery.Content}";
-            await messenger.SendChatMessageAsync(recipient, message, delivery.Color, token).ConfigureAwait(false);
+            string body = delivery.Content.StartsWith(prefix, StringComparison.Ordinal) ? delivery.Content[prefix.Length..] : delivery.Content;
+            string message = party ? $"<{sender.Name}> {body}" : $"*{sender.Name} {body}";
+            await messenger.SendChatMessageAsync(recipient, message, party ? teamColor(sender.Team) : EmoteColor, token).ConfigureAwait(false);
         }
         return new(CommandExecutionStatus.Success);
     }
+
+    private static readonly ChatColor EmoteColor = new(205, 133, 63);
 
     private PlayerSnapshot? Self(CommandInvocation invocation) => invocation.Principal is IPlayerCommandPrincipal { SessionId: { } session } principal &&
         players.TryGet(principal.PlayerId, out var player) && player?.SessionId == session && player.WorldId == invocation.WorldId ? player : null;
@@ -138,7 +108,6 @@ public sealed class PlayerChatCommands : IDisposable
         {
             blocked.Remove(closed.SessionId);
             partners.Remove(closed.SessionId);
-            foreach (var key in partners.Where(p => p.Value.SessionId == closed.SessionId).Select(p => p.Key).ToArray()) partners.Remove(key);
         }
     }
 
@@ -147,7 +116,7 @@ public sealed class PlayerChatCommands : IDisposable
         sessions.Closed -= OnClosed;
         foreach (var registration in registrations) registration.Dispose();
         registrations.Clear();
-        lock (sync) { blocked.Clear(); partners.Clear(); }
+        lock (sync) { blocked.Clear(); partners.Clear(); consolePartners.Clear(); }
     }
 
     private sealed class Handler(CommandDescriptor descriptor, Func<CommandInvocation, CancellationToken, ValueTask<CommandExecutionResult>> execute) : ICommandHandler

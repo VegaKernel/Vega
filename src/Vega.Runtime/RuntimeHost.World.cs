@@ -25,6 +25,7 @@ using Vega.Modules.Wipe;
 using Vega.Operations.Metrics;
 using Vega.Regions;
 using Vega.Sandboxes;
+using Vega.Terraria;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Operations;
 using Vega.Terraria.Players;
@@ -83,7 +84,7 @@ internal static partial class RuntimeHost
         var sandboxRouting = new SandboxRoutingService(
             sandboxDirectory,
             transferTickets,
-            new SandboxEndpoint("127.0.0.1", primaryPort),
+            () => new SandboxEndpoint("127.0.0.1", SandboxControlService.ReadPrimaryPort(sandboxDataRoot, primaryPort)),
             sandboxSscStore);
         return new(whitelist, restrictions, restrictionPolicy, sandboxDataRoot, sandboxSscStore, sandboxCharacterAdapter, sandboxControl, sandboxDirectory, sandboxAdmissions, sandboxRouting);
     }
@@ -148,7 +149,7 @@ internal static partial class RuntimeHost
         var worldEvents = new WorldGameplayEventHub();
         var packetRates = new TerrariaInboundPacketRates(worldEvents, foundation.NetworkMetrics);
         var worldSchematics = new SchematicSnapshotService(runtimeWorldId, new TerrariaSchematicCapture(gameThreadDispatcher), gameThreadDispatcher,
-            new TerrariaSchematicPlacement(gameThreadDispatcher, runtimeWorldId).Place);
+            new TerrariaSchematicPlacement(gameThreadDispatcher, runtimeWorldId).Place, WorldEditClipboardReader.Read, TerrariaSchematicCapture.CreateSection);
         WorldBuildProtection buildProtection;
         try { buildProtection = new WorldBuildProtection(Path.Combine(runtimeDataRoot, "build-protection.json"), runtimeWorldId, foundation.PlayerAuthorization, worldEnvironment.GetSpawnPosition); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
@@ -159,9 +160,10 @@ internal static partial class RuntimeHost
         resources.Own(commandDispatcher.Register(new WorldBuildProtectionCommand(buildProtection, spawn: false)));
         resources.Own(commandDispatcher.Register(new WorldBuildProtectionCommand(buildProtection, spawn: true)));
         var reloadConfiguration = new ReloadConfigurationCommand(launch.ServerConfiguration, runtimeWorldId,
-            [("shared admission.Whitelist", admission.Whitelist.ReloadAsync), ("admission.Restrictions", admission.Restrictions.ReloadAsync), ("build-protection", buildProtection.ReloadAsync)]);
+            [("shared admission.Whitelist", admission.Whitelist.ReloadAsync), ("admission.Restrictions", admission.Restrictions.ReloadAsync), ("build-protection", buildProtection.ReloadAsync)], worldEnvironment);
         resources.Own(commandDispatcher.Register(reloadConfiguration));
-        resources.Own(commandDispatcher.Register(new ConfigurationCommand(launch.ServerConfiguration, reloadConfiguration)));
+        resources.Own(commandDispatcher.Register(new ConfigurationCommand(launch.ServerConfiguration, reloadConfiguration,
+            admission.SandboxControl is { } supervisor ? port => supervisor.ChangePrimaryPort(port, TerrariaServerHost.ChangeListenerPort) : null)));
         var warpStore = new WarpStore(Path.Combine(runtimeDataRoot, "warps"));
         var navigationModule = resources.Own(new NavigationModule(commandDispatcher, playerBoundary, playerBoundary, playerBoundary,
             worldEnvironment, warpStore, worldNpcs, playerBoundary));

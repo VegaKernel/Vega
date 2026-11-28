@@ -2,9 +2,11 @@ using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Accounts;
+using Vega.Contracts.Messaging;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
 using Vega.Contracts.Regions;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Regions;
@@ -15,9 +17,35 @@ public sealed class RegionBuildAuthorizationPolicy(
     IPlayerAuthorizationService authorization,
     IPlayerAccountSessionService? accountSessions = null,
     IWorldInteractionState? worldInteractions = null,
-    WorldBuildProtection? worldProtection = null) : IPacketProcessor<PacketView>
+    WorldBuildProtection? worldProtection = null,
+    RegionCommand? selection = null,
+    Action<PlayerSnapshot, WorldTilePosition, WorldTilePosition, MessageDescriptor?>? correct = null) : IPacketProcessor<PacketView>
 {
     public const string BypassPermission = "vega.regions.bypass";
+    public const string BuildPermission = "tshock.world.modify";
+    private readonly Dictionary<PlayerId, (PlayerSessionId? Session, long At)> warnings = [];
+
+    public bool CanEditSection(PlayerSnapshot editor, SceneBounds bounds)
+    {
+        if (editor.SessionId is null || !players.TryGet(editor.Id, out var current) || current?.SessionId != editor.SessionId ||
+            current.WorldId != editor.WorldId || !authorization.HasPermission(editor.Id, BuildPermission) ||
+            worldProtection?.Evaluate(editor.WorldId, editor.Id, bounds.X, bounds.Y, bounds.Right - 1, bounds.Bottom - 1)
+                is { Kind: not PacketDecisionKind.Allow }) return false;
+        if (BypassesRegions(editor.Id)) return true;
+        // Visit the exact top region once per cell only where a restricted region intersects the edit.
+        foreach (var region in regions.SnapshotRegions(editor.WorldId))
+        {
+            if (!bounds.TryIntersect(new(region.X, region.Y, region.Width, region.Height), out var area) ||
+                IsAllowed(region, current, editor.Id, RegionInteraction.Build)) continue;
+            for (int y = area.Y; y < area.Bottom; y++)
+            for (int x = area.X; x < area.Right; x++)
+                if (regions.FindTopRegion(editor.WorldId, x, y)?.Id == region.Id) return false;
+        }
+        return true;
+    }
+
+    private bool BypassesRegions(PlayerId player) => (authorization.HasPermission(player, BypassPermission) ||
+        authorization.HasPermission(player, "tshock.world.editregion")) && (accountSessions is null || accountSessions.TryGetAccount(player, out _));
 
     public PacketProcessingDecision Process(scoped in PacketProcessingContext<PacketView> context)
     {
@@ -29,8 +57,7 @@ public sealed class RegionBuildAuthorizationPolicy(
                 out int startY,
                 out int endX,
                 out int endY,
-                out RegionInteraction interaction) ||
-            (worldProtection is null && authorization.HasPermission(playerId, BypassPermission)))
+                out RegionInteraction interaction))
         {
             return PacketProcessingDecision.Allow;
         }
@@ -40,18 +67,53 @@ public sealed class RegionBuildAuthorizationPolicy(
             return PacketProcessingDecision.Reject("packet.region.player_unavailable");
         }
 
-        if (interaction == RegionInteraction.Build && worldProtection is not null)
+        bool rectangle = context.Packet.PacketType == PacketTypes.TileSendSquare;
+        bool regionBypass = BypassesRegions(playerId);
+        if (rectangle && (endX - startX >= 4 || endY - startY >= 4) &&
+            !(regionBypass && authorization.HasPermission(playerId, "tshock.ignore.sendtilesquare")))
+            return PacketProcessingDecision.Reject("packet.region.invalid_tile_rectangle");
+
+        var first = new WorldTilePosition(startX, startY);
+        var last = new WorldTilePosition(endX, endY);
+        if (context.Packet.PacketType is PacketTypes.Tile or PacketTypes.MassWireOperation &&
+            selection is not null && player.Connection?.ConnectionId == context.ConnectionId &&
+            selection.SelectAt(player, last, authorization) is { } selected)
         {
-            var decision = worldProtection.Evaluate(player.WorldId, playerId, startX, startY, endX, endY);
-            if (decision.Kind != PacketDecisionKind.Allow) return decision;
+            correct?.Invoke(player, last, last, selected);
+            return new(PacketDecisionKind.Handled, "packet.region.point_selected");
         }
-        if (authorization.HasPermission(playerId, BypassPermission)) return PacketProcessingDecision.Allow;
+
+        var footprint = GetObjectFootprint(context.Packet, startX, startY);
+        if (footprint is { } area)
+        {
+            startX = area.X; startY = area.Y; endX = area.Right - 1; endY = area.Bottom - 1;
+            first = new(startX, startY); last = new(endX, endY); rectangle = true;
+        }
+
+        if (interaction == RegionInteraction.Build)
+        {
+            if (!authorization.HasPermission(playerId, BuildPermission))
+                return Deny("packet.build.permission", player, first, rectangle ? last : first);
+            var decision = worldProtection?.Evaluate(player.WorldId, playerId, startX, startY, endX, endY);
+            if (decision is { Kind: not PacketDecisionKind.Allow })
+                return Deny(decision.Reason!, player, first, rectangle ? last : first);
+        }
+        if (regionBypass) return PacketProcessingDecision.Allow;
 
         if (context.Packet.PacketType == PacketTypes.MassWireOperation)
         {
             return IsMassWireAllowed(player.WorldId, startX, startY, endX, endY, player, playerId)
                 ? PacketProcessingDecision.Allow
-                : PacketProcessingDecision.Reject("packet.region.build_denied");
+                : Deny("packet.region.build_denied", player, first, first);
+        }
+
+        if (rectangle)
+        {
+            for (int x = startX; x <= endX; x++)
+            for (int y = startY; y <= endY; y++)
+                if (!IsAllowed(regions.FindTopRegion(player.WorldId, x, y), player, playerId, interaction))
+                    return Deny("packet.region.build_denied", player, first, last);
+            return PacketProcessingDecision.Allow;
         }
 
         RegionSnapshot? start = regions.FindTopRegion(player.WorldId, startX, startY);
@@ -61,9 +123,44 @@ public sealed class RegionBuildAuthorizationPolicy(
         return IsAllowed(start, player, playerId, interaction) &&
             IsAllowed(end, player, playerId, interaction)
             ? PacketProcessingDecision.Allow
-            : PacketProcessingDecision.Reject(interaction == RegionInteraction.Use
-                ? "packet.region.use_denied"
-                : "packet.region.build_denied");
+            : Deny(interaction == RegionInteraction.Use ? "packet.region.use_denied" : "packet.region.build_denied", player, first, first);
+    }
+
+    private SceneBounds? GetObjectFootprint(PacketView packet, int x, int y)
+    {
+        if (worldInteractions is null) return null;
+        if (packet.PacketType == PacketTypes.PlaceObject)
+        {
+            var placed = packet.AsPlaceObjectView();
+            return worldInteractions.PlacementBounds(x, y, placed.Type, placed.Style, placed.Alternate);
+        }
+        if (packet.PacketType == PacketTypes.Tile && packet.AsTileView().Action is TileAction.KillTile or TileAction.KillTileNoItem or TileAction.KillTileKeepTileType or TileAction.ReplaceTile ||
+            packet.PacketType == PacketTypes.PlaceChest && packet.AsPlaceChestView().Action is PlaceChestAction.KillChest or PlaceChestAction.KillChest2 or PlaceChestAction.KillDresser)
+            return worldInteractions.ExistingObjectBounds(x, y);
+        return null;
+    }
+
+    private PacketProcessingDecision Deny(string reason, PlayerSnapshot player, WorldTilePosition first, WorldTilePosition last)
+    {
+        if (correct is not null)
+        {
+            MessageDescriptor? message = null;
+            long now = Environment.TickCount64;
+            if (!warnings.TryGetValue(player.Id, out var lastWarning) || lastWarning.Session != player.SessionId || now - lastWarning.At >= 2000)
+            {
+                warnings[player.Id] = (player.SessionId, now);
+                message = MessageDescriptor.Warning(reason).WithDefaultText(reason switch
+                {
+                    "packet.build.disabled" => "Building is disabled on this world.",
+                    "packet.build.permission" => "You do not have permission to build.",
+                    "packet.build.spawn_protected" => "Spawn is protected.",
+                    "packet.region.use_denied" => "This region is protected from use.",
+                    _ => "This area is protected from building."
+                });
+            }
+            correct(player, first, last, message);
+        }
+        return PacketProcessingDecision.Reject(reason);
     }
 
     private bool IsAllowed(
@@ -85,8 +182,8 @@ public sealed class RegionBuildAuthorizationPolicy(
             return true;
         }
 
-        return region.Groups.Any(group =>
-            authorization.HasPermission(playerId, $"vega.group.{group}"));
+        return subject is not null && region.Groups.Count != 0 && authorization.GetEffectiveGroupName(playerId) is { } group &&
+            region.Groups.Contains(group);
     }
 
     private bool IsMassWireAllowed(
@@ -132,6 +229,16 @@ public sealed class RegionBuildAuthorizationPolicy(
         out int endY,
         out RegionInteraction interaction)
     {
+        if (packet.PacketType == PacketTypes.TileSendSquare)
+        {
+            var square = packet.AsTileSendSquareView();
+            startX = square.TileX;
+            startY = square.TileY;
+            endX = startX + square.Width - 1;
+            endY = startY + square.Height - 1;
+            interaction = RegionInteraction.Build;
+            return true;
+        }
         int? chestId = packet.PacketType switch
         {
             PacketTypes.ChestItem => packet.AsChestItemView().ChestId,

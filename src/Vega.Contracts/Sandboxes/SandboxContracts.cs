@@ -64,7 +64,7 @@ public sealed record SandboxDescriptor(
 public sealed record SandboxCreateRequest(
     string WorldId,
     string DisplayName,
-    string SourceWorldPath,
+    string? SourceWorldPath,
     SandboxPersistenceMode Persistence,
     int PlayerCapacity,
     SandboxAccessPolicy Access,
@@ -73,7 +73,7 @@ public sealed record SandboxCreateRequest(
     IReadOnlySet<string> EnabledModules,
     int? ListenerPort = null)
 {
-    /// <summary>Build a new immutable template from SourceWorldPath and a supported portable schematic.</summary>
+    /// <summary>Place a portable schematic on a copy of SourceWorldPath, or on newly generated terrain when it is null.</summary>
     public SandboxSchematicBootstrap? Schematic { get; init; }
 }
 

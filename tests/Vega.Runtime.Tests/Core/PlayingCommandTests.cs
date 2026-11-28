@@ -41,17 +41,19 @@ public sealed class PlayingCommandTests
     [TestCase("playing")]
     [TestCase("online")]
     [TestCase("who")]
-    public async Task DispatcherOwnsAllAliasesWithoutBasePermission(string name)
+    public async Task DispatcherRequiresTheSamePlayingPermissionForEachAlias(string name)
     {
         var dispatcher = new CommandDispatcher([Command(Player(1, "Alice"))]);
 
         CommandExecutionResult result = await dispatcher.DispatchAsync(
-            Invocation(name, [], permissions: []));
+            Invocation(name, [], permissions: ["vega.commands.playing"]));
+        var denied = await dispatcher.DispatchAsync(Invocation(name, [], permissions: []));
 
         Assert.Multiple(() =>
         {
             Assert.That(dispatcher.CanDispatch(name), Is.True);
             Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That(denied.Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
         });
     }
 

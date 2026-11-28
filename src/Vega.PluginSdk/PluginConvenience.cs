@@ -10,6 +10,10 @@ namespace Vega.PluginSdk;
 /// <summary>Small adapters over the existing guarded SDK. No second command dispatcher or lifecycle.</summary>
 public static class PluginCommandExtensions
 {
+    /// <summary>Return a localized response to the current command's caller.</summary>
+    public static CommandExecutionResult Reply(this CommandInvocation invocation, MessageDescriptor message) =>
+        CommandExecutionResult.WithMessages(message);
+
     public static void Register(this IPluginCommands commands, CommandDescriptor descriptor,
         Func<CommandInvocation, CancellationToken, ValueTask<CommandExecutionResult>> handler) =>
         commands.Register(new DelegateCommand(descriptor, handler));

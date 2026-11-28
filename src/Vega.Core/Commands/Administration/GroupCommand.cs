@@ -4,50 +4,52 @@ using Vega.Contracts.Messaging;
 
 namespace Vega.Core.Commands.Administration;
 
-public sealed class GroupCommand(IAuthorizationService authorization) : ICommandHandler
+public sealed partial class GroupCommand(IAuthorizationService authorization) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
         "group",
         ["groups"],
-        ["vega.groups.manage"],
-        Syntax: "group help | list | show|listperm <name> | create <name> [parent] | add <name> | delete|del <name> | parent <name> <parent|none> | grant|addperm|deny|revoke|delperm <name> <permission> | prefix|suffix|color <name> <value|none>");
+        ["vega.groups.manage", "tshock.admin.group"],
+        Syntax: "group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
         CancellationToken cancellationToken)
     {
-        if (invocation.Arguments.Count == 0)
-        {
-            return Usage();
-        }
-
-        string action = invocation.Arguments[0].ToLowerInvariant();
-        // TShock's trailing add arguments are permissions, not a parent name.
-        // Do not reinterpret a legacy permission as inherited authority.
-        if (action == "add" && invocation.Arguments.Count != 2) return Usage();
-        action = action switch { "add" => "create", "del" => "delete", "addperm" => "grant", "delperm" => "revoke", _ => action };
-        if (action == "help" && invocation.Arguments.Count == 1)
-            return CommandExecutionResult.WithMessages(MessageDescriptor.Info("command.group.help")
-                .WithDefaultText(Descriptor.Syntax!));
-        if (action == "list")
-        {
-            return List();
-        }
-
-        if (action is "show" or "listperm")
+        string action = invocation.Arguments.Count == 0 ? "help" : invocation.Arguments[0].ToLowerInvariant();
+        action = action switch { "del" => "delete", "addperm" => "grant", "delperm" => "revoke", _ => action };
+        if (action is "help" or "list" or "listperm") return ListPage(action, invocation.Arguments);
+        if (action == "show")
         {
             return Show(invocation);
         }
 
         return action switch
         {
+            "prefix" or "suffix" or "color" or "parent" when invocation.Arguments.Count == 2 => GetProperty(action, invocation.Arguments[1]),
             "prefix" or "suffix" or "color" when invocation.Arguments.Count >= 3 => await SetPresentationAsync(action, invocation, cancellationToken).ConfigureAwait(false),
             "create" when invocation.Arguments.Count is 2 or 3 => await CreateAsync(invocation, cancellationToken).ConfigureAwait(false),
+            "add" when invocation.Arguments.Count >= 2 => await EditPermissionsAsync("add", invocation, cancellationToken).ConfigureAwait(false),
+            "rename" when invocation.Arguments.Count == 3 => await RenameAsync(invocation, cancellationToken).ConfigureAwait(false),
             "delete" when invocation.Arguments.Count == 2 => await DeleteAsync(invocation, cancellationToken).ConfigureAwait(false),
             "parent" when invocation.Arguments.Count == 3 => await SetParentAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "grant" or "deny" or "revoke" when invocation.Arguments.Count == 3 => await SetPermissionAsync(action, invocation, cancellationToken).ConfigureAwait(false),
+            "grant" or "deny" or "revoke" when invocation.Arguments.Count >= 3 => await EditPermissionsAsync(action, invocation, cancellationToken).ConfigureAwait(false),
             _ => Usage()
         };
+    }
+
+    private CommandExecutionResult GetProperty(string property, string name)
+    {
+        if (!authorization.TryGetGroup(name, out var group) || group is null) return NotFound();
+        string? value = property switch
+        {
+            "parent" => group.ParentName,
+            "prefix" => group.Presentation.Prefix,
+            "suffix" => group.Presentation.Suffix,
+            _ => group.Presentation.Color
+        };
+        return CommandExecutionResult.WithMessages(MessageDescriptor.Info("command.group.property", group.Name, property, value ?? "none")
+            .WithDefaultText("{0} {1}: {2}"));
     }
 
     private async ValueTask<CommandExecutionResult> SetPresentationAsync(string action, CommandInvocation invocation, CancellationToken cancellationToken)
@@ -117,45 +119,43 @@ public sealed class GroupCommand(IAuthorizationService authorization) : ICommand
             group.Name, parent, group.Revision, invocation.Principal.Name, cancellationToken).ConfigureAwait(false));
     }
 
-    private async ValueTask<CommandExecutionResult> SetPermissionAsync(string action, CommandInvocation invocation, CancellationToken cancellationToken)
+    private async ValueTask<CommandExecutionResult> RenameAsync(CommandInvocation invocation, CancellationToken token)
     {
-        if (!authorization.TryGetGroup(invocation.Arguments[1], out GroupSnapshot? group) || group is null)
-        {
-            return NotFound();
-        }
-
-        string permission = invocation.Arguments[2];
-        if (!invocation.Principal.IsServer && !invocation.Principal.HasPermission(permission))
-        {
-            return DelegationDenied();
-        }
-
-        PermissionEffect? effect = action switch
-        {
-            "grant" => PermissionEffect.Grant,
-            "deny" => PermissionEffect.Deny,
-            _ => null
-        };
-        return Mutation(await authorization.SetPermissionAsync(
-            group.Name,
-            permission,
-            effect,
-            group.Revision,
-            invocation.Principal.Name,
-            cancellationToken).ConfigureAwait(false));
+        if (!authorization.TryGetGroup(invocation.Arguments[1], out var group) || group is null) return NotFound();
+        if (!CanDelegate(invocation.Principal, group.Name)) return DelegationDenied();
+        return Mutation(await authorization.RenameGroupAsync(group.Name, invocation.Arguments[2], group.Revision,
+            invocation.Principal.Name, token).ConfigureAwait(false));
     }
 
-    private CommandExecutionResult List()
+    private async ValueTask<CommandExecutionResult> EditPermissionsAsync(string action, CommandInvocation invocation, CancellationToken token)
     {
-        GroupSnapshot[] groups = authorization.SnapshotGroups().Take(200).ToArray();
-        return CommandExecutionResult.WithMessages(groups.Select(group =>
-            MessageDescriptor.Info(
-                    "command.group.list-entry",
-                    group.Name,
-                    group.ParentName ?? "none",
-                    group.Revision)
-                .WithDefaultText("{0} | parent {1} | revision {2}"))
-            .ToArray());
+        var edits = new Dictionary<string, PermissionEffect?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var argument in invocation.Arguments.Skip(2))
+        foreach (var term in argument.Split(',', StringSplitOptions.TrimEntries))
+        {
+            string node = term.StartsWith('!') ? term[1..] : term;
+            if (string.IsNullOrWhiteSpace(node) || node.Length > 255 || node.Any(char.IsWhiteSpace)) return Usage();
+            if (!CanDelegatePermission(invocation.Principal, node)) return DelegationDenied();
+            PermissionEffect? effect = action == "revoke" ? null :
+                action == "deny" || term.StartsWith('!') ? PermissionEffect.Deny : PermissionEffect.Grant;
+            if (edits.TryGetValue(node, out var previous) && previous != effect) return Usage();
+            edits[node] = effect;
+        }
+        string name = invocation.Arguments[1];
+        if (action == "add")
+        {
+            if (name == "*") return Usage();
+            return Mutation(await authorization.CreateGroupWithPermissionsAsync(name, edits, invocation.Principal.Name, token).ConfigureAwait(false));
+        }
+        var targets = name == "*" ? authorization.SnapshotGroups().Where(g => g.Name != "superadmin").ToArray()
+            : authorization.TryGetGroup(name, out var group) && group is not null ? [group] : Array.Empty<GroupSnapshot>();
+        if (targets.Length == 0) return NotFound();
+        if (targets.Any(target => !CanDelegate(invocation.Principal, target.Name))) return DelegationDenied();
+        var revisions = targets.ToDictionary(target => target.Name, target => target.Revision, StringComparer.OrdinalIgnoreCase);
+        var result = await authorization.SetPermissionsAsync(revisions, edits, invocation.Principal.Name, token).ConfigureAwait(false);
+        if (name != "*" || !result.Succeeded) return Mutation(result);
+        return CommandExecutionResult.WithMessages(MessageDescriptor.Success("command.group.batch", targets.Length)
+            .WithDefaultText("Updated permissions on {0} groups."));
     }
 
     private CommandExecutionResult Show(CommandInvocation invocation)
@@ -208,7 +208,7 @@ public sealed class GroupCommand(IAuthorizationService authorization) : ICommand
         string? current = groupName;
         while (current is not null && visited.Add(current) && groups.TryGetValue(current, out GroupSnapshot? group))
         {
-            if (group.Permissions.Any(permission => !principal.HasPermission(permission)))
+            if (group.Permissions.Any(permission => !CanDelegatePermission(principal, permission)))
             {
                 return false;
             }
@@ -219,18 +219,32 @@ public sealed class GroupCommand(IAuthorizationService authorization) : ICommand
         return current is null;
     }
 
-    private static CommandExecutionResult Mutation(GroupMutationResult result) =>
-        result.Succeeded
-            ? CommandExecutionResult.WithMessages(
-                MessageDescriptor.Success(
-                        "command.group.mutation-applied",
-                        result.After?.Name ?? result.Before?.Name ?? "group",
-                        result.Code)
-                    .WithDefaultText("Group {0}: {1}."))
-            : CommandExecutionResult.Failed(
-                "command.group.mutation-failed",
-                MessageDescriptor.Error("command.group.mutation-failed", result.Code)
-                    .WithDefaultText("Group operation failed: {0}."));
+    private bool CanDelegatePermission(ICommandPrincipal principal, string node)
+    {
+        if (principal.IsServer) return true;
+        if (!principal.HasPermission(node)) return false;
+        if (node != "*" && !node.EndsWith(".*", StringComparison.Ordinal)) return true;
+        string prefix = node[..^1];
+        return authorization.SnapshotGroups().SelectMany(group => group.DeniedPermissions)
+            .Where(denied => denied.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .All(principal.HasPermission);
+    }
+
+    private static CommandExecutionResult Mutation(GroupMutationResult result)
+    {
+        if (!result.Succeeded)
+            return CommandExecutionResult.Failed("command.group.mutation-failed",
+                MessageDescriptor.Error("command.group.mutation-failed", result.Code).WithDefaultText("Group operation failed: {0}."));
+        string name = result.After?.Name ?? result.Before?.Name ?? "group";
+        var message = result.Code switch
+        {
+            "group.created" => MessageDescriptor.Success("command.group.created", name).WithDefaultText("Group {0} has been added successfully."),
+            "group.delete" => MessageDescriptor.Success("command.group.deleted", name).WithDefaultText("Group {0} has been deleted successfully."),
+            "group.renamed" => MessageDescriptor.Success("command.group.renamed", result.Before!.Name, name).WithDefaultText("Group {0} has been renamed to {1}."),
+            _ => MessageDescriptor.Success("command.group.modified", name).WithDefaultText("Group {0} has been modified successfully.")
+        };
+        return CommandExecutionResult.WithMessages(message);
+    }
 
     private static CommandExecutionResult NotFound() => CommandExecutionResult.Failed(
         "command.group.not-found",
@@ -241,9 +255,9 @@ public sealed class GroupCommand(IAuthorizationService authorization) : ICommand
         MessageDescriptor.Error("command.group.delegation-denied")
             .WithDefaultText("You cannot delegate authority that you do not hold."));
 
-    private static CommandExecutionResult Usage() => new(
+    private CommandExecutionResult Usage() => new(
         CommandExecutionStatus.InvalidUsage,
         "command.group.usage",
         [MessageDescriptor.Error("command.group.usage")
-            .WithDefaultText("Usage: group help | list | show|listperm <name> | create <name> [parent] | add <name> | delete|del <name> | parent <name> <parent|none> | grant|addperm|deny|revoke|delperm <name> <permission> | prefix|suffix|color <name> <value|none>.")]);
+            .WithDefaultText(Descriptor.Syntax)]);
 }

@@ -20,6 +20,7 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
     public IdentityServices Identity { get; init; } = new();
     public ExtensionServices Extensions { get; init; } = new();
     public IInboundPacketRateReader? PacketRates { get; init; }
+    public Vega.Contracts.Localization.ILocalizationService? Localization { get; init; }
 
     public sealed record PlayerServices(IPlayerDirectory? Directory = null, IPlayerMessenger? Messenger = null,
         IPlayerOperations? Operations = null, IPlayerSessionLifecycle? Lifecycle = null, IGameThreadDispatcher? GameThread = null);
@@ -31,7 +32,8 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
         IAuthorizationService? Groups = null, IPlayerAuthorizationService? Permissions = null, IRoleLeaseService? RoleLeases = null);
 
     public sealed record ExtensionServices(IPluginDocumentStore? Documents = null, PluginNpcEconomyRegistry? NpcEconomy = null,
-        PluginRestRegistry? Rest = null, PluginClusterRegistry? Cluster = null, IClusterNotificationSender? ClusterSender = null);
+        PluginRestRegistry? Rest = null, PluginClusterRegistry? Cluster = null, IClusterNotificationSender? ClusterSender = null,
+        PluginWindowRegistry? Windows = null);
 
     internal HotModuleRegistrationScope CreateScope(string name, Guid activationId, string dataRoot, string? configurationRoot,
         PluginServiceRegistry registry, ServerPluginHotReloadOptions options, Action onQuarantine) =>
@@ -44,5 +46,5 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
             groups: Identity.Groups, playerPermissions: Identity.Permissions, roleLeases: Identity.RoleLeases,
             identityAssignmentGroups: options.IdentityGroupAssignments.GetValueOrDefault(name), serviceRegistry: registry,
             documentStore: Extensions.Documents, npcEconomyRegistry: Extensions.NpcEconomy, pluginRestRegistry: Extensions.Rest,
-            pluginClusterRegistry: Extensions.Cluster, clusterSender: Extensions.ClusterSender, packetRates: PacketRates);
+            pluginClusterRegistry: Extensions.Cluster, clusterSender: Extensions.ClusterSender, packetRates: PacketRates, windows: Extensions.Windows, localization: Localization);
 }

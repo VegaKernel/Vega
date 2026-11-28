@@ -3,11 +3,37 @@ using Terraria.DataStructures;
 using Terraria.ID;
 using Vega.Contracts.Players;
 using Vega.Contracts.Items;
+using Vega.Contracts.Worlds;
 
 namespace Vega.Terraria.Players;
 
 public sealed partial class TerrariaPlayerBoundary
 {
+    public Contracts.Scenes.SceneBounds? ExistingObjectBounds(int x, int y)
+    {
+        if (!dispatcher.IsGameThread || !global::Terraria.WorldGen.InWorld(x,y) || global::Terraria.Main.tile[x,y] is not { } tile ||
+            !tile.active() || !global::Terraria.Main.tileFrameImportant[tile.type]) return null;
+        return global::Terraria.ObjectData.TileObjectData.TryGetTileBounds(x,y,out var area)
+            ? new(area.X, area.Y, area.Width, area.Height) : null;
+    }
+
+    public Contracts.Scenes.SceneBounds? PlacementBounds(int x, int y, int type, int style, int alternate)
+    {
+        var data = global::Terraria.ObjectData.TileObjectData.GetTileData(type, style, alternate);
+        return data is not null ? new(x - data.Origin.X, y - data.Origin.Y, data.Width, data.Height) : null;
+    }
+
+    public void CorrectBuildInteraction(PlayerSnapshot player, WorldTilePosition first, WorldTilePosition last)
+    {
+        if (!dispatcher.IsGameThread || !TryGetSessionPlayer(player, out var live)) return;
+        // Include adjacent frames when a client has already predicted a break or placement.
+        int x = Math.Max(3, first.X - 2), y = Math.Max(3, first.Y - 2);
+        int right = Math.Min(global::Terraria.Main.maxTilesX - 3, last.X + 3);
+        int bottom = Math.Min(global::Terraria.Main.maxTilesY - 3, last.Y + 3);
+        if (right - x is > 0 and <= 32 && bottom - y is > 0 and <= 32)
+            global::Terraria.NetMessage.SendTileSquare(live.whoAmI, x, y, right - x, bottom - y);
+    }
+
     public ValueTask<PlayerOperationResult> RefreshTileAsync(PlayerSnapshot player, int x, int y, CancellationToken cancellationToken = default) =>
         DispatchAsync("player.refresh-tile", () =>
         {
@@ -49,6 +75,15 @@ public sealed partial class TerrariaPlayerBoundary
 		}
 		type = 0;
 		return false;
+	}
+
+	public void CorrectDeniedItem(PlayerSnapshot expected, Vega.Contracts.Worlds.PlayerItemChangeRequest request)
+	{
+		if (!dispatcher.IsGameThread || !TryGetSessionPlayer(expected, out var live)) return;
+		if (request.Kind == Vega.Contracts.Worlds.PlayerItemChangeKind.InventorySlot)
+			global::Terraria.NetMessage.SendData(MessageID.SyncEquipment, expected.Id.Slot, -1, null, expected.Id.Slot, request.Slot);
+		else if (request.ChestId is { } chest && live.chest == chest)
+			global::Terraria.NetMessage.SendData(MessageID.SyncChestItem, expected.Id.Slot, -1, null, chest, request.Slot);
 	}
 
 	public ValueTask<PlayerOperationResult> GiveAsync(PlayerSnapshot player, string item, int stack, int prefix, CancellationToken cancellationToken = default) =>

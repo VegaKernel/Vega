@@ -47,23 +47,19 @@ public sealed class BoundedOperationsLogStore : IOperationsLogSink, IOperationsL
         lock (sync)
         {
             var matches = new List<OperationsLogRecord>(Math.Min(count, limit));
-            int oldest = (next - count + Capacity) % Capacity;
-
-            for (int index = 0; index < count; index++)
+            int index = next;
+            for (int visited = 0; visited < count && matches.Count < limit; visited++)
             {
-                OperationsLogRecord? record = records[(oldest + index) % Capacity];
+                index = index == 0 ? Capacity - 1 : index - 1;
+                OperationsLogRecord? record = records[index];
                 if (record is not null && Matches(record, filter))
                 {
                     matches.Add(record);
                 }
             }
 
-            if (matches.Count > limit)
-            {
-                matches.RemoveRange(0, matches.Count - limit);
-            }
-
-            return Array.AsReadOnly(matches.ToArray());
+            matches.Reverse();
+            return matches.AsReadOnly();
         }
     }
 

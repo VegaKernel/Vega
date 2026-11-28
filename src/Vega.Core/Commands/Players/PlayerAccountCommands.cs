@@ -7,7 +7,7 @@ namespace Vega.Core.Commands.Players;
 public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "register", [], [], AllowServer: false,
+        "register", [], ["tshock.account.register"], AllowServer: false,
         Syntax: "register <password> | register <account> <password>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -31,7 +31,7 @@ public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions)
 public sealed class LoginAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "login", ["auth"], [], AllowServer: false,
+        "login", ["auth"], ["tshock.account.login"], AllowServer: false,
         Syntax: "login <password> | login <account> <password>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -55,7 +55,7 @@ public sealed class LoginAccountCommand(PlayerAccountSessionService sessions) : 
 public sealed class LogoutAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "logout", [], [], AllowServer: false,
+        "logout", [], ["tshock.account.logout"], AllowServer: false,
         Syntax: "logout");
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -79,7 +79,7 @@ public sealed class LogoutAccountCommand(PlayerAccountSessionService sessions) :
 public sealed class PasswordAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "password", ["passwd"], [], AllowServer: false,
+        "password", ["passwd"], ["tshock.account.changepassword"], AllowServer: false,
         Syntax: "password <current> <new>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(

@@ -60,7 +60,7 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
                 if (existing.ProjectileSlot == projectileSlot && existing.ProjectileKey == projectileKey)
                 {
                     if (existing.Terminal is not null) return false;
-                    if (Expired(existing, now) || !IsVisibleGesture(existing, position)) { FinishGesture(existing, SceneGesturePhase.Cancel, now); return false; }
+                    if (Expired(existing, now) || !IsVisibleGesture(existing, existing.Target.CaptureOutside ? existing.Origin : position)) { FinishGesture(existing, SceneGesturePhase.Cancel, now); return false; }
                     existing.LastSeenAt = now;
                     if (existing.Position != position) { existing.Position = position; existing.MovePending = true; }
                     return true;
@@ -68,6 +68,7 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
                 if (existing.Terminal is null) { FinishGesture(existing, SceneGesturePhase.Cancel, now); return false; }
                 // Preserve the pending cancellation/end until consumed. A subsequent sample can begin a new capture.
                 if (existing.BeginPending || existing.MovePending || existing.TerminalPending) return false;
+                if (existing.Target.CaptureOutside && !existing.ReleaseConsumed && now - existing.LastSeenAt <= VirtualInteractionLifetime) return false;
             }
             if (!TryResolveGestureLocked(player.WorldId, observer, position, out var resolved)) return false;
             gestureCaptures[key] = new(Guid.NewGuid(), player.WorldId, observer, projectileSlot, projectileKey,
@@ -97,7 +98,7 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
             }
             capture.ReleaseConsumed = true;
             if (toolHeld && !Expired(capture, now) && TryGetGestureObserver(player, origin, out var observer) && observer == capture.Observer &&
-                TryGetGestureObserver(player, position, out _) && IsVisibleGesture(capture, origin) && IsVisibleGesture(capture, position) &&
+                TryGetGestureObserver(player, position, out _) && IsVisibleGesture(capture, origin) && (capture.Target.CaptureOutside || IsVisibleGesture(capture, position)) &&
                 IsOriginNear(capture, origin))
             {
                 capture.Position = position;
@@ -115,15 +116,16 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
             foreach (var (key, capture) in gestureCaptures)
             {
                 if (!players.TryGet(key.Player, out var player) || player is null || player.WorldId != key.World ||
-                    player.SessionId != capture.Observer.Session || !IsVisibleGesture(capture, capture.Origin))
+                    player.SessionId != capture.Observer.Session)
                 { gestureCaptures.Remove(key); continue; }
+                if (!IsVisibleGesture(capture, capture.Origin)) { RetireGesture(key, capture, now); continue; }
                 if (capture.Terminal is not null)
                 {
                     if (now - capture.LastSeenAt > VirtualInteractionLifetime) gestureCaptures.Remove(key);
                     continue;
                 }
                 if (Expired(capture, now) || !TryGetGestureObserver(player, capture.Position, out _) || !tool.IsHoldingGestureTool(player) ||
-                    !IsVisibleGesture(capture, capture.Position)) FinishGesture(capture, SceneGesturePhase.Cancel, now);
+                    !capture.Target.CaptureOutside && !IsVisibleGesture(capture, capture.Position)) FinishGesture(capture, SceneGesturePhase.Cancel, now);
             }
         }
     }
@@ -136,7 +138,7 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
             {
                 if (capture.Scene != scene || capture.Overlay != overlay) continue;
                 if (!IsVisibleGesture(capture, capture.Origin) || DateTimeOffset.UtcNow - capture.LastSeenAt > VirtualInteractionLifetime)
-                { gestureCaptures.Remove(key); continue; }
+                { RetireGesture(key, capture, DateTimeOffset.UtcNow); continue; }
                 SceneGesturePhase phase;
                 if (capture.BeginPending) { capture.BeginPending = false; phase = SceneGesturePhase.Begin; }
                 else if (capture.MovePending) { capture.MovePending = false; phase = SceneGesturePhase.Move; }
@@ -159,8 +161,9 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
             return TryResolveGestureLocked(input.WorldId, input.Observer, input.Origin, out var resolved) &&
                 resolved.Scene == input.SceneId && resolved.Overlay.Id == input.OverlayId && resolved.Targets.Generation == input.ConfigurationId &&
                 resolved.Target == input.Target && (input.Phase == SceneGesturePhase.Cancel ||
-                    (TryGetGestureObserver(player, input.Position, out _) && TryResolveGestureLocked(input.WorldId, input.Observer, input.Position, out var position) &&
-                     position.Scene == input.SceneId && position.Overlay.Id == input.OverlayId && position.Targets.Generation == input.ConfigurationId && position.Target == input.Target));
+                    (TryGetGestureObserver(player, input.Position, out _) && (input.Target.CaptureOutside ||
+                      TryResolveGestureLocked(input.WorldId, input.Observer, input.Position, out var position) &&
+                      position.Scene == input.SceneId && position.Overlay.Id == input.OverlayId && position.Targets.Generation == input.ConfigurationId && position.Target == input.Target)));
     }
 
     private static bool TryGetGestureObserver(PlayerSnapshot player, WorldTilePosition position, out SceneSessionObserver observer) =>
@@ -201,7 +204,7 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
     private void RemoveGestures(SceneId scene, OverlayId? overlay = null)
     {
         foreach (var (key, capture) in gestureCaptures)
-            if (capture.Scene == scene && (overlay is null || capture.Overlay == overlay)) gestureCaptures.Remove(key);
+            if (capture.Scene == scene && (overlay is null || capture.Overlay == overlay)) RetireGesture(key, capture, DateTimeOffset.UtcNow);
         foreach (var key in gestureTargets.Keys)
             if (key.Scene == scene && (overlay is null || key.Overlay == overlay)) gestureTargets.Remove(key);
         Volatile.Write(ref gestureTargetCount, gestureTargets.Count);
@@ -210,12 +213,25 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
     private void InvalidateGestureCaptures(SceneId scene, OverlayId overlay)
     {
         foreach (var (key, capture) in gestureCaptures)
-            if (capture.Scene == scene && capture.Overlay == overlay) gestureCaptures.Remove(key);
+            if (capture.Scene == scene && capture.Overlay == overlay) RetireGesture(key, capture, DateTimeOffset.UtcNow);
         if (gestureTargets.TryGetValue((scene, overlay), out var targets))
             gestureTargets[(scene, overlay)] = targets with { Generation = Guid.NewGuid() };
     }
 
     private sealed record GestureTargets(Guid Generation, SceneGestureTarget[] Targets);
+
+    // A moved or hidden preview can no longer receive input, but its pending stock release
+    // still belongs to this session and must not wire the canonical tiles under its old origin.
+    private void RetireGesture((WorldId World, PlayerId Player) key, GestureCapture capture, DateTimeOffset now)
+    {
+        if (!capture.Target.CaptureOutside || capture.ReleaseConsumed || now - capture.LastSeenAt > VirtualInteractionLifetime)
+        {
+            gestureCaptures.Remove(key);
+            return;
+        }
+        if (capture.Terminal is null) FinishGesture(capture, SceneGesturePhase.Cancel, now);
+        capture.BeginPending = capture.MovePending = capture.TerminalPending = false;
+    }
     private readonly record struct ResolvedGesture(SceneId Scene, SceneOverlayDefinition Overlay, GestureTargets Targets, SceneGestureTarget Target);
     private sealed class GestureCapture(Guid id, WorldId world, SceneSessionObserver observer, int projectileSlot, int projectileKey,
         SceneId scene, OverlayId overlay, Guid generation, SceneGestureTarget target, WorldTilePosition origin, DateTimeOffset startedAt)

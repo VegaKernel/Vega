@@ -1,21 +1,26 @@
 using Vega.Contracts.Commands;
+using Vega.Contracts.Accounts;
 using Vega.Contracts.Messaging;
 
 namespace Vega.Modules.Administration;
 
 /// <summary>Vega bootstraps owners via the trusted console rather than an in-game shared setup token.</summary>
-public sealed class SetupCommand : ICommandHandler
+public sealed class SetupCommand(IAccountService accounts) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("setup", [], ["vega.accounts.manage"], Syntax: "setup (server console)");
+    public CommandDescriptor Descriptor { get; } = new("setup", [], ["vega.accounts.manage"], Syntax: "setup <registered-account>") { AllowPlayer = false };
 
-    public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
+    public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         if (!invocation.Principal.IsServer)
-            return ValueTask.FromResult(new CommandExecutionResult(CommandExecutionStatus.Forbidden, "setup.console_only"));
-        if (invocation.Arguments.Count != 0)
-            return ValueTask.FromResult(new CommandExecutionResult(CommandExecutionStatus.InvalidUsage, "setup.usage"));
-        return ValueTask.FromResult(CommandExecutionResult.WithMessages(MessageDescriptor.Info("setup.console")
-            .WithDefaultText("Create an administrator with: account create <name> <password> administrator. Then sign in as that account in-game. Vega does not issue remote setup tokens.")));
+            return new(CommandExecutionStatus.Forbidden, "command.console_only");
+        if (invocation.Arguments.Count != 1)
+            return new(CommandExecutionStatus.InvalidUsage, "setup.usage", [MessageDescriptor.Info("setup.usage")
+                .WithDefaultText("After registering in game, use setup <account> in the server console to grant superadmin.")]);
+        var account = await accounts.FindByNameAsync(invocation.Arguments[0], token).ConfigureAwait(false);
+        if (account is null) return CommandExecutionResult.Failed("setup.unknown", MessageDescriptor.Error("setup.unknown").WithDefaultText("Account not found."));
+        var result = await accounts.SetGroupAsync(account.Name, "superadmin", account.Revision, invocation.Principal.Name, token).ConfigureAwait(false);
+        return result.Succeeded ? CommandExecutionResult.WithMessages(MessageDescriptor.Success("setup.granted", account.Name)
+            .WithDefaultText("Granted superadmin to {0}.")) : CommandExecutionResult.Failed(result.Code);
     }
 }
 

@@ -1,5 +1,4 @@
 using Vega.Contracts.Commands;
-using Vega.Contracts.Localization;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
@@ -13,7 +12,7 @@ public sealed class PlatformCommand(IPlayerDirectory players, bool summary = fal
     private const string Source = "vega.platform";
     public CommandDescriptor Descriptor { get; } = summary
         ? new("platforms", [], [Permission], Syntax: "platforms")
-        : new("platform", [], [], Syntax: "platform [player]");
+        : new("platform", [], ["vega.players.platform.self", Permission], Syntax: "platform [player]");
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -67,18 +66,4 @@ public sealed class PlatformCommand(IPlayerDirectory players, bool summary = fal
     private static CommandExecutionResult Denied() => new(CommandExecutionStatus.Forbidden, "platform.others_permission",
         [Error("platform.others_permission", "You do not have permission to inspect other players' platforms.")]);
 
-    public static IDisposable RegisterRussianCatalog(ILocalizationService localization) => localization.RegisterCatalog(Source, "ru-RU",
-        new Dictionary<string, string>
-        {
-            ["platform.summary.title"] = "Платформы по данным клиентов ({0} игроков в этом мире):",
-            ["platform.summary.unknown"] = "Неизвестно: {0}",
-            ["platform.summary.unrecognized"] = "Не распознано: {0}",
-            ["platform.summary.reported"] = "{0}: {1}",
-            ["platform.player.unknown"] = "{0}: платформа клиента неизвестна.",
-            ["platform.player.unrecognized"] = "{0}: клиент сообщил нераспознанную платформу.",
-            ["platform.player.reported"] = "{0}: платформа по данным клиента: {1}.",
-            ["platform.player_not_found"] = "В текущем мире не найдена подходящая сессия игрока.",
-            ["platform.usage"] = "Использование: {0}.",
-            ["platform.others_permission"] = "Нет прав на просмотр платформ других игроков."
-        });
 }

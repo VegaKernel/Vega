@@ -7,7 +7,11 @@ public sealed record ChatMessageContext(
     WorldId WorldId,
     PlayerSnapshot Sender,
     string Content,
-    IReadOnlyList<PlayerSnapshot> Recipients);
+    IReadOnlyList<PlayerSnapshot> Recipients)
+{
+    /// <summary>Whispers, party chat and emotes are commands with their own audiences.</summary>
+    public bool IsCommandMessage { get; init; }
+}
 
 public readonly record struct ChatContentTransformResult(string Content, bool Changed = false);
 
@@ -38,9 +42,14 @@ public sealed record ChatPipelineResult(
     public string? PublicContent { get; init; }
 }
 
-/// <summary>Accepted ordinary public chat; this is not a delivery acknowledgement.</summary>
+public readonly record struct ChatRecipientSession(PlayerId PlayerId, PlayerSessionId SessionId);
+
+/// <summary>Accepted ordinary public chat. Recipients identifies the eligible sessions at acceptance time.</summary>
 public readonly record struct PublicChatAcceptedObservation(WorldId WorldId, PlayerId PlayerId,
-    PlayerSessionId SessionId, string Content, int RecipientCount, bool RequiresCustomDelivery);
+    PlayerSessionId SessionId, string Content, int RecipientCount, bool RequiresCustomDelivery)
+{
+    public IReadOnlyList<ChatRecipientSession> Recipients { get; init; } = [];
+}
 
 public interface IPublicChatObservations
 {

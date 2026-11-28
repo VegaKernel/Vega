@@ -22,6 +22,9 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         previousHardmode = null;
         Interlocked.Increment(ref attachmentEpoch);
         Hooks.NPC.Create += Creating;
+        HookEvents.Terraria.NPC.NewNPC += BeforeNpcSpawn;
+        HookEvents.Terraria.NPC.GetActivePlayerCount += NpcPlayerCount;
+        On.Terraria.GameContent.Bestiary.NPCKillsTracker.RegisterKill += TrackBestiaryKill;
         Hooks.NPC.Killed += Killed;
         Hooks.NPC.StrikeCompleted += StrikeCompleted;
         Hooks.NPC.StrikeCompletedWithSource += StrikeCompletedWithSource;
@@ -43,6 +46,9 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         Volatile.Write(ref attached, false);
         Interlocked.Increment(ref attachmentEpoch);
         Hooks.NPC.Create -= Creating;
+        HookEvents.Terraria.NPC.NewNPC -= BeforeNpcSpawn;
+        HookEvents.Terraria.NPC.GetActivePlayerCount -= NpcPlayerCount;
+        On.Terraria.GameContent.Bestiary.NPCKillsTracker.RegisterKill -= TrackBestiaryKill;
         Hooks.NPC.Killed -= Killed;
         Hooks.NPC.StrikeCompleted -= StrikeCompleted;
         Hooks.NPC.StrikeCompletedWithSource -= StrikeCompletedWithSource;

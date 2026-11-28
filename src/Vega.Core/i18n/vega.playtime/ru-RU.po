@@ -1,0 +1,19 @@
+msgid ""
+msgstr ""
+"Language: ru-RU\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "playtime.session-unavailable"
+msgstr "Текущая игровая сессия недоступна."
+
+msgid "playtime.not-authenticated-in-world"
+msgstr "Войдите в мир и авторизуйтесь, чтобы узнать игровое время."
+
+msgid "playtime.current"
+msgstr "Текущая авторизованная сессия в мире: {0}"
+
+msgid "playtime.world"
+msgstr "Сохранённое время в этом мире: {0} (сессий: {1})"
+
+msgid "playtime.total"
+msgstr "Сохранённое время во всех мирах: {0} (сессий: {1}; включает последнее сохранение текущей сессии)"

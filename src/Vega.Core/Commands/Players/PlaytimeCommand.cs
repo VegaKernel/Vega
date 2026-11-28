@@ -1,6 +1,5 @@
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
-using Vega.Contracts.Localization;
 using Vega.Contracts.Players;
 using Vega.Core.Players;
 
@@ -9,7 +8,7 @@ namespace Vega.Core.Commands.Players;
 public sealed class PlaytimeCommand(IPlayerDirectory players, PlayerPlaytimeService playtime) : ICommandHandler
 {
     private const string Source = "vega.playtime";
-    public CommandDescriptor Descriptor { get; } = new("playtime", [], [], AllowServer: false, Syntax: "playtime");
+    public CommandDescriptor Descriptor { get; } = new("playtime", [], ["vega.commands.playtime"], AllowServer: false, Syntax: "playtime");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -31,13 +30,4 @@ public sealed class PlaytimeCommand(IPlayerDirectory players, PlayerPlaytimeServ
 
     private static string Format(TimeSpan duration) => $"{(long)duration.TotalHours}:{duration.Minutes:00}:{duration.Seconds:00}";
 
-    public static IDisposable RegisterRussianCatalog(ILocalizationService localization) => localization.RegisterCatalog(Source, "ru-RU",
-        new Dictionary<string, string>
-        {
-            ["playtime.session-unavailable"] = "Текущая игровая сессия недоступна.",
-            ["playtime.not-authenticated-in-world"] = "Войдите в мир и авторизуйтесь, чтобы узнать игровое время.",
-            ["playtime.current"] = "Текущая авторизованная сессия в мире: {0}",
-            ["playtime.world"] = "Сохранённое время в этом мире: {0} (сессий: {1})",
-            ["playtime.total"] = "Сохранённое время во всех мирах: {0} (сессий: {1}; включает последнее сохранение текущей сессии)"
-        });
 }

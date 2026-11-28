@@ -11,7 +11,7 @@ namespace Vega.Terraria.Players;
 public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IPlayerGodModeOperations
 {
     private readonly HashSet<PlayerSessionId> activeAnnoyEffects = [];
-    private readonly Dictionary<int, PlayerSessionId> adminGodMode = [];
+    private readonly Dictionary<int, GodModeGrant> adminGodMode = [];
 
     public async ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGodModeAsync(PlayerSnapshot player, bool? enabled,
         CancellationToken cancellationToken = default)
@@ -23,9 +23,14 @@ public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IP
             if (live.ghost) return PlayerOperationResult.Failed("godmode.ghost");
             var power = CreativePowerManager.Instance.GetPower<CreativePowers.GodmodePower>();
             next = enabled ?? !power.IsEnabledForPlayer(live.whoAmI);
-            if (next) adminGodMode[live.whoAmI] = session;
-            else adminGodMode.Remove(live.whoAmI);
             power.SetEnabledState(live.whoAmI, next);
+            if (next)
+            {
+                if (!adminGodMode.TryGetValue(live.whoAmI, out var grant) || grant.Session != session)
+                    adminGodMode[live.whoAmI] = new GodModeGrant(session);
+            }
+            else adminGodMode.Remove(live.whoAmI);
+            UpdateGodModeProjectileSubscription();
             return PlayerOperationResult.Applied();
         }, "godmode.failed", cancellationToken).ConfigureAwait(false);
         return (result, next);
@@ -35,15 +40,15 @@ public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IP
     // never let an administrative grant survive the original connection.
     private void ClearAdminGodMode(int slot, PlayerSessionId session)
     {
-        if (!adminGodMode.TryGetValue(slot, out var owner) || owner != session) return;
+        if (!adminGodMode.TryGetValue(slot, out var grant) || grant.Session != session) return;
         try { CreativePowerManager.Instance.GetPower<CreativePowers.GodmodePower>().SetEnabledState(slot, false); }
         catch (Exception ex) { Console.Error.WriteLine($"Vega godmode cleanup failed: {ex}"); }
-        finally { adminGodMode.Remove(slot); }
+        finally { adminGodMode.Remove(slot); UpdateGodModeProjectileSubscription(); }
     }
 
     private void ClearStaleAdminGodMode(int slot, PlayerSessionId session)
     {
-        if (adminGodMode.TryGetValue(slot, out var owner) && owner != session) ClearAdminGodMode(slot, owner);
+        if (adminGodMode.TryGetValue(slot, out var grant) && grant.Session != session) ClearAdminGodMode(slot, grant.Session);
     }
 
     public ValueTask<PlayerOperationResult> RocketAsync(PlayerSnapshot player, IPlayerAccountSessionService accounts,

@@ -4,7 +4,8 @@ public enum PacketDecisionKind
 {
     Allow,
     Reject,
-    Violation
+    Violation,
+    Handled
 }
 
 public sealed record PacketProcessingDecision(PacketDecisionKind Kind, string? Reason = null)

@@ -6,7 +6,7 @@ namespace Vega.Operations.Logging;
 
 public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
 {
-    private const int QueueCapacity = 4096;
+    private const int QueueCapacity = 16_384;
     private const int BatchSize = 128;
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
     private readonly Channel<OperationsLogRecord> queue;

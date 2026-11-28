@@ -144,7 +144,6 @@ public sealed class AccountCommandTests
     {
         var database = await SqliteVegaDatabase.OpenAsync(new SqliteVegaDatabaseOptions(Path.Combine(directory, "vega.db")));
         await database.Authorization.CreateGroupAsync("moderator", "default", "Server");
-        await database.Authorization.CreateGroupAsync("vip", "default", "Server");
         await database.Accounts.CreateAsync("Op", "correct horse battery staple", "moderator", "Server");
         await database.Accounts.CreateAsync("Alice", "correct horse battery staple", "default", "Server");
         var command = new AccountCommand(database.Accounts, database.Authorization, database.RoleLeases,

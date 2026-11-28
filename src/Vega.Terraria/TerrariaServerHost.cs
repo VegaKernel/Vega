@@ -32,6 +32,7 @@ public static class TerrariaServerHost
             if (transition.Stage == RuntimeLifecycleStage.NetworkReady)
             {
                 services.Runtime.Operations.ResetTickRateStatistics();
+                services.Network.PublishPrimaryPort?.Invoke(global::Terraria.Netplay.ListenPort);
             }
 
             ReportLifecycleTransition(transition, logger);
@@ -47,7 +48,7 @@ public static class TerrariaServerHost
         lifecycle.Advance(RuntimeLifecycleStage.Bootstrap);
 
         AppDomain.CurrentDomain.UnhandledException += ReportUnhandled;
-        using var nativeLifecycleHooks = new NativeLifecycleHooks(lifecycle);
+        using var nativeLifecycleHooks = new NativeLifecycleHooks(lifecycle, world.SpawnDefaults ?? new());
         using var packetRates = services.Network.PacketRates;
         using var gameplayEvents = world.Events is null ? null : new NativeGameplayEventHooks(
             world.Id, world.Events, gameThreadDispatcher, logger, playerBoundary);
@@ -61,6 +62,8 @@ public static class TerrariaServerHost
             ? new NativeTcpTransportHost(networkLimits.ToTransportOptions(),
                 onSendRejected: (generation, reason) => logger.Log(OperationsLogLevel.Warning, "network",
                     $"Ordered TCP connection {generation} closed: outbound queue rejected a send ({reason}).")) : null;
+        using var vanillaListener = orderedTransport is null
+            ? new NativeTcpListener(NativeTcpTransportHost.ResolveNativeEndpoint, client => new global::Terraria.Net.Sockets.TcpSocket(client)) : null;
         using var queueDiagnostics = orderedTransport is not null && networkLimits.OrderedQueueDiagnostics
             ? new Timer(_ =>
             {
@@ -140,6 +143,7 @@ public static class TerrariaServerHost
             networkBudgetHooks.Attach();
             connectionLifecycleHooks.Attach();
             sscLifecycleHooks?.Attach();
+            vanillaListener?.Attach();
             if (orderedTransport is not null)
             {
                 orderedTransport.Attach();
@@ -239,8 +243,33 @@ public static class TerrariaServerHost
         }
     }
 
+    public static string ChangeListenerPort(int port, Action<int> publish)
+    {
+        if (global::Terraria.Netplay.TcpListener is not NativeTcpListener listener)
+            throw new InvalidOperationException("The dedicated TCP listener is not available.");
+        int previous = global::Terraria.Netplay.ListenPort;
+        listener.ChangePort(port, next =>
+        {
+            publish(next);
+            global::Terraria.Netplay.ListenPort = next;
+        });
+        if (previous != port)
+        {
+            if (global::Terraria.Netplay.broadcastThread is { IsAlive: true }) global::Terraria.Netplay.StartBroadCasting();
+            if (global::Terraria.Netplay.UseUPNP)
+            {
+                global::Terraria.Netplay.ClosePort(previous);
+                global::Terraria.Netplay.OpenPort(port);
+            }
+        }
+        return $"TCP listener active on port {port}.";
+    }
+
     internal static void LaunchNativeServer(string[] args)
     {
+        if (!global::Terraria.Program.LaunchParameters.ContainsKey("-savedirectory"))
+            global::Terraria.Main.WorldPath = Path.Combine(AppContext.BaseDirectory, "Worlds");
+
         HookEvents.Terraria.WorldGen.nextCount += NativeCaveTileCount.Visit;
         try { global::Terraria.WindowsLaunch.Main(args); }
         finally { HookEvents.Terraria.WorldGen.nextCount -= NativeCaveTileCount.Visit; }

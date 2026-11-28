@@ -1,79 +1,76 @@
-using System.Collections.ObjectModel;
-using Terminal.Gui.App;
-using Terminal.Gui.ViewBase;
-using Terminal.Gui.Views;
+using XenoAtom.Terminal;
+using XenoAtom.Terminal.UI;
+using XenoAtom.Terminal.UI.Controls;
 using Vega.Contracts.Operations;
 
 namespace Vega.TerminalUI;
 
-internal abstract class OperatorWindow : Dialog
+internal class OperatorWindow
 {
-    private Task<string>? pending;
-    protected readonly Label Feedback = new() { X = 1, Y = Pos.AnchorEnd(4), Width = Dim.Fill(1), Height = 2 };
-    protected bool Busy => pending is not null;
+    protected readonly Dialog Dialog = new() { IsModal = true, Padding = 1 };
+    protected readonly VStack Body = new();
+    protected readonly HStack Actions = new();
+    protected readonly TextBlock Feedback = new();
+    protected bool Busy { get; private set; }
+    internal bool IsOpen => Dialog.App is not null;
 
-    protected OperatorWindow(string title, int width = 74, int height = 18)
+    internal OperatorWindow(string title, int width = 74)
     {
-        Title = title;
-        Width = Dim.Func(_ => Math.Min(width, App?.Screen.Width ?? width));
-        Height = Dim.Func(_ => Math.Min(height, App?.Screen.Height ?? height));
-        X = Pos.Center();
-        Y = Pos.Center();
-        SchemeName = "Base";
-        Add(Feedback);
-        var close = new Button { Text = "_Close" };
-        close.Accepting += (_, e) => { e.Handled = true; App?.RequestStop(this); };
-        Buttons = [close];
+        Dialog.Title = new TextBlock(title);
+        Dialog.Width = width;
+        Dialog.Content = new VStack(new ScrollViewer(Body) { HorizontalScrollEnabled = false }, Feedback, Actions);
+        Actions.Children.Add(new Button("Close").Click(Dialog.Close));
+        Dialog.KeyDown((_, e) =>
+        {
+            if (e.Key == TerminalKey.Escape && !e.Handled)
+            {
+                Dialog.Close();
+                e.Handled = true;
+            }
+        });
     }
 
-    protected Button ActionButton(int x, int y, string text, Action action)
+    internal void Show() => Dialog.Show();
+    internal virtual void Update(OperationsSnapshot snapshot) { }
+
+    protected void Field(string label, Visual field) =>
+        Body.Children.Add(new Grid()
+            .Columns(new ColumnDefinition { Width = GridLength.Fixed(17) }, new ColumnDefinition { Width = GridLength.Star(1) })
+            .Cell(new TextBlock(label), 0, 0)
+            .Cell(field.HorizontalAlignment(Align.Stretch), 0, 1));
+
+    protected Button ActionButton(string label, Action action)
     {
-        var button = new Button { X = x, Y = y, Text = text };
-        button.Accepting += (_, e) => { e.Handled = true; if (!Busy) action(); };
-        Add(button);
+        var button = new Button(label).Click(() => { if (!Busy) action(); });
+        Actions.Children.Insert(Actions.Children.Count - 1, button);
         return button;
     }
 
     protected void Submit(Func<Task<string>> operation)
     {
-        if (Busy) return;
+        if (Busy || Dialog.App is not { } app) return;
+        Busy = true;
         Feedback.Text = "Working…";
-        pending = Task.Run(async () =>
+        _ = Task.Run(async () =>
         {
-            try { return await operation().ConfigureAwait(false); }
-            catch (OperationCanceledException) { return "Cancelled."; }
-            catch (Exception ex) { return ex.Message; }
+            string text;
+            try { text = await operation().ConfigureAwait(false); }
+            catch (OperationCanceledException) { text = "Cancelled."; }
+            catch (Exception ex) { text = ex.Message; }
+            app.Post(() =>
+            {
+                Busy = false;
+                if (IsOpen) ShowResult(text);
+            });
         });
     }
 
-    internal void Show(IApplication app, Func<OperationsSnapshot?> latest, CancellationToken stopping)
-    {
-        bool Refresh()
-        {
-            if (stopping.IsCancellationRequested) { app.RequestStop(this); return false; }
-            if (pending is { IsCompletedSuccessfully: true } done)
-            {
-                pending = null;
-                ShowResult(done.Result);
-            }
-            if (latest() is { } snapshot) UpdateState(snapshot);
-            return true;
-        }
-
-        if (latest() is { } first) UpdateState(first);
-        object? timer = app.AddTimeout(TimeSpan.FromMilliseconds(200), Refresh);
-        try { app.Run(this); }
-        finally { if (timer is not null) app.RemoveTimeout(timer); }
-    }
-
     protected virtual void ShowResult(string text) => Feedback.Text = text;
-    protected virtual void UpdateState(OperationsSnapshot snapshot) { }
 
-    protected static CyclingDropDownList Choices(int y, params string[] values) => new()
+    internal static void Message(string title, string message)
     {
-        X = 19, Y = y, Width = 25, ReadOnly = true,
-        Source = new ListWrapper<string>(new ObservableCollection<string>(values)), Text = values[0]
-    };
-
-    protected static Label LabelAt(int y, string text = "") => new() { X = 1, Y = y, Width = Dim.Fill(1), Text = text };
+        var window = new OperatorWindow(title);
+        window.Body.Children.Add(new TextBlock(message).Wrap(true));
+        window.Show();
+    }
 }

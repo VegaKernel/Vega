@@ -56,6 +56,20 @@ public sealed class ExternalVegaDatabaseContractTests
     {
         IVegaDatabase first = VegaDatabaseFactory.Create(options, baseDirectory);
         await first.InitializeAsync();
+        Assert.That(first.Authorization.SnapshotGroups().Select(group => (group.Name, group.ParentName)), Is.EquivalentTo(new (string, string?)[]
+        {
+            ("guest", null), ("default", "guest"), ("vip", "default"), ("newadmin", "vip"),
+            ("admin", "newadmin"), ("trustedadmin", "admin"), ("owner", "trustedadmin"),
+            ("insecure-guest", null), ("administrator", "default"), ("superadmin", null)
+        }));
+        Assert.That(first.Authorization.HasPermission("owner", "vega.admin.kick"), Is.True);
+        Assert.That(first.Authorization.HasPermission("guest", "vega.commands.playing"), Is.True);
+        Assert.That(first.Authorization.HasPermission("guest", "vega.players.platform.self"), Is.True);
+        Assert.That(first.Authorization.HasPermission("guest", "vega.players.platform.others"), Is.False);
+        Assert.That(first.Authorization.HasPermission("default", "vega.admin.kick"), Is.False);
+        Assert.That(first.Authorization.HasPermission("insecure-guest", "vega.groups.manage"), Is.False);
+        Assert.That(first.Authorization.TryGetGroup("vip", out var vip), Is.True);
+        Assert.That((await first.Authorization.SetPermissionAsync("vip", "vega.world.renamenpc", PermissionEffect.Deny, vip!.Revision, "contract-test")).Succeeded, Is.True);
         var created = await first.Authorization.CreateGroupAsync("builders", "default", "contract-test");
         Assert.That(created.Succeeded, Is.True);
         var style = new GroupChatPresentation("[B] ", "!", "12AB34");
@@ -117,9 +131,10 @@ public sealed class ExternalVegaDatabaseContractTests
             await reopened.WriteBackupAsync(dump);
             Assert.Multiple(() =>
             {
-                Assert.That(first.SchemaVersion, Is.EqualTo(1));
-                Assert.That(reopened.SchemaVersion, Is.EqualTo(1));
+                Assert.That(first.SchemaVersion, Is.EqualTo(2));
+                Assert.That(reopened.SchemaVersion, Is.EqualTo(2));
                 Assert.That(created.Succeeded, Is.True);
+                Assert.That(reopened.Authorization.HasPermission("vip", "vega.world.renamenpc"), Is.False);
                 Assert.That(reopened.Authorization.SnapshotGroups().Any(group => group.Name == "builders"), Is.True);
                 Assert.That(reopened.Authorization.SnapshotGroups().Single(group => group.Name == "builders").Presentation, Is.EqualTo(style));
                 Assert.That(reopened.Authorization.HasPermission("builders", "vega.restrictions.allow.item.8"), Is.True);
@@ -145,6 +160,45 @@ public sealed class ExternalVegaDatabaseContractTests
         {
             if (Directory.Exists(directory)) Directory.Delete(directory, true);
         }
+        await AssertGroupEditingAsync(reopened, now);
+    }
+
+    private static async Task AssertGroupEditingAsync(IVegaDatabase database, DateTimeOffset now)
+    {
+        var groups = database.Authorization;
+        var account = database.Accounts.SnapshotAccounts().Single();
+        var lease = database.RoleLeases.FindActive(account.Id, now)!;
+        Assert.That(groups.TryGetGroup("builders", out var builders), Is.True);
+        Assert.That((await groups.DeleteGroupAsync("builders", builders!.Revision, "operator")).Code, Is.EqualTo("group.in-use"));
+        Assert.That((await groups.DeleteGroupAsync("superadmin", 1, "operator")).Code, Is.EqualTo("group.reserved-name"));
+        var child = await groups.CreateGroupAsync("builders-child", "builders", "operator");
+        var edits = new Dictionary<string, PermissionEffect?> { ["build.large"] = PermissionEffect.Grant, ["build.here"] = PermissionEffect.Deny };
+        var revisions = new Dictionary<string, long> { ["builders"] = builders!.Revision, ["builders-child"] = child.After!.Revision + 1 };
+        Assert.That((await groups.SetPermissionsAsync(revisions, edits, "operator")).Succeeded, Is.False);
+        Assert.That(groups.TryGetGroup("builders", out var rolledBack), Is.True);
+        Assert.That(rolledBack!.Revision, Is.EqualTo(builders.Revision));
+        Assert.That(rolledBack.Permissions, Does.Not.Contain("build.large"));
+        revisions["builders-child"] = child.After.Revision;
+        Assert.That((await groups.SetPermissionsAsync(revisions, edits, "operator")).Succeeded, Is.True);
+        var original = database.Regions.SnapshotRegions(WorldId.Primary).Single(g => g.Name == "new-zone");
+        var preexisting = await database.Regions.SetAccessAsync(WorldId.Primary, original.Name, RegionAccessKind.Group,
+            "architects", true, original.Revision, "operator");
+        Assert.That(preexisting.Succeeded, Is.True);
+        Assert.That((await groups.RenameGroupAsync("builders", "builders-child", builders.Revision + 1, "operator")).Succeeded, Is.False);
+        Assert.That((await groups.RenameGroupAsync("builders", "architects", builders.Revision + 1, "operator")).Succeeded, Is.True);
+        Assert.That(groups.TryGetGroup("builders", out _), Is.False);
+        Assert.That(groups.TryGetGroup("architects", out var renamed), Is.True);
+        Assert.That(renamed!.Presentation, Is.EqualTo(builders.Presentation));
+        Assert.That(renamed.DeniedPermissions, Does.Contain("build.here"));
+        Assert.That(groups.TryGetGroup("builders-child", out var childAfter), Is.True);
+        Assert.That(childAfter!.ParentName, Is.EqualTo("architects"));
+        Assert.That(groups.HasPermission("builders-child", "vega.restrictions.allow.item.8"), Is.True);
+        Assert.That((await database.Accounts.FindByNameAsync(account.Name))!.GroupName, Is.EqualTo("architects"));
+        var leaseAfter = database.RoleLeases.FindActive(account.Id, now)!;
+        Assert.That(leaseAfter.Id, Is.EqualTo(lease.Id));
+        Assert.That(leaseAfter.GroupName, Is.EqualTo("architects"));
+        foreach (var region in database.Regions.SnapshotRegions(WorldId.Primary))
+            Assert.That(region.Groups, Is.EquivalentTo(new[] { "architects" }));
     }
 
     internal static async Task AssertOfflineImportFamiliesAsync(IVegaDatabase database)

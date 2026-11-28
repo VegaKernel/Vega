@@ -15,6 +15,36 @@ public sealed class NativeTcpTransportTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     [Test]
+    public async Task LivePortChangeKeepsOldPeersAndFailedBindsLeaveTheListenerRunning()
+    {
+        await using var fixture = new Fixture();
+        NativeTcpListener listener = fixture.Host.Listener;
+        int original = listener.LocalEndPoint!.Port;
+        var (peer, connection) = await fixture.ConnectAsync();
+        using var existing = peer;
+        using var reservation = new TcpListener(IPAddress.Loopback, 0);
+        reservation.Start();
+        int target = ((IPEndPoint)reservation.LocalEndpoint).Port;
+        int published = original;
+        Assert.Throws<SocketException>(() => listener.ChangePort(target, port => published = port));
+        Assert.That(listener.LocalEndPoint.Port, Is.EqualTo(original));
+        Assert.That(published, Is.EqualTo(original));
+        reservation.Stop();
+        Assert.Throws<IOException>(() => listener.ChangePort(target, _ => throw new IOException("route publish failed")));
+        listener.ChangePort(target, port => published = port);
+        Assert.That(published, Is.EqualTo(target));
+        var (newPeer, _) = await fixture.ConnectAsync();
+        using var replacement = newPeer;
+        using var oldPort = new TcpClient();
+        await Assert.ThrowsAsync<SocketException>(async () => await oldPort.ConnectAsync(IPAddress.Loopback, original).WaitAsync(Timeout));
+        fixture.Bind(0, connection);
+        connection.AsyncSend([42], 0, 1, _ => { }, null);
+        byte[] received = new byte[1];
+        await existing.GetStream().ReadExactlyAsync(received).AsTask().WaitAsync(Timeout);
+        Assert.That(received[0], Is.EqualTo(42));
+    }
+
+    [Test]
     public async Task CompletionBurstPreservesPeerFifoFairnessCountAndRetirement()
     {
         await using var fixture = new Fixture(new NativeTcpTransportOptions

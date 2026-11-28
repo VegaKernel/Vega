@@ -355,7 +355,7 @@ public sealed class SandboxSscSessionCoordinatorTests
     }
 
     [Test]
-    public async Task ExplicitSscCommandsRequireCurrentAuthorityAndConfirmationAndUseOnlyInitialJoinSnapshot()
+    public async Task ExplicitSscCommandsRequireCurrentAuthorityAndUseOnlyInitialJoinSnapshot()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-ssc-commands", Guid.NewGuid().ToString("N"));
         try
@@ -377,16 +377,16 @@ public sealed class SandboxSscSessionCoordinatorTests
             await EventuallyAsync(() => logger.PrimaryRestores == 1);
             Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("server-starter"));
 
-            var principal = new CommandPlayer(player, ["vega.ssc.upload", "vega.ssc.save", "vega.ssc.override"]);
+            var principal = new CommandPlayer(player, ["tshock.ssc.upload", "tshock.admin.savessi"]);
             CommandInvocation Invoke(string name, params string[] args) => new(name, args, principal, new Output());
             var upload = new UploadSscCommand(coordinator, directory);
             var save = new SaveSscCommand(coordinator);
             var current = new OverrideSscCommand(coordinator, directory);
-            Assert.That((await upload.ExecuteAsync(Invoke("uploadssc"), default)).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
-            Assert.That((await upload.ExecuteAsync(Invoke("uploadssc", "guest", "confirm"), default)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+            Assert.That((await upload.ExecuteAsync(Invoke("uploadssc", "too", "many"), default)).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+            Assert.That((await upload.ExecuteAsync(Invoke("uploadssc", "guest"), default)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
             Assert.That((await current.ExecuteAsync(Invoke("overridessc", "guest"), default)).ErrorCode, Is.EqualTo("ssc.authenticated_session_not_ready"));
             Assert.That((await current.ExecuteAsync(Invoke("overridessc", " "), default)).ErrorCode, Is.EqualTo("ssc.player_not_unique"));
-            Assert.That((await upload.ExecuteAsync(Invoke("uploadssc", "confirm"), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That((await upload.ExecuteAsync(Invoke("uploadssc"), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That(characters.AppliedPayload, Is.EqualTo("client-before-world-data"));
             Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("client-before-world-data"));
 
@@ -437,7 +437,7 @@ public sealed class SandboxSscSessionCoordinatorTests
             else characters.FailAuthenticatedApply = true;
             var command = new UploadSscCommand(coordinator, directory);
             var principal = new CommandPlayer(player, ["vega.ssc.upload"]);
-            var result = await command.ExecuteAsync(new("uploadssc", ["confirm"], principal, new Output()), default);
+            var result = await command.ExecuteAsync(new("uploadssc", [], principal, new Output()), default);
             Assert.That(result.ErrorCode, Is.EqualTo(conflict ? "sandbox.ssc.revision_conflict" : "ssc.import_saved_apply_failed"));
             Assert.That(characters.AppliedPayload, Is.EqualTo("server-starter"));
             characters.CapturePayload = "old-live-state";
@@ -467,7 +467,7 @@ public sealed class SandboxSscSessionCoordinatorTests
                 characters, WorldId.Primary, SandboxSscMode.Inherit, logger, primaryCharacterStore: store);
             await EventuallyAsync(() => logger.PrimaryRestores == 1);
             var command = new UploadSscCommand(coordinator, directory);
-            var result = await command.ExecuteAsync(new("uploadssc", ["confirm"], new CommandPlayer(player, ["vega.ssc.upload"]), new Output()), default);
+            var result = await command.ExecuteAsync(new("uploadssc", [], new CommandPlayer(player, ["vega.ssc.upload"]), new Output()), default);
             Assert.That(result.ErrorCode, Is.EqualTo("ssc.join_snapshot_unavailable"));
             Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("server-starter"));
             coordinator.Dispose();

@@ -21,6 +21,8 @@ public interface IWorldInteractionState
     bool TryGetChestCapacity(int chestId, out int capacity) { capacity = 0; return false; }
 
     bool TryGetTileEntityPosition(int tileEntityId, out WorldTilePosition position);
+    Scenes.SceneBounds? ExistingObjectBounds(int x, int y) => null;
+    Scenes.SceneBounds? PlacementBounds(int x, int y, int type, int style, int alternate) => null;
 }
 
 public interface IWorldSignState

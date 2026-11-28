@@ -96,11 +96,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         }
 
         var playerId = new PlayerId(args.Instance.whoAmI);
-        if (!players.TryGet(playerId, out PlayerSnapshot? player) || player is null)
-        {
-            return;
-        }
-
+        players.TryGet(playerId, out PlayerSnapshot? player);
         bool looksLikeCommand = messageText.Length >= 2 &&
             (messageText[0] == '/' || messageText[0] == '.');
         if (looksLikeCommand &&
@@ -110,10 +106,11 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             // This synchronous TerrariaRuntime hook only claims commands already owned by Vega.
             // Execution and game-thread message delivery continue asynchronously without blocking packet processing.
             args.Result = HookResult.Cancel;
-            _ = ExecuteAsync(player, command);
+            if (player?.SessionId is not null) _ = ExecuteAsync(player, command);
             return;
         }
 
+        if (player is null) return;
         var audience = players.SnapshotOnlinePlayers().Where(recipient => recipient.WorldId == player.WorldId).ToArray();
         var chatContext = new ChatMessageContext(
             player.WorldId,
@@ -141,12 +138,6 @@ internal sealed class NativePlayerCommandHooks : IDisposable
 
         if (chat is IPublicChatObservationSink observationSink)
             observationSink.ObserveAccepted(chatContext, chatResult);
-
-        logger.Log(
-            OperationsLogLevel.Information,
-            "chat",
-            $"{player.Name}: {messageText}",
-            correlationId: player.SessionId?.ToString());
     }
 
     private static bool TryGetPlayerCommand(
@@ -179,7 +170,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
                 return false;
             }
 
-            commandText = textModule.ChatMessage;
+            commandText = DecodeChatInput(textModule.CommandName, textModule.ChatMessage);
             return true;
         }
         catch (Exception)
@@ -187,6 +178,26 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             // Malformed or unsupported chat payloads remain available to Terraria's normal chat path.
             return false;
         }
+    }
+
+    // Stock clients send the localized native command as its stable wire ID and strip
+    // the prefix from the argument text. Server-defined commands arrive as ordinary Say.
+    internal static string DecodeChatInput(string nativeCommand, string text)
+    {
+        string? name = nativeCommand switch
+        {
+            "Help" => "help",
+            "Playing" => "playing",
+            "Party" => "party",
+            "Emote" => "me",
+            "BossDamage" => "bossdamage",
+            "Death" => "death",
+            "PVPDeath" => "pvpdeath",
+            "AllDeath" => "alldeath",
+            "AllPVPDeath" => "allpvpdeath",
+            _ => null
+        };
+        return name is null ? text : text.Length == 0 ? "/" + name : "/" + name + " " + text;
     }
 
     private async Task ExecuteAsync(

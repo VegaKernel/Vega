@@ -325,6 +325,8 @@ public sealed partial class TerrariaPlayerBoundary :
 
 	public void Dispose()
 	{
+		adminGodMode.Clear();
+		UpdateGodModeProjectileSubscription();
 		if (attached)
 		{
 			HookEvents.Terraria.Main.Update -= OnUpdate;
@@ -360,6 +362,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	private void OnUpdate(global::Terraria.Main instance, HookEvents.Terraria.Main.UpdateEventArgs args)
 	{
 		RefreshOnGameThread();
+		if (adminGodMode.Count > 0) ObserveGodModeNpcContacts();
 	}
 
 	private void OnConnectionClosing(int slot, global::Terraria.Net.Sockets.ISocket closingSocket)

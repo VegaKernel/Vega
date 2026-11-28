@@ -51,7 +51,7 @@ The authorized `sandbox` command supports:
 sandbox list
 sandbox status <id>
 sandbox create <id> <name> <template.wld> <temporary|persistent|external> <capacity> [disabled|inherit|copyonenter|isolated] [port]
-sandbox create-schematic <id> <name> <base.wld> <file.trschem> <x> <y> <temporary|persistent> <capacity> [ssc-mode] [port]
+sandbox create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary|persistent> <capacity> [ssc-mode] [port]
 sandbox start|stop|restart <id>
 sandbox reset <id> [replacement.wld] confirm
 sandbox destroy <id> confirm
@@ -69,14 +69,15 @@ reported and preserved for manual recovery.
 
 The [typed REST administration surface](operations.md#typed-administration) additionally supports managed create, start, stop, restart, reset and destroy through a separately configured administration token. Source selections are limited to the operator-curated REST template directory; reset/destroy require the exact observed revision and creation time plus confirmation, checked under the operation gate. No external world ownership or arbitrary source path is accepted by REST.
 
-`create-schematic` is a one-shot creation action for a new managed world ID,
-not an in-place edit or an idempotent retry on an existing ID. A portable
-schematic is a region, not a complete `.wld`; provide a compatible base world
-and destination tile coordinates with no existing registered objects or active
-entities. The supervisor runs a separate native child in a fresh template
-directory, with only a private loopback listener, random password and no
-ordinary Vega modules or database. It copies the base, then uses the same
-validated idle-world native placement and saves the staged copy. Only a
+`create-schematic` builds a template for a new managed world ID. In the TUI,
+open `+ Sandbox`, choose `Browse schematic` and enter the destination tile
+coordinates. Leave `Source .wld` empty to generate native terrain, or select
+a base world to place the region on a copy of that world. Automatic generation
+uses the smallest vanilla world size that fits the specified rectangle.
+Choose a destination free of registered objects and active entities.
+The supervisor runs a separate native child in a fresh template directory
+with a private loopback listener and a random password. It places the
+schematic and saves the staged world. Only a
 successful child exit and native save completion marker permit descriptor and
 instance publication. Failed children and uncommitted instance/template files
 are cleaned up after the child exits; if a failed child cannot be terminated,

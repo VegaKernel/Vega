@@ -12,7 +12,7 @@ public sealed class LanguageCommand(
     public CommandDescriptor Descriptor { get; } = new(
         "lang",
         ["language"],
-        Array.Empty<string>(),
+        ["vega.commands.lang"],
         Syntax: "lang | lang list | lang <culture> | lang reset");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(

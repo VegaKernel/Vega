@@ -81,6 +81,11 @@ internal static class SchematicValidator
                 case SchematicItemFrameTileEntity itemFrame:
                     ValidateItem(itemFrame.Item, allowEmpty: true, "item frame");
                     break;
+                case SchematicDisplayJar jar:
+                    ValidateItem(jar.Item, allowEmpty: true, "display jar");
+                    break;
+                case SchematicLeashAnchor anchor when anchor.ItemType is >= 0 and <= short.MaxValue:
+                    break;
                 case SchematicLogicSensorTileEntity _:
                     break;
                 case SchematicDisplayDollTileEntity doll:

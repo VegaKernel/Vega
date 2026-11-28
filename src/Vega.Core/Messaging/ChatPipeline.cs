@@ -1,5 +1,6 @@
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
+using Vega.Contracts.Operations;
 using Vega.Contracts.Authorization;
 
 namespace Vega.Core.Messaging;
@@ -12,17 +13,20 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
     private readonly IChatModerationRule[] moderation;
     private readonly IChatRecipientRenderer[] renderers;
     private readonly Func<PlayerSnapshot, GroupChatPresentation?>? presentation;
+    private readonly IOperationsLogger? logger;
 
     public ChatPipeline(
         IEnumerable<IChatContentTransform>? transforms = null,
         IEnumerable<IChatModerationRule>? moderation = null,
         IEnumerable<IChatRecipientRenderer>? renderers = null,
-        Func<PlayerSnapshot, GroupChatPresentation?>? presentation = null)
+        Func<PlayerSnapshot, GroupChatPresentation?>? presentation = null,
+        IOperationsLogger? logger = null)
     {
         this.transforms = Order(transforms ?? []);
         this.moderation = Order(moderation ?? []);
         this.renderers = Order(renderers ?? []);
         this.presentation = presentation;
+        this.logger = logger;
     }
 
     public ChatPipelineResult Process(ChatMessageContext context)
@@ -32,7 +36,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         bool changed = false;
         // Plugin replacements pass through native transforms/moderation below. Unknown native
         // command-like messages are not ordinary public chat and cannot be rewritten here.
-        if (BeforePublicChat is { } policies && context.Sender.WorldId == context.WorldId &&
+        if (!context.IsCommandMessage && BeforePublicChat is { } policies && context.Sender.WorldId == context.WorldId &&
             context.Sender.SessionId is { } session && IsOrdinaryPublicChat(content))
         {
             var policyContext = new PublicChatPolicyContext(context.WorldId, context.Sender.Id, session,
@@ -118,11 +122,16 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
 
     public void ObserveAccepted(ChatMessageContext context, ChatPipelineResult result)
     {
-        if (Accepted is not { } handlers || !result.Allowed || result.PublicContent is not { } content ||
+        if (context.IsCommandMessage || !result.Allowed || result.PublicContent is not { } content ||
             context.Sender.WorldId != context.WorldId || context.Sender.SessionId is not { } sessionId ||
             !IsOrdinaryPublicChat(context.Content)) return;
+        logger?.Log(OperationsLogLevel.Information, "chat", $"{context.Sender.Name}: {content}", correlationId: sessionId.ToString());
+        if (Accepted is not { } handlers) return;
+        var delivered = result.Deliveries.Select(value => value.RecipientId).ToHashSet();
+        var recipients = context.Recipients.Where(p => p.WorldId == context.WorldId && p.SessionId.HasValue && delivered.Contains(p.Id))
+            .Select(p => new ChatRecipientSession(p.Id, p.SessionId!.Value)).ToArray();
         var observation = new PublicChatAcceptedObservation(context.WorldId, context.Sender.Id,
-            sessionId, content, result.Deliveries.Count, result.RequiresCustomDelivery);
+            sessionId, content, result.Deliveries.Count, result.RequiresCustomDelivery) { Recipients = Array.AsReadOnly(recipients) };
         foreach (Action<PublicChatAcceptedObservation> handler in handlers.GetInvocationList())
         {
             try { handler(observation); }
@@ -134,7 +143,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         !string.IsNullOrWhiteSpace(content) && content.AsSpan().TrimStart()[0] is not ('/' or '.');
 
     internal static bool IsValidReplacement(string content) =>
-        content.Length <= 1024 && IsOrdinaryPublicChat(content) && !content.Any(char.IsControl);
+        content is { Length: <= 1024 } && IsOrdinaryPublicChat(content) && !content.Any(char.IsControl);
 
     private static T[] Order<T>(IEnumerable<T> stages) => stages
         .Select((stage, index) => (Stage: stage, Index: index))

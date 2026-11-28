@@ -13,6 +13,7 @@ namespace Vega.PluginSdk;
 public interface IVegaPluginContext
 {
     IPluginCommands Commands { get; }
+    IPluginLocalization Localization => throw new NotSupportedException("Plugin localization is unavailable.");
 
     IPluginPlayers Players { get; }
 
@@ -34,6 +35,7 @@ public interface IVegaPluginContext
     IPluginData Data => throw new NotSupportedException("Plugin database storage is unavailable in this host.");
     IPluginNpcEconomy NpcEconomy => throw new NotSupportedException("Named NPC economy providers are unavailable in this host.");
     IPluginRest Rest => throw new NotSupportedException("Plugin REST operations are unavailable in this host.");
+    IPluginWindows Windows => throw new NotSupportedException("Operator windows are unavailable in this host.");
     IPluginCluster Cluster => throw new NotSupportedException("Plugin cluster notifications are unavailable in this host.");
 
     IPluginTasks Tasks { get; }

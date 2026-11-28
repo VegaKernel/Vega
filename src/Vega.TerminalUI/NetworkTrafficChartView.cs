@@ -1,9 +1,8 @@
 using System.Globalization;
 using System.Text;
-using Terminal.Gui.Drawing;
-using Terminal.Gui.ViewBase;
-using TuiAttribute = Terminal.Gui.Drawing.Attribute;
-using TuiColor = Terminal.Gui.Drawing.Color;
+using XenoAtom.Terminal.UI;
+using XenoAtom.Terminal.UI.Controls;
+using XenoAtom.Terminal.UI.Styling;
 
 namespace Vega.TerminalUI;
 
@@ -16,21 +15,23 @@ internal readonly record struct NetworkTrafficSample(
 /// The left scale belongs to inbound traffic and the right scale belongs to outbound traffic, so a quiet direction
 /// remains visible even when the opposite direction is orders of magnitude larger.
 /// </summary>
-internal sealed class NetworkTrafficChartView : View
+internal sealed class NetworkTrafficChartView
 {
     private const int AxisWidth = 8;
-    private static readonly TuiAttribute InboundAttribute = new(TuiColor.BrightCyan, TuiColor.Black);
-    private static readonly TuiAttribute OutboundAttribute = new(TuiColor.BrightYellow, TuiColor.Black);
-    private static readonly TuiAttribute OverlapAttribute = new(TuiColor.BrightYellow, TuiColor.BrightCyan);
-    private static readonly TuiAttribute GridAttribute = new(TuiColor.DarkGray, TuiColor.Black);
-
+    private static readonly Style InboundAttribute = Style.None.WithForeground(Color.Rgb(87, 223, 226));
+    private static readonly Style OutboundAttribute = Style.None.WithForeground(Color.Rgb(247, 223, 91));
+    private static readonly Style OverlapAttribute = OutboundAttribute.WithBackground(Color.Rgb(44, 125, 140));
+    private static readonly Style GridAttribute = Style.None.WithForeground(Color.Rgb(111, 167, 129));
+    private readonly State<int> revision = new(0);
+    internal Canvas View { get; }
+    internal NetworkTrafficChartView() => View = new Canvas(Draw);
     private NetworkTrafficSample[] samples = [];
     private double inboundScaleMaximum = 1d;
     private double outboundScaleMaximum = 1d;
 
     internal double InboundScaleMaximumForSmoke => inboundScaleMaximum;
     internal double OutboundScaleMaximumForSmoke => outboundScaleMaximum;
-    internal int PlotWidthForSmoke => Math.Max(0, Viewport.Width - AxisWidth * 2);
+    internal int PlotWidthForSmoke => Math.Max(0, View.Bounds.Width - AxisWidth * 2);
 
     internal void SetSamples(NetworkTrafficSample[] value)
     {
@@ -41,7 +42,7 @@ internal sealed class NetworkTrafficChartView : View
         samples = value;
         inboundScaleMaximum = CalculateScaleMaximum(value, static sample => sample.InboundPacketsPerSecond);
         outboundScaleMaximum = CalculateScaleMaximum(value, static sample => sample.OutboundPacketsPerSecond);
-        SetNeedsDraw();
+        revision.Value++;
     }
 
     internal (int InboundHeight, int OutboundHeight) GetBarHeightsForSmoke(int sampleIndex, int plotHeight)
@@ -55,22 +56,22 @@ internal sealed class NetworkTrafficChartView : View
             ScaleHeight(sample.OutboundPacketsPerSecond, outboundScaleMaximum, plotHeight));
     }
 
-    protected override bool OnDrawingContent(DrawContext? context)
+    private void Draw(CanvasContext context)
     {
-        base.OnDrawingContent(context);
+        _ = revision.Value;
 
-        int width = Viewport.Width;
-        int height = Viewport.Height;
+        int width = View.Bounds.Width;
+        int height = View.Bounds.Height;
         if (width <= AxisWidth * 2 || height <= 0)
-            return true;
+            return;
 
         int plotX = AxisWidth;
         int plotWidth = width - AxisWidth * 2;
         int rightAxisX = plotX + plotWidth;
 
-        DrawAxisLabels(height, rightAxisX);
+        DrawAxisLabels(context, height, rightAxisX);
         if (samples.Length == 0 || plotWidth <= 0)
-            return true;
+            return;
 
         for (int column = 0; column < plotWidth; column++)
         {
@@ -89,63 +90,56 @@ internal sealed class NetworkTrafficChartView : View
 
                 if (inbound && outbound)
                 {
-                    SetAttribute(OverlapAttribute);
-                    AddRune(plotX + column, row, new Rune('▒'));
+                    context.SetPixel(plotX + column, row, new Rune('▒'), OverlapAttribute);
                 }
                 else if (inbound)
                 {
-                    SetAttribute(InboundAttribute);
-                    AddRune(plotX + column, row, new Rune('█'));
+                    context.SetPixel(plotX + column, row, new Rune('█'), InboundAttribute);
                 }
                 else
                 {
-                    SetAttribute(OutboundAttribute);
-                    AddRune(plotX + column, row, new Rune('▓'));
+                    context.SetPixel(plotX + column, row, new Rune('▓'), OutboundAttribute);
                 }
             }
         }
 
-        return true;
+        return;
     }
 
-    private void DrawAxisLabels(int height, int rightAxisX)
+    private void DrawAxisLabels(CanvasContext context, int height, int rightAxisX)
     {
         int middleRow = (height - 1) / 2;
         int bottomRow = height - 1;
 
-        DrawLeftAxisRow(0, FormatScale(inboundScaleMaximum), "IN");
+        DrawLeftAxisRow(context, 0, FormatScale(inboundScaleMaximum), "IN");
         if (middleRow > 0 && middleRow < bottomRow)
-            DrawLeftAxisRow(middleRow, FormatScale(inboundScaleMaximum * 0.5d), null);
+            DrawLeftAxisRow(context, middleRow, FormatScale(inboundScaleMaximum * 0.5d), null);
         if (bottomRow > 0)
-            DrawLeftAxisRow(bottomRow, "0", null);
+            DrawLeftAxisRow(context, bottomRow, "0", null);
 
-        DrawRightAxisRow(rightAxisX, 0, FormatScale(outboundScaleMaximum), "OUT");
+        DrawRightAxisRow(context, rightAxisX, 0, FormatScale(outboundScaleMaximum), "OUT");
         if (middleRow > 0 && middleRow < bottomRow)
-            DrawRightAxisRow(rightAxisX, middleRow, FormatScale(outboundScaleMaximum * 0.5d), null);
+            DrawRightAxisRow(context, rightAxisX, middleRow, FormatScale(outboundScaleMaximum * 0.5d), null);
         if (bottomRow > 0)
-            DrawRightAxisRow(rightAxisX, bottomRow, "0", null);
+            DrawRightAxisRow(context, rightAxisX, bottomRow, "0", null);
     }
 
-    private void DrawLeftAxisRow(int row, string value, string? title)
+    private void DrawLeftAxisRow(CanvasContext context, int row, string value, string? title)
     {
-        SetAttribute(InboundAttribute);
         string label = title is null ? value : $"{title} {value}";
         if (label.Length > AxisWidth - 1)
             label = label[^Math.Min(label.Length, AxisWidth - 1)..];
-        AddStr(0, row, label.PadLeft(AxisWidth - 1));
-        SetAttribute(GridAttribute);
-        AddRune(AxisWidth - 1, row, new Rune('│'));
+        context.WriteText(0, row, label.PadLeft(AxisWidth - 1), InboundAttribute);
+        context.SetPixel(AxisWidth - 1, row, new Rune('│'), GridAttribute);
     }
 
-    private void DrawRightAxisRow(int x, int row, string value, string? title)
+    private void DrawRightAxisRow(CanvasContext context, int x, int row, string value, string? title)
     {
-        SetAttribute(GridAttribute);
-        AddRune(x, row, new Rune('│'));
-        SetAttribute(OutboundAttribute);
+        context.SetPixel(x, row, new Rune('│'), GridAttribute);
         string label = title is null ? value : $"{value} {title}";
         if (label.Length > AxisWidth - 1)
             label = label[..Math.Min(label.Length, AxisWidth - 1)];
-        AddStr(x + 1, row, label.PadRight(AxisWidth - 1));
+        context.WriteText(x + 1, row, label.PadRight(AxisWidth - 1), OutboundAttribute);
     }
 
     private static int MapSampleIndex(int column, int plotWidth, int sampleCount)

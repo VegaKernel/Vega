@@ -16,3 +16,7 @@ an independent package, replace this source snapshot with that pinned package.
 
 Vega-specific capture and scene projection live outside this project. Do not add
 native Terraria, Vega runtime, or plugin dependencies to the codec.
+
+V3 retains the v2 chest layout and adds entity kinds 9 (Dead Cells display jar,
+an item stack), 10 and 11 (kite and critter leash anchors, an Int32 item type).
+The writer selects v3 only when these records are present. The reader accepts all three versions.

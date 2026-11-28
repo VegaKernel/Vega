@@ -8,7 +8,7 @@ Select the operations mode with `--vega-ui`:
 
 ```text
 --vega-ui=auto       Use TUI for an interactive terminal, otherwise plain mode.
---vega-ui=tui        Request the Terminal.Gui dashboard.
+--vega-ui=tui        Request the XenoAtom.Terminal.UI dashboard.
 --vega-ui=plain      Keep normal console input/output for scripts and SSH.
 --vega-ui=headless   Start without an interactive UI or operations stdout sink.
 ```
@@ -17,17 +17,31 @@ The Vega option is removed before arguments are passed to Terraria. TUI initiali
 
 ## Dashboard
 
+Open **Configs → Edit configurations** (Alt+C, E) to edit JSON files. The tree groups server files under **Server** and SDK configurations from `config/plugins/<plugin>/` under **Plugins**. Select a file, then edit it in the right pane. **Save** checks JSON syntax and reports the line and byte position of an error. **Cancel edits** reloads the disk version. Saving updates the file. Apply it through the owning module's reload command or restart, according to that setting.
+
+The console keeps up to 2,000 lines. Command replies remain in the local console history. The structured file `logs/vega-operations.jsonl` includes native stdout and stderr during server startup and plain operation, accepted public chat, and the name and result of dispatched commands. Command arguments are omitted from completion records. Sandbox processes write under `logs/sandboxes/<world>/`.
+
+To move the primary TCP listener to a new port during a session, run
+`config port 7788` or open **Settings → Runtime settings → Apply port now**.
+Existing player connections continue on their accepted sockets. Vega binds
+the new port before closing the old listener and updates the return address
+used by running sandbox worlds. **Save for restart** stores the startup
+defaults in `config/server.json`. CLI and environment overrides take
+precedence at the next launch.
+
 The default desktop uses TerraRuntime's green terminal palette and three panels. The console takes the left 64% of the workspace, with log and chat selectors above the feed and the command line at the bottom. Network traffic occupies the top eight rows on the right. Worlds and connected players fill the remaining space below it.
 
 Press **F10** or click a heading to open the menu. **Details** focuses a panel and keeps it open on repeated selection. **Settings → Runtime settings** opens the listener and configuration dialog. **Actions** includes saving the world and creating a sandbox. **View** toggles panels, including performance, memory, modules, regions, moderation and chat. Use **View → Reset layout** or `:layout reset` to apply the default to an existing saved desktop.
 
-Vega samples telemetry every 250 ms by default, with at most one background capture in flight. The UI checks for input and command results on a separate 16 ms timer and draws up to 60 times per second. Hidden panels skip formatting their rows and logs.
+Under **Details**, select **NPCs**, **Projectiles**, **Dropped items** or **World** to inspect the local simulation. The selected page takes a game-thread snapshot up to once per second. Projectiles are grouped by type and owner, and dropped items by type. Type in **Filter** to narrow the rows. Use **Back** to return to the dashboard, or switch pages directly from **Details**. Plugins can add pages to this menu through the [operator window API](plugin-sdk.md#operator-windows).
+
+Vega samples telemetry every 250 ms by default, with at most one background capture in flight. The XenoAtom event loop handles keyboard and mouse input on the UI thread. A completed capture posts its snapshot to that loop and wakes it immediately. Hidden panels skip formatting their rows and logs.
 
 Use **Worlds / Players → + Sandbox → Browse** to select an existing `.wld`. After creation, close the dialog, right-click the sandbox row and choose **Start**. Once the sandbox is ready, drag a connected player onto its row. The transfer requires a trusted Dimensions connection. If the roster changes while the mouse is down, the drag retains the original player session.
 
 ### Window layout
 
-The desktop stays tiled: drag a shared border to grow one window while shrinking its adjacent window or windows, and drag a title over another tile to exchange their places. A rejected resize restores the prior geometry rather than overlapping panels; every tile keeps a usable minimum size. Double-click a title to maximize or restore that tile. The following local palette commands manage the desktop:
+The desktop stays tiled: drag a shared border to grow one window while shrinking its adjacent window or windows, and drag a title over another tile to exchange their places. A rejected resize restores the prior geometry rather than overlapping panels; every tile keeps a usable minimum size. Double-click a title to maximize or restore that tile. With a panel focused, Ctrl+F5 enters keyboard arrangement. Arrows swap neighbouring panels, Shift+arrows resize a shared edge, Enter accepts and Escape restores the previous layout. The following local palette commands manage the desktop:
 
 ```text
 :windows                 List available windows and visibility.
@@ -178,3 +192,17 @@ REST destruction rejects external worlds. The HTTP body, account
 passwords, ban identities and moderation reasons are not copied into the REST outcome log.
 
 `scripts/Measure-LiveVegaServer.ps1` samples readiness, actual connected-player count, p50/p95/p99 tick duration, GC/process/network counters and scheduler depth into a timestamped CSV through the local read API. Supply the read bearer token in `VEGA_REST_READ_TOKEN` in the measurement process. Its `-MinimumPlayers` gate fails qualification if any measured sample falls below the requested connected-player count; loopback transport peers alone do not count as in-game players.
+
+## NPC spawns and world events
+
+Set `defaultSpawnRate` (0–60000, default 600) and `defaultMaximumSpawns` (0–200, default 5) in `config/server.json`. Each world process applies both values when its world is ready. `/reload` rereads them. `/spawnrate` and `/maxspawns` display or change the live values. The argument `default` restores 600 or 5 for the current run. Save persistent choices in the configuration file. A lower spawn-rate denominator increases the frequency of native NPC spawn attempts. Set the maximum to zero to suppress ordinary spawns.
+
+`/worldevent fullmoon` starts a full-moon night. `/worldevent bloodmoon` toggles the blood moon. `/worldevent meteor` attempts native meteor placement and reports a refusal if Terraria cannot place one. The standalone shortcuts are `/fullmoon`, `/bloodmoon` and `/dropmeteor`. `/worldevent invasion frostmoon 5` starts a moon event at wave five. `/worldevent invasion` stops an active conventional invasion or the Old One's Army. A conventional invasion start follows Terraria's eligible-player requirement.
+
+## GeoIP in player inspection
+
+Place a MaxMind country database at `config/GeoIP/GeoLite2-Country.mmdb` and optionally an ASN database at
+`config/GeoIP/GeoLite2-ASN.mmdb`, relative to the server executable. Restart the process after installing
+or replacing the files. The server opens the available files using memory mapping. The `/ui <player>`
+command resolves the effective client address and includes the country and ASN when present. These fields
+follow the same permission check as the IP address. Lookup runs locally.

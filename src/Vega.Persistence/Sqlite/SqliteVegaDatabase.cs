@@ -47,6 +47,8 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
             connections.Open,
             async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false),
             EnsureReady);
+        identities.RegionGroupRenamed += ((RelationalRegionService)Regions).OnGroupRenamed;
+        identities.LeaseGroupRenamed += ((RelationalRoleLeaseService)RoleLeases).OnGroupRenamed;
         Playtime = new RelationalPlaytimeStore(
             async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false), EnsureReady);
         Homes = new RelationalHomeStore(async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false), EnsureReady);

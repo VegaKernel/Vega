@@ -1,0 +1,609 @@
+﻿Caller and path,Input,Vega reply excerpt,TShock 6.2.1 reply excerpt
+console.help,help setup,/setup | syntax: /setup <registered-account> | aliases: none | permissions: vega.accounts.manage / AuditPlayer has left.,/setup help: / Используется для аутентификации в качестве супер-администратора при первой настройке TShock. / Сохранение данных о мире... / AuditPlayer вышел.
+console.help,help user,/account | syntax: /account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration> | temp-clear <name> | temp-list | help | aliases: user | permissions: vega.accounts.manage,/user help: / Управляет аккаунтами пользователей.
+console.help,help login,Unknown or unavailable command: login.,/login help: / Выполняет вход в ваш аккаунт.
+console.help,help logout,Unknown or unavailable command: logout.,/logout help: / Выход из вашего текущего аккаунта.
+console.help,help password,Unknown or unavailable command: password.,/password help: / Изменяет пароль вашего аккаунта. / Подтверждение сохранения мира... / Резервное копирование файла мира... / Сохранение данных о мире...
+console.help,help register,Unknown or unavailable command: register.,/register help: / Зарегистрирует вашу учетную запись.
+console.help,help accountinfo,"/accountinfo | syntax: /accountinfo <account> | ai-id <account id> | aliases: ai, ai-id, accountinfo-id | permissions: vega.accounts.inspect or vega.accounts.manage or tshock.accountinfo.check",/accountinfo help: / Отображает информацию о пользователе.
+console.help,help ai,"/accountinfo | syntax: /accountinfo <account> | ai-id <account id> | aliases: ai, ai-id, accountinfo-id | permissions: vega.accounts.inspect or vega.accounts.manage or tshock.accountinfo.check",/accountinfo help: / Отображает информацию о пользователе. / Подтверждение сохранения мира... / Резервное копирование файла мира...
+console.help,help ban,"/ban | syntax: /ban <player> [reason] | ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason] | ban list | ban show|details <id> | ban del <id> | unban <id> | ban help|identifiers|examples | bt help|add|addip|addrange|delrange|listrange|info | aliases: unban, bantools, bantool, bt | permissions: vega.admin.ban or tshock.admin.ba...",/ban help: / Управляет заблокированными игроками.
+console.help,help broadcast,"/broadcast | syntax: /broadcast <message> | aliases: bc, say | permissions: vega.admin.broadcast",/broadcast help: / Объявляет сообщение на весь сервер.
+console.help,help bc,"/broadcast | syntax: /broadcast <message> | aliases: bc, say | permissions: vega.admin.broadcast",/broadcast help: / Объявляет сообщение на весь сервер.
+console.help,help say,"/broadcast | syntax: /broadcast <message> | aliases: bc, say | permissions: vega.admin.broadcast",/broadcast help: / Объявляет сообщение на весь сервер.
+console.help,help displaylogs,/displaylogs | syntax: /displaylogs [count:1..20] [information|warning|error|critical] | aliases: none | permissions: vega.operations.logs,/displaylogs help: / Включает или отключает отображение логов сервера.
+console.help,help group,/group | syntax: /group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none] | aliases: groups | permi...,/group help: / Управляет группами.
+console.help,help itemban,/itemban | syntax: /<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help | aliases: none | permissions: vega.restrictions.manage,/itemban help: / Управляет заблокированными предметами.
+console.help,help projban,/projban | syntax: /<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help | aliases: none | permissions: vega.restrictions.manage,/projban help: / Управляет заблокированными снарядами.
+console.help,help tileban,/tileban | syntax: /<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help | aliases: none | permissions: vega.restrictions.manage,/tileban help: / Управляет заблокированными блоками.
+console.help,help region,/region | syntax: /region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remo...,/region help: / Управляет регионами.
+console.help,help kick,/kick | syntax: /kick <player> [reason] | aliases: none | permissions: vega.admin.kick,/kick help: / Удаляет игрока с сервера.
+console.help,help mute,/mute | syntax: /mute <online-player> <duration> [reason] | mute add <player/account> [time] [reason] | mute del <player/account> | mute add <name|account> <value> <duration> [reason] | mute list [page] | mute show <id> | unmute <id> | aliases: unmute | permissions: vega.admin.mute or extendedbans.mute,/mute help: / Не позволяет игроку разговаривать.
+console.help,help unmute,/mute | syntax: /mute <online-player> <duration> [reason] | mute add <player/account> [time] [reason] | mute del <player/account> | mute add <name|account> <value> <duration> [reason] | mute list [page] | mute show <id> | unmute <id> | aliases: unmute | permissions: vega.admin.mute or extendedbans.mute,/mute help: / Не позволяет игроку разговаривать.
+console.help,help overridessc,/overridessc | syntax: /overridessc <authenticated-player> | aliases: ossc | permissions: vega.ssc.override or tshock.admin.savessi,/overridessc help: / Временно переопределяет серверные данные персонажа для игрока.
+console.help,help ossc,/overridessc | syntax: /overridessc <authenticated-player> | aliases: ossc | permissions: vega.ssc.override or tshock.admin.savessi,/overridessc help: / Временно переопределяет серверные данные персонажа для игрока.
+console.help,help savessc,/savessc | syntax: /savessc | aliases: none | permissions: vega.ssc.save or tshock.admin.savessi,/savessc help: / Сохраняет серверные данные персонажей (SSC) всех игроков.
+console.help,help uploadssc,/uploadssc | syntax: /uploadssc [player] | aliases: none | permissions: vega.ssc.upload or tshock.ssc.upload,/uploadssc help: / Загружает локальные данные персонажа на сервер (SSC).
+console.help,help tempgroup,"/tempgroup | syntax: /tempgroup add <account name/id> <group> [duration] | tempgroup del <account> | tempgroup info <account> | tempgroup list [page] | tempgroup help | aliases: tempg, tg | permissions: vega.accounts.manage or tshock.admin.tempgroup",/tempgroup help: / Временно устанавливает группу указанному игроку.
+console.help,help su,Unknown or unavailable command: su.,/su help: / Временно повышает вас до супер администратора.
+console.help,help sudo,Unknown or unavailable command: sudo.,/sudo help: / Выполняет команду как супер админ.
+console.help,help userinfo,/userinfo | syntax: /userinfo <player> | aliases: ui | permissions: vega.players.inspect or tshock.admin.userinfo,/userinfo help: / Отображает информацию об игроке.
+console.help,help ui,/userinfo | syntax: /userinfo <player> | aliases: ui | permissions: vega.players.inspect or tshock.admin.userinfo,/userinfo help: / Отображает информацию об игроке.
+console.help,help annoy,/annoy | syntax: /annoy <player> <seconds:1..30> | aliases: none | permissions: vega.players.annoy,/annoy help: / Раздражает игрока на указанное время.
+console.help,help rocket,/rocket | syntax: /rocket <player> | aliases: none | permissions: vega.players.rocket,/rocket help: / Запускает игрока вверх (SSC должен быть включен).
+console.help,help firework,/firework | syntax: /firework <player> [red|green|blue|yellow|star|spiral|rings|flower] | aliases: none | permissions: vega.players.firework,/firework help: / Создает фейерверк около игрока.
+console.help,help checkupdates,/checkupdates | syntax: /checkupdates | aliases: none | permissions: vega.cfg.maintenance,/checkupdates help: / Проверяет наличие обновлений TShock.
+console.help,help off,"/shutdown | syntax: /shutdown [reason] | aliases: stop, off, exit | permissions: vega.cfg.maintenance","/off help: / Выключает сервер, сохраняя мир."
+console.help,help exit,"/shutdown | syntax: /shutdown [reason] | aliases: stop, off, exit | permissions: vega.cfg.maintenance","/off help: / Выключает сервер, сохраняя мир."
+console.help,help stop,"/shutdown | syntax: /shutdown [reason] | aliases: stop, off, exit | permissions: vega.cfg.maintenance","/off help: / Выключает сервер, сохраняя мир."
+console.help,help off-nosave,"/off-nosave | syntax: /off-nosave [reason] | aliases: exit-nosave, stop-nosave | permissions: vega.cfg.maintenance.nosave",/off-nosave help: / Выключает сервер без сохранения.
+console.help,help exit-nosave,"/off-nosave | syntax: /off-nosave [reason] | aliases: exit-nosave, stop-nosave | permissions: vega.cfg.maintenance.nosave",/off-nosave help: / Выключает сервер без сохранения.
+console.help,help stop-nosave,"/off-nosave | syntax: /off-nosave [reason] | aliases: exit-nosave, stop-nosave | permissions: vega.cfg.maintenance.nosave",/off-nosave help: / Выключает сервер без сохранения.
+console.help,help reload,/reload | syntax: /reload | aliases: none | permissions: vega.config.manage,/reload help: / Перезагружает файл конфигурации сервера.
+console.help,help serverpassword,/serverpassword | syntax: /serverpassword <password> | serverpassword clear | serverpassword set <password> | aliases: none | permissions: vega.cfg.password,/serverpassword help: / Изменяет пароль сервера.
+console.help,help version,/version | syntax: /version | aliases: none | permissions: vega.cfg.maintenance or tshock.cfg.maintenance,/version help: / Показывает версию TShock.
+console.help,help whitelist,/whitelist | syntax: /whitelist list [page] | on | off | add <ip|cidr> | del <ip|cidr> | aliases: none | permissions: vega.admin.whitelist,/whitelist help: / Управляет белым списком сервера.
+console.help,help give,/give | syntax: /give <item> <player> [stack] [prefix-id|name] | aliases: g | permissions: vega.items.give or tshock.item.give,/give help: / Даёт другому игроку предмет.
+console.help,help g,/give | syntax: /give <item> <player> [stack] [prefix-id|name] | aliases: g | permissions: vega.items.give or tshock.item.give,/give help: / Даёт другому игроку предмет.
+console.help,help item,Unknown or unavailable command: item.,/item help: / Дает вам предмет.
+console.help,help i,Unknown or unavailable command: i.,/item help: / Дает вам предмет.
+console.help,help butcher,/butcher | syntax: /butcher [npc-id|name] | aliases: none | permissions: vega.world.butcher,/butcher help: / Убивает враждебных НПС или НПС определенного типа.
+console.help,help renamenpc,/renamenpc | syntax: /renamenpc <npc-id|name> <new name> | aliases: none | permissions: vega.world.renamenpc,/renamenpc help: / Переименовывает НИПа.
+console.help,help maxspawns,/maxspawns | syntax: /maxspawns [default|0..200] | aliases: none | permissions: vega.world.maxspawns or tshock.npc.maxspawns,/maxspawns help: / Устанавливает максимальное количество мобов.
+console.help,help spawnboss,Unknown or unavailable command: spawnboss.,/spawnboss help: / Призывает рядом с вами боссов.
+console.help,help sb,Unknown or unavailable command: sb.,/spawnboss help: / Призывает рядом с вами боссов.
+console.help,help spawnmob,Unknown or unavailable command: spawnmob.,/spawnmob help: / Spawns a number of mobs around you.
+console.help,help sm,Unknown or unavailable command: sm.,/spawnmob help: / Spawns a number of mobs around you.
+console.help,help spawnrate,/spawnrate | syntax: /spawnrate [default|0..60000] | aliases: none | permissions: vega.world.spawnrate or tshock.npc.spawnrate,/spawnrate help: / Устанавливает частоту появления мобов.
+console.help,help clearangler,/clearangler | syntax: /clearangler [player-name] | aliases: none | permissions: vega.world.clearangler,"/clearangler help: / Сбрасывает список пользователей, выполнивших текущий квест рыбака."
+console.help,help home,Unknown or unavailable command: home.,/home help: / Отправляет вас в точку спавна.
+console.help,help spawn,Unknown or unavailable command: spawn.,/spawn help: / Отправляет вас в точку спавна.
+console.help,help tp,Unknown or unavailable command: tp.,/tp help: / Телепортирует игрока к другому игроку.
+console.help,help tphere,Unknown or unavailable command: tphere.,/tphere help: / Телепортирует игрока к себе.
+console.help,help tpnpc,Unknown or unavailable command: tpnpc.,/tpnpc help: / Телепортирует вас к НИПу.
+console.help,help tppos,Unknown or unavailable command: tppos.,/tppos help: / Телепортирует вас к координатам тайла.
+console.help,help pos,Unknown or unavailable command: pos.,/pos help: / Возвращает текущую или указанную пользователем позицию.
+console.help,help tpallow,Unknown or unavailable command: tpallow.,/tpallow help: / Разрешает или запрещает другим телепортировать вас.
+console.help,help worldmode,/worldmode | syntax: /worldmode [normal|expert|master] | aliases: gamemode | permissions: vega.world.mode,/worldmode help: / Изменяет режим мира.
+console.help,help gamemode,/worldmode | syntax: /worldmode [normal|expert|master] | aliases: gamemode | permissions: vega.world.mode,/worldmode help: / Изменяет режим мира.
+console.help,help antibuild,/antibuild | syntax: /antibuild [on|off|status] | aliases: none | permissions: vega.world.antibuild or tshock.admin.antibuild,/antibuild help: / Переключает глобальный режим защиты от строительства.
+console.help,help grow,/grow | syntax: /grow <tree-type> [tile-x tile-y (console)] | grow help | aliases: none | permissions: vega.world.grow,/grow help: / Выращивает растения под вами.
+console.help,help forcehalloween,/forcehalloween | syntax: /forcehalloween [on|off|status] | aliases: none | permissions: vega.world.forcehalloween,"/forcehalloween help: / Включает режим Хэллоуин (Мешки с добром, тыквы и т.д.)."
+console.help,help forcexmas,/forcexmas | syntax: /forcexmas [on|off|status] | aliases: none | permissions: vega.world.forcexmas,"/forcexmas help: / Включает режим Рождество (Подарки, Санта и т.д.)."
+console.help,help worldevent,/worldevent | syntax: /worldevent <meteor|fullmoon|bloodmoon|eclipse|sandstorm|lanternsnight|meteorshower> [on|off] | worldevent rain [slime|coin] | worldevent invasion [type] [wave] | aliases: none | permissions: vega.world.events or tshock.world.events,/worldevent help: / Позволяет запускать и останавливать различные события мира.
+console.help,help hardmode,/hardmode | syntax: /hardmode [status|start confirm] | aliases: none | permissions: vega.world.hardmode,/hardmode help: / Включает хардмод в мире.
+console.help,help evil,/evil | syntax: /evil [crimson|corruption] | aliases: none | permissions: vega.world.evil,/evil help: / Switches the world's evil.
+console.help,help protectspawn,/protectspawn | syntax: /protectspawn [on|off|status|radius <1..500>] | aliases: none | permissions: vega.world.protectspawn or tshock.world.editspawn,/protectspawn help: / Переключает режим защиты спавна.
+console.help,help save,/save | syntax: /save | aliases: none | permissions: vega.cfg.maintenance,/save help: / Сохраняет файл мира.
+console.help,help setspawn,/setspawn | syntax: /setspawn [tile-x tile-y] | aliases: none | permissions: vega.world.setspawn,/setspawn help: / Устанавливает точку спавна на вашу текущую позицию.
+console.help,help setdungeon,/setdungeon | syntax: /setdungeon [tile-x tile-y] | aliases: none | permissions: vega.world.setdungeon,/setdungeon help: / Устанавливает точку входа в данж на вашу текущую позицию.
+console.help,help settle,/settle | syntax: /settle | aliases: none | permissions: vega.world.settle,/settle help: / Принудительно обновляет все жидкости.
+console.help,help time,/time | syntax: /time [day|noon|night|midnight|HH:mm] | aliases: none | permissions: vega.world.time,/time help: / Устанавливает время мира.
+console.help,help wind,/wind | syntax: /wind <mph> | aliases: none | permissions: vega.world.wind,/wind help: / Изменяет скорость ветра.
+console.help,help worldinfo,/worldinfo | syntax: /worldinfo | aliases: none | permissions: vega.world.info,/worldinfo help: / Отображает информацию о текущем мире.
+console.help,help buff,Unknown or unavailable command: buff.,/buff help: / Дает вам бафф или дебафф на протяжении определенного промежутка времени. Установка времени -1 сделает его на 415 дней.
+console.help,help clear,/clear | syntax: /clear <item|projectile|npc> [all] | aliases: none | permissions: vega.world.clear,/clear help: / Удаляет выброшенные предметы или снаряды.
+console.help,help gbuff,/gbuff | syntax: /gbuff <player> <buff> [seconds] | aliases: buffplayer | permissions: vega.players.buff.others,/gbuff help: / Накладывает на игрока бафф или дебафф на определенный промежуток времени. Указав значение -1 время его действия будет установлено на 415 дней.
+console.help,help buffplayer,/gbuff | syntax: /gbuff <player> <buff> [seconds] | aliases: buffplayer | permissions: vega.players.buff.others,/gbuff help: / Накладывает на игрока бафф или дебафф на определенный промежуток времени. Указав значение -1 время его действия будет установлено на 415 дней.
+console.help,help godmode,/godmode | syntax: /godmode [player] [on|off] | aliases: god | permissions: vega.players.godmode,/godmode help: / Переключает режим бессмертия игрока.
+console.help,help god,/godmode | syntax: /godmode [player] [on|off] | aliases: god | permissions: vega.players.godmode,/godmode help: / Переключает режим бессмертия игрока.
+console.help,help heal,/heal | syntax: /heal [player] [amount] | aliases: none | permissions: vega.players.heal,/heal help: / Восполняет здоровье и ману игрока.
+console.help,help kill,/kill | syntax: /kill <player> | aliases: slay | permissions: vega.players.kill,/kill help: / Убивает указанного игрока.
+console.help,help slay,/kill | syntax: /kill <player> | aliases: slay | permissions: vega.players.kill,/kill help: / Убивает указанного игрока.
+console.help,help me,/me | syntax: /me <action> | aliases: none | permissions: tshock.thirdperson or vega.chat.me,/me help: / Отправляет сообщение от третьего лица в общий чат.
+console.help,help party,Unknown or unavailable command: party.,/party help: / Отправляет сообщение всем в вашей команде.
+console.help,help p,Unknown or unavailable command: p.,/party help: / Отправляет сообщение всем в вашей команде.
+console.help,help reply,/reply | syntax: /reply <message> | aliases: r | permissions: tshock.whisper or vega.chat.whisper,"/reply help: / Отвечает на личное сообщение, отправленное вам."
+console.help,help r,/reply | syntax: /reply <message> | aliases: r | permissions: tshock.whisper or vega.chat.whisper,"/reply help: / Отвечает на личное сообщение, отправленное вам."
+console.help,help rest,/rest | syntax: /rest status | listusers | destroytokens | aliases: none | permissions: vega.operations.rest.manage,/rest help: / Управляет REST API.
+console.help,help slap,/slap | syntax: /slap <player> [damage:0..32767] | aliases: none | permissions: vega.players.slap,/slap help: / Наносит игроку урон.
+console.help,help serverinfo,/serverinfo | syntax: /serverinfo | aliases: none | permissions: vega.info,/serverinfo help: / Показывает информацию о сервере.
+console.help,help warp,/warp | syntax: /warp <name> | list [page] | add <name> | del <name> | hide <name> <true|false> | send <player> <name> | aliases: none | permissions: vega.navigation.warp or tshock.warp,/warp help: / Телепортирует вас в точку варпа или управляет варпами.
+console.help,help whisper,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+console.help,help w,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+console.help,help tell,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+console.help,help pm,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+console.help,help dm,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+console.help,help wallow,Unknown or unavailable command: wallow.,/wallow help: / Отключает или включает обмен личными сообщениями.
+console.help,help wa,Unknown or unavailable command: wa.,/wallow help: / Отключает или включает обмен личными сообщениями.
+console.help,help dump-reference-data,/dump-reference-data | syntax: /dump-reference-data [item|npc|buff|projectile|tile|all] | aliases: none | permissions: vega.world.reference,/dump-reference-data help: / Создает ссылочные таблицы для типов данных Terraria и TShock разрешения в папку с сервером.
+console.help,help sync,/sync | syntax: /sync [radius:1..16] | sync <player> [radius] | aliases: none | permissions: vega.world.sync,/sync help: / Отправляет игроку все данные о блоках с сервера для повторной синхронизации с реальным состоянием мира.
+console.help,help respawn,/respawn | syntax: /respawn [player] | aliases: none | permissions: vega.players.respawn,/respawn help: / Возрождает вас или указанного игрока.
+console.help,help aliases,/aliases | syntax: /aliases | aliases: none | permissions: vega.commands.aliases,/aliases help: / Отображает сокращения команды.
+console.help,help help,/help | syntax: /help [command or page] | aliases: commands | permissions: vega.commands.help,/help help: / Показывает список команд или предоставляет помощь по ним.
+console.help,help motd,/motd | syntax: /motd | aliases: none | permissions: vega.commands.motd,/motd help: / Показывает сообщение дня.
+console.help,help playing,"/playing | syntax: /playing [-i] [page] | aliases: online, who | permissions: vega.commands.playing",/playing help: / Отображает игроков в сети.
+console.help,help online,"/playing | syntax: /playing [-i] [page] | aliases: online, who | permissions: vega.commands.playing",/playing help: / Отображает игроков в сети.
+console.help,help who,"/playing | syntax: /playing [-i] [page] | aliases: online, who | permissions: vega.commands.playing",/playing help: / Отображает игроков в сети.
+console.help,help rules,/rules | syntax: /rules | aliases: none | permissions: vega.commands.rules,/rules help: / Показывает правила сервера.
+console.help,help death,Unknown or unavailable command: death.,/death help: / Shows your number of deaths.
+console.help,help pvpdeath,Unknown or unavailable command: pvpdeath.,/pvpdeath help: / Shows your number of PVP deaths.
+console.help,help alldeath,/alldeath | syntax: /alldeath [page] | aliases: none | permissions: vega.players.deaths.others,/alldeath help: / Shows the number of deaths for all online players.
+console.help,help allpvpdeath,/allpvpdeath | syntax: /allpvpdeath [page] | aliases: none | permissions: vega.players.deaths.others,/allpvpdeath help: / Shows the number of PVP deaths for all online players.
+console.help,help bossdamage,/bossdamage | syntax: /bossdamage [page] | aliases: none | permissions: vega.commands.bossdamage,/bossdamage help: / Shows recent boss kill contribution.
+console.invoke,setup,"After registering in game, use setup <account> in the server console to grant superadmin.",Эту команду можно выполнять только в игре.
+console.invoke,user,Usage: account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration: 30m|2h|7d> | temp-clear <name> | temp-list | help.,Неверный синтаксис пользователя. Попробуйте /user help.
+console.invoke,login,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,logout,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,password,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,register,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,accountinfo,Vega command failed: command.accountinfo.usage,Неверный синтаксис. Правильный синтаксис:  /accountinfo <username>.
+console.invoke,ban,Usage: ban <player> [reason] | ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason] | ban list | ban show <id> | unban <id>.,"TShock Ban Help / Available Ban commands: / ban add <Target> [Flags] / ban del <Ban ID> / ban list / ban details <Ban ID> / Quick usage: ban add Server ""Griefing"" / For more info, use ban help command or ban help examples"
+console.invoke,broadcast,Vega command failed: broadcast.usage,
+console.invoke,displaylogs,"[16:40:17 Information] network: Ordered producer-owned packet batching enabled with deferred wake. / [16:40:17 Information] lifecycle: Vega RuntimeReady         1442,5 ms (+839,3 ms) / [16:40:17 Warning] lifecycle: Vega startup budget warning: bootstrap took 839,3 ms (> 100 ms). / [16:40:17 Information] lifecycle: Vega ModulesRegistered    1442,7 m...",Отображение логов выключено.
+console.invoke,group,Group Sub-Commands (1/3): / help [page] / list [page] / show <name> / listperm <name> [page] / Type /group help 2 for more.,"Подкоманды группы (1/3): / add <name> <permissions...> - Создает новую группу. / addperm <group> <permissions...> - Добавляет права группе. / color <group> <rrr,ggg,bbb> - Меняет цвет чата для группы. / rename <group> <new name> - Меняет название группы. / Type /group help 2 for more sub-commands."
+console.invoke,itemban,Item restrictions (1/1):,Item Ban Sub-Commands (1/2): / add <item> - Добавляет предмет в список запрещенных. / allow <item> <group> - Разрешает группе использовать предмет. / del <item> - Снимает блокировку с предмета. / disallow <item> <group> - Запрещает группе использовать предмет. / Type /itemban help 2 for more sub-commands.
+console.invoke,projban,Projectile restrictions (1/1):,Projectile Ban Sub-Commands (1/2): / add <projectile ID> - Блокирует снаряд. / allow <projectile ID> <group> - Позволяет группе использовать снаряд. / del <projectile ID> - Снимает блокировку со снаряда. / disallow <projectile ID> <group> - Запрещает группе использовать снаряд. / Type /projban help 2 for more sub-commands.
+console.invoke,tileban,Tile restrictions (1/1):,Tile Ban Sub-Commands (1/2): / add <tile ID> - Блокирует блок. / allow <tile ID> <group> - Позволяет группе использовать блок. / del <tile ID> - Снимает блокировку с блока. / disallow <tile ID> <group> - Запрещает группе устанавливать блок. / Type /tileban help 2 for more sub-commands.
+console.invoke,region,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Available Region Sub-Commands (1/4): / set <1/2> - Sets the temporary region points. / clear - очищает временные точки региона. / define <name> - Defines the region with the given name. / delete <name> - Deletes the given region. / Type /region 2 for more sub-commands.
+console.invoke,kick,Usage: kick <player> [reason].,Неверный синтаксис. Правильный синтаксис: /kick <player> [reason].
+console.invoke,mute,Usage: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <id>.,"Синтаксис Mute / mute <player> [reason] / Example usage: mute ""Server"" ""No swearing on my Christian server"" / To mute a player without broadcasting to chat, use the command with . instead of /"
+console.invoke,overridessc,Vega command failed: ssc.override_usage,SSC (серверные персонажи) отключен.
+console.invoke,savessc,Saved 0 authenticated characters.,
+console.invoke,uploadssc,Usage: /uploadssc [player],"Выбранный пользователь не может иметь свои данные, потому что он не является игроком. / Применение: /uploadssc [имя игрока]."
+console.invoke,tempgroup,Vega command failed: command.tempgroup.usage,Неправильный синтаксис. / Применение: /tempgroup <имя пользователя> <название группы> [время]
+console.invoke,su,This command cannot be executed from the server console.,Ваш аккаунт был повышен до супер-администратора на 10 минут.
+console.invoke,sudo,This command cannot be executed from the server console.,Применение: /sudo [команда]. / Например: /sudo /ban add particles 2d Hacking.
+console.invoke,userinfo,Invalid syntax. Proper syntax: /userinfo <player>.,Неверный синтаксис. Правильный синтаксис: /userinfo <player>.
+console.invoke,annoy,Vega command failed: annoy.usage,Синтаксис Annoy / annoy <player> <seconds> / Example usage: annoy <Server> <10> / You can use . instead of / to annoy a player silently.
+console.invoke,rocket,Vega command failed: rocket.usage,Синтаксис Rocket / rocket <player> / Example usage: rocket Server / You can use . instead of / to rocket a player silently.
+console.invoke,firework,Vega command failed: firework.usage,Синтаксис Firework / firework <player> [R|G|B|Y] / Example usage: firework Server R / You can use . instead of / to launch a firework silently.
+console.invoke,checkupdates,,"Проверка обновлений добавлена в очередь. Если обновление доступно, вы будете уведомлены в ближайшее время."
+console.invoke,reload,"NPC spawn rate 600, maximum spawns 5. / shared admission.Whitelist: reloaded. / admission.Restrictions: file absent; current policy retained. / build-protection: file absent; current policy retained. / Startup settings take effect after restart. Use config port for a live listener change.","Port overridden by startup argument. Set to 59412 / Конфигурация, права доступа и регионы полностью перезагружены. Некоторые изменения могут потребовать перезапуска сервера."
+console.invoke,serverpassword,Vega command failed: command.serverpassword.usage,"Неверный синтаксис. Правильный синтаксис: /serverpassword ""<new password>""."
+console.invoke,version,Vega 1.0.0+dd3e4e68d602426ec6c0fa94a2f0006ba4fb1050 | patched Terraria 1.4.6.1.,TShock: 6.2.1.0 Profoundly Collaborative (3.11).
+console.invoke,whitelist,Whitelist enabled=False; page 1/1:,Invalid Whitelist syntax. Usage: /whitelist <ip[/range]>
+console.invoke,give,Usage: give <item> <player> [stack] [prefix-id|name].,Invalid syntax. Proper syntax: /give <item type/id> <player> [item amount] [prefix id/name]
+console.invoke,item,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,butcher,Defeated 0 NPCs.,
+console.invoke,renamenpc,Vega command failed: renamenpc.usage,"Invalid syntax. Proper syntax: /renameNPC <guide, nurse, etc.> <newname>"
+console.invoke,maxspawns,maxspawns: 5.,Текущее максимальное количество спавнов: 5.
+console.invoke,spawnboss,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,spawnmob,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,spawnrate,spawnrate: 600.,Текущая частота появления мобов: 600.
+console.invoke,clearangler,Today's angler completion list has been cleared. / Unable to check for updates.,Данные всех игроков о выполнении текущего квеста рыбака были обнулены.
+console.invoke,home,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,spawn,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,tp,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,tphere,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,tpnpc,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,tppos,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,pos,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,tpallow,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,worldmode,World mode: normal.,"Неверный синтаксис. Правильный синтаксис: /worldmode <mode>. / Доступные режимы мира: normal, expert, master, journey, creative"
+console.invoke,antibuild,Global build protection: True.,
+console.invoke,grow,"Native growth on compatible existing ground: basic, boreal, mahogany, sakura, willow, shadewood, ebonwood, pearlwood, palm, hallowpalm, crimsonpalm, corruptpalm, topaz, amethyst, sapphire, emerald, ruby, diamond, amber, mushroom, cactus, herb. Console: grow <type> <tile-x> <tile-y>.",Эту команду можно выполнять только в игре.
+console.invoke,forcehalloween,Halloween forced override: True.,
+console.invoke,forcexmas,Christmas forced override: True.,
+console.invoke,worldevent,Usage: worldevent <meteor|fullmoon|bloodmoon|eclipse|sandstorm|lanternsnight|meteorshower> [on|off] | worldevent rain [slime|coin] | worldevent invasion [type] [wave].,"Неверный синтаксис. Правильный синтаксис: /worldevent <event type>. / Допустимые типы событий: meteor, fullmoon, bloodmoon, eclipse, invasion, sandstorm, rain, lanternsnight, meteorshower. / Если вы хотите вызвать вторжение, допустимые типы вторжений: goblins, snowmen, pirates, pumpkinmoon, frostmoon, martians."
+console.invoke,hardmode,Hardmode: False.,Режим Hardmode включен.
+console.invoke,evil,World evil is now corruption. Existing tiles are unchanged.,World evil switched to crimson.
+console.invoke,protectspawn,"Spawn protection: True, radius 20 tiles.",
+console.invoke,save,Saving world data: 4% / Saving world data: 32% / Saving world data: 34% / Saving world data: 73% / Saving world data: 100%,Загружаем мир...
+console.invoke,setspawn,Backing up world file / Vega command failed: world.point_usage,Эту команду можно выполнять только в игре.
+console.invoke,setdungeon,World save completed. / Vega command failed: world.point_usage,Эту команду можно выполнять только в игре.
+console.invoke,settle,Forcing water to settle. / Native liquid settling started.,Принудительно финализирует положение воды. / Перезагрузка жидкостей.
+console.invoke,time,World time: 08:57.,Текущее время 19:34.
+console.invoke,wind,Usage: wind <speed between -40 and 40 mph>.,Invalid syntax. Proper syntax: /wind <speed in mph>.
+console.invoke,worldinfo,"World: Small | context: primary | file identity: <uuid> / Size: 4200x1200; spawn: (2097, 291) / Seed: 1; mode: 0; hardmode: False",Информация о текущем мире / Название: Неисследованный валун фей / Размер: 6400x1800 / ID: 863932350 / Сид: 177607691 / Режим: 0 / Путь: <path>
+console.invoke,buff,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,clear,Vega command failed: clear.usage,"Синтаксис Clear / clear <item|npc|projectile> [radius] / Example usage: clear i 10000 / Example usage: clear item 10000 / If you do not specify a radius, it will use a default radius of 50 around your character. / You can use . instead of / to execute this command silently."
+console.invoke,gbuff,Vega command failed: buff.usage,"Синтаксис и пример Gbuff / gbuff <player> <buff name|ID> [seconds] / Example usage: gbuff Server regen -1 / To buff a player without them knowing, use . instead of /"
+console.invoke,godmode,Vega command failed: godmode.player_not_unique,You can't god mode a non player!
+console.invoke,heal,Vega command failed: heal.player_not_unique,"Синтаксис и пример Heal / heal <player> [amount] / Example usage: heal Server 100 / If no amount is specified, it will default to healing the target player by their max HP. / To execute this command silently, use . instead of /"
+console.invoke,kill,Vega command failed: kill.usage,Синтаксис и пример Kill / kill <player> / Example usage: kill Server / You can use . instead of / to execute this command silently.
+console.invoke,me,Vega command failed: chat.usage,Invalid syntax. Proper syntax: /me <text>
+console.invoke,party,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,reply,You can use /w to whisper to other players. / You haven't previously received any whispers.,You haven't previously received any whispers. / You can use /w to whisper to other players.
+console.invoke,rest,Loopback REST listening=False; port=0; active tokens=0.,Доступные суб-команды REST: / listusers - Список всех пользователей REST и их текущих активных токенов. / destroytokens - Удаляет все токены REST.
+console.invoke,slap,Vega command failed: slap.usage,Неверный синтаксис. Правильный синтаксис: /slap <player> [damage].
+console.invoke,serverinfo,"Working set: 632,664,064 bytes / Virtual memory: 2,342,427,459,584 bytes / Processor time: 00:00:25.1718750 / Operating system: Microsoft Windows NT 10.0.19045.0 / Processor count: 32 / Machine name: DESKTOP-N4HER48",Используется памяти: 523964416 / Выделено памяти: 2481157193728 / Общее время работы процессора: 00:00:29.6562500 / Операционная система: Microsoft Windows NT 10.0.19045.0 / Количество процессов: 32 / Название машины: DESKTOP-N4HER48
+console.invoke,warp,Usage: warp <name> | list | add | del | hide | send.,"Неверный синтаксис. Правильный синтаксис: /warp [command] [arguments]. / Команды: add, del, hide, list, send, [warpname]. / Аргументы: add [название варпа], del [название варпа], list [page]. / Аргументы: send [player] [название варпа], hide [варп] true/false. / Например: /warp add foobar, /warp hide foobar true, /warp foobar."
+console.invoke,whisper,Whisper Syntax: /whisper <player> <message>,"Синтаксис Whisper / whisper <player> <message> / Example usage: w Server We're no strangers to love, you know the rules, and so do I."
+console.invoke,wallow,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,dump-reference-data,Exported 9184 IDs to reference/all.json.,Your reference dumps have been created in the server folder.
+console.invoke,sync,Vega command failed: sync.player_not_unique,Sync'd!
+console.invoke,respawn,Vega command failed: respawn.player_not_unique,You can't respawn the server console!
+console.invoke,aliases,"Aliases: accountinfo-id -> accountinfo, ai -> accountinfo, ai-id -> accountinfo, backupnow -> backup, bantool -> ban, bantools -> ban, bc -> broadcast, bt -> ban, buffplayer -> gbuff, chestregen -> chestpolicy, cleanworld -> worldclean, commands -> help, configuration -> config, dm -> whisper, exit -> shutdown, exit-nosave -> off-nosave, g -> give,...",Invalid syntax. Proper syntax: /aliases <command or alias>
+console.invoke,help,"Commands (1/4): / /account, /accountinfo, /aliases, /alldeath, /allpvpdeath, /annoy, /antibuild / /auditcommands, /backup, /ban, /bloodmoon, /bossdamage, /broadcast, /butcher / /checkupdates, /chestpolicy, /clear, /clearangler, /config, /displaylogs / /dropmeteor, /dump-reference-data, /evil, /fake, /firework, /forcehalloween / Type /help 2 for mor...","Команды (1/4): / /setup, /user, /login, /logout, /password, /register, /accountinfo, /ban, / /broadcast, /displaylogs, /group, /itemban, /projban, /tileban, /region, / /kick, /mute, /overridessc, /savessc, /uploadssc, /tempgroup, /su, /sudo, / /userinfo, /annoy, /rocket, /firework, /checkupdates, /off, /off-nosave, / Type /help 2 for more."
+console.invoke,motd,No motd text has been configured.,Welcome to Неисследованный валун фей on TShock for Terraria. / Online players (0/8): [c/FFFF00:] / Type /help for a list of commands.
+console.invoke,playing,There are currently no players online.,There are currently no players online.
+console.invoke,rules,No rules text has been configured.,Respect the admins! / Don't use TNT!
+console.invoke,death,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,pvpdeath,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.invoke,alldeath,PvE deaths of online players (1/1):,There are currently no players online.
+console.invoke,allpvpdeath,PvP deaths of online players (1/1):,There are currently no players online.
+console.invoke,bossdamage,No recent boss damage data found.,No recent boss kill data found.
+console.selector,user add,Usage: account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration: 30m|2h|7d> | temp-clear <name> | temp-list | help.,Неверный синтаксис пользователя. Попробуйте /user help.
+console.selector,user del,Usage: account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration: 30m|2h|7d> | temp-clear <name> | temp-list | help.,Неверный синтаксис пользователя. Попробуйте /user help.
+console.selector,user password,Usage: account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration: 30m|2h|7d> | temp-clear <name> | temp-list | help.,Неверный синтаксис пользователя. Попробуйте /user help.
+console.selector,user group,Usage: account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration: 30m|2h|7d> | temp-clear <name> | temp-list | help.,Неверный синтаксис пользователя. Попробуйте /user help.
+console.selector,user help,account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration> | temp-clear <name> | temp-list | help,"Помощь по управлению пользователем: / /user add ""никнейм игрока"" пароль группа - Создает аккаунт с указанным паролем и группой / /user del ""никнейм игрока"" -- Удаляет аккаунт игрока / /user password ""никнейм игрока"" пароль -- Изменяет пароль от аккаунта / /user group ""никнейм игрока"" группа -- Изменяет группу игрока"
+console.selector,ban add,"Usage: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Duration examples: 30m, 12h, 7d.",Invalid Ban Add syntax. Refer to ban help add for details on how to use the ban add command
+console.selector,ban del,Usage: unban <id>.,Invalid Ban Del syntax. Refer to ban help del for details on how to use the ban del command
+console.selector,ban list,There are no active bans.,There are currently no active bans.
+console.selector,ban details,Usage: ban show <id>.,Invalid Ban Details syntax. Refer to ban help details for details on how to use the ban details command
+console.selector,ban identifiers,"Ban subject types: name, account, uuid, ip, cidr.",
+console.selector,ban examples,ban add name ExamplePlayer 2h reason | ban list | ban del <id>,
+console.selector,ban help,ban <player> [reason] | ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason] | ban list | ban show|details <id> | ban del <id> | unban <id> | ban help|identifiers|examples | bt help|add|addip|addrange|delrange|listrange|info,"TShock Ban Help / Available Ban commands: / ban add <Target> [Flags] / ban del <Ban ID> / ban list / ban details <Ban ID> / Quick usage: ban add Server ""Griefing"" / For more info, use ban help command or ban help examples"
+console.selector,rest listusers,Active configured operator tokens: 0.,В настоящее время нет активных пользователей REST!
+console.selector,rest destroytokens,REST operator tokens revoked until process restart.,Все токены REST были удалены.
+console.selector,worldevent meteor,A player must be in the world for Terraria to place a meteor.,
+console.selector,worldevent fullmoon,Started FullMoon.,
+console.selector,worldevent full moon,Usage: worldevent <meteor|fullmoon|bloodmoon|eclipse|sandstorm|lanternsnight|meteorshower> [on|off] | worldevent rain [slime|coin] | worldevent invasion [type] [wave].,"Недопустимый тип события. Допустимые типы событий: meteor, fullmoon, bloodmoon, eclipse, invasion, sandstorm, rain, lanternsnight, meteorshower."
+console.selector,worldevent bloodmoon,Started BloodMoon.,
+console.selector,worldevent blood moon,Usage: worldevent <meteor|fullmoon|bloodmoon|eclipse|sandstorm|lanternsnight|meteorshower> [on|off] | worldevent rain [slime|coin] | worldevent invasion [type] [wave].,"Недопустимый тип события. Допустимые типы событий: meteor, fullmoon, bloodmoon, eclipse, invasion, sandstorm, rain, lanternsnight, meteorshower."
+console.selector,worldevent eclipse,Started Eclipse.,
+console.selector,worldevent invade,There is no ongoing invasion. Specify an invasion type to start.,"Неверный синтаксис. Правильный синтаксис:  /worldevent invasion [тип вторжения] [волна вторжения]. / Допустимые типы вторжения: goblins, snowmen, pirates, pumpkinmoon, frostmoon, martians."
+console.selector,worldevent invasion,There is no ongoing invasion. Specify an invasion type to start.,"Неверный синтаксис. Правильный синтаксис:  /worldevent invasion [тип вторжения] [волна вторжения]. / Допустимые типы вторжения: goblins, snowmen, pirates, pumpkinmoon, frostmoon, martians."
+console.selector,worldevent sandstorm,Started Sandstorm.,
+console.selector,worldevent rain,Started Rain.,"Используйте ""/worldevent rain slime"" чтобы начать дождь слизней! / Use ""/worldevent rain coin"" to start coin rain!"
+console.selector,worldevent lanternsnight,Started LanternNight.,
+console.selector,worldevent lanterns,Stopped LanternNight.,
+console.selector,worldevent meteorshower,Started MeteorShower.,
+console.selector,worldevent invade goblin,Terraria could not start this invasion in the current world.,
+console.selector,worldevent invade goblins,Terraria could not start this invasion in the current world.,
+console.selector,worldevent invade snowman,Terraria could not start this invasion in the current world.,
+console.selector,worldevent invade snowmen,Terraria could not start this invasion in the current world.,
+console.selector,worldevent invade pirate,Terraria could not start this invasion in the current world.,
+console.selector,worldevent invade pirates,Terraria could not start this invasion in the current world.,
+console.selector,worldevent invade pumpkin,Started PumpkinMoon.,
+console.selector,worldevent invade pumpkinmoon,Started PumpkinMoon.,
+console.selector,worldevent invade frost,Started FrostMoon.,
+console.selector,worldevent invade frostmoon,Started FrostMoon.,
+console.selector,worldevent invade martian,Terraria could not start this invasion in the current world.,
+console.selector,worldevent invade martians,Terraria could not start this invasion in the current world.,
+console.selector,worldevent rain slime,Slime rain cannot be activated during normal rain. Stop the normal rainstorm and try again.,Слизневый дождь не может быть активирован во время нормального дождя. Остановите обычный дождь и повторите попытку.
+console.selector,worldevent rain coin,Started CoinRain.,
+console.selector,spawnboss *,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss all,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss brain,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss brain of cthulhu,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss boc,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss destroyer,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss duke,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss duke fishron,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss fishron,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss eater,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss eater of worlds,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss eow,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss eye,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss eye of cthulhu,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss eoc,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss golem,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss king,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss king slime,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss ks,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss plantera,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss prime,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss skeletron prime,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss queen bee,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss qb,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss skeletron,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss twins,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss wof,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss wall of flesh,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss moon,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss moon lord,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss ml,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss empress,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss empress of light,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss eol,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss queen slime,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss qs,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss lunatic,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss lunatic cultist,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss cultist,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss lc,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss betsy,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss flying dutchman,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss flying,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss dutchman,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss mourning wood,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss pumpking,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss everscream,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss santa-nk1,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss santa,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss ice queen,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss martian saucer,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss solar pillar,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss nebula pillar,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss vortex pillar,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss stardust pillar,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,spawnboss deerclops,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,tp *,This command cannot be executed from the server console.,Эту команду можно выполнять только в игре.
+console.selector,warp add,Player not found in this world.,Неверный синтаксис. Правильный синтаксис: /warp add [name].
+console.selector,warp del,Usage: warp del <name>.,Неверный синтаксис. Правильный синтаксис: /warp del [name].
+console.selector,warp hide,Usage: warp hide <name> <true|false>.,Неверный синтаксис. Правильный синтаксис: /warp hide [name] <true/false>.
+console.selector,warp send,Usage: warp send <player> <name>.,Неверный синтаксис. Правильный синтаксис: /warp send [player] [warpname].
+console.selector,warp list,Warps (1/1):,В настоящее время нет ни одного варпа.
+console.selector,group add,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],Неверный синтаксис. Правильный синтаксис: /group add <group name> [permissions].
+console.selector,group addperm,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],Неверный синтаксис. Правильный синтаксис: /group addperm <group name> <permissions...>.
+console.selector,group help,Group Sub-Commands (1/3): / help [page] / list [page] / show <name> / listperm <name> [page] / Type /group help 2 for more.,"Подкоманды группы (1/3): / add <name> <permissions...> - Создает новую группу. / addperm <group> <permissions...> - Добавляет права группе. / color <group> <rrr,ggg,bbb> - Меняет цвет чата для группы. / rename <group> <new name> - Меняет название группы. / Type /group help 2 for more sub-commands."
+console.selector,group parent,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],Неверный синтаксис. Правильный синтаксис: /group parent <group name> [new parent group name].
+console.selector,group suffix,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],Неверный синтаксис. Правильный синтаксис: /group suffix <group name> [Суффикс].
+console.selector,group prefix,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],Неверный синтаксис. Синтаксис: /group prefix <group name> [Префикс].
+console.selector,group color,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],"Неверный синтаксис. Правильный синтаксис: /group color <group name> [new color(000,000,000)]."
+console.selector,group rename,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],Неверный синтаксис. Правильный синтаксис: /group rename <group> <new name>.
+console.selector,group del,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],Неверный синтаксис. Правильный синтаксис: /group del <group name>.
+console.selector,group delperm,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],Неверный синтаксис. Правильный синтаксис: /group delperm <group name> <permissions...>.
+console.selector,group list,"Groups (1/1): / admin, administrator, default, guest, insecure-guest, newadmin, owner / superadmin, trustedadmin, vip","Группы (1/1): / guest, default, vip, insecure-guest, newadmin, admin, trustedadmin, owner, / superadmin"
+console.selector,group listperm,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none],Неверный синтаксис. Правильный синтаксис: /group listperm <group name> [page].
+console.selector,itemban add,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /itemban add <item name>.
+console.selector,itemban allow,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /itemban allow <item name> <group name>
+console.selector,itemban del,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /itemban del <item name>.
+console.selector,itemban disallow,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /itemban disallow <item name> <group name>.
+console.selector,itemban help,<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help,Item Ban Sub-Commands (1/2): / add <item> - Добавляет предмет в список запрещенных. / allow <item> <group> - Разрешает группе использовать предмет. / del <item> - Снимает блокировку с предмета. / disallow <item> <group> - Запрещает группе использовать предмет. / Type /itemban help 2 for more sub-commands.
+console.selector,itemban list,Item restrictions (1/1):,В настоящее время заблокированных предметов нет.
+console.selector,projban add,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /projban add <proj id>
+console.selector,projban allow,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /projban allow <id> <group>
+console.selector,projban del,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /projban del <id>.
+console.selector,projban disallow,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /projban disallow <id> <group name>
+console.selector,projban help,<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help,Projectile Ban Sub-Commands (1/2): / add <projectile ID> - Блокирует снаряд. / allow <projectile ID> <group> - Позволяет группе использовать снаряд. / del <projectile ID> - Снимает блокировку со снаряда. / disallow <projectile ID> <group> - Запрещает группе использовать снаряд. / Type /projban help 2 for more sub-commands. / Сохранение данных о мир...
+console.selector,projban list,Projectile restrictions (1/1):,There are currently no banned projectiles.
+console.selector,tileban add,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /tileban add <tile id>.
+console.selector,tileban allow,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /tileban allow <id> <group>. / Подтверждение сохранения мира...
+console.selector,tileban del,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Неверный синтаксис. Правильный синтаксис: /tileban del <id>. / Резервное копирование файла мира...
+console.selector,tileban disallow,Usage: <command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help.,Invalid syntax. Proper syntax: /tileban disallow <id> <group name>.
+console.selector,tileban help,<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help,Tile Ban Sub-Commands (1/2): / add <tile ID> - Блокирует блок. / allow <tile ID> <group> - Позволяет группе использовать блок. / del <tile ID> - Снимает блокировку с блока. / disallow <tile ID> <group> - Запрещает группе устанавливать блок. / Type /tileban help 2 for more sub-commands.
+console.selector,tileban list,Tile restrictions (1/1):,В настоящее время заблокированных блоков нет.
+console.selector,time day,World time set to 04:30.,
+console.selector,time night,World time set to 19:30.,
+console.selector,time noon,World time set to 12:00.,
+console.selector,time midnight,World time set to 00:00.,
+console.selector,region name,This command requires the current connected player session.,"Ударьте по блоку, чтобы узнать название региона."
+console.selector,region set,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Неверный синтаксис. Правильный синтаксис: /region set <1/2>.
+console.selector,region define,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Неверный синтаксис. Правильный синтаксис: /region define <name>.
+console.selector,region protect,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Неверный синтаксис. Правильный синтаксис: /region protect <name> <true/false>.
+console.selector,region delete,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Неверный синтаксис. Правильный синтаксис: /region delete <name>.
+console.selector,region clear,This command requires the current connected player session.,Отмеченные точки региона были удалены.
+console.selector,region allow,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Неверный синтаксис. Правильный синтаксис: /region allow <name> <region>.
+console.selector,region remove,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Неверный синтаксис. Правильный синтаксис: /region remove <name> <region>.
+console.selector,region allowg,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Неверный синтаксис. Правильный синтаксис: /region allowg <group> <region>.
+console.selector,region removeg,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Неверный синтаксис. Правильный синтаксис: /region removeg <group> <region>.
+console.selector,region list,There are no regions in this world.,В настоящее время нет ни одного региона.
+console.selector,region info,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Неверный синтаксис. Правильный синтаксис: /region info <region> [-d] [page].
+console.selector,region z,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Invalid syntax. Proper syntax: /region z <name> <#>
+console.selector,region resize,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region expand,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region expand audit_zone u 1,Region not found.,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region expand audit_zone up 1,Region not found.,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region expand audit_zone r 1,Region not found.,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region expand audit_zone right 1,Region not found.,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region expand audit_zone d 1,Region not found.,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region expand audit_zone down 1,Region not found.,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region expand audit_zone l 1,Region not found.,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region expand audit_zone left 1,Region not found.,Invalid syntax. Proper syntax: /region resize <region> <u/d/l/r> <amount>
+console.selector,region rename,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Invalid syntax. Proper syntax: /region rename <region> <new name>
+console.selector,region tp,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,Invalid syntax. Proper syntax: /region tp <region>.
+console.selector,region help,Usage: region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject>...,"""help"" не является правильным номером страницы."
+console.selector,firework red,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""red"""
+console.selector,firework r,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""r"""
+console.selector,firework green,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""green"""
+console.selector,firework g,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""g"""
+console.selector,firework blue,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""blue"""
+console.selector,firework b,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""b"""
+console.selector,firework yellow,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""yellow"""
+console.selector,firework y,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""y"""
+console.selector,firework r2,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""r2"""
+console.selector,firework star,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""star"""
+console.selector,firework g2,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""g2"""
+console.selector,firework spiral,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""spiral"""
+console.selector,firework b2,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""b2"""
+console.selector,firework rings,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""rings"""
+console.selector,firework y2,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""y2"""
+console.selector,firework flower,Vega command failed: firework.player_not_unique,"Не удалось найти игрока с именем ""flower"""
+console.selector,clear item,Removed 1 item.,
+console.selector,clear items,Removed 0 items.,
+console.selector,clear i,Removed 0 item.,
+console.selector,clear npc,Removed 0 npc.,
+console.selector,clear npcs,Removed 0 npcs.,
+console.selector,clear n,Removed 0 npc.,
+console.selector,clear proj,Removed 0 projectile.,
+console.selector,clear projectile,Removed 0 projectile.,
+console.selector,clear projectiles,Removed 0 projectiles.,
+console.selector,clear p,Removed 0 projectile.,
+console.selector,grow help,"Native growth on compatible existing ground: basic, boreal, mahogany, sakura, willow, shadewood, ebonwood, pearlwood, palm, hallowpalm, crimsonpalm, corruptpalm, topaz, amethyst, sapphire, emerald, ruby, diamond, amber, mushroom, cactus, herb. Console: grow <type> <tile-x> <tile-y>.",Эту команду можно выполнять только в игре.
+console.selector,grow basic,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow boreal,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow mahogany,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow sakura,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow willow,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow shadewood,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow ebonwood,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow pearlwood,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow palm,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow hallowpalm,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow crimsonpalm,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow corruptpalm,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow topaz,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow amethyst,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow sapphire,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow emerald,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow ruby,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow diamond,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow amber,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow cactus,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow herb,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.selector,grow mushroom,Vega command failed: grow.usage,Эту команду можно выполнять только в игре.
+console.scenario,group add CompareGroup,Group comparegroup has been added successfully.,Группа CompareGroup успешно добавлена.
+console.scenario,group prefix CompareGroup [Q],Group comparegroup has been modified successfully.,"Префикс группы ""CompareGroup"" изменен на ""[Q]""."
+console.scenario,group color CompareGroup 00ff00,Group comparegroup has been modified successfully.,"Неверный синтаксис для цвета, используйте ""rrr,ggg,bbb""."
+console.scenario,group listperm CompareGroup,Permissions for CompareGroup (1/1): / No entries.,Permissions for CompareGroup (1/1):
+console.scenario,group rename CompareGroup CompareRenamed,Group comparegroup has been renamed to comparerenamed.,Группа CompareGroup была переименована в CompareRenamed.
+console.scenario,group list,"Groups (1/1): / admin, administrator, comparerenamed, default, guest, insecure-guest, newadmin / owner, superadmin, trustedadmin, vip","Группы (1/1): / guest, default, vip, insecure-guest, newadmin, admin, trustedadmin, owner, / superadmin, CompareRenamed"
+console.scenario,group del CompareRenamed,Group comparerenamed has been deleted successfully.,Группа CompareRenamed успешно удалена.
+console.scenario,group list,"Groups (1/1): / admin, administrator, default, guest, insecure-guest, newadmin, owner / superadmin, trustedadmin, vip","Группы (1/1): / guest, default, vip, insecure-guest, newadmin, admin, trustedadmin, owner, / superadmin"
+console.scenario,time noon,World time set to 12:00.,
+console.scenario,playing,There are currently no players online.,There are currently no players online.
+console.scenario,version,Vega 1.0.0+dd3e4e68d602426ec6c0fa94a2f0006ba4fb1050 | patched Terraria 1.4.6.1.,TShock: 6.2.1.0 Profoundly Collaborative (3.11).
+guest.native,Help ,"Commands (1/1): / /aliases, /alldeath, /allpvpdeath, /bossdamage, /death, /help, /lang, /login / /me, /motd, /party, /platform, /playing, /playtime, /pvpdeath, /register, /rules / /sync","Команды (1/1): / /setup, /login, /register, /me, /party, /sync, /aliases, /help, /motd, / /playing, /rules, /death, /pvpdeath, /alldeath, /allpvpdeath, /bossdamage"
+guest.native,Help 2,"Commands (1/1): / /aliases, /alldeath, /allpvpdeath, /bossdamage, /death, /help, /lang, /login / /me, /motd, /party, /platform, /playing, /playtime, /pvpdeath, /register, /rules / /sync","Команды (1/1): / /setup, /login, /register, /me, /party, /sync, /aliases, /help, /motd, / /playing, /rules, /death, /pvpdeath, /alldeath, /allpvpdeath, /bossdamage"
+guest.native,Playing ,Online players (1): / AuditPlayer,Online Players ([c/AAFFAA:1]/8) / AuditPlayer
+guest.native,Say /group list,You do not have permission to use this command.,У вас нет доступа к этой команде.
+guest.native,Say /ban list,You do not have permission to use this command.,У вас нет доступа к этой команде.
+guest.native,Say /su,You do not have permission to use this command.,У вас нет доступа к этой команде.
+guest.native,Say /time noon,You do not have permission to use this command.,У вас нет доступа к этой команде.
+guest.native,AllPVPDeath ,PvP deaths of online players (1/1): / AuditPlayer: PvP deaths = 0.,*AuditPlayer was slain by other players 0 times.
+superadmin.native,Help 1,"Commands (1/4): / /account, /accountinfo, /aliases, /alldeath, /allpvpdeath, /annoy, /antibuild / /auditcommands, /backup, /ban, /bloodmoon, /bossdamage, /broadcast, /buff / /butcher, /checkupdates, /chestpolicy, /clear, /clearangler, /config, /death / /delhome, /displaylogs, /dropmeteor, /dump-reference-data, /evil, /fake / Type /help 2 for more.","Команды (1/4): / /setup, /user, /login, /logout, /password, /register, /accountinfo, /ban, / /broadcast, /displaylogs, /group, /itemban, /projban, /tileban, /region, / /kick, /mute, /overridessc, /savessc, /uploadssc, /tempgroup, /su, /sudo, / /userinfo, /annoy, /rocket, /firework, /checkupdates, /off, /off-nosave, / Type /help 2 for more."
+superadmin.native,Help 2,"Commands (2/4): / /firework, /forcehalloween, /forcexmas, /fullmoon, /gbuff, /give, /godmode / /group, /grow, /hardmode, /heal, /help, /home, /invsee, /item, /itemban, /kick / /kill, /lang, /login, /logout, /maxspawns, /me, /motd, /mute, /myhome / /off-nosave, /overridessc, /party, /password, /pfake, /platform, /platforms / Type /help 3 for more.","Команды (2/4): / /reload, /serverpassword, /version, /whitelist, /give, /item, /butcher, / /renamenpc, /maxspawns, /spawnboss, /spawnmob, /spawnrate, /clearangler, / /home, /spawn, /tp, /tphere, /tpnpc, /tppos, /pos, /tpallow, /worldmode, / /antibuild, /grow, /forcehalloween, /forcexmas, /worldevent, /hardmode, /evil, / Type /help 3 for more."
+superadmin.chat,/help setup,Unknown or unavailable command: setup.,/setup help: / Используется для аутентификации в качестве супер-администратора при первой настройке TShock.
+superadmin.chat,/help user,/account | syntax: /account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration> | temp-clear <name> | temp-list | help | aliases: user | permissions: vega.accounts.manage,/user help: / Управляет аккаунтами пользователей.
+superadmin.chat,/help login,/login | syntax: /login <password> | login <account> <password> | aliases: auth | permissions: tshock.account.login,/login help: / Выполняет вход в ваш аккаунт.
+superadmin.chat,/help logout,/logout | syntax: /logout | aliases: none | permissions: tshock.account.logout,/logout help: / Выход из вашего текущего аккаунта.
+superadmin.chat,/help password,/password | syntax: /password <current> <new> | aliases: passwd | permissions: tshock.account.changepassword,/password help: / Изменяет пароль вашего аккаунта.
+superadmin.chat,/help register,/register | syntax: /register <password> | register <account> <password> | aliases: none | permissions: tshock.account.register,/register help: / Зарегистрирует вашу учетную запись.
+superadmin.chat,/help accountinfo,"/accountinfo | syntax: /accountinfo <account> | ai-id <account id> | aliases: ai, ai-id, accountinfo-id | permissions: vega.accounts.inspect or vega.accounts.manage or tshock.accountinfo.check",/accountinfo help: / Отображает информацию о пользователе.
+superadmin.chat,/help ai,"/accountinfo | syntax: /accountinfo <account> | ai-id <account id> | aliases: ai, ai-id, accountinfo-id | permissions: vega.accounts.inspect or vega.accounts.manage or tshock.accountinfo.check",/accountinfo help: / Отображает информацию о пользователе.
+superadmin.chat,/help ban,"/ban | syntax: /ban <player> [reason] | ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason] | ban list | ban show|details <id> | ban del <id> | unban <id> | ban help|identifiers|examples | bt help|add|addip|addrange|delrange|listrange|info | aliases: unban, bantools, bantool, bt | permissions: vega.admin.ban or tshock.admin.ba...",/ban help: / Управляет заблокированными игроками.
+superadmin.chat,/help broadcast,"/broadcast | syntax: /broadcast <message> | aliases: bc, say | permissions: vega.admin.broadcast",/broadcast help: / Объявляет сообщение на весь сервер.
+superadmin.chat,/help bc,"/broadcast | syntax: /broadcast <message> | aliases: bc, say | permissions: vega.admin.broadcast",/broadcast help: / Объявляет сообщение на весь сервер.
+superadmin.chat,/help say,"/broadcast | syntax: /broadcast <message> | aliases: bc, say | permissions: vega.admin.broadcast",/broadcast help: / Объявляет сообщение на весь сервер.
+superadmin.chat,/help displaylogs,/displaylogs | syntax: /displaylogs [count:1..20] [information|warning|error|critical] | aliases: none | permissions: vega.operations.logs,/displaylogs help: / Включает или отключает отображение логов сервера.
+superadmin.chat,/help group,/group | syntax: /group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none] | aliases: groups | permi...,/group help: / Управляет группами.
+superadmin.chat,/help itemban,/itemban | syntax: /<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help | aliases: none | permissions: vega.restrictions.manage,/itemban help: / Управляет заблокированными предметами.
+superadmin.chat,/help projban,/projban | syntax: /<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help | aliases: none | permissions: vega.restrictions.manage,/projban help: / Управляет заблокированными снарядами.
+superadmin.chat,/help tileban,/tileban | syntax: /<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help | aliases: none | permissions: vega.restrictions.manage,/tileban help: / Управляет заблокированными блоками.
+superadmin.chat,/help region,/region | syntax: /region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remo...,/region help: / Управляет регионами.
+superadmin.chat,/help kick,/kick | syntax: /kick <player> [reason] | aliases: none | permissions: vega.admin.kick,/kick help: / Удаляет игрока с сервера.
+superadmin.chat,/help mute,/mute | syntax: /mute <online-player> <duration> [reason] | mute add <player/account> [time] [reason] | mute del <player/account> | mute add <name|account> <value> <duration> [reason] | mute list [page] | mute show <id> | unmute <id> | aliases: unmute | permissions: vega.admin.mute or extendedbans.mute,/mute help: / Не позволяет игроку разговаривать.
+superadmin.chat,/help unmute,/mute | syntax: /mute <online-player> <duration> [reason] | mute add <player/account> [time] [reason] | mute del <player/account> | mute add <name|account> <value> <duration> [reason] | mute list [page] | mute show <id> | unmute <id> | aliases: unmute | permissions: vega.admin.mute or extendedbans.mute,/mute help: / Не позволяет игроку разговаривать.
+superadmin.chat,/help overridessc,/overridessc | syntax: /overridessc <authenticated-player> | aliases: ossc | permissions: vega.ssc.override or tshock.admin.savessi,/overridessc help: / Временно переопределяет серверные данные персонажа для игрока.
+superadmin.chat,/help ossc,/overridessc | syntax: /overridessc <authenticated-player> | aliases: ossc | permissions: vega.ssc.override or tshock.admin.savessi,/overridessc help: / Временно переопределяет серверные данные персонажа для игрока.
+superadmin.chat,/help savessc,/savessc | syntax: /savessc | aliases: none | permissions: vega.ssc.save or tshock.admin.savessi,/savessc help: / Сохраняет серверные данные персонажей (SSC) всех игроков.
+superadmin.chat,/help uploadssc,/uploadssc | syntax: /uploadssc [player] | aliases: none | permissions: vega.ssc.upload or tshock.ssc.upload,/uploadssc help: / Загружает локальные данные персонажа на сервер (SSC).
+superadmin.chat,/help tempgroup,"/tempgroup | syntax: /tempgroup add <account name/id> <group> [duration] | tempgroup del <account> | tempgroup info <account> | tempgroup list [page] | tempgroup help | aliases: tempg, tg | permissions: vega.accounts.manage or tshock.admin.tempgroup",/tempgroup help: / Временно устанавливает группу указанному игроку.
+superadmin.chat,/help su,/su | syntax: /su | aliases: none | permissions: tshock.su,/su help: / Временно повышает вас до супер администратора.
+superadmin.chat,/help sudo,/sudo | syntax: /sudo /command [arguments] | aliases: none | permissions: tshock.su,/sudo help: / Выполняет команду как супер админ.
+superadmin.chat,/help userinfo,/userinfo | syntax: /userinfo <player> | aliases: ui | permissions: vega.players.inspect or tshock.admin.userinfo,/userinfo help: / Отображает информацию об игроке.
+superadmin.chat,/help ui,/userinfo | syntax: /userinfo <player> | aliases: ui | permissions: vega.players.inspect or tshock.admin.userinfo,/userinfo help: / Отображает информацию об игроке.
+superadmin.chat,/help annoy,/annoy | syntax: /annoy <player> <seconds:1..30> | aliases: none | permissions: vega.players.annoy,/annoy help: / Раздражает игрока на указанное время.
+superadmin.chat,/help rocket,/rocket | syntax: /rocket <player> | aliases: none | permissions: vega.players.rocket,/rocket help: / Запускает игрока вверх (SSC должен быть включен).
+superadmin.chat,/help firework,/firework | syntax: /firework <player> [red|green|blue|yellow|star|spiral|rings|flower] | aliases: none | permissions: vega.players.firework,/firework help: / Создает фейерверк около игрока.
+superadmin.chat,/help checkupdates,/checkupdates | syntax: /checkupdates | aliases: none | permissions: vega.cfg.maintenance,/checkupdates help: / Проверяет наличие обновлений TShock.
+superadmin.chat,/help off,"/shutdown | syntax: /shutdown [reason] | aliases: stop, off, exit | permissions: vega.cfg.maintenance","/off help: / Выключает сервер, сохраняя мир."
+superadmin.chat,/help exit,"/shutdown | syntax: /shutdown [reason] | aliases: stop, off, exit | permissions: vega.cfg.maintenance","/off help: / Выключает сервер, сохраняя мир."
+superadmin.chat,/help stop,"/shutdown | syntax: /shutdown [reason] | aliases: stop, off, exit | permissions: vega.cfg.maintenance","/off help: / Выключает сервер, сохраняя мир."
+superadmin.chat,/help off-nosave,"/off-nosave | syntax: /off-nosave [reason] | aliases: exit-nosave, stop-nosave | permissions: vega.cfg.maintenance.nosave",/off-nosave help: / Выключает сервер без сохранения.
+superadmin.chat,/help exit-nosave,"/off-nosave | syntax: /off-nosave [reason] | aliases: exit-nosave, stop-nosave | permissions: vega.cfg.maintenance.nosave",/off-nosave help: / Выключает сервер без сохранения.
+superadmin.chat,/help stop-nosave,"/off-nosave | syntax: /off-nosave [reason] | aliases: exit-nosave, stop-nosave | permissions: vega.cfg.maintenance.nosave",/off-nosave help: / Выключает сервер без сохранения.
+superadmin.chat,/help reload,/reload | syntax: /reload | aliases: none | permissions: vega.config.manage,/reload help: / Перезагружает файл конфигурации сервера.
+superadmin.chat,/help serverpassword,/serverpassword | syntax: /serverpassword <password> | serverpassword clear | serverpassword set <password> | aliases: none | permissions: vega.cfg.password,/serverpassword help: / Изменяет пароль сервера.
+superadmin.chat,/help version,/version | syntax: /version | aliases: none | permissions: vega.cfg.maintenance or tshock.cfg.maintenance,/version help: / Показывает версию TShock.
+superadmin.chat,/help whitelist,/whitelist | syntax: /whitelist list [page] | on | off | add <ip|cidr> | del <ip|cidr> | aliases: none | permissions: vega.admin.whitelist,/whitelist help: / Управляет белым списком сервера.
+superadmin.chat,/help give,/give | syntax: /give <item> <player> [stack] [prefix-id|name] | aliases: g | permissions: vega.items.give or tshock.item.give,/give help: / Даёт другому игроку предмет.
+superadmin.chat,/help g,/give | syntax: /give <item> <player> [stack] [prefix-id|name] | aliases: g | permissions: vega.items.give or tshock.item.give,/give help: / Даёт другому игроку предмет.
+superadmin.chat,/help item,/item | syntax: /item <item> [stack] [prefix-id|name] | aliases: i | permissions: vega.items.self or tshock.item.spawn,/item help: / Дает вам предмет.
+superadmin.chat,/help i,/item | syntax: /item <item> [stack] [prefix-id|name] | aliases: i | permissions: vega.items.self or tshock.item.spawn,/item help: / Дает вам предмет.
+superadmin.chat,/help butcher,/butcher | syntax: /butcher [npc-id|name] | aliases: none | permissions: vega.world.butcher,/butcher help: / Убивает враждебных НПС или НПС определенного типа.
+superadmin.chat,/help renamenpc,/renamenpc | syntax: /renamenpc <npc-id|name> <new name> | aliases: none | permissions: vega.world.renamenpc,/renamenpc help: / Переименовывает НИПа.
+superadmin.chat,/help maxspawns,/maxspawns | syntax: /maxspawns [default|0..200] | aliases: none | permissions: vega.world.maxspawns or tshock.npc.maxspawns,/maxspawns help: / Устанавливает максимальное количество мобов.
+superadmin.chat,/help spawnboss,/spawnboss | syntax: /spawnboss <boss-id|name> [count:1..5] | aliases: sb | permissions: vega.world.spawnboss,/spawnboss help: / Призывает рядом с вами боссов.
+superadmin.chat,/help sb,/spawnboss | syntax: /spawnboss <boss-id|name> [count:1..5] | aliases: sb | permissions: vega.world.spawnboss,/spawnboss help: / Призывает рядом с вами боссов.
+superadmin.chat,/help spawnmob,/spawnmob | syntax: /spawnmob <npc-id|name> [count:1..20] | aliases: sm | permissions: vega.world.spawnmob,/spawnmob help: / Spawns a number of mobs around you.
+superadmin.chat,/help sm,/spawnmob | syntax: /spawnmob <npc-id|name> [count:1..20] | aliases: sm | permissions: vega.world.spawnmob,/spawnmob help: / Spawns a number of mobs around you.
+superadmin.chat,/help spawnrate,/spawnrate | syntax: /spawnrate [default|0..60000] | aliases: none | permissions: vega.world.spawnrate or tshock.npc.spawnrate,/spawnrate help: / Устанавливает частоту появления мобов.
+superadmin.chat,/help clearangler,/clearangler | syntax: /clearangler [player-name] | aliases: none | permissions: vega.world.clearangler,"/clearangler help: / Сбрасывает список пользователей, выполнивших текущий квест рыбака."
+superadmin.chat,/help home,/home | syntax: /home | aliases: none | permissions: vega.navigation.home or tshock.tp.home,/home help: / Отправляет вас в точку спавна.
+superadmin.chat,/help spawn,/spawn | syntax: /spawn | aliases: none | permissions: vega.navigation.spawn or tshock.tp.spawn,/spawn help: / Отправляет вас в точку спавна.
+superadmin.chat,/help tp,/tp | syntax: /tp <player> | tp <source|*> <destination> | aliases: none | permissions: vega.navigation.tp or tshock.tp.self,/tp help: / Телепортирует игрока к другому игроку.
+superadmin.chat,/help tphere,/tphere | syntax: /tphere <player|*> | aliases: none | permissions: vega.navigation.others or tshock.tp.others,/tphere help: / Телепортирует игрока к себе.
+superadmin.chat,/help tpnpc,/tpnpc | syntax: /tpnpc <npc-name|slot:number> | aliases: none | permissions: vega.navigation.tpnpc or tshock.tp.npc,/tpnpc help: / Телепортирует вас к НИПу.
+superadmin.chat,/help tppos,/tppos | syntax: /tppos <tile-x> <tile-y> | aliases: none | permissions: vega.navigation.tppos or tshock.tp.pos,/tppos help: / Телепортирует вас к координатам тайла.
+superadmin.chat,/help pos,/pos | syntax: /pos [player] | aliases: none | permissions: vega.navigation.pos or tshock.tp.getpos,/pos help: / Возвращает текущую или указанную пользователем позицию.
+superadmin.chat,/help tpallow,/tpallow | syntax: /tpallow | aliases: none | permissions: vega.navigation.allow or tshock.tp.block,/tpallow help: / Разрешает или запрещает другим телепортировать вас.
+superadmin.chat,/help worldmode,/worldmode | syntax: /worldmode [normal|expert|master] | aliases: gamemode | permissions: vega.world.mode,/worldmode help: / Изменяет режим мира.
+superadmin.chat,/help gamemode,/worldmode | syntax: /worldmode [normal|expert|master] | aliases: gamemode | permissions: vega.world.mode,/worldmode help: / Изменяет режим мира.
+superadmin.chat,/help antibuild,/antibuild | syntax: /antibuild [on|off|status] | aliases: none | permissions: vega.world.antibuild or tshock.admin.antibuild,/antibuild help: / Переключает глобальный режим защиты от строительства.
+superadmin.chat,/help grow,/grow | syntax: /grow <tree-type> [tile-x tile-y (console)] | grow help | aliases: none | permissions: vega.world.grow,/grow help: / Выращивает растения под вами.
+superadmin.chat,/help forcehalloween,/forcehalloween | syntax: /forcehalloween [on|off|status] | aliases: none | permissions: vega.world.forcehalloween,"/forcehalloween help: / Включает режим Хэллоуин (Мешки с добром, тыквы и т.д.)."
+superadmin.chat,/help forcexmas,/forcexmas | syntax: /forcexmas [on|off|status] | aliases: none | permissions: vega.world.forcexmas,"/forcexmas help: / Включает режим Рождество (Подарки, Санта и т.д.)."
+superadmin.chat,/help worldevent,/worldevent | syntax: /worldevent <meteor|fullmoon|bloodmoon|eclipse|sandstorm|lanternsnight|meteorshower> [on|off] | worldevent rain [slime|coin] | worldevent invasion [type] [wave] | aliases: none | permissions: vega.world.events or tshock.world.events,/worldevent help: / Позволяет запускать и останавливать различные события мира.
+superadmin.chat,/help hardmode,/hardmode | syntax: /hardmode [status|start confirm] | aliases: none | permissions: vega.world.hardmode,/hardmode help: / Включает хардмод в мире.
+superadmin.chat,/help evil,/evil | syntax: /evil [crimson|corruption] | aliases: none | permissions: vega.world.evil,/evil help: / Switches the world's evil.
+superadmin.chat,/help protectspawn,/protectspawn | syntax: /protectspawn [on|off|status|radius <1..500>] | aliases: none | permissions: vega.world.protectspawn or tshock.world.editspawn,/protectspawn help: / Переключает режим защиты спавна.
+superadmin.chat,/help save,/save | syntax: /save | aliases: none | permissions: vega.cfg.maintenance,/save help: / Сохраняет файл мира.
+superadmin.chat,/help setspawn,/setspawn | syntax: /setspawn [tile-x tile-y] | aliases: none | permissions: vega.world.setspawn,/setspawn help: / Устанавливает точку спавна на вашу текущую позицию.
+superadmin.chat,/help setdungeon,/setdungeon | syntax: /setdungeon [tile-x tile-y] | aliases: none | permissions: vega.world.setdungeon,/setdungeon help: / Устанавливает точку входа в данж на вашу текущую позицию.
+superadmin.chat,/help settle,/settle | syntax: /settle | aliases: none | permissions: vega.world.settle,/settle help: / Принудительно обновляет все жидкости.
+superadmin.chat,/help time,/time | syntax: /time [day|noon|night|midnight|HH:mm] | aliases: none | permissions: vega.world.time,/time help: / Устанавливает время мира.
+superadmin.chat,/help wind,/wind | syntax: /wind <mph> | aliases: none | permissions: vega.world.wind,/wind help: / Изменяет скорость ветра.
+superadmin.chat,/help worldinfo,/worldinfo | syntax: /worldinfo | aliases: none | permissions: vega.world.info,/worldinfo help: / Отображает информацию о текущем мире.
+superadmin.chat,/help buff,/buff | syntax: /buff <buff> [seconds] | aliases: none | permissions: vega.players.buff,/buff help: / Дает вам бафф или дебафф на протяжении определенного промежутка времени. Установка времени -1 сделает его на 415 дней.
+superadmin.chat,/help clear,/clear | syntax: /clear <item|projectile|npc> [all] | aliases: none | permissions: vega.world.clear,/clear help: / Удаляет выброшенные предметы или снаряды.
+superadmin.chat,/help gbuff,/gbuff | syntax: /gbuff <player> <buff> [seconds] | aliases: buffplayer | permissions: vega.players.buff.others,/gbuff help: / Накладывает на игрока бафф или дебафф на определенный промежуток времени. Указав значение -1 время его действия будет установлено на 415 дней.
+superadmin.chat,/help buffplayer,/gbuff | syntax: /gbuff <player> <buff> [seconds] | aliases: buffplayer | permissions: vega.players.buff.others,/gbuff help: / Накладывает на игрока бафф или дебафф на определенный промежуток времени. Указав значение -1 время его действия будет установлено на 415 дней.
+superadmin.chat,/help godmode,/godmode | syntax: /godmode [player] [on|off] | aliases: god | permissions: vega.players.godmode,/godmode help: / Переключает режим бессмертия игрока.
+superadmin.chat,/help god,/godmode | syntax: /godmode [player] [on|off] | aliases: god | permissions: vega.players.godmode,/godmode help: / Переключает режим бессмертия игрока.
+superadmin.chat,/help heal,/heal | syntax: /heal [player] [amount] | aliases: none | permissions: vega.players.heal,/heal help: / Восполняет здоровье и ману игрока.
+superadmin.chat,/help kill,/kill | syntax: /kill <player> | aliases: slay | permissions: vega.players.kill,/kill help: / Убивает указанного игрока.
+superadmin.chat,/help slay,/kill | syntax: /kill <player> | aliases: slay | permissions: vega.players.kill,/kill help: / Убивает указанного игрока.
+superadmin.chat,/help me,/me | syntax: /me <action> | aliases: none | permissions: tshock.thirdperson or vega.chat.me,/me help: / Отправляет сообщение от третьего лица в общий чат.
+superadmin.chat,/help party,/party | syntax: /party <message> | aliases: p | permissions: tshock.partychat or vega.chat.party,/party help: / Отправляет сообщение всем в вашей команде.
+superadmin.chat,/help p,/party | syntax: /party <message> | aliases: p | permissions: tshock.partychat or vega.chat.party,/party help: / Отправляет сообщение всем в вашей команде.
+superadmin.chat,/help reply,/reply | syntax: /reply <message> | aliases: r | permissions: tshock.whisper or vega.chat.whisper,"/reply help: / Отвечает на личное сообщение, отправленное вам."
+superadmin.chat,/help r,/reply | syntax: /reply <message> | aliases: r | permissions: tshock.whisper or vega.chat.whisper,"/reply help: / Отвечает на личное сообщение, отправленное вам."
+superadmin.chat,/help rest,/rest | syntax: /rest status | listusers | destroytokens | aliases: none | permissions: vega.operations.rest.manage,/rest help: / Управляет REST API.
+superadmin.chat,/help slap,/slap | syntax: /slap <player> [damage:0..32767] | aliases: none | permissions: vega.players.slap,/slap help: / Наносит игроку урон.
+superadmin.chat,/help serverinfo,/serverinfo | syntax: /serverinfo | aliases: none | permissions: vega.info,/serverinfo help: / Показывает информацию о сервере.
+superadmin.chat,/help warp,/warp | syntax: /warp <name> | list [page] | add <name> | del <name> | hide <name> <true|false> | send <player> <name> | aliases: none | permissions: vega.navigation.warp or tshock.warp,/warp help: / Телепортирует вас в точку варпа или управляет варпами.
+superadmin.chat,/help whisper,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+superadmin.chat,/help w,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+superadmin.chat,/help tell,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+superadmin.chat,/help pm,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+superadmin.chat,/help dm,"/whisper | syntax: /whisper <player> <message> | aliases: w, tell, pm, dm | permissions: tshock.whisper or vega.chat.whisper",/whisper help: / Отправляет игроку личное сообщение.
+superadmin.chat,/help wallow,/wallow | syntax: /wallow | aliases: wa | permissions: tshock.whisper or vega.chat.whisper,/wallow help: / Отключает или включает обмен личными сообщениями.
+superadmin.chat,/help wa,/wallow | syntax: /wallow | aliases: wa | permissions: tshock.whisper or vega.chat.whisper,/wallow help: / Отключает или включает обмен личными сообщениями.
+superadmin.chat,/help dump-reference-data,/dump-reference-data | syntax: /dump-reference-data [item|npc|buff|projectile|tile|all] | aliases: none | permissions: vega.world.reference,/dump-reference-data help: / Создает ссылочные таблицы для типов данных Terraria и TShock разрешения в папку с сервером.
+superadmin.chat,/help sync,/sync | syntax: /sync [radius:1..16] | sync <player> [radius] | aliases: none | permissions: vega.world.sync,/sync help: / Отправляет игроку все данные о блоках с сервера для повторной синхронизации с реальным состоянием мира.
+superadmin.chat,/help respawn,/respawn | syntax: /respawn [player] | aliases: none | permissions: vega.players.respawn,/respawn help: / Возрождает вас или указанного игрока.
+superadmin.chat,/help aliases,/aliases | syntax: /aliases | aliases: none | permissions: vega.commands.aliases,/aliases help: / Отображает сокращения команды.
+superadmin.chat,/help help,/help | syntax: /help [command or page] | aliases: commands | permissions: vega.commands.help,/help help: / Показывает список команд или предоставляет помощь по ним.
+superadmin.chat,/help motd,/motd | syntax: /motd | aliases: none | permissions: vega.commands.motd,/motd help: / Показывает сообщение дня.
+superadmin.chat,/help playing,"/playing | syntax: /playing [-i] [page] | aliases: online, who | permissions: vega.commands.playing",/playing help: / Отображает игроков в сети.
+superadmin.chat,/help online,"/playing | syntax: /playing [-i] [page] | aliases: online, who | permissions: vega.commands.playing",/playing help: / Отображает игроков в сети.
+superadmin.chat,/help who,"/playing | syntax: /playing [-i] [page] | aliases: online, who | permissions: vega.commands.playing",/playing help: / Отображает игроков в сети.
+superadmin.chat,/help rules,/rules | syntax: /rules | aliases: none | permissions: vega.commands.rules,/rules help: / Показывает правила сервера.
+superadmin.chat,/help death,/death | syntax: /death | aliases: none | permissions: vega.players.deaths.self,/death help: / Shows your number of deaths.
+superadmin.chat,/help pvpdeath,/pvpdeath | syntax: /pvpdeath | aliases: none | permissions: vega.players.deaths.self,/pvpdeath help: / Shows your number of PVP deaths.
+superadmin.chat,/help alldeath,/alldeath | syntax: /alldeath [page] | aliases: none | permissions: vega.players.deaths.others,/alldeath help: / Shows the number of deaths for all online players.
+superadmin.chat,/help allpvpdeath,/allpvpdeath | syntax: /allpvpdeath [page] | aliases: none | permissions: vega.players.deaths.others,/allpvpdeath help: / Shows the number of PVP deaths for all online players.
+superadmin.chat,/help bossdamage,/bossdamage | syntax: /bossdamage [page] | aliases: none | permissions: vega.commands.bossdamage,/bossdamage help: / Shows recent boss kill contribution.
+superadmin.chat,/playing,Online players (1): / AuditPlayer,Online Players ([c/AAFFAA:1]/8) / AuditPlayer
+superadmin.chat,/version,Vega 1.0.0+dd3e4e68d602426ec6c0fa94a2f0006ba4fb1050 | patched Terraria 1.4.6.1.,TShock: [c/AAAAFF:6.2.1.0] [c/FFAAAA:Profoundly Collaborative (3.11)].
+superadmin.chat,/ui AuditPlayer,IP Address: <loopback>. / Short UUID: <uuid> / -> Logged-in as: auditplayer; in group superadmin. / Platform: Unknown,IP Адрес: <loopback>. / -> Вошел как: AuditPlayer; В группе superadmin.
+superadmin.chat,/pos,"AuditPlayer is at tile (2096, 288).","Расположение AuditPlayer - (3198, 451)."
+superadmin.chat,/home,Teleported to your spawn point.,Вы были телепортированы в вашу точку появления (дом).
+superadmin.chat,/spawn,Teleported to the world spawn.,Вы были телепортированы на спавн.
+superadmin.chat,/tppos 2000 300,"Teleported to tile (2000, 300).","Вы телепортированы к 2000, 300."
+superadmin.chat,/tp AuditPlayer,Teleported to AuditPlayer.,Вы телепортированы к AuditPlayer.
+superadmin.chat,/tphere AuditPlayer,You were teleported to AuditPlayer. / Teleported AuditPlayer to yourself.,Вы были телепортированы к AuditPlayer. / AuditPlayer телепортирован к вам.
+superadmin.chat,/tpnpc Guide,Teleported to Guide.,Телепортированы к 'Ян — Гид'.
+superadmin.chat,/tpallow,Incoming teleports disabled.,Входящие телепортации теперь отключены.
+superadmin.chat,/buff 1 5,Applied 1 to AuditPlayer for 5 seconds.,You buffed yourself with Обсидиановая кожа (Иммунитет к лаве) for 5 seconds.
+superadmin.chat,/item 2 1,Gave 1 Dirt Block.,Gave 1 Земля.
+superadmin.chat,/spawnboss eye,Announcement.HasAwoken / Spawned 1/1 Eye of Cthulhu.,AuditPlayer spawned Глаз Ктулху 1 time.
+superadmin.chat,/spawnmob 1 1,Spawned 1/1 Blue Slime.,AuditPlayer has spawned Синий слизень 1 time.
+superadmin.chat,/whisper AuditPlayer audit,You cannot whisper to yourself.,You cannot whisper to yourself.
+superadmin.chat,/reply audit,You haven't previously received any whispers. / You can use /w to whisper to other players.,You haven't previously received any whispers. / You can use [c/AAFFAA:/][c/AAFFAA:w] to whisper to other players.
+superadmin.chat,/me audit,*AuditPlayer audit,*AuditPlayer audit
+superadmin.chat,/party audit,You are not in a party!,You are not in a party!
+superadmin.chat,/wallow,You will no longer receive whispers from other players. / You can use /wa to toggle this setting.,You will no longer receive whispers from other players. / You can use [c/AAFFAA:/][c/AAFFAA:wa] to toggle this setting.
+superadmin.chat,/death,AuditPlayer: PvE deaths = 0.,*You were slain 0 times.
+superadmin.chat,/pvpdeath,AuditPlayer: PvP deaths = 0.,*You were slain by other players 0 times.
+superadmin.chat,/group list,"Groups (1/1): / admin, administrator, default, guest, insecure-guest, newadmin, owner / superadmin, trustedadmin, vip","Группы (1/1): / guest, default, vip, insecure-guest, newadmin, admin, trustedadmin, owner, / superadmin"
+superadmin.chat,/sudo /who,Online players (1): / AuditPlayer,Online Players ([c/AAFFAA:1]/8) / AuditPlayer
+superadmin.chat,/who,Online players (1): / AuditPlayer,Online Players ([c/AAFFAA:1]/8) / AuditPlayer
+superadmin.chat,/tppos 1700 400,"Teleported to tile (1700, 400).","Вы телепортированы к 1700, 400."
+superadmin.chat,/pos,"AuditPlayer is at tile (1700, 400).","Расположение AuditPlayer - (1700, 400)."
+superadmin.chat,"/group color vip 23,45,67",Group vip has been modified successfully.,"Цвет чата для группы ""vip"" изменен на ""23,45,67""."
+superadmin.chat,/group color vip,vip color: 172D43,"Цвет чата для ""vip"" - ""023,045,067""."
+superadmin.chat,/group prefix vip [Tester],Group vip has been modified successfully.,"Префикс группы ""vip"" изменен на ""[Tester]""."
+superadmin.chat,/group prefix vip,vip prefix: [Tester],"Префикс ""vip"" - ""[Tester]""."
+console.bulk,group add auditbase perm.alpha perm.beta,Group auditbase has been added successfully. / <loopback> lost connection...,Группа auditbase успешно добавлена.
+console.bulk,group addperm auditbase perm.gamma perm.delta,Group auditbase has been modified successfully.,Group auditbase has been modified successfully.
+console.bulk,group listperm auditbase,"Permissions for auditbase (1/1): / perm.alpha, perm.beta, perm.delta, perm.gamma","Permissions for auditbase (1/1): / perm.alpha, perm.beta, perm.gamma, perm.delta"
+console.bulk,group rename auditbase architect,Group auditbase has been renamed to architect.,Группа auditbase была переименована в architect.
+console.bulk,group listperm architect,"Permissions for architect (1/1): / perm.alpha, perm.beta, perm.delta, perm.gamma","Permissions for architect (1/1): / perm.alpha, perm.beta, perm.gamma, perm.delta"
+console.bulk,group delperm architect perm.alpha perm.delta,Group architect has been modified successfully.,Group architect has been modified successfully.
+console.bulk,group listperm architect,"Permissions for architect (1/1): / perm.beta, perm.gamma","Permissions for architect (1/1): / perm.beta, perm.gamma"

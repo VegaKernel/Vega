@@ -39,6 +39,13 @@ public interface IPluginWorldEvents
     /// <summary>Committed local region changes, deferred to the game thread. Re-read on revision conflict.</summary>
     void OnRegionChanged(Action<RegionChangedEvent> handler) => throw new NotSupportedException("Region observations are unavailable in this host.");
     void OnNpcCreating(Action<NpcCreatingEvent> handler);
+    /// <summary>Reject a native spawn before it allocates a slot or broadcasts the NPC.</summary>
+    void AllowNpcSpawn(Func<NpcSpawnIntent, bool> allow);
+    /// <summary>Only one provider per world. Return 0..255, or null to preserve the native active-player count.</summary>
+    void SetNpcScalingPlayerCount(Func<WorldId, int?> provider);
+    /// <summary>Native bestiary credited this NPC. Fired only on an actual count change.</summary>
+    void OnNpcKillCredited(Action<NpcKillCreditedEvent> handler);
+    void AllowPlayerItemChange(Func<PlayerItemChangeRequest, bool> allow) => throw new NotSupportedException();
     void OnNpcKilled(Action<NpcKilledEvent> handler);
     /// <summary>Observes successful positive native strike returns. No cancellation or damage override is available.</summary>
     void OnNpcStrikeCompleted(Action<NpcStrikeCompletedEvent> handler);

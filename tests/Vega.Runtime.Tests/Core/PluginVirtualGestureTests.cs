@@ -128,6 +128,21 @@ public sealed class PluginVirtualGestureTests
             Assert.That(end.Observer, Is.EqualTo(SceneSessionObserver.From(opened)));
             Assert.That(provider.TryTakeGesture(out _), Is.False);
 
+            var outside = new WorldTilePosition(106, 100);
+            provider.SetGestureTargets([new("preview", new(0, 0, 4, 4), CaptureOutside: true)]);
+            Assert.That(scenes.ObserveGesturePosition(player, 4, 20, new(100, 100), now), Is.True);
+            Assert.That(scenes.ObserveGesturePosition(player, 4, 20, outside, now), Is.True);
+            Assert.That(Release(policy, player.Id, new(100, 100), outside), Is.EqualTo(PacketProcessingDecision.Reject("scene.phantom_interaction")));
+            Assert.That(provider.TryTakeGesture(out begin) && begin!.Phase == SceneGesturePhase.Begin, Is.True);
+            Assert.That(provider.TryTakeGesture(out move) && move!.Position == outside, Is.True);
+            Assert.That(provider.TryTakeGesture(out end) && end!.Phase == SceneGesturePhase.End && end.Position == outside, Is.True);
+            Assert.That(scenes.ObserveGesturePosition(player, 4, 21, new(100, 100), now), Is.True);
+            provider.Move(12, 0);
+            Assert.That(provider.TryTakeGesture(out _), Is.False);
+            Assert.That(Release(policy, player.Id, new(100, 100), outside), Is.EqualTo(PacketProcessingDecision.Reject("scene.phantom_interaction")));
+            provider.Move(-12, 0);
+            provider.SetGestureTargets([new("drag", new(0, 0, 4, 4))]);
+
             Assert.That(scenes.ObserveGesturePosition(player, 4, 11, new(100, 100), now), Is.True);
             Assert.That(provider.TryTakeGesture(out _), Is.True);
             directory.HoldingTool = false;

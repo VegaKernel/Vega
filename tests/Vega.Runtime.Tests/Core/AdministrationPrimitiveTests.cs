@@ -57,8 +57,10 @@ public sealed class AdministrationPrimitiveTests
             pipeline.ObserveAccepted(commandContext, pipeline.Process(commandContext));
         }
         pipeline.ObserveAccepted(context, result);
-        Assert.That(observed, Is.EqualTo(new[] { new PublicChatAcceptedObservation(WorldId.Primary, sender.Id,
-            sender.SessionId!.Value, "prefix hello @Bob", 2, true) }));
+        var accepted = observed.Single();
+        Assert.That((accepted.WorldId, accepted.PlayerId, accepted.SessionId, accepted.Content, accepted.RecipientCount, accepted.RequiresCustomDelivery),
+            Is.EqualTo((WorldId.Primary, sender.Id, sender.SessionId!.Value, "prefix hello @Bob", 2, true)));
+        Assert.That(accepted.Recipients, Is.EqualTo(new[]{ new ChatRecipientSession(sender.Id, sender.SessionId.Value) }));
     }
 
     [Test]
@@ -193,7 +195,8 @@ public sealed class AdministrationPrimitiveTests
         });
         var dispatcher = new CommandDispatcher([new UserInfoCommand(directory)]);
         var localization = new LocalizationService("en-US");
-        using var catalog = UserInfoCommand.RegisterRussianCatalog(localization);
+        using var catalogs = new Vega.Runtime.RuntimeResourceScope();
+        Vega.Runtime.RuntimeCompositionSupport.RegisterBuiltInCatalogs(localization, catalogs);
         var invocation = new CommandInvocation("ui", ["Alice"], new InspectPrincipal(), new SilentOutput());
         foreach (string command in new[] { "ui", "userinfo" })
         {
@@ -252,6 +255,20 @@ public sealed class AdministrationPrimitiveTests
         var result = await dispatcher.DispatchAsync(new CommandInvocation("ui", ["tsi:1"], new InspectPrincipal(sensitive: true), new SilentOutput()));
         Assert.That(result.ErrorCode, Is.EqualTo("command.userinfo.invalid_player"));
         Assert.That(result.Messages!.Select(message => message.Key), Is.EqualTo(new[] { "command.userinfo.invalid_player" }));
+    }
+
+    [Test]
+    public async Task UserInfoResolvesCountryOnlyForAuthorizedIpView()
+    {
+        using var geo = new Vega.Core.GeoIP.MmdbIpMetadataProvider(Path.Combine(TestContext.CurrentContext.TestDirectory,
+            "TestData", "MaxMind", "GeoIP2-Country-Test.mmdb"), null);
+        var player = Player(1, "Alice") with { SessionId = PlayerSessionId.New(), RemoteEndpoint = "81.2.69.160:7777" };
+        var dispatcher = new CommandDispatcher([new UserInfoCommand(new StubPlayers(player), geoIp: geo)]);
+        var invocation = new CommandInvocation("ui", ["Alice"], new InspectPrincipal(sensitive: true), new SilentOutput());
+        var allowed = await dispatcher.DispatchAsync(invocation);
+        Assert.That(allowed.Messages!.Single(m => m.Key == "command.userinfo.country").Arguments.Single(), Is.EqualTo("United Kingdom"));
+        var hidden = await dispatcher.DispatchAsync(invocation with { Principal = new InspectPrincipal() });
+        Assert.That(hidden.Messages!.Any(m => m.Key == "command.userinfo.country"), Is.False);
     }
 
     [Test]

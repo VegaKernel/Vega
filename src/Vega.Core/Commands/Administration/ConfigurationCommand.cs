@@ -6,13 +6,15 @@ using System.Text.Json;
 
 namespace Vega.Core.Commands.Administration;
 
-public sealed class ConfigurationCommand(VegaServerConfigurationState configuration, ReloadConfigurationCommand? reload = null) : ICommandHandler
+public sealed class ConfigurationCommand(VegaServerConfigurationState configuration, ReloadConfigurationCommand? reload = null,
+    Func<int, string>? changePort = null) : ICommandHandler
 {
+    private const string Syntax = "config show | config validate | config reload | config port <1-65535>";
     public CommandDescriptor Descriptor { get; } = new(
         "config",
         ["configuration"],
         ["vega.config.manage"],
-        Syntax: "config show | config validate | config reload");
+        Syntax: Syntax);
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -21,6 +23,18 @@ public sealed class ConfigurationCommand(VegaServerConfigurationState configurat
         string action = invocation.Arguments.Count == 0
             ? "show"
             : invocation.Arguments[0].ToLowerInvariant();
+        if (action == "port" && invocation.Arguments.Count == 2 && int.TryParse(invocation.Arguments[1], out int port) && port is >= 1 and <= 65535)
+        {
+            try
+            {
+                if (changePort is null) throw new InvalidOperationException("Only the primary server controls its public listener.");
+                return ValueTask.FromResult(CommandExecutionResult.WithMessages(MessageDescriptor.Info("config.port.changed").WithDefaultText(changePort(port))));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or global::System.Net.Sockets.SocketException)
+            {
+                return ValueTask.FromResult(CommandExecutionResult.Failed("config.port.failed", MessageDescriptor.Error("config.port.failed").WithDefaultText(ex.Message)));
+            }
+        }
         if (invocation.Arguments.Count > 1) return ValueTask.FromResult(InvalidUsage());
         if (action == "reload" && reload is not null)
             return reload.ExecuteAsync(invocation with { Arguments = [] }, cancellationToken);
@@ -41,7 +55,7 @@ public sealed class ConfigurationCommand(VegaServerConfigurationState configurat
             return CommandExecutionResult.WithMessages(
                 MessageDescriptor.Info("command.config.valid")
                     .WithDefaultText(reloadRequested
-                        ? "Configuration is valid. Server/listener/world settings are restart-only; no live state was changed."
+                        ? "Configuration is valid. Use config port to apply a listener port now."
                         : "Configuration is valid."));
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -68,14 +82,15 @@ public sealed class ConfigurationCommand(VegaServerConfigurationState configurat
         CommandExecutionStatus.InvalidUsage,
         "command.invalid_usage",
         [MessageDescriptor.Error("command.config.usage")
-            .WithDefaultText("Usage: config show | config validate | config reload")]);
+            .WithDefaultText("Usage: " + Syntax)]);
 }
 
 /// <summary>Reloads independent world-local policies without replacing listener or native world state.</summary>
 public sealed class ReloadConfigurationCommand(
     VegaServerConfigurationState configuration,
     WorldId worldId,
-    IReadOnlyList<(string Name, Func<CancellationToken, ValueTask<bool>> Reload)> policies) : ICommandHandler
+    IReadOnlyList<(string Name, Func<CancellationToken, ValueTask<bool>> Reload)> policies,
+    IWorldEnvironmentService? world = null) : ICommandHandler
 {
     private readonly SemaphoreSlim gate = new(1, 1);
 
@@ -91,7 +106,8 @@ public sealed class ReloadConfigurationCommand(
             return CommandExecutionResult.Failed("config.reload.busy", MessageDescriptor.Error("config.reload.busy").WithDefaultText("Reload already in progress."));
         try
         {
-            try { await Task.Run(configuration.Validate, cancellationToken).ConfigureAwait(false); }
+            EffectiveVegaServerConfiguration settings;
+            try { settings = await Task.Run(configuration.Validate, cancellationToken).ConfigureAwait(false); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 return CommandExecutionResult.Failed("config.invalid", MessageDescriptor.Error("command.config.invalid")
@@ -100,6 +116,15 @@ public sealed class ReloadConfigurationCommand(
 
             var messages = new List<MessageDescriptor>();
             bool failed = false;
+            if (world is not null)
+            {
+                var spawn = settings.SpawnDefaults;
+                var applied = await world.PatchAsync(new(worldId, new(DefaultSpawnRate: spawn.DefaultSpawnRate,
+                    DefaultMaxSpawns: spawn.DefaultMaximumSpawns), invocation.Principal.Name), cancellationToken).ConfigureAwait(false);
+                if (!applied.IsSuccess) return CommandExecutionResult.Failed(applied.ErrorCode ?? "world.spawn_settings_failed");
+                messages.Add(MessageDescriptor.Info("command.reload.spawns", spawn.DefaultSpawnRate, spawn.DefaultMaximumSpawns)
+                    .WithDefaultText("NPC spawn rate {0}, maximum spawns {1}."));
+            }
             foreach (var policy in policies)
             {
                 try
@@ -116,7 +141,7 @@ public sealed class ReloadConfigurationCommand(
                 }
             }
             messages.Add(MessageDescriptor.Info("config.reload.restart_only")
-                .WithDefaultText("Server/listener/world startup configuration is restart-only. Policies are applied independently."));
+                .WithDefaultText("Startup settings take effect after restart. Use config port for a live listener change."));
             return new(failed ? CommandExecutionStatus.Failed : CommandExecutionStatus.Success,
                 failed ? "config.reload.partial" : null, messages);
         }

@@ -21,7 +21,7 @@ public sealed class SandboxCommand(
         "sandbox",
         ["worlds"],
         ["vega.sandboxes.manage"],
-        Syntax: "sandbox list | status <id> | create <id> <name> <source.wld> <temporary|persistent|external> <capacity> [ssc-mode] [port] | create-schematic <id> <name> <base.wld> <file.trschem> <x> <y> <temporary|persistent> <capacity> [ssc-mode] [port] | start|stop|restart <id> | reset <id> [source.wld] confirm | destroy <id> confirm | rolling-update confirm | transfer <account> <origin> <target>");
+        Syntax: "sandbox list | status <id> | create <id> <name> <source.wld> <temporary|persistent|external> <capacity> [ssc-mode] [port] | create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary|persistent> <capacity> [ssc-mode] [port] | start|stop|restart <id> | reset <id> [source.wld] confirm | destroy <id> confirm | rolling-update confirm | transfer <account> <origin> <target>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -70,12 +70,14 @@ public sealed class SandboxCommand(
 
     private async ValueTask<CommandExecutionResult> CreateSchematicAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
-        if (arguments.Count is < 9 or > 11 ||
-            !int.TryParse(arguments[5], NumberStyles.None, CultureInfo.InvariantCulture, out int x) ||
-            !int.TryParse(arguments[6], NumberStyles.None, CultureInfo.InvariantCulture, out int y)) return Usage();
+        if (arguments.Count < 8) return Usage();
+        int schema = arguments[3].EndsWith(".trschem", StringComparison.OrdinalIgnoreCase) ? 3 : 4;
+        if (arguments.Count < schema + 5 || arguments.Count > schema + 7 ||
+            !int.TryParse(arguments[schema + 1], NumberStyles.None, CultureInfo.InvariantCulture, out int x) ||
+            !int.TryParse(arguments[schema + 2], NumberStyles.None, CultureInfo.InvariantCulture, out int y)) return Usage();
         // Reuse the existing create descriptor parser for ownership, capacity, SSC and port.
-        string[] create = ["create", arguments[1], arguments[2], arguments[3], .. arguments.Skip(7)];
-        return await CreateAsync(create, new(arguments[4], x, y), cancellationToken).ConfigureAwait(false);
+        string[] create = ["create", arguments[1], arguments[2], schema == 3 ? "" : arguments[3], .. arguments.Skip(schema + 3)];
+        return await CreateAsync(create, new(arguments[schema], x, y), cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask<CommandExecutionResult> CreateAsync(
@@ -119,7 +121,7 @@ public sealed class SandboxCommand(
         var request = new SandboxCreateRequest(
             arguments[1],
             arguments[2],
-            arguments[3],
+            arguments[3].Length == 0 ? null : arguments[3],
             persistence,
             capacity,
             new SandboxAccessPolicy(SandboxAccessMode.Public),

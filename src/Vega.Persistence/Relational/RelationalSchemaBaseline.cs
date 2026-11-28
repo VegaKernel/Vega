@@ -6,7 +6,7 @@ namespace Vega.Persistence.Relational;
 /// <summary>The single release baseline shared by all three relational providers. Provider locks are held by callers.</summary>
 internal static class RelationalSchemaBaseline
 {
-    internal const int Version = 1;
+    internal const int Version = 2;
     internal const string Name = "vega-initial";
     internal const string HistoryTableSql = """
         CREATE TABLE IF NOT EXISTS vega_schema_history (
@@ -57,6 +57,7 @@ internal static class RelationalSchemaBaseline
         IEnumerable<string> sections, CancellationToken token)
     {
         await ExecuteAsync(connection, transaction, HistoryTableSql, token).ConfigureAwait(false);
+        bool upgrade = false;
         await using (var read = connection.CreateCommand())
         {
             read.Transaction = transaction;
@@ -66,23 +67,32 @@ internal static class RelationalSchemaBaseline
             {
                 int existing = Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture);
                 if (existing > Version) throw NewerSchema(existing);
-                bool current = existing == Version && reader.GetString(1) == Name;
+                bool supported = existing is 1 or Version && reader.GetString(1) == Name;
                 bool extra = await reader.ReadAsync(token).ConfigureAwait(false);
-                if (current && extra && Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture) > Version)
+                if (supported && extra && Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture) > Version)
                     throw NewerSchema(Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture));
-                if (!current || extra)
+                if (!supported || extra)
                     throw new InvalidDataException("This database uses a pre-release or unsupported Vega schema. Its schema and data were not changed. Create a fresh release database or retain the matching development binary to export its data.");
-                return Version;
+                if (existing == Version) return Version;
+                upgrade = true;
             }
         }
-        foreach (string sql in sections) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
+        if (!upgrade)
+            foreach (string sql in sections) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
+        // On MySQL the schema DDL ran under its named lock. Keep the data seed and marker atomic.
+        await using var seedTransaction = transaction is null ? await connection.BeginTransactionAsync(token).ConfigureAwait(false) : null;
+        var activeTransaction = transaction ?? seedTransaction!;
+        await DefaultGroups.ApplyAsync(connection, activeTransaction, token).ConfigureAwait(false);
         await using var write = connection.CreateCommand();
-        write.Transaction = transaction;
-        write.CommandText = "INSERT INTO vega_schema_history (version, name, applied_at_utc) VALUES (@version, @name, @appliedAt);";
+        write.Transaction = activeTransaction;
+        write.CommandText = upgrade
+            ? "UPDATE vega_schema_history SET version = @version, name = @name, applied_at_utc = @appliedAt WHERE version = 1"
+            : "INSERT INTO vega_schema_history (version, name, applied_at_utc) VALUES (@version, @name, @appliedAt);";
         write.AddParameter("@version", Version);
         write.AddParameter("@name", Name);
         write.AddParameter("@appliedAt", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
         await write.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+        if (seedTransaction is not null) await seedTransaction.CommitAsync(token).ConfigureAwait(false);
         return Version;
     }
 

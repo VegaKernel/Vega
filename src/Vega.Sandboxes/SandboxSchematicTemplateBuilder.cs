@@ -12,16 +12,17 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
 {
     private readonly string templatesRoot = Path.GetFullPath(Path.Combine(baseDirectory, "data", "sandboxes", "templates"));
 
-    public async ValueTask<string> BuildAsync(WorldId worldId, string baseWorldPath, SandboxSchematicBootstrap schematic,
+    public async ValueTask<string> BuildAsync(WorldId worldId, string? baseWorldPath, SandboxSchematicBootstrap schematic,
         CancellationToken cancellationToken)
     {
-        string source = Path.GetFullPath(baseWorldPath), input = Path.GetFullPath(schematic.SchematicPath);
+        string? source = baseWorldPath is null ? null : Path.GetFullPath(baseWorldPath);
+        string input = Path.GetFullPath(schematic.SchematicPath);
         long maximumBytes = checked((long)options.MaximumInstanceMegabytes * 1024 * 1024);
-        if (schematic.X < 0 || schematic.Y < 0 || !File.Exists(source) || !File.Exists(input) ||
-            !string.Equals(Path.GetExtension(source), ".wld", StringComparison.OrdinalIgnoreCase) ||
+        if (schematic.X < 0 || schematic.Y < 0 || !File.Exists(input) ||
             !string.Equals(Path.GetExtension(input), ".trschem", StringComparison.OrdinalIgnoreCase) ||
-            new FileInfo(source).Length > maximumBytes)
-            throw new InvalidDataException("Schematic creation requires an existing bounded .wld base and .trschem file with non-negative tile coordinates.");
+            source is not null && (!File.Exists(source) || !string.Equals(Path.GetExtension(source), ".wld", StringComparison.OrdinalIgnoreCase) ||
+            new FileInfo(source).Length > maximumBytes))
+            throw new InvalidDataException("Check the .trschem file, tile coordinates and optional base .wld.");
         Directory.CreateDirectory(templatesRoot);
         string directory = Path.Combine(templatesRoot, $"{worldId.Value}-{Guid.NewGuid():N}");
         string output = Path.Combine(directory, "world.wld");
@@ -37,7 +38,7 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
         };
         if (managedDll) start.ArgumentList.Add(executablePath);
         start.ArgumentList.Add("--vega-build-schematic-template");
-        start.ArgumentList.Add(source);
+        start.ArgumentList.Add(source ?? string.Empty);
         start.ArgumentList.Add(input);
         start.ArgumentList.Add(directory);
         start.ArgumentList.Add(schematic.X.ToString(CultureInfo.InvariantCulture));

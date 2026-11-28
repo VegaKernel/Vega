@@ -47,14 +47,17 @@ public sealed class PlayerSessionAuthorizationService :
 				return false;
 			}
 
-			RoleLeaseSnapshot? lease = null;
-			if (session.AccountId is { } accountId && session.RoleLeases is not null &&
-				!session.RoleLeases.TryFindActiveForPermission(accountId, timeProvider.GetUtcNow(), out lease))
-				return false;
-			string effectiveGroup = lease?.GroupName ?? session.GroupName;
+			string? effectiveGroup = GetEffectiveGroup(session);
+			if (effectiveGroup is null) return false;
 			return IsGroupMarker(permission, effectiveGroup, session.Authorization) ||
 				session.Authorization.HasPermission(effectiveGroup, permission);
 		}
+	}
+
+	public string? GetEffectiveGroupName(PlayerId playerId)
+	{
+		lock (sync)
+			return !disposed && permissions.TryGetValue(playerId, out var session) ? GetEffectiveGroup(session) : null;
 	}
 
 	/// <summary>Presentation of the same current effective group used by permission resolution.</summary>
@@ -64,12 +67,34 @@ public sealed class PlayerSessionAuthorizationService :
 		{
 			if (disposed || !permissions.TryGetValue(playerId, out SessionPermissions? session) ||
 				session.Authorization is null || session.GroupName is null) return null;
-			RoleLeaseSnapshot? lease = null;
-			if (session.AccountId is { } accountId && session.RoleLeases is not null &&
-				!session.RoleLeases.TryFindActiveForPermission(accountId, timeProvider.GetUtcNow(), out lease))
-				return null;
-			string effectiveGroup = lease?.GroupName ?? session.GroupName;
+			string? effectiveGroup = GetEffectiveGroup(session);
+			if (effectiveGroup is null) return null;
 			return session.Authorization.TryGetGroup(effectiveGroup, out GroupSnapshot? group) ? group?.Presentation : null;
+		}
+	}
+
+	private string? GetEffectiveGroup(SessionPermissions session)
+	{
+		var now = timeProvider.GetUtcNow();
+		RoleLeaseSnapshot? lease = null;
+		if (session.AccountId is { } account && session.RoleLeases is not null &&
+			!session.RoleLeases.TryFindActiveForPermission(account, now, out lease)) return null;
+		string? group = lease?.GroupName ?? session.GroupName;
+		if (session.ElevatedUntil is not { } until) return group;
+		if (until > now && group is not null && session.Authorization!.HasPermission(group, "tshock.su")) return "superadmin";
+		session.ElevatedUntil = null;
+		return group;
+	}
+
+	internal bool? ToggleElevation(PlayerId id, PlayerSessionId sessionId)
+	{
+		lock (sync)
+		{
+			if (disposed || !permissions.TryGetValue(id, out var session) || session.SessionId != sessionId ||
+				session.AccountId is null || !HasPermission(id, "tshock.su")) return null;
+			bool enable = session.ElevatedUntil is null;
+			session.ElevatedUntil = enable ? timeProvider.GetUtcNow().AddMinutes(10) : null;
+			return enable;
 		}
 	}
 
@@ -105,7 +130,8 @@ public sealed class PlayerSessionAuthorizationService :
 		string groupName,
 		IAuthorizationService authorization,
 		AccountId? accountId = null,
-		IRoleLeaseService? roleLeases = null)
+		IRoleLeaseService? roleLeases = null,
+		PlayerSessionId? sessionId = null)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(groupName);
 		ArgumentNullException.ThrowIfNull(authorization);
@@ -118,7 +144,8 @@ public sealed class PlayerSessionAuthorizationService :
 				groupName,
 				authorization,
 				accountId,
-				roleLeases);
+				roleLeases,
+				sessionId);
 		}
 	}
 
@@ -137,7 +164,9 @@ public sealed class PlayerSessionAuthorizationService :
 	{
 		lock (sync)
 		{
-			if (!disposed) permissions.Remove(closed.PlayerId);
+			if (!disposed && permissions.TryGetValue(closed.PlayerId, out var current) &&
+				(current.SessionId is null || current.SessionId == closed.SessionId))
+				permissions.Remove(closed.PlayerId);
 		}
 	}
 
@@ -174,5 +203,9 @@ public sealed class PlayerSessionAuthorizationService :
 		string? GroupName,
 		IAuthorizationService? Authorization,
 		AccountId? AccountId,
-		IRoleLeaseService? RoleLeases);
+		IRoleLeaseService? RoleLeases,
+		PlayerSessionId? SessionId = null)
+	{
+		public DateTimeOffset? ElevatedUntil { get; set; }
+	}
 }

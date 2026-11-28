@@ -4,6 +4,8 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
 using Vega.Modules.Administration;
+using Vega.Terraria.Worlds;
+using Vega.Contracts.Threading;
 
 namespace Vega.Runtime.Tests.Commands;
 
@@ -64,7 +66,8 @@ public sealed class WorldCommandTests
         })
         {
             Assert.That((await dispatcher.DispatchAsync(call with { Arguments = arguments })).Status, Is.EqualTo(CommandExecutionStatus.Success));
-            Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(expected, true)));
+            Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(expected, true, Toggle: expected != NativeWorldEvent.Meteor)
+                { EndCurrentInvasionIfActive = arguments[0] == "invade" }));
         }
         Assert.That((await dispatcher.DispatchAsync(call with { Arguments = ["meteor", "off"] })).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
     }
@@ -77,11 +80,80 @@ public sealed class WorldCommandTests
         var invocation = Invocation("worldevent", "bloodmoon");
         var result = await dispatcher.DispatchAsync(invocation);
         Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(world.Request?.Patch, Is.EqualTo(new WorldEnvironmentPatch(IsDaytime: false, TimeTicks: 0, BloodMoon: true, Eclipse: false)));
+        Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(NativeWorldEvent.BloodMoon, true, Toggle: true)));
         Assert.That((await dispatcher.DispatchAsync(invocation with { Arguments = ["unknown"] })).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
         var info = await dispatcher.DispatchAsync(Invocation("worldinfo", "") with { Arguments = [] });
         Assert.That(info.Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(info.Messages, Has.Count.EqualTo(3));
+    }
+
+    [Test, NonParallelizable]
+    public async Task ChatWorldEventsApplyToNativeClockAndBroadcastAfterAuthorization()
+    {
+        var previous = (global::Terraria.Main.dayTime, global::Terraria.Main.time, global::Terraria.Main.moonPhase,
+            global::Terraria.Main.bloodMoon, global::Terraria.Main.eclipse, global::Terraria.Main.netMode);
+        var previousInvasion = (global::Terraria.Main.invasionType, global::Terraria.Main.invasionSize, global::Terraria.Main.raining);
+        var world = new TerrariaWorldEnvironmentService(new WorldThread(), new("test"));
+        var commands = new CommandDispatcher([new WorldEventCommand(world), new WorldEventCommand(world, NativeWorldEvent.FullMoon),
+            new WorldEventCommand(world, NativeWorldEvent.BloodMoon), new WorldEventCommand(world, NativeWorldEvent.Meteor)]);
+        int worldPackets = 0;
+        void Observe(object? sender, global::HookEvents.Terraria.NetMessage.SendDataEventArgs args)
+        {
+            if (args.msgType == global::Terraria.ID.MessageID.WorldData) worldPackets++;
+            args.ContinueExecution = false;
+        }
+        global::HookEvents.Terraria.NetMessage.SendData += Observe;
+        try
+        {
+            global::Terraria.Main.netMode = 2;
+            global::Terraria.Main.dayTime = true;
+            global::Terraria.Main.moonPhase = 5;
+            global::Terraria.Main.bloodMoon = false;
+            var moon = Invocation("fullmoon", "") with { Arguments = [], Principal = new Grant("tshock.world.time.fullmoon") };
+            Assert.That((await commands.DispatchAsync(moon with { Name = "bloodmoon" })).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+            Assert.That(worldPackets, Is.Zero);
+            Assert.That((await commands.DispatchAsync(moon)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That((global::Terraria.Main.dayTime, global::Terraria.Main.time, global::Terraria.Main.moonPhase), Is.EqualTo((false, 0d, 0)));
+            global::Terraria.Main.time = 6200;
+            var blood = Invocation("worldevent", "bloodmoon") with { Principal = new Grant("tshock.world.events", "tshock.world.events.bloodmoon") };
+            Assert.That((await commands.DispatchAsync(blood)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That((global::Terraria.Main.bloodMoon, global::Terraria.Main.time), Is.EqualTo((true, 0d)));
+            Assert.That((await commands.DispatchAsync(blood)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That(global::Terraria.Main.bloodMoon, Is.False);
+            Assert.That(worldPackets, Is.EqualTo(3));
+            global::Terraria.Main.invasionType = global::Terraria.ID.InvasionID.GoblinArmy;
+            global::Terraria.Main.invasionSize = 100;
+            var invasion = Invocation("worldevent", "invade") with { Arguments = ["invade", "pirates"] };
+            var stopped = await commands.DispatchAsync(invasion);
+            Assert.That(stopped.Messages!.Single().Key, Is.EqualTo("worldevent.invasion_stopped"));
+            Assert.That(global::Terraria.Main.invasionSize, Is.Zero);
+            global::Terraria.Main.raining = true;
+            var slime = await commands.DispatchAsync(invasion with { Arguments = ["rain", "slime"] });
+            Assert.That(slime.ErrorCode, Is.EqualTo("world.event.slime_rain_conflict"));
+        }
+        finally
+        {
+            global::HookEvents.Terraria.NetMessage.SendData -= Observe;
+            (global::Terraria.Main.invasionType, global::Terraria.Main.invasionSize, global::Terraria.Main.raining) = previousInvasion;
+            (global::Terraria.Main.dayTime, global::Terraria.Main.time, global::Terraria.Main.moonPhase,
+                global::Terraria.Main.bloodMoon, global::Terraria.Main.eclipse, global::Terraria.Main.netMode) = previous;
+        }
+    }
+
+    private sealed class Grant(params string[] permissions) : ICommandPrincipal
+    {
+        public string Name => "player";
+        public bool IsServer => false;
+        public bool HasPermission(string permission) => permissions.Contains(permission);
+    }
+
+    private sealed class WorldThread : IGameThreadDispatcher
+    {
+        public bool IsGameThreadKnown => true;
+        public bool IsGameThread => true;
+        public void AssertGameThread() { }
+        public bool TryPost(string name, Action action) => throw new NotSupportedException();
+        public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
     }
 
     [Test]
@@ -89,10 +161,14 @@ public sealed class WorldCommandTests
     {
         var world = new RecordingWorld();
         var dispatcher = new CommandDispatcher([new WorldSpawnSettingsCommand(world, true), new WorldSpawnSettingsCommand(world, false), new WorldModeCommand(world)]);
-        Assert.That((await dispatcher.DispatchAsync(Invocation("spawnrate", "0"))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await dispatcher.DispatchAsync(Invocation("spawnrate", "-1"))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
         Assert.That((await dispatcher.DispatchAsync(Invocation("maxspawns", "201"))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
         Assert.That((await dispatcher.DispatchAsync(Invocation("worldmode", "journey"))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
         Assert.That(world.Request, Is.Null);
+        Assert.That((await dispatcher.DispatchAsync(Invocation("spawnrate", "0"))).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(world.Request?.Patch.DefaultSpawnRate, Is.Zero);
+        Assert.That((await dispatcher.DispatchAsync(Invocation("spawnrate", "default"))).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(world.Request?.Patch.DefaultSpawnRate, Is.EqualTo(600));
         Assert.That((await dispatcher.DispatchAsync(Invocation("spawnrate", "300"))).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(world.Request?.Patch.DefaultSpawnRate, Is.EqualTo(300));
         Assert.That((await dispatcher.DispatchAsync(Invocation("maxspawns", "20"))).Status, Is.EqualTo(CommandExecutionStatus.Success));
@@ -120,10 +196,10 @@ public sealed class WorldCommandTests
         var world = new RecordingWorld();
         var dispatcher = new CommandDispatcher([new WorldEventCommand(world), new ForceSeasonCommand(world, true), new ForceSeasonCommand(world, false), new ClearAnglerCommand(world)]);
         var invasionOff = Invocation("worldevent", "goblinarmy") with { Arguments = ["goblinarmy", "off"] };
-        Assert.That((await dispatcher.DispatchAsync(invasionOff)).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
-        Assert.That(world.Request, Is.Null);
+        Assert.That((await dispatcher.DispatchAsync(invasionOff)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(NativeWorldEvent.GoblinArmy, false)));
         Assert.That((await dispatcher.DispatchAsync(Invocation("worldevent", "sandstorm"))).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(NativeWorldEvent.Sandstorm, true)));
+        Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(NativeWorldEvent.Sandstorm, true, Toggle: true)));
         Assert.That((await dispatcher.DispatchAsync(Invocation("forcehalloween", "on"))).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(world.Request?.Patch.ForceHalloween, Is.True);
         Assert.That((await dispatcher.DispatchAsync(Invocation("forcexmas", "off"))).Status, Is.EqualTo(CommandExecutionStatus.Success));

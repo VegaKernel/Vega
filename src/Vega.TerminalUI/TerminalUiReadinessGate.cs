@@ -3,7 +3,7 @@ using Vega.Contracts.Runtime;
 namespace Vega.TerminalUI;
 
 /// <summary>
-/// Prevents Terminal.Gui from taking ownership of the console while Terraria is
+/// Prevents XenoAtom.Terminal.UI from taking ownership of the console while Terraria is
 /// still using standard input for its interactive world-selection bootstrap.
 /// Creating a world in the native menu emits WorldLoading, then returns to that menu.
 /// </summary>
@@ -56,20 +56,24 @@ public sealed class TerminalUiReadinessGate : IDisposable
     private void OnLifecycleTransitioned(RuntimeLifecycleTransition transition) =>
         TryStart(transition.Stage);
 
-    private void TryStart(RuntimeLifecycleStage stage)
+    // In interactive startup Terraria starts its command reader before WorldReady.
+    // Finish the handoff here so that its first ReadLineInput already uses the command queue.
+    public void OnDedicatedInputStarting() => TryStart(lifecycle.CurrentStage, nativePromptsComplete: true);
+
+    private void TryStart(RuntimeLifecycleStage stage, bool nativePromptsComplete = false)
     {
         lock (sync)
         {
-            if (disposed || started || stage < startAt || stage >= RuntimeLifecycleStage.Stopping)
+            if (mode != OperationsUiMode.Terminal || disposed || started || stage >= RuntimeLifecycleStage.Stopping ||
+                (!nativePromptsComplete && stage < startAt))
             {
                 return;
             }
 
             started = true;
             Unsubscribe();
+            start(mode);
         }
-
-        start(mode);
     }
 
     private void Unsubscribe()

@@ -12,13 +12,19 @@ namespace Vega.Regions;
 public readonly record struct CurrentPlayerIntentState(PlayerPosition Position, bool IsHostile, int Team);
 
 /// <summary>Supplementary typed plugin restrictions. Register after built-in checks; a plugin may only deny.</summary>
-public sealed class PlayerGameplayIntentPolicy(IPlayerDirectory players, IWorldInteractionState interactions,
+public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players, IWorldInteractionState interactions,
     IWorldGameplayEvents events, IGameThreadDispatcher dispatcher, WorldId world, Func<PlayerSnapshot, CurrentPlayerIntentState?> currentState,
-    IOperationsLogger logger) : IPacketProcessor<PacketView>
+    IOperationsLogger logger, Action<PlayerSnapshot, PlayerItemChangeRequest>? correctItem = null) : IPacketProcessor<PacketView>
 {
     public PacketProcessingDecision Process(scoped in PacketProcessingContext<PacketView> context)
     {
         if (context.Direction != PacketDirection.Inbound || context.PlayerId is not { } id) return PacketProcessingDecision.Allow;
+        if (context.Packet.PacketType is PacketTypes.PlayerSlot or PacketTypes.ChestItem or PacketTypes.ItemDrop or PacketTypes.UpdateItemDrop &&
+            events.HasPolicies<PlayerItemChangeRequest>())
+        {
+            var itemDecision = ProcessItem(in context, id);
+            if (itemDecision.Kind != PacketDecisionKind.Allow) return itemDecision;
+        }
         if (context.Packet.PacketType is PacketTypes.TogglePvp or PacketTypes.PlayerTeam or PacketTypes.TeamChangeFromUI)
             return ProcessPvp(in context, id);
         bool restricted = events.HasPolicies<PlayerTileInteractionEvent>();

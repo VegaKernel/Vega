@@ -64,6 +64,8 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
         }
 
         CommandDescriptor descriptor = handler.Descriptor;
+        if (!descriptor.AllowPlayer && !invocation.Principal.IsServer)
+            return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden, "command.console_only", "This command requires the server console."));
         if (!descriptor.AllowServer && invocation.Principal.IsServer)
         {
             return ValueTask.FromResult(CreateFailure(
@@ -148,8 +150,8 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
         string name,
         ICommandHandler handler)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException("Command names and aliases must not be empty.", nameof(name));
+        if (string.IsNullOrEmpty(name) || name.Any(c => c is < '!' or > '~'))
+            throw new ArgumentException("Command names and aliases must be single printable ASCII tokens.", nameof(name));
 
         if (!handlers.TryAdd(name, handler))
             throw new InvalidOperationException($"Command name or alias '{name}' is already registered.");

@@ -57,6 +57,8 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
             connections.Open,
             connections.OpenAsync,
             EnsureReady);
+        identities.RegionGroupRenamed += ((RelationalRegionService)Regions).OnGroupRenamed;
+        identities.LeaseGroupRenamed += ((RelationalRoleLeaseService)RoleLeases).OnGroupRenamed;
         Playtime = new RelationalPlaytimeStore(connections.OpenAsync, EnsureReady, relationalProvider == RelationalProvider.MySql);
         Homes = new RelationalHomeStore(connections.OpenAsync, EnsureReady);
         PluginData = new RelationalPluginDocumentStore(connections.OpenAsync, EnsureReady, relationalProvider == RelationalProvider.MySql);

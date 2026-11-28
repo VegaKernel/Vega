@@ -3,6 +3,7 @@ using Multiplicity.Packets.Views;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Items;
+using Vega.Contracts.Worlds;
 using Vega.Core.Authorization;
 using Vega.Core.Bans;
 using Vega.Core.Commands;
@@ -81,16 +82,34 @@ internal static partial class RuntimeHost
         resources.Own(commandDispatcher.Register(
             new LanguageCommand(foundation.Localization, accountSessions)));
         var inventoryService = new TerrariaPlayerInventoryService(foundation.GameThreadDispatcher, playerBoundary);
+        var geoDirectory = Path.Combine(AppContext.BaseDirectory, "config", "GeoIP");
+        Vega.Core.GeoIP.MmdbIpMetadataProvider? geoIp = null;
+        try
+        {
+            geoIp = resources.Own(new Vega.Core.GeoIP.MmdbIpMetadataProvider(
+                Path.Combine(geoDirectory, "GeoLite2-Country.mmdb"), Path.Combine(geoDirectory, "GeoLite2-ASN.mmdb")));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or MaxMind.Db.InvalidDatabaseException)
+        {
+            foundation.Logger.Log(OperationsLogLevel.Warning, "geoip", "Could not open the configured GeoIP databases.", ex);
+        }
         resources.Own(commandDispatcher.Register(
-            new UserInfoCommand(playerBoundary, accountSessions, database.RoleLeases)));
+            new UserInfoCommand(playerBoundary, accountSessions, database.RoleLeases, geoIp)));
         resources.Own(commandDispatcher.Register(
             new InventoryCommand(playerBoundary, inventoryService)));
         var chat = new ChatPipeline(
+            logger: foundation.Logger,
             moderation: [new MuteChatModerationRule(accountSessions, database.Mutes)],
             renderers: [foundation.ModuleRouter],
             presentation: player => accountSessions.TryGetBinding(player, out var binding) &&
                 accountSessions.TryRunWithBinding(binding, () => foundation.PlayerAuthorization.GetChatPresentation(player.Id), out var style) ? style : null);
-        resources.Own(new PlayerChatCommands(commandDispatcher, playerBoundary, playerBoundary, playerBoundary, chat));
+        resources.Own(new PlayerChatCommands(commandDispatcher, playerBoundary, playerBoundary, playerBoundary, chat, static team =>
+        {
+            var colors = global::Terraria.Main.teamColor;
+            if ((uint)team >= colors.Length) return null;
+            var color = colors[team];
+            return new(color.R, color.G, color.B);
+        }));
 
         return new(database, banService, accountSessions, playtime, inventoryService, chat);
     }
@@ -174,6 +193,25 @@ internal static partial class RuntimeHost
             TerrariaPacketSecurityLimits.ItemTypeCount,
             TerrariaPacketSecurityLimits.PrefixCount,
             TerrariaPacketSecurityLimits.MaximumItemStack);
+        var regionCommand = new RegionCommand(identity.Database.Regions, playerBoundary, playerBoundary, identity.Database.Accounts,
+            identity.Database.Authorization, world.WorldEnvironment, identity.AccountSessions, world.SceneRenderer.ShowRegionBoundaryAsync);
+        resources.Own(foundation.CommandDispatcher.Register(regionCommand));
+        var regionPolicy = new RegionBuildAuthorizationPolicy(identity.Database.Regions, playerBoundary, foundation.PlayerAuthorization,
+            identity.AccountSessions, playerBoundary, world.BuildProtection, regionCommand, (player, first, last, message) =>
+            {
+                playerBoundary.CorrectBuildInteraction(player, first, last);
+                if (message is not null)
+                    _ = playerBoundary.SendMessageAsync(player, foundation.Localization.Format(message, foundation.Localization.Resolve($"player:{player.Id.Slot}")));
+            });
+        world.WorldTiles.ConfigureSectionEditing((editor, bounds) =>
+        {
+            if (editor.SessionId is not { } session || !playerBoundary.TryGetSessionPlayer(editor, out _) ||
+                !regionPolicy.CanEditSection(editor, bounds)) return false;
+            if (!world.WorldEvents.HasPolicies<PlayerTileInteractionEvent>()) return true;
+            var intent = new PlayerTileInteractionEvent(runtimeWorldId, editor.Id, session, TileInteractionKind.Other, TileInteractionAccess.Build,
+                new(bounds.X, bounds.Y), new(bounds.Right - 1, bounds.Bottom - 1)) { Details = new("WorldEdit") };
+            return world.WorldEvents.Allows(intent) && playerBoundary.TryGetSessionPlayer(editor, out _) && regionPolicy.CanEditSection(editor, bounds);
+        });
         var playerPacketPolicies = new PacketProcessorPipeline<PacketView>(
         [
             packetRateLimits,
@@ -185,13 +223,17 @@ internal static partial class RuntimeHost
             new TileEntityInteractionAuthorityPolicy(playerBoundary),
             new SceneInteractionAuthorityPolicy(world.Scenes, runtimeWorldId, playerBoundary),
             new SceneEntityInteractionAuthorityPolicy(world.Visibility, runtimeWorldId),
-            new RegionBuildAuthorizationPolicy(
-                identity.Database.Regions,
-                playerBoundary,
-                foundation.PlayerAuthorization,
-                identity.AccountSessions,
-                playerBoundary,
-                world.BuildProtection),
+            new WorldMutationSanityPolicy(
+                static () => TerrariaPacketSecurityLimits.WorldWidth,
+                static () => TerrariaPacketSecurityLimits.WorldHeight,
+                static () => TerrariaPacketSecurityLimits.ChestCount,
+                static () => TerrariaPacketSecurityLimits.QuickStackSlotCount,
+                TerrariaPacketSecurityLimits.TileTypeCount,
+                TerrariaPacketSecurityLimits.WallTypeCount,
+                TerrariaPacketSecurityLimits.ItemTypeCount,
+                TerrariaPacketSecurityLimits.PrefixCount,
+                TerrariaPacketSecurityLimits.PaintColorCount),
+            regionPolicy,
             new NpcCoinPickupAuthorityPolicy(),
             new WorldItemSyncSanityPolicy(
                 TerrariaPacketSecurityLimits.ItemTypeCount,
@@ -204,22 +246,13 @@ internal static partial class RuntimeHost
                 static () => TerrariaPacketSecurityLimits.WorldWidth,
                 static () => TerrariaPacketSecurityLimits.WorldHeight,
                 static () => TerrariaPacketSecurityLimits.InventorySlotCount),
-            new WorldMutationSanityPolicy(
-                static () => TerrariaPacketSecurityLimits.WorldWidth,
-                static () => TerrariaPacketSecurityLimits.WorldHeight,
-                static () => TerrariaPacketSecurityLimits.ChestCount,
-                static () => TerrariaPacketSecurityLimits.QuickStackSlotCount,
-                TerrariaPacketSecurityLimits.TileTypeCount,
-                TerrariaPacketSecurityLimits.WallTypeCount,
-                TerrariaPacketSecurityLimits.ItemTypeCount,
-                TerrariaPacketSecurityLimits.PrefixCount,
-                TerrariaPacketSecurityLimits.PaintColorCount),
             new PlayerPacketOwnershipPolicy(),
             admission.RestrictionPolicy,
             foundation.ModuleRouter,
             new PlayerGameplayIntentPolicy(playerBoundary, playerBoundary, world.WorldEvents, foundation.GameThreadDispatcher, runtimeWorldId,
                 player => playerBoundary.TryGetSessionPlayer(player, out var native)
-                    ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team) : null, foundation.Logger)
+                    ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team) : null,
+                foundation.Logger, playerBoundary.CorrectDeniedItem)
         ]);
         return new(inventoryPolicy, playerPacketPolicies);
     }
@@ -267,7 +300,7 @@ internal static partial class RuntimeHost
         if (groupOptions is not null && (groupOptions.Groups is null || groupOptions.Groups.Any(entry => entry.Value is null)))
             throw new InvalidDataException("ControlGroupOption.json must contain a valid Groups object.");
         var accountCommand = new AccountCommand(database.Accounts, database.Authorization, database.RoleLeases, groupAssignments: groupOptions?.Groups);
-        resources.Own(commandDispatcher.Register(new SetupCommand()));
+        resources.Own(commandDispatcher.Register(new SetupCommand(database.Accounts)));
         resources.Own(commandDispatcher.Register(accountCommand));
         resources.Own(commandDispatcher.Register(new AccountInfoCommand(accountCommand)));
         resources.Own(commandDispatcher.Register(new TempGroupCommand(accountCommand)));
@@ -280,8 +313,6 @@ internal static partial class RuntimeHost
             name => TerrariaReferenceDataExporter.ResolveContentName(RestrictedContentKind.Projectile, name), database.Authorization)));
         resources.Own(commandDispatcher.Register(new RestrictionCommand(restrictions, RestrictedContentKind.Tile,
             name => TerrariaReferenceDataExporter.ResolveContentName(RestrictedContentKind.Tile, name), database.Authorization)));
-        resources.Own(commandDispatcher.Register(
-            new RegionCommand(database.Regions, playerBoundary, playerBoundary, database.Accounts, database.Authorization, world.WorldEnvironment, accountSessions)));
         resources.Own(new PersistentBanEnforcer(
             identity.BanService,
             playerBoundary,

@@ -32,8 +32,12 @@ public sealed class TerrariaStartupProgress :
     private TextWriter? originalError;
     private UiOwnedTextWriter? ownedOutput;
     private UiOwnedTextWriter? ownedError;
+    private TextWriter? installedOutput, installedError;
+    private Encoding? previousConsoleEncoding;
+    private TextWriter? previousEncodedOutput, previousEncodedError;
     private readonly BlockingCollection<string> nativeCommands = new();
     private bool attached;
+    private int disposed;
 
     public TerrariaStartupProgress(IOperationsLogger? logger = null)
     {
@@ -51,17 +55,54 @@ public sealed class TerrariaStartupProgress :
         this.terminalUiActive = terminalUiActive;
         global::HookEvents.Terraria.Main.set_statusText += OnStatusTextChanged;
         global::HookEvents.Terraria.Main.ReadLineInput += OnReadLineInput;
+        global::HookEvents.Terraria.Main.startDedInput += OnDedicatedInputStarting;
         attached = true;
     }
 
     public StartupProgressSnapshot Read() => Volatile.Read(ref snapshot);
 
+    public event Action? DedicatedInputStarting;
+
+    private void OnDedicatedInputStarting(object? sender, global::HookEvents.Terraria.Main.startDedInputEventArgs args) =>
+        DedicatedInputStarting?.Invoke();
+
+    // Zero keeps stdout/stderr interactive while mirroring native lines to the operations log.
+    public void ObserveConsole(bool useTerminalEncoding = false)
+    {
+        lock (consoleSync)
+        {
+            if (Volatile.Read(ref disposed) != 0) return;
+            if (useTerminalEncoding && ownedOutput is null && OperatingSystem.IsWindows() &&
+                !Console.IsOutputRedirected && Console.OutputEncoding.CodePage != Encoding.UTF8.CodePage)
+            {
+                // The fullscreen renderer positions cells using Unicode widths. A legacy code page
+                // substitutes glyphs and leaves the visible controls offset from their mouse targets.
+                previousEncodedOutput = Console.Out;
+                previousEncodedError = Console.Error;
+                var encoding = Console.OutputEncoding;
+                try
+                {
+                    Console.OutputEncoding = new UTF8Encoding(false);
+                    previousConsoleEncoding = encoding;
+                }
+                catch (IOException ex)
+                {
+                    logger?.Log(OperationsLogLevel.Warning, "terminal-ui", "Could not select UTF-8 for the Windows console.", ex);
+                }
+            }
+            AcquireConsoleOwnership(0);
+        }
+    }
+
     public void AcquireConsoleOwnership(int uiThreadId)
     {
         lock (consoleSync)
         {
+            if (Volatile.Read(ref disposed) != 0) return;
             if (ownedOutput is not null)
             {
+                ownedOutput.UiThreadId = uiThreadId;
+                ownedError!.UiThreadId = uiThreadId;
                 return;
             }
 
@@ -77,10 +118,22 @@ public sealed class TerrariaStartupProgress :
                 line => CaptureNativeOutput(OperationsLogLevel.Warning, line));
             Console.SetOut(ownedOutput);
             Console.SetError(ownedError);
+            installedOutput = Console.Out;
+            installedError = Console.Error;
         }
     }
 
-    public void ReleaseConsoleOwnership(bool restartDedicatedInput)
+    public void ResumeConsole(bool restartDedicatedInput)
+    {
+        lock (consoleSync)
+        {
+            if (Volatile.Read(ref disposed) != 0) return;
+            AcquireConsoleOwnership(0);
+            if (restartDedicatedInput) nativeCommands.TryAdd(string.Empty);
+        }
+    }
+
+    private void RestoreConsole()
     {
         UiOwnedTextWriter? output;
         UiOwnedTextWriter? error;
@@ -88,29 +141,34 @@ public sealed class TerrariaStartupProgress :
         {
             output = ownedOutput;
             error = ownedError;
-            if (ownedOutput is not null && ReferenceEquals(Console.Out, ownedOutput))
+            if (previousConsoleEncoding is not null)
             {
-                Console.SetOut(originalOutput!);
+                try
+                {
+                    if (Console.OutputEncoding.CodePage == Encoding.UTF8.CodePage) Console.OutputEncoding = previousConsoleEncoding;
+                }
+                catch (IOException) { /* The console may have been detached during shutdown. */ }
+            }
+            if (ownedOutput is not null && ReferenceEquals(Console.Out, installedOutput))
+            {
+                Console.SetOut(previousEncodedOutput ?? originalOutput!);
             }
 
-            if (ownedError is not null && ReferenceEquals(Console.Error, ownedError))
+            if (ownedError is not null && ReferenceEquals(Console.Error, installedError))
             {
-                Console.SetError(originalError!);
+                Console.SetError(previousEncodedError ?? originalError!);
             }
 
             ownedOutput = null;
             ownedError = null;
             originalOutput = null;
             originalError = null;
+            installedOutput = installedError = previousEncodedOutput = previousEncodedError = null;
+            previousConsoleEncoding = null;
         }
 
         output?.FlushCaptured();
         error?.FlushCaptured();
-
-        if (restartDedicatedInput)
-        {
-            nativeCommands.TryAdd(string.Empty);
-        }
     }
 
     public ValueTask SubmitAsync(
@@ -129,14 +187,18 @@ public sealed class TerrariaStartupProgress :
 
     public void Dispose()
     {
-        ReleaseConsoleOwnership(restartDedicatedInput: false);
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        RestoreConsole();
         if (!attached)
         {
+            nativeCommands.Dispose();
             return;
         }
 
         global::HookEvents.Terraria.Main.set_statusText -= OnStatusTextChanged;
         global::HookEvents.Terraria.Main.ReadLineInput -= OnReadLineInput;
+        global::HookEvents.Terraria.Main.startDedInput -= OnDedicatedInputStarting;
+        DedicatedInputStarting = null;
         terminalUiActive = null;
         attached = false;
         nativeCommands.Dispose();
@@ -210,63 +272,38 @@ public sealed class TerrariaStartupProgress :
         private readonly object sync = new();
         private readonly StringBuilder pending = new();
         private bool truncated;
+        internal volatile int UiThreadId = uiThreadId;
 
         public override Encoding Encoding => inner.Encoding;
 
         public override void Write(char value)
         {
-            if (Environment.CurrentManagedThreadId == uiThreadId)
-            {
-                inner.Write(value);
-                return;
-            }
-
-            Capture(value.ToString());
+            Write(value.ToString());
         }
 
         public override void Write(char[] buffer, int index, int count)
         {
-            if (Environment.CurrentManagedThreadId == uiThreadId)
-            {
-                inner.Write(buffer, index, count);
-                return;
-            }
-
-            Capture(new string(buffer, index, count));
+            Write(new string(buffer, index, count));
         }
 
         public override void Write(string? value)
         {
-            if (Environment.CurrentManagedThreadId == uiThreadId)
-            {
-                inner.Write(value);
-                return;
-            }
-
-            Capture(value);
+            int owner = UiThreadId;
+            bool ui = Environment.CurrentManagedThreadId == owner;
+            if (owner == 0 || ui) inner.Write(value);
+            if (!ui) Capture(value);
         }
 
         public override void WriteLine(string? value)
         {
-            if (Environment.CurrentManagedThreadId == uiThreadId)
-            {
-                inner.WriteLine(value);
-                return;
-            }
-
-            Capture(value);
-            Capture(Environment.NewLine);
+            Write(value + NewLine);
         }
 
         public override void Flush()
         {
-            if (Environment.CurrentManagedThreadId == uiThreadId)
-            {
-                inner.Flush();
-                return;
-            }
-
-            FlushCaptured();
+            int owner = UiThreadId;
+            if (owner == 0 || Environment.CurrentManagedThreadId == owner) inner.Flush();
+            if (Environment.CurrentManagedThreadId != owner) FlushCaptured();
         }
 
         public void FlushCaptured()

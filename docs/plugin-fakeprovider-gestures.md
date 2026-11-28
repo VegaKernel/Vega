@@ -103,8 +103,15 @@ while (panel.TryTakeGesture(out var gesture))
 }
 ```
 
+For a movable clipboard preview, opt into outside capture with
+`layout.Gesture("move", bounds, captureOutside: true)` or a
+`SceneGestureTarget` with `CaptureOutside: true`. The drag starts on that
+target. Moves and release may leave the overlay while in the player's reach.
+Use the terminal event's world coordinates to move the preview. Moving or
+hiding the source retires pending UI input and consumes its outstanding wire release.
+
 Each provider registers up to 256 nonoverlapping, uniquely keyed rectangles.
-The input must remain within the same registered target, in reach and visible
+By default the input must remain within the same registered target, in reach and visible
 to the exact session. Begin, latest Move and terminal End/Cancel are bounded per
 session; intermediate movement is coalesced, not a guaranteed input history.
 Idle input expires after five seconds; a capture lasts at most twenty seconds.

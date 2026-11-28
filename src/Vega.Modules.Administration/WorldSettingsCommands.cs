@@ -9,8 +9,8 @@ namespace Vega.Modules.Administration;
 public sealed class WorldSpawnSettingsCommand(IWorldEnvironmentService world, bool rate) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = rate
-        ? new("spawnrate", [], ["vega.world.spawnrate"], Syntax: "spawnrate [1..60000]")
-        : new("maxspawns", [], ["vega.world.maxspawns"], Syntax: "maxspawns [0..200]");
+        ? new("spawnrate", [], ["vega.world.spawnrate", "tshock.npc.spawnrate"], Syntax: "spawnrate [default|0..60000]")
+        : new("maxspawns", [], ["vega.world.maxspawns", "tshock.npc.maxspawns"], Syntax: "maxspawns [default|0..200]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -20,8 +20,12 @@ public sealed class WorldSpawnSettingsCommand(IWorldEnvironmentService world, bo
             int? current = rate ? snapshot?.DefaultSpawnRate : snapshot?.DefaultMaxSpawns;
             return current is int value ? Report(value) : CommandExecutionResult.Failed("world.spawn_settings_unavailable");
         }
-        if (invocation.Arguments.Count != 1 || !int.TryParse(invocation.Arguments[0], NumberStyles.None, CultureInfo.InvariantCulture, out int setting) ||
-            (rate ? setting is < 1 or > 60000 : setting is < 0 or > 200))
+        if (invocation.Arguments.Count != 1) return new(CommandExecutionStatus.InvalidUsage, "world.spawn_settings_usage");
+        var defaults = new WorldSpawnDefaults();
+        int setting = rate ? defaults.DefaultSpawnRate : defaults.DefaultMaximumSpawns;
+        if (!invocation.Arguments[0].Equals("default", StringComparison.OrdinalIgnoreCase) &&
+            (!int.TryParse(invocation.Arguments[0], NumberStyles.None, CultureInfo.InvariantCulture, out setting) ||
+            (rate ? setting is < 0 or > 60000 : setting is < 0 or > 200)))
             return new(CommandExecutionStatus.InvalidUsage, "world.spawn_settings_usage");
         var patch = rate ? new WorldEnvironmentPatch(DefaultSpawnRate: setting) : new WorldEnvironmentPatch(DefaultMaxSpawns: setting);
         var result = await world.PatchAsync(new(invocation.WorldId, patch, invocation.Principal.Name), token).ConfigureAwait(false);

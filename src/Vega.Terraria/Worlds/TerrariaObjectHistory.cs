@@ -48,7 +48,7 @@ internal sealed class TerrariaObjectHistory
         if (excluded.Count >= 128) exhausted = true;
     }
 
-    private static bool TryFootprint(int x, int y, out SceneBounds bounds)
+    internal static bool TryFootprint(int x, int y, out SceneBounds bounds)
     {
         bounds = default;
         if (!TileObjectData.TryGetTileBounds(x, y, out var rect) ||
@@ -160,7 +160,7 @@ internal sealed class TerrariaObjectHistory
         return false;
     }
 
-    private static bool ValidFootprint(SceneBounds bounds, bool registered)
+    internal static bool ValidFootprint(SceneBounds bounds, bool registered)
     {
         for (int y = bounds.Y; y < bounds.Bottom; y++)
         for (int x = bounds.X; x < bounds.Right; x++)

@@ -27,6 +27,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="i18n/*/*.po" WithCulture="false" LogicalName="$([System.String]::Copy('%(Identity)').Replace('\', '/'))" />
     <None Include="$(MSBuildThisFileDirectory)..\licenses\LICENSE" Pack="true" PackagePath="LICENSE" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)..\docs\en\README.md" Pack="true" PackagePath="README.md" Visible="false" />
   </ItemGroup>

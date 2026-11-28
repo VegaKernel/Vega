@@ -389,7 +389,13 @@ internal sealed class RelationalRegionService(
         Flags = region.Flags.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
     };
 
-    private static IReadOnlyList<RegionSnapshot> ReadRegions(
+    internal void OnGroupRenamed(RegionChangedEvent change)
+    {
+        Invalidate(change.WorldId);
+        NotifyChanged(change);
+    }
+
+    internal static IReadOnlyList<RegionSnapshot> ReadRegions(
         DbConnection connection,
         DbTransaction? transaction,
         WorldId worldId)

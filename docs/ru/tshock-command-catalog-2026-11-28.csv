@@ -1,0 +1,122 @@
+﻿Vega,Aliases,TShock registry names,Permissions (any),Player allowed,Console allowed,Syntax
+account,user,user,vega.accounts.manage,True,True,account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration> | temp-clear <name> | temp-list | help
+accountinfo,ai ai-id accountinfo-id,accountinfo ai,vega.accounts.inspect | vega.accounts.manage | tshock.accountinfo.check,True,True,accountinfo <account> | ai-id <account id>
+aliases,,aliases,vega.commands.aliases,True,True,aliases
+alldeath,,alldeath,vega.players.deaths.others,True,True,alldeath [page]
+allpvpdeath,,allpvpdeath,vega.players.deaths.others,True,True,allpvpdeath [page]
+annoy,,annoy,vega.players.annoy,True,True,annoy <player> <seconds:1..30>
+antibuild,,antibuild,vega.world.antibuild | tshock.admin.antibuild,True,True,antibuild [on|off|status]
+backup,backupnow,,vega.server.backup,True,True,backup | backup status
+ban,unban bantools bantool bt,ban,vega.admin.ban | tshock.admin.ban,True,True,ban <player> [reason] | ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason] | ban list | ban show|details <id> | ban del <id> | unban <id> | ban help|identifiers|examples | bt help|add|addip|addrange|delrange|listrange|info
+bloodmoon,,,vega.world.events.bloodmoon | tshock.world.events.bloodmoon | tshock.world.time.bloodmoon,True,True,bloodmoon [on|off]
+bossdamage,,bossdamage,vega.commands.bossdamage,True,True,bossdamage [page]
+broadcast,bc say,broadcast bc say,vega.admin.broadcast,True,True,broadcast <message>
+buff,,buff,vega.players.buff,True,False,buff <buff> [seconds]
+butcher,,butcher,vega.world.butcher,True,True,butcher [npc-id|name]
+checkupdates,,checkupdates,vega.cfg.maintenance,True,True,checkupdates
+chestpolicy,infchest chestregen,,vega.chests.manage,True,True,chestpolicy <list|capture|restore|remove> ...
+clear,,clear,vega.world.clear,True,True,clear <item|projectile|npc> [all]
+clearangler,,clearangler,vega.world.clearangler,True,True,clearangler [player-name]
+config,configuration,,vega.config.manage,True,True,config show | config validate | config reload | config port <1-65535>
+death,,death,vega.players.deaths.self,True,False,death
+delhome,,,homes.delete | vega.navigation.homes.delete,True,False,delhome [home name]
+displaylogs,,displaylogs,vega.operations.logs,True,True,displaylogs [count:1..20] [information|warning|error|critical]
+dropmeteor,,,vega.world.events.meteor | tshock.world.events.meteor | tshock.world.time.dropmeteor,True,True,dropmeteor
+dump-reference-data,,dump-reference-data,vega.world.reference,True,True,dump-reference-data [item|npc|buff|projectile|tile|all]
+evil,,evil,vega.world.evil,True,True,evil [crimson|corruption]
+fake,,,vega.scenes.manage,True,True,fake <list [page]|info <name>|create <name> <x> <y> <w> <h> [air|stone]|schematic <name> <file> <x> <y>|move <name> <dx> <dy>|layer <name> <layer>|enable|disable|remove <name>>
+firework,,firework,vega.players.firework,True,True,firework <player> [red|green|blue|yellow|star|spiral|rings|flower]
+forcehalloween,,forcehalloween,vega.world.forcehalloween,True,True,forcehalloween [on|off|status]
+forcexmas,,forcexmas,vega.world.forcexmas,True,True,forcexmas [on|off|status]
+fullmoon,,,vega.world.events.fullmoon | tshock.world.events.fullmoon | tshock.world.time.fullmoon,True,True,fullmoon
+gbuff,buffplayer,gbuff buffplayer,vega.players.buff.others,True,True,gbuff <player> <buff> [seconds]
+give,g,give g,vega.items.give | tshock.item.give,True,True,give <item> <player> [stack] [prefix-id|name]
+godmode,god,godmode god,vega.players.godmode,True,True,godmode [player] [on|off]
+group,groups,group,vega.groups.manage | tshock.admin.group,True,True,group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none]
+grow,,grow,vega.world.grow,True,True,grow <tree-type> [tile-x tile-y (console)] | grow help
+hardmode,,hardmode,vega.world.hardmode,True,True,hardmode [status|start confirm]
+heal,,heal,vega.players.heal,True,True,heal [player] [amount]
+help,commands,help,vega.commands.help,True,True,help [command or page]
+home,,home,vega.navigation.home | tshock.tp.home,True,False,home
+invsee,inventory,,vega.inventory.inspect,True,True,invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]
+item,i,item i,vega.items.self | tshock.item.spawn,True,False,item <item> [stack] [prefix-id|name]
+itemban,,itemban,vega.restrictions.manage,True,True,<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help
+kick,,kick,vega.admin.kick,True,True,kick <player> [reason]
+kill,slay,kill slay,vega.players.kill,True,True,kill <player>
+lang,language,,vega.commands.lang,True,True,lang | lang list | lang <culture> | lang reset
+login,auth,login,tshock.account.login,True,False,login <password> | login <account> <password>
+logout,,logout,tshock.account.logout,True,False,logout
+maxspawns,,maxspawns,vega.world.maxspawns | tshock.npc.maxspawns,True,True,maxspawns [default|0..200]
+me,,me,tshock.thirdperson | vega.chat.me,True,True,me <action>
+motd,,motd,vega.commands.motd,True,True,motd
+mute,unmute,mute unmute,vega.admin.mute | extendedbans.mute,True,True,mute <online-player> <duration> [reason] | mute add <player/account> [time] [reason] | mute del <player/account> | mute add <name|account> <value> <duration> [reason] | mute list [page] | mute show <id> | unmute <id>
+myhome,,,homes.tp | vega.navigation.homes.tp,True,False,myhome [home name|-l]
+off-nosave,exit-nosave stop-nosave,off-nosave exit-nosave stop-nosave,vega.cfg.maintenance.nosave,True,True,off-nosave [reason]
+overridessc,ossc,overridessc ossc,vega.ssc.override | tshock.admin.savessi,True,True,overridessc <authenticated-player>
+party,p,party p,tshock.partychat | vega.chat.party,True,False,party <message>
+password,passwd,password,tshock.account.changepassword,True,False,password <current> <new>
+pfake,,,vega.scenes.manage,True,True,pfake <list [page]|info <name>|create <name> <player> <x> <y> <w> <h> [air|stone]|schematic <name> <player> <file> <x> <y>|move <name> <dx> <dy>|layer <name> <layer>|air <name> on|off|enable|disable|remove <name>>
+platform,,,vega.players.platform.self | vega.players.platform.others,True,True,platform [player]
+platforms,,,vega.players.platform.others,True,True,platforms
+playing,online who,playing online who,vega.commands.playing,True,True,playing [-i] [page]
+playtime,,,vega.commands.playtime,True,False,playtime
+plugin,plugins,,server.plugins.manage,True,True,plugin [list] | plugin reload <name-or-dll> | plugin unload <name-or-dll>
+pos,,pos,vega.navigation.pos | tshock.tp.getpos,True,False,pos [player]
+projban,,projban,vega.restrictions.manage,True,True,<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help
+protectspawn,,protectspawn,vega.world.protectspawn | tshock.world.editspawn,True,True,protectspawn [on|off|status|radius <1..500>]
+pvpdeath,,pvpdeath,vega.players.deaths.self,True,False,pvpdeath
+region,regions,region,vega.regions.manage | tshock.admin.region,True,True,region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject> | allow|remove|allowg|removeg <subject> <region> | flag <name> <flag> <true|false> | protect <region> <true|false> | set <1/2> [x y] | clear | define <name> | name [-u] [-z] [-p] | name <x> <y> | tp <name>
+register,,register,tshock.account.register,True,False,register <password> | register <account> <password>
+reload,,reload,vega.config.manage,True,True,reload
+renamenpc,,renamenpc,vega.world.renamenpc,True,True,renamenpc <npc-id|name> <new name>
+reply,r,reply r,tshock.whisper | vega.chat.whisper,True,True,reply <message>
+respawn,,respawn,vega.players.respawn,True,True,respawn [player]
+rest,,rest,vega.operations.rest.manage,True,True,rest status | listusers | destroytokens
+rocket,,rocket,vega.players.rocket,True,True,rocket <player>
+rules,,rules,vega.commands.rules,True,True,rules
+sandbox,worlds,,vega.sandboxes.manage,True,True,sandbox list | status <id> | create <id> <name> <source.wld> <temporary|persistent|external> <capacity> [ssc-mode] [port] | create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary|persistent> <capacity> [ssc-mode] [port] | start|stop|restart <id> | reset <id> [source.wld] confirm | destroy <id> confirm | rolling-update confirm | transfer <account> <origin> <target>
+save,,save,vega.cfg.maintenance,True,True,save
+savessc,,savessc,vega.ssc.save | tshock.admin.savessi,True,True,savessc
+scene,regionvision,,vega.scenes.manage,True,True,scene <list|border <player> <x> <y> <width> <height> [tile]|clear <player>>
+schematic,,,vega.scenes.manage,True,True,schematic inspect <file> | schematic export <file> <x> <y> <width> <height> | schematic place <file> <x> <y>
+serverinfo,,serverinfo,vega.info,True,True,serverinfo
+serverpassword,,serverpassword,vega.cfg.password,True,True,serverpassword <password> | serverpassword clear | serverpassword set <password>
+setdungeon,,setdungeon,vega.world.setdungeon,True,True,setdungeon [tile-x tile-y]
+sethome,,,homes.set | vega.navigation.homes.set,True,False,sethome [home name]
+setspawn,,setspawn,vega.world.setspawn,True,True,setspawn [tile-x tile-y]
+settle,,settle,vega.world.settle,True,True,settle
+setup,,setup,vega.accounts.manage,False,True,setup <registered-account>
+shutdown,stop off exit,off exit stop,vega.cfg.maintenance,True,True,shutdown [reason]
+slap,,slap,vega.players.slap,True,True,slap <player> [damage:0..32767]
+softrestart,restartmodules modules,,vega.server.soft-restart,True,True,softrestart confirm | softrestart <module> [module...] | modules restart ...
+spawn,,spawn,vega.navigation.spawn | tshock.tp.spawn,True,False,spawn
+spawnboss,sb,spawnboss sb,vega.world.spawnboss,True,False,spawnboss <boss-id|name> [count:1..5]
+spawnmob,sm,spawnmob sm,vega.world.spawnmob,True,False,spawnmob <npc-id|name> [count:1..20]
+spawnrate,,spawnrate,vega.world.spawnrate | tshock.npc.spawnrate,True,True,spawnrate [default|0..60000]
+su,,su,tshock.su,True,False,su
+sudo,,sudo,tshock.su,True,False,sudo /command [arguments]
+sync,,sync,vega.world.sync,True,True,sync [radius:1..16] | sync <player> [radius]
+tempgroup,tempg tg,tempgroup,vega.accounts.manage | tshock.admin.tempgroup,True,True,tempgroup add <account name/id> <group> [duration] | tempgroup del <account> | tempgroup info <account> | tempgroup list [page] | tempgroup help
+tempstatus,temps ts,,tshock.admin.tempgroup.status | vega.accounts.manage,True,False,tempstatus
+tileban,,tileban,vega.restrictions.manage,True,True,<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help
+time,,time,vega.world.time,True,True,time [day|noon|night|midnight|HH:mm]
+tp,,tp,vega.navigation.tp | tshock.tp.self,True,False,tp <player> | tp <source|*> <destination>
+tpallow,,tpallow,vega.navigation.allow | tshock.tp.block,True,False,tpallow
+tphere,,tphere,vega.navigation.others | tshock.tp.others,True,False,tphere <player|*>
+tpnpc,,tpnpc,vega.navigation.tpnpc | tshock.tp.npc,True,False,tpnpc <npc-name|slot:number>
+tppos,,tppos,vega.navigation.tppos | tshock.tp.pos,True,False,tppos <tile-x> <tile-y>
+tps,tpsstats tpsalerts tpsreset tpsmetrics,,tickrate.check | tickrate.admin,True,True,tps | tpsstats | tpsalerts | tpsreset | tpsmetrics
+uploadssc,,uploadssc,vega.ssc.upload | tshock.ssc.upload,True,True,uploadssc [player]
+userinfo,ui,userinfo ui,vega.players.inspect | tshock.admin.userinfo,True,True,userinfo <player>
+version,,version,vega.cfg.maintenance | tshock.cfg.maintenance,True,True,version
+wallow,wa,wallow wa,tshock.whisper | vega.chat.whisper,True,False,wallow
+warp,,warp,vega.navigation.warp | tshock.warp,True,True,warp <name> | list [page] | add <name> | del <name> | hide <name> <true|false> | send <player> <name>
+whisper,w tell pm dm,whisper w tell pm dm,tshock.whisper | vega.chat.whisper,True,True,whisper <player> <message>
+whitelist,,whitelist,vega.admin.whitelist,True,True,whitelist list [page] | on | off | add <ip|cidr> | del <ip|cidr>
+wind,,wind,vega.world.wind,True,True,wind <mph>
+wipe,worldreset,,vega.world.reset,True,True,wipe <prepare <replacement.wld>|confirm <token>|cancel|status>
+worldclean,cleanworld,,vega.cfg.maintenance,True,True,worldclean [run|status]
+worldevent,,worldevent,vega.world.events | tshock.world.events,True,True,worldevent <meteor|fullmoon|bloodmoon|eclipse|sandstorm|lanternsnight|meteorshower> [on|off] | worldevent rain [slime|coin] | worldevent invasion [type] [wave]
+worldinfo,,worldinfo,vega.world.info,True,True,worldinfo
+worldmode,gamemode,worldmode gamemode,vega.world.mode,True,True,worldmode [normal|expert|master]
+worldtransfer,sendworld,,vega.sandboxes.transfer,True,True,worldtransfer <player> <target-world>

@@ -1,5 +1,34 @@
 # Plugin world-edit SDK
 
+`World.Tiles.PlaceStyledTileAsync(editor, observed3x3, tileType, style)` covers the three
+frame-important types used by WorldEdit's `BlockPlaceID`: platforms, vines and minecart
+tracks. Capture a 3×3 area centered on an empty cell. The server checks the editor's
+session and building rights for all nine cells, compares the original snapshot and
+calls native placement with framing on the world thread. Positive styles must match
+a native placement item. Ordinary dirt, grass, jungle grass, mud, stone, vines,
+platforms and tracks are supported as active neighbors. The operation declines unsafe
+framing around furniture, falling blocks or a tile that would need to break.
+Check the returned result and use its receipt with the normal tile undo path.
+
+### Live clipboard with chests, signs and tile entities
+
+`CaptureSectionAsync` captures a rectangle of up to 16,384 tiles and up to 4 MiB of encoded registrations. It returns a detached image with object coordinates relative to the selection. Include the whole footprint of every registered object in the selection. An incomplete footprint, orphaned registration or training dummy tied to a live NPC makes capture unavailable.
+
+```csharp
+var tiles = context.World.Tiles;
+var source = await tiles.CaptureSectionAsync(selection, token);
+var destination = await tiles.CaptureSectionAsync(target, token);
+if (source is null || destination is null) return;
+var edit = await tiles.ReplaceSectionAsync(editor, destination, source.Image, token);
+if (edit.Status == WorldTileMutationStatus.Applied)
+{
+    // Retain these snapshots in the editor's bounded history.
+    var undo = await tiles.ReplaceSectionAsync(editor, edit.After!, edit.Before!.Image, token);
+}
+```
+
+The editor must be online in the target world. Vega checks global and spawn protection, the highest-priority region at each affected coordinate and plugin tile policies on the world thread. The tile policy receives one rectangle with action `WorldEdit`. Pasting requires matching dimensions, revision, world instance and expected tile and registration contents. A chest open in another player's UI or an occupied entity prevents the edit. Native registry slots are allocated in the destination. Failure restores the previous objects and tiles before observer synchronization. A committed result with `world.sections.broadcast_failed` requires refreshing the observer view. Capture a fresh destination after reloading a world. For cutting, replace the source with an empty tile area of matching dimensions and an empty registration list.
+
 The SDK supports bounded real tile edits for WorldEdit-style plugins without replacing `Main.tile` or retaining native objects. Prepare selection transforms from detached snapshots on a background worker; apply once on the world thread with an exact optimistic compare-and-replace.
 
 ```csharp

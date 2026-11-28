@@ -8,6 +8,7 @@ using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
+using Vega.Core.Localization;
 
 namespace Vega.Core.Modules;
 
@@ -24,6 +25,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
     private readonly CancellationTokenSource lifetime = new();
     private readonly IOperationsLogger logger;
     private readonly string logSource;
+    private readonly Vega.Contracts.Localization.ILocalizationService? localizationService;
     private readonly PluginExecutionGuard executionGuard;
     private Exception? earlyCancellationFailure;
     private Task? retirementCancellation;
@@ -60,13 +62,15 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         IReadOnlyList<string>? identityAssignmentGroups = null,
         PluginRestRegistry? pluginRestRegistry = null,
         PluginClusterRegistry? pluginClusterRegistry = null,
-        Vega.Contracts.Cluster.IClusterNotificationSender? clusterSender = null, IInboundPacketRateReader? packetRates = null)
+        Vega.Contracts.Cluster.IClusterNotificationSender? clusterSender = null, IInboundPacketRateReader? packetRates = null,
+        PluginWindowRegistry? windows = null, Vega.Contracts.Localization.ILocalizationService? localization = null)
     {
         ArgumentNullException.ThrowIfNull(commands);
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginName);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         logSource = $"plugin:{pluginName}";
+        localizationService = localization;
         ActivationId = activationId ?? Guid.NewGuid();
         executionGuard = new PluginExecutionGuard(logger, pluginName, faultThreshold, faultWindow, onQuarantine);
 
@@ -88,7 +92,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         Players = new PluginPlayers(this, playerDirectory, messenger, playerOperations, playerLifecycle, activityWorldId);
         WorldEvents = new PluginWorldEvents(this, worldEvents);
         Packets = new PluginPackets(this, packetRates, worldEvents);
-        Activity = new PluginActivity(this, activityWorldId, playerDirectory, gameThread,
+        Activity = new PluginActivity(this, activityWorldId, playerDirectory, messenger, gameThread,
             authentication, publicChat, commands as ICommandCompletionObservations, commands as ICommandPolicyEvents);
         Identity = new PluginIdentity(this, activityWorldId, playerDirectory, authentication, accounts, groups, playerPermissions, gameThread, roleLeases, identityAssignmentGroups);
         Statistics = new PluginStatistics(this, activityWorldId, playerDirectory, playtime);
@@ -97,6 +101,8 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         InitializeItemInstances(pluginName, documentStore, authentication, playerDirectory, activityWorldId);
         InitializeNpcEconomy(pluginName, npcEconomyRegistry);
         InitializePluginRest(pluginName, pluginRestRegistry);
+        Windows = new PluginWindows(this, pluginName, windows);
+        Localization = new PluginLocalization(this, localization, playerDirectory, activityWorldId);
         InitializePluginCluster(pluginName, pluginClusterRegistry, clusterSender);
         Tasks = new PluginTasks(this, gameThread);
         Resources = new PluginResources(this);
@@ -127,10 +133,41 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
     public IPluginSandboxes Sandboxes { get; }
     public IVegaDebugContext Debug { get; }
     internal Guid ActivationId { get; }
+    public IPluginWindows Windows { get; }
+    public IPluginLocalization Localization { get; }
+
+    private sealed class PluginLocalization(HotModuleRegistrationScope owner, Vega.Contracts.Localization.ILocalizationService? localization,
+        IPlayerDirectory? players, WorldId? world) : IPluginLocalization
+    {
+        public IDisposable Register(string culture, IReadOnlyDictionary<string, string> messages) =>
+            owner.RegisterOwned(() => (localization ?? throw new NotSupportedException("Plugin localization is unavailable."))
+                .RegisterCatalog(owner.logSource, culture, messages));
+
+        public Vega.Contracts.Messaging.MessageDescriptor Message(Vega.Contracts.Messaging.MessageDescriptor descriptor) => descriptor.WithSource(owner.logSource);
+
+        public string? Format(PlayerSnapshot recipient, Vega.Contracts.Messaging.MessageDescriptor descriptor) =>
+            !owner.lifetime.IsCancellationRequested && localization is Vega.Contracts.Localization.IPlayerCultureService cultures &&
+            recipient.SessionId.HasValue && recipient.WorldId == world && players is not null && players.TryGet(recipient.Id, out var current) &&
+            current?.SessionId == recipient.SessionId && current.WorldId == world
+                ? localization.Format(Message(descriptor), cultures.Resolve($"player:{recipient.Id.Slot}")) : null;
+    }
+
+    private sealed class PluginWindows(HotModuleRegistrationScope owner, string plugin, PluginWindowRegistry? registry) : IPluginWindows
+    {
+        public IPluginWindow Register(string id, string title, params OperatorPageCommand[] commands) =>
+            (IPluginWindow)owner.RegisterOwned(() => (registry ?? throw new NotSupportedException("Operator windows are unavailable."))
+                .Register(plugin, id, title, commands));
+    }
     internal PluginExecutionGuard.FaultSnapshot Faults => executionGuard.Snapshot();
     internal Task StartModule(IHotReloadableVegaModule module)
     {
-        Task startup = Task.Run(async () => await module.StartAsync(this, lifetime.Token).ConfigureAwait(false));
+        Task startup = Task.Run(async () =>
+        {
+            if (localizationService is not null)
+                EmbeddedMessageCatalogs.Load(module.GetType().Assembly, (culture, messages) =>
+                    RegisterOwned(() => localizationService.RegisterResourceCatalog(logSource, culture, messages)));
+            await module.StartAsync(this, lifetime.Token).ConfigureAwait(false);
+        });
         // Retire only after vendor code actually leaves StartAsync, even if its caller timed out.
         TrackTask(startup.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));

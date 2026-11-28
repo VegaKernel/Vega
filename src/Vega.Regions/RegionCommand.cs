@@ -6,12 +6,14 @@ using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
+using Vega.Contracts.Scenes;
 
 namespace Vega.Regions;
 
 public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? players = null,
     IPlayerNavigation? navigation = null, IAccountService? accounts = null, IAuthorizationService? authorization = null,
-    IWorldEnvironmentService? environment = null, IPlayerAccountSessionService? accountSessions = null) : ICommandHandler
+    IWorldEnvironmentService? environment = null, IPlayerAccountSessionService? accountSessions = null,
+    Func<PlayerSnapshot, SceneBounds, CancellationToken, ValueTask<bool>>? preview = null) : ICommandHandler
 {
     private const int PageSize = 20;
     private const int MaximumSelections = 255;
@@ -19,12 +21,18 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     private readonly Dictionary<PlayerSessionId, Selection> selections = [];
     private readonly HashSet<PlayerSessionId> defining = [];
     private readonly object selectionSync = new();
-    private sealed record Selection(WorldId World, WorldTilePosition? First, WorldTilePosition? Second, DateTimeOffset Expires);
-    private const string Syntax = "region list [page] | show|info <name> | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject> | allow|remove|allowg|removeg <subject> <region> | flag <name> <flag> <true|false> | protect <region> <true|false> | set <1/2> [x y] | clear | define <name> | name [x y] | tp <name>";
+    private sealed record RegionLookup(bool IncludeUnprotected, bool Priority, bool Persistent);
+    private sealed record Selection(WorldId World, WorldTilePosition? First, WorldTilePosition? Second, DateTimeOffset Expires, int Awaiting = 0, RegionLookup? Lookup = null)
+    {
+        public Selection Set(int index, WorldTilePosition point, DateTimeOffset now) => index == 1
+            ? this with { First = point, Awaiting = 0, Expires = now + SelectionLifetime }
+            : this with { Second = point, Awaiting = 0, Expires = now + SelectionLifetime };
+    }
+    private const string Syntax = "region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject> | allow|remove|allowg|removeg <subject> <region> | flag <name> <flag> <true|false> | protect <region> <true|false> | set <1/2> [x y] | clear | define <name> | name [-u] [-z] [-p] | name <x> <y> | tp <name>";
     public CommandDescriptor Descriptor { get; } = new(
         "region",
         ["regions"],
-        ["vega.regions.manage"],
+        ["vega.regions.manage", "tshock.admin.region"],
         Syntax: Syntax);
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -40,7 +48,8 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
         return action switch
         {
             "list" => List(invocation),
-            "show" or "info" => Show(invocation),
+            "show" => Show(invocation),
+            "info" => await RegionInfoAsync(invocation, cancellationToken).ConfigureAwait(false),
             "create" => await CreateAsync(invocation, cancellationToken).ConfigureAwait(false),
             "delete" => await DeleteAsync(invocation, cancellationToken).ConfigureAwait(false),
             "rename" => await RenameAsync(invocation, cancellationToken).ConfigureAwait(false),
@@ -87,6 +96,39 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
                         region.Revision)
                     .WithDefaultText("{0} | {1} | ({2},{3}) {4}x{5} | priority {6} | revision {7}")))
                 .ToArray());
+    }
+
+    private async ValueTask<CommandExecutionResult> RegionInfoAsync(CommandInvocation invocation, CancellationToken token)
+    {
+        var args = invocation.Arguments;
+        if (args.Count < 2 || args.Count > 4) return Usage();
+        var region = FindByName(invocation.WorldId, args[1]);
+        if (region is null) return NotFound();
+        var extra = args.Skip(2).Where(arg => !arg.Equals("-d", StringComparison.OrdinalIgnoreCase)).ToArray();
+        bool display = args.Count - 2 > extra.Length;
+        int page = 1;
+        if (extra.Length > 1 || extra.Length == 1 && (!TryInt(extra[0], out page) || page < 1)) return Usage();
+        var lines = new List<MessageDescriptor>
+        {
+            MessageDescriptor.Info("command.region.box", region.X, region.Y, region.Width, region.Height, region.Priority)
+                .WithDefaultText("X: {0}, Y: {1}, W: {2}, H: {3}, Z: {4}"),
+            MessageDescriptor.Info("command.region.owner", region.Owner ?? "none").WithDefaultText("Region owner: {0}."),
+            MessageDescriptor.Info("command.region.protected", region.Flags.GetValueOrDefault("protected", true)).WithDefaultText("Protected: {0}.")
+        };
+        foreach (var chunk in region.Members.Order(StringComparer.OrdinalIgnoreCase).Chunk(5).DefaultIfEmpty([]))
+            lines.Add(MessageDescriptor.Info("command.region.members", chunk.Length == 0 ? "—" : string.Join(", ", chunk)).WithDefaultText("Shared with users: {0}."));
+        foreach (var chunk in region.Groups.Order(StringComparer.OrdinalIgnoreCase).Chunk(5).DefaultIfEmpty([]))
+            lines.Add(MessageDescriptor.Info("command.region.groups", chunk.Length == 0 ? "—" : string.Join(", ", chunk)).WithDefaultText("Shared with groups: {0}."));
+        int pages = (lines.Count + 4) / 5;
+        if (page > pages) return Error("command.region.page-out-of-range", "Region page is out of range.");
+        if (display)
+        {
+            if (Self(invocation) is not { } player) return MissingPlayer();
+            if (preview is null || !await preview(player, new(region.X, region.Y, region.Width, region.Height), token).ConfigureAwait(false))
+                return Error("command.region.preview-unavailable", "The region boundary could not be displayed.");
+        }
+        var header = MessageDescriptor.Info("command.region.info-page", region.Name, page, pages).WithDefaultText("Information about region {0} ({1}/{2}):");
+        return CommandExecutionResult.WithMessages(lines.Skip((page - 1) * 5).Take(5).Prepend(header).ToArray());
     }
 
     private CommandExecutionResult Show(CommandInvocation invocation)
@@ -238,7 +280,8 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     private async ValueTask<CommandExecutionResult> TeleportAsync(CommandInvocation invocation, CancellationToken token)
     {
         if (invocation.Arguments.Count < 2) return Usage();
-        if (!invocation.Principal.HasPermission("vega.navigation.tp")) return new(CommandExecutionStatus.Forbidden, "command.region.teleport-forbidden");
+        if (!invocation.Principal.HasPermission("vega.navigation.tp") && !invocation.Principal.HasPermission("tshock.tp.self"))
+            return new(CommandExecutionStatus.Forbidden, "command.region.teleport-forbidden");
         if (navigation is null || Self(invocation) is not { } player) return MissingPlayer();
         var region = FindByName(invocation.WorldId, string.Join(' ', invocation.Arguments.Skip(1)));
         if (region is null) return NotFound();
@@ -252,28 +295,71 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     {
         if (invocation.Arguments.Count is not (2 or 4) || !TryInt(invocation.Arguments[1], out int index) || index is not (1 or 2)) return Usage();
         if (Self(invocation) is not { SessionId: { } session } player) return MissingPlayer();
-        if (!TryPoint(invocation.Arguments, 2, player, out var point)) return Usage();
-        if (!await ValidBoundsAsync(invocation.WorldId, point.X, point.Y, 1, 1, token).ConfigureAwait(false)) return InvalidBounds();
+        bool awaitHit = invocation.Arguments.Count == 2;
+        WorldTilePosition point = default;
+        if (!awaitHit && !TryPoint(invocation.Arguments, 2, out point)) return Usage();
+        if (!awaitHit && !await ValidBoundsAsync(invocation.WorldId, point.X, point.Y, 1, 1, token).ConfigureAwait(false)) return InvalidBounds();
         if (Self(invocation)?.SessionId != session) return MissingPlayer();
-        DateTimeOffset now = DateTimeOffset.UtcNow;
+        if (!UpdateSelection(session, invocation.WorldId, (current, now) => awaitHit
+            ? current with { Awaiting = index, Lookup = null, Expires = now + SelectionLifetime }
+            : current.Set(index, point, now) with { Lookup = null })) return SelectionLimit();
+        return CommandExecutionResult.WithMessages(awaitHit
+            ? MessageDescriptor.Info("command.region.awaiting-point", index).WithDefaultText("Hit a block or place wire to set region point {0}.")
+            : PointSet(index, point));
+    }
+
+    private static CommandExecutionResult SelectionLimit() => Error("command.region.selection-limit", "Too many active region selections.");
+
+    private bool UpdateSelection(PlayerSessionId session, WorldId world, Func<Selection, DateTimeOffset, Selection> update)
+    {
+        var now = DateTimeOffset.UtcNow;
         lock (selectionSync)
         {
             foreach (var pair in selections.Where(pair => pair.Value.Expires <= now).ToArray()) selections.Remove(pair.Key);
-            if (!selections.TryGetValue(session, out var current) || current.World != invocation.WorldId)
+            if (!selections.TryGetValue(session, out var current) || current.World != world)
             {
                 if (selections.Count >= MaximumSelections && !selections.ContainsKey(session))
                 {
                     var live = players!.SnapshotOnlinePlayers().Where(snapshot => snapshot.SessionId.HasValue).Select(snapshot => snapshot.SessionId!.Value).ToHashSet();
                     foreach (var key in selections.Keys.Where(key => !live.Contains(key)).ToArray()) selections.Remove(key);
-                    if (selections.Count >= MaximumSelections) return Error("command.region.selection-limit", "Too many active region selections.");
+                    if (selections.Count >= MaximumSelections) return false;
                 }
-                current = new(invocation.WorldId, null, null, now + SelectionLifetime);
+                current = new(world, null, null, now + SelectionLifetime);
             }
-            selections[session] = index == 1 ? current with { First = point, Expires = now + SelectionLifetime } : current with { Second = point, Expires = now + SelectionLifetime };
+            selections[session] = update(current, now);
+            return true;
         }
-        return CommandExecutionResult.WithMessages(MessageDescriptor.Success("command.region.point-set", index, point.X, point.Y)
-            .WithDefaultText("Region point {0} set to ({1},{2})."));
     }
+
+    internal MessageDescriptor? SelectAt(PlayerSnapshot player, WorldTilePosition point, IPlayerAuthorizationService permissions)
+    {
+        if (player.SessionId is not { } session) return null;
+        lock (selectionSync)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (!selections.TryGetValue(session, out var selection) || selection.World != player.WorldId ||
+                selection.Expires <= now || (selection.Awaiting == 0 && selection.Lookup is null)) return null;
+            if (!permissions.HasPermission(player.Id, "vega.regions.manage") && !permissions.HasPermission(player.Id, "tshock.admin.region"))
+            {
+                selections.Remove(session);
+                return null;
+            }
+            if (selection.Lookup is { } lookup)
+            {
+                selections[session] = selection with { Lookup = lookup.Persistent ? lookup : null, Expires = now + SelectionLifetime };
+                var names = regions.SnapshotRegions(player.WorldId).Where(r => r.Contains(point.X, point.Y) &&
+                    (lookup.IncludeUnprotected || r.Flags.GetValueOrDefault("protected", true))).OrderByDescending(r => r.Priority)
+                    .Select(r => lookup.Priority ? $"{r.Name} (Z:{r.Priority})" : r.Name).ToArray();
+                return names.Length == 0 ? MessageDescriptor.Info("command.region.none-at-point").WithDefaultText("No region at this point.") :
+                    MessageDescriptor.Info("command.region.names-at-point", string.Join(", ", names)).WithDefaultText("Regions at this point: {0}.");
+            }
+            selections[session] = selection.Set(selection.Awaiting, point, now);
+            return PointSet(selection.Awaiting, point);
+        }
+    }
+
+    private static MessageDescriptor PointSet(int index, WorldTilePosition point) =>
+        MessageDescriptor.Success("command.region.point-set", index, point.X, point.Y).WithDefaultText("Region point {0} set to ({1},{2}).");
 
     private CommandExecutionResult ClearPoints(CommandInvocation invocation)
     {
@@ -293,7 +379,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
         WorldTilePosition first, second;
         lock (selectionSync)
         {
-            if (!selections.TryGetValue(session, out var current) || current.Expires <= DateTimeOffset.UtcNow || current.World != invocation.WorldId ||
+            if (!selections.TryGetValue(session, out var current) || current.Awaiting != 0 || current.Expires <= DateTimeOffset.UtcNow || current.World != invocation.WorldId ||
                 current.First is not { } p1 || current.Second is not { } p2)
                 return Error("command.region.points-required", "Set both region points first.");
             if (!defining.Add(session)) return Error("command.region.selection-busy", "A region is already being defined from your selection.");
@@ -322,30 +408,26 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
 
     private async ValueTask<CommandExecutionResult> NameAtAsync(CommandInvocation invocation, CancellationToken token)
     {
-        if (invocation.Arguments.Count is not (1 or 3)) return Usage();
-        PlayerSnapshot? player = invocation.Arguments.Count == 1 ? Self(invocation) : null;
-        if (invocation.Arguments.Count == 1 && player is null) return MissingPlayer();
-        if (!TryPoint(invocation.Arguments, 1, player, out var point)) return Usage();
+        var args = invocation.Arguments;
+        if (args.Skip(1).All(value => value is "-u" or "-z" or "-p"))
+        {
+            if (Self(invocation) is not { SessionId: { } session }) return MissingPlayer();
+            var lookup = new RegionLookup(args.Contains("-u"), args.Contains("-z"), args.Contains("-p"));
+            return UpdateSelection(session, invocation.WorldId, (current, now) =>
+                current with { Awaiting = 0, Lookup = lookup, Expires = now + SelectionLifetime })
+                ? Info("command.region.awaiting-name", "Hit a block or place wire to inspect regions at that tile.") : SelectionLimit();
+        }
+        if (args.Count != 3 || !TryPoint(args, 1, out var point)) return Usage();
         if (!await ValidBoundsAsync(invocation.WorldId, point.X, point.Y, 1, 1, token).ConfigureAwait(false)) return InvalidBounds();
         var region = regions.FindTopRegion(invocation.WorldId, point.X, point.Y);
         return region is null ? Info("command.region.none-at-point", "No region at this point.") : CommandExecutionResult.WithMessages(
             MessageDescriptor.Info("command.region.at-point", region.Name, region.Priority, point.X, point.Y).WithDefaultText("Region {0} (priority {1}) at ({2},{3})."));
     }
 
-    private static bool TryPoint(IReadOnlyList<string> args, int start, PlayerSnapshot? player, out WorldTilePosition point)
+    private static bool TryPoint(IReadOnlyList<string> args, int start, out WorldTilePosition point)
     {
         point = default;
-        int x, y;
-        if (args.Count == start + 2)
-        {
-            if (!TryInt(args[start], out x) || !TryInt(args[start + 1], out y)) return false;
-        }
-        else
-        {
-            if (player is null || !float.IsFinite(player.Position.X) || !float.IsFinite(player.Position.Y) ||
-                player.Position.X < 0 || player.Position.Y < 0 || player.Position.X / 16d >= int.MaxValue || player.Position.Y / 16d >= int.MaxValue) return false;
-            x = (int)(player.Position.X / 16d); y = (int)(player.Position.Y / 16d);
-        }
+        if (!TryInt(args[start], out int x) || !TryInt(args[start + 1], out int y)) return false;
         point = new(x, y);
         return true;
     }

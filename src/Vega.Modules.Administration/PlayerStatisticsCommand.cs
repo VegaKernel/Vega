@@ -10,7 +10,7 @@ public sealed class PlayerDeathStatisticsCommand(IPlayerDirectory players, bool 
 {
     public CommandDescriptor Descriptor { get; } = all
         ? new(pvp ? "allpvpdeath" : "alldeath", [], ["vega.players.deaths.others"], Syntax: pvp ? "allpvpdeath [page]" : "alldeath [page]")
-        : new(pvp ? "pvpdeath" : "death", [], [], AllowServer: false, Syntax: pvp ? "pvpdeath" : "death");
+        : new(pvp ? "pvpdeath" : "death", [], ["vega.players.deaths.self"], AllowServer: false, Syntax: pvp ? "pvpdeath" : "death");
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

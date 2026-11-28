@@ -5,6 +5,7 @@ using Terraria.ID;
 using Terraria.ObjectData;
 using System.Text.Json;
 using Vega.Contracts.Scenes;
+using Vega.Contracts.Players;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Worlds;
@@ -156,6 +157,7 @@ public sealed class ObjectHistoryTests
                 Assert.That(TerrariaObjectHistory.Replay(bounds, change.Before, change.After).Status, Is.EqualTo(WorldTileMutationStatus.RevisionConflict));
                 restored.item[79].stack--;
             }
+            await VerifyLiveSectionClipboard(service, bounds);
             if (type == TileID.Signs) VerifySignRemovalDelivery(bounds, change);
             else Assert.That(TerrariaObjectHistory.Replay(bounds, change.Before, change.After).Status, Is.EqualTo(WorldTileMutationStatus.Applied));
             Assert.That(TerrariaObjectRegistration.Find(4,4), Is.Null);
@@ -171,6 +173,68 @@ public sealed class ObjectHistoryTests
             TileObjectData._data = data; Main.ActiveWorldFileData = file;
         }
     }
+    private static async Task VerifyLiveSectionClipboard(TerrariaWorldTileService service, SceneBounds source)
+    {
+        const int slot = 227;
+        var oldClient = global::Terraria.Netplay.Clients[slot];
+        var oldPlayer = Main.player[slot];
+        var editor = new PlayerSnapshot(new(slot), "editor", false, 100, 100, 20, 20, new(16, 128), false, 0)
+            { SessionId = PlayerSessionId.New(), WorldId = WorldId.Primary };
+        var client = new global::Terraria.RemoteClient { Id = slot, TileSections = new bool[1,1] };
+        var socket = new global::Terraria.Net.Sockets.TcpSocket();
+        var packets = new List<int>();
+        void Observe(object? sender, global::TerrariaRuntime.Hooks.NetMessage.SendDataEventArgs e)
+        {
+            if (e.Event != global::TerrariaRuntime.HookEvent.Before) return;
+            if (e.RemoteClient == slot) packets.Add(e.MsgType);
+            e.Result = global::TerrariaRuntime.HookResult.Cancel;
+        }
+        int oldMode = Main.netMode;
+        try
+        {
+            Main.netMode = 2;
+            Main.player[slot] = new global::Terraria.Player { active = true, whoAmI = slot, chest = -1, sign = -1 };
+            global::Terraria.Netplay.Clients[slot] = client;
+            client.Activate(socket);
+            client.TileSections[0,0] = true;
+            global::TerrariaRuntime.Hooks.NetMessage.SendData += Observe;
+            var clipboard = (await service.CaptureSectionAsync(WorldId.Primary, source))!;
+            var width = source.Width;
+            var destination = new SceneBounds(1, 8, width * 2, source.Height);
+            for (int y = destination.Y; y < destination.Bottom; y++)
+            for (int x = destination.X; x < destination.Right; x++) Main.tile[x,y] = new global::Terraria.Tile();
+            var empty = (await service.CaptureSectionAsync(WorldId.Primary, destination))!;
+            var obj = clipboard.Image.Objects.Single();
+            var image = new WorldSectionImage(SceneTileArea.Create(destination.Width, destination.Height, clipboard.Image.Tiles,
+                (output, tiles) =>
+                {
+                    for (int i = 0; i < output.Length; i++) output[i] = tiles[i % width, i / destination.Width];
+                }), [obj, obj with { Bounds = obj.Bounds with { X = width } }]);
+            service.ConfigureSectionEditing((candidate, area) => candidate == editor && area == destination);
+            Assert.That((await service.ReplaceSectionAsync(editor with { SessionId = PlayerSessionId.New() }, empty, image)).ErrorCode, Is.EqualTo("world.sections.build_denied"));
+            var paste = await service.ReplaceSectionAsync(editor, empty, image);
+            Assert.That(paste.Status, Is.EqualTo(WorldTileMutationStatus.Applied), paste.ErrorCode);
+            Assert.That(packets, Does.Contain((int)MessageID.TileSection));
+            Assert.That(paste.After!.Image.Objects, Is.EqualTo(image.Objects));
+            Assert.That((await service.ReplaceSectionAsync(editor, empty, image)).Status, Is.EqualTo(WorldTileMutationStatus.RevisionConflict));
+            var corrupt = image with { Objects = [obj, image.Objects[1] with { Registration = "invalid" }] };
+            packets.Clear();
+            Assert.That((await service.ReplaceSectionAsync(editor, paste.After, corrupt)).Status, Is.EqualTo(WorldTileMutationStatus.Failed));
+            Assert.That(packets, Is.Empty, "An incomplete edit must not reach clients.");
+            Assert.That((await service.ReplaceSectionAsync(editor, paste.After, empty.Image)).Status, Is.EqualTo(WorldTileMutationStatus.Applied));
+            Assert.That(TerrariaObjectRegistration.Find(destination.X, destination.Y), Is.Null);
+            Assert.That(TerrariaObjectRegistration.Find(destination.X + width, destination.Y), Is.Null);
+        }
+        finally
+        {
+            global::TerrariaRuntime.Hooks.NetMessage.SendData -= Observe;
+            Main.netMode = oldMode;
+            Main.player[slot] = oldPlayer;
+            global::Terraria.Netplay.Clients[slot] = oldClient;
+            ((global::Terraria.Net.Sockets.ISocket)socket).Close();
+        }
+    }
+
     private sealed class InlineGameThread : IGameThreadDispatcher
     {
         public bool IsGameThreadKnown => true;

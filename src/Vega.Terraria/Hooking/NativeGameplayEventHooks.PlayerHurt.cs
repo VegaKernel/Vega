@@ -97,16 +97,20 @@ internal sealed partial class NativeGameplayEventHooks
     internal double HurtCompleted(NativePlayerHooks.orig_Hurt orig, global::Terraria.Player victim,
         PlayerDeathReason reason, int damage, int direction, bool pvp, bool quiet, bool critical, int cooldown, bool dodgeable)
     {
-        if (!IsHurtObserved()) return orig(victim, reason, damage, direction, pvp, quiet, critical, cooldown, dodgeable);
+        bool observeHurt = IsHurtObserved();
+        bool observeMiss = damage > 0 && victim.creativeGodMode && dispatcher.IsGameThread;
+        if (!observeHurt && !observeMiss) return orig(victim, reason, damage, direction, pvp, quiet, critical, cooldown, dodgeable);
         PlayerSnapshot? before = null;
         try { before = ExactPlayer(victim); }
         catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Native hurt victim unavailable.", ex); }
         HurtOrigin origin = hurtOrigin;
         int life = victim.statLife;
         double result = orig(victim, reason, damage, direction, pvp, quiet, critical, cooldown, dodgeable);
-        if (before is not { SessionId: { } session } || !double.IsFinite(result) || result <= 0) return result;
+        if (before is not { SessionId: { } session }) return result;
         try
         {
+            if (observeMiss && result == 0 && ExactPlayer(victim)?.SessionId == session) players?.ObserveBlockedGodModeHurt(victim);
+            if (!observeHurt || !double.IsFinite(result) || result <= 0) return result;
             // A native call may close or replace a slot; no stale victim/attacker session may be published.
             if (ExactPlayer(victim)?.SessionId != session || !IsHurtObserved()) return result;
             PlayerId? attacker = null;

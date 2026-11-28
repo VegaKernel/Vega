@@ -30,16 +30,16 @@ public sealed class NavigationModule(
         if (registrations.Count != 0) return;
         try
         {
-            Register("spawn", "spawn", "vega.navigation.spawn", SpawnAsync);
-            Register("home", "home", "vega.navigation.home", HomeAsync);
-            Register("tp", "tp <player> | tp <source> <destination>", "vega.navigation.tp", TeleportAsync);
-            Register("tphere", "tphere <player>", OthersPermission, TeleportHereAsync);
-            Register("tppos", "tppos <tile-x> <tile-y>", "vega.navigation.tppos", TeleportPositionAsync);
-            Register("pos", "pos [player]", "vega.navigation.pos", PositionAsync);
-            Register("tpallow", "tpallow", "vega.navigation.allow", ToggleAsync);
-            if (npcs is not null) Register("tpnpc", "tpnpc <npc-name|slot:number>", "vega.navigation.tpnpc", TeleportNpcAsync);
+            Register("spawn", "spawn", ["vega.navigation.spawn", "tshock.tp.spawn"], SpawnAsync);
+            Register("home", "home", ["vega.navigation.home", "tshock.tp.home"], HomeAsync);
+            Register("tp", "tp <player> | tp <source|*> <destination>", ["vega.navigation.tp", "tshock.tp.self"], TeleportAsync);
+            Register("tphere", "tphere <player|*>", [OthersPermission, "tshock.tp.others"], TeleportHereAsync);
+            Register("tppos", "tppos <tile-x> <tile-y>", ["vega.navigation.tppos", "tshock.tp.pos"], TeleportPositionAsync);
+            Register("pos", "pos [player]", ["vega.navigation.pos", "tshock.tp.getpos"], PositionAsync);
+            Register("tpallow", "tpallow", ["vega.navigation.allow", "tshock.tp.block"], ToggleAsync);
+            if (npcs is not null) Register("tpnpc", "tpnpc <npc-name|slot:number>", ["vega.navigation.tpnpc", "tshock.tp.npc"], TeleportNpcAsync);
             if (environment is not null && warps is not null)
-                registrations.Add(registry.Register(new Handler(new("warp", [], ["vega.navigation.warp"],
+                registrations.Add(registry.Register(new Handler(new("warp", [], ["vega.navigation.warp", "tshock.warp"],
                     Syntax: "warp <name> | list [page] | add <name> | del <name> | hide <name> <true|false> | send <player> <name>"), WarpAsync)));
             sessions.Closed += OnClosed;
         }
@@ -58,9 +58,14 @@ public sealed class NavigationModule(
         lock (blocked) blocked.Clear();
     }
 
-    private void Register(string name, string syntax, string permission,
+    private void Register(string name, string syntax, string[] permissions,
         Func<CommandInvocation, CancellationToken, ValueTask<CommandExecutionResult>> execute) =>
-        registrations.Add(registry.Register(new Handler(new(name, [], [permission], AllowServer: false, Syntax: syntax), execute)));
+        registrations.Add(registry.Register(new Handler(new(name, [], permissions, AllowServer: false, Syntax: syntax), execute)));
+
+    private static bool MayMoveOthers(ICommandPrincipal principal) => principal.HasPermission(OthersPermission) || principal.HasPermission("tshock.tp.others");
+    private static bool MayMoveAll(ICommandPrincipal principal) => MayMoveOthers(principal) &&
+        (principal.HasPermission("tshock.tp.allothers") || principal.HasPermission("vega.navigation.allothers"));
+    private static bool MayOverrideBlock(ICommandPrincipal principal) => principal.HasPermission(OverridePermission) || principal.HasPermission("tshock.tp.override");
 
     private async ValueTask<CommandExecutionResult> SpawnAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -95,14 +100,16 @@ public sealed class NavigationModule(
     {
         if (invocation.Arguments.Count is < 1 or > 2) return Usage("tp <player> | tp <source> <destination>");
         if (Self(invocation) is not { } actor) return Missing();
-        if (invocation.Arguments.Count == 2 && !invocation.Principal.HasPermission(OthersPermission)) return Forbidden();
+        if (invocation.Arguments.Count == 2 && !MayMoveOthers(invocation.Principal)) return Forbidden();
+        if (!TryResolve(invocation.Arguments[^1], invocation.WorldId, out var target, out var targetError)) return targetError;
+        if (invocation.Arguments.Count == 2 && invocation.Arguments[0] == "*")
+            return await MoveAllAsync(invocation, actor, target!, cancellationToken).ConfigureAwait(false);
         PlayerSnapshot source = actor;
         if (invocation.Arguments.Count == 2)
         {
             if (!TryResolve(invocation.Arguments[0], invocation.WorldId, out var resolved, out var error)) return error;
             source = resolved!;
         }
-        if (!TryResolve(invocation.Arguments[^1], invocation.WorldId, out var target, out var targetError)) return targetError;
         return await MoveAsync(invocation, actor, source, target!, cancellationToken).ConfigureAwait(false);
     }
 
@@ -110,19 +117,52 @@ public sealed class NavigationModule(
     {
         if (invocation.Arguments.Count == 0) return Usage("tphere <player>");
         if (Self(invocation) is not { } actor) return Missing();
+        if (invocation.Arguments is ["*"]) return await MoveAllAsync(invocation, actor, actor, cancellationToken).ConfigureAwait(false);
         if (!TryResolve(string.Join(' ', invocation.Arguments), invocation.WorldId, out var source, out var error)) return error;
         return await MoveAsync(invocation, actor, source!, actor, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<CommandExecutionResult> MoveAllAsync(CommandInvocation invocation, PlayerSnapshot actor,
+        PlayerSnapshot target, CancellationToken token)
+    {
+        if (!MayMoveAll(invocation.Principal)) return Forbidden();
+        var sources = players.SnapshotOnlinePlayers().Where(p => p.WorldId == invocation.WorldId && p.SessionId.HasValue && p.Id != actor.Id).ToArray();
+        int moved = 0;
+        foreach (var source in sources)
+        {
+            token.ThrowIfCancellationRequested();
+            if (Self(invocation) is null || !MayMoveAll(invocation.Principal)) return Forbidden();
+            var result = await MoveAsync(invocation, actor, source, target, token).ConfigureAwait(false);
+            if (result.Status == CommandExecutionStatus.Success) moved++;
+        }
+        return CommandExecutionResult.WithMessages(MessageDescriptor.Success("navigation.teleported_all", moved, sources.Length, target.Name)
+            .WithDefaultText("Teleported {0}/{1} players to {2}."));
     }
 
     private async ValueTask<CommandExecutionResult> MoveAsync(CommandInvocation invocation, PlayerSnapshot actor,
         PlayerSnapshot source, PlayerSnapshot target, CancellationToken cancellationToken)
     {
-        if (source.Id == target.Id) return Failure("navigation.same_player", "Source and destination must be different players.");
-        if (!invocation.Principal.HasPermission(OverridePermission) &&
+        if (!MayOverrideBlock(invocation.Principal) &&
             ((source.Id != actor.Id && IsBlocked(source)) || (target.Id != actor.Id && IsBlocked(target))))
             return Failure("navigation.teleport_disabled", "The player has disabled incoming teleports.");
-        return Result(await navigation.ToPlayerAsync(source, target, cancellationToken).ConfigureAwait(false),
-            "navigation.teleported", "Teleported {0} to {1}.", source.Name, target.Name);
+        var moved = await navigation.ToPlayerAsync(source, target, cancellationToken).ConfigureAwait(false);
+        if (!moved.IsSuccess) return Result(moved, "navigation.teleported", "Teleported {0} to {1}.", source.Name, target.Name);
+        bool here = invocation.Name.Equals("tphere", StringComparison.OrdinalIgnoreCase);
+        bool silent = invocation.Principal.HasPermission("tshock.tp.silent");
+        if (messenger is not null)
+        {
+            if (here || source.Id != actor.Id)
+                await messenger.SendMessageAsync(source, here || silent ? $"You were teleported to {target.Name}." :
+                    $"{actor.Name} teleported you to {target.Name}.", cancellationToken).ConfigureAwait(false);
+            if (!here && (source.Id == actor.Id && !silent || source.Id != actor.Id && target.Id != actor.Id))
+                await messenger.SendMessageAsync(target, source.Id == actor.Id ? $"{actor.Name} teleported to you." :
+                    silent ? $"{source.Name} was teleported to you." : $"{actor.Name} teleported {source.Name} to you.", cancellationToken).ConfigureAwait(false);
+        }
+        if (here) return CommandExecutionResult.WithMessages(MessageDescriptor.Success("navigation.teleported_here", source.Name)
+            .WithDefaultText("Teleported {0} to yourself."));
+        if (source.Id == actor.Id) return CommandExecutionResult.WithMessages(MessageDescriptor.Success("navigation.teleported_to", target.Name)
+            .WithDefaultText("Teleported to {0}."));
+        return Result(moved, "navigation.teleported", "Teleported {0} to {1}.", source.Name, target.Name);
     }
 
     private async ValueTask<CommandExecutionResult> TeleportPositionAsync(CommandInvocation invocation, CancellationToken cancellationToken)
@@ -167,10 +207,10 @@ public sealed class NavigationModule(
         if (invocation.Arguments.Count == 0) return Usage("warp <name> | list | add | del | hide | send");
         var args = invocation.Arguments;
         string action = args[0].ToLowerInvariant();
-        bool manage = invocation.Principal.HasPermission("vega.navigation.warp.manage");
+        bool manage = invocation.Principal.HasPermission("vega.navigation.warp.manage") || invocation.Principal.HasPermission("tshock.admin.warp");
         if (action is "add" or "del" or "hide" && !manage) return new(CommandExecutionStatus.Forbidden, "command.permission_denied",
             [MessageDescriptor.Error("command.permission_denied").WithDefaultText("You do not have permission to manage warps.")]);
-        if (action == "send" && !invocation.Principal.HasPermission(OthersPermission)) return Forbidden();
+        if (action == "send" && !MayMoveOthers(invocation.Principal)) return Forbidden();
         var actor = Self(invocation);
         if (!invocation.Principal.IsServer && actor is null) return Missing();
         if (action == "add" && actor is null) return Missing();
@@ -224,7 +264,7 @@ public sealed class NavigationModule(
         {
             if (args.Count != 3) return Usage("warp send <player> <name>");
             if (!TryResolve(args[1], invocation.WorldId, out source, out var error)) return error;
-            if (!invocation.Principal.HasPermission(OverridePermission) && IsBlocked(source!))
+            if (!MayOverrideBlock(invocation.Principal) && IsBlocked(source!))
                 return Failure("navigation.teleport_disabled", "The player has disabled incoming teleports.");
             name = args[2];
         }
@@ -232,7 +272,7 @@ public sealed class NavigationModule(
         var point = (await warps!.ReadAsync(world, token).ConfigureAwait(false)).FirstOrDefault(p =>
             string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
         if (point is null) return Failure("navigation.warp_not_found", "Warp '{0}' was not found.", name);
-        if (action == "send" && !invocation.Principal.HasPermission(OverridePermission) && IsBlocked(source))
+        if (action == "send" && !MayOverrideBlock(invocation.Principal) && IsBlocked(source))
             return Failure("navigation.teleport_disabled", "The player has disabled incoming teleports.");
         var moved = await navigation.ToPositionAsync(source, point.Position, token).ConfigureAwait(false);
         var result = Result(moved, "navigation.warped", "Teleported {0} to warp '{1}'.", source.Name, point.Name);
@@ -281,12 +321,9 @@ public sealed class NavigationModule(
         player = null;
         error = Missing();
         if (string.IsNullOrWhiteSpace(search) || search == "*") return false;
-        var online = players.SnapshotOnlinePlayers().Where(p => p.WorldId == world && p.SessionId is not null).ToArray();
-        var exact = online.Where(p => string.Equals(p.Name, search, StringComparison.OrdinalIgnoreCase)).ToArray();
-        bool hasSlot = int.TryParse(search, NumberStyles.None, CultureInfo.InvariantCulture, out int slot);
-        var matches = exact.Length > 0 ? exact : online.Where(p =>
-            p.Name.StartsWith(search, StringComparison.OrdinalIgnoreCase) ||
-            hasSlot && p.Id.Slot == slot).ToArray();
+        var matches = PlayerTargetLookup.FindByNameOrSlot(players, world, search).Where(p => p.SessionId.HasValue).ToArray();
+        var exact = matches.Where(p => p.Name.Equals(search, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (exact.Length > 0) matches = exact;
         if (matches.Length == 1) { player = matches[0]; return true; }
         if (matches.Length > 1) error = Failure("navigation.ambiguous", "Multiple players match: {0}.", string.Join(", ", matches.Select(p => p.Name)));
         return false;

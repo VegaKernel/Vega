@@ -21,6 +21,28 @@ namespace Vega.Runtime.Tests;
 public sealed class RegionBuildAuthorizationPolicyTests
 {
     [Test]
+    public void StagePolicyRejectsInventoryChestAndNewDropsBeforeMutation()
+    {
+        var snapshot = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(160, 160), false, 0)
+        {
+            SessionId = PlayerSessionId.New(),
+            Connection = new(new(4), null, null, ConnectionForwardingProvenance.Direct, ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected)
+        };
+        var events = new WorldGameplayEventHub();
+        var denied = new List<PlayerItemChangeRequest>();
+        using var policy = events.SubscribePolicy<PlayerItemChangeRequest>(change => change.ItemType != 8);
+        var processor = new PlayerGameplayIntentPolicy(new FakeDirectory(snapshot), new FakeWorldInteractions(new(10, 10)), events,
+            new TilePolicyThread(), WorldId.Primary, p => new(p.Position, p.IsHostile, p.Team), new TilePolicyLogger(), (_, change) => denied.Add(change));
+        Assert.That(Process(processor, new PlayerSlot { PlayerId = 4, SlotId = 3, ItemNetId = 8, Stack = 1 }).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(processor, new ChestItem { ChestId = 1, ItemSlot = 2, ItemNetId = 8, Stack = 1 }).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(processor, new ItemDrop { ItemIndex = 400, ItemNetId = 8, Stack = 1 }).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(processor, new ItemDrop { ItemIndex = 1, ItemNetId = 8, Stack = 1 }).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(processor, new PlayerSlot { PlayerId = 4, SlotId = 3, ItemNetId = 2, Stack = 1 }).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(denied.Select(c => c.Kind), Is.EqualTo(new[]{ PlayerItemChangeKind.InventorySlot, PlayerItemChangeKind.ChestSlot, PlayerItemChangeKind.NewWorldDrop }));
+        Assert.That(denied.All(c => c.SessionId == snapshot.SessionId), Is.True);
+    }
+
+    [Test]
     public async Task PluginTilePolicyObservesTypedIntentsAndOnlyRestrictsPreviouslyAuthorizedOperations()
     {
         var snapshot = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(160, 160), false, 0)
@@ -234,12 +256,42 @@ public sealed class RegionBuildAuthorizationPolicyTests
     }
 
     [Test]
+    public void LiveSectionPasteChecksInteriorProtectedCellsAndEditorSession()
+    {
+        var editor = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(16,16), false, 0)
+            { SessionId = PlayerSessionId.New() };
+        var region = Region() with { X = 12, Y = 11, Width = 1, Height = 1 };
+        var policy = new RegionBuildAuthorizationPolicy(new FakeRegions(region), new FakeDirectory(editor), new FakeAuthorization([]));
+        Assert.That(policy.CanEditSection(editor, new(10,10,5,5)), Is.False);
+        Assert.That(policy.CanEditSection(editor, new(4,4,2,2)), Is.True);
+        Assert.That(policy.CanEditSection(editor with { SessionId = PlayerSessionId.New() }, new(4,4,2,2)), Is.False);
+    }
+
+    [Test]
     public void MassWireCrossingProtectedRegionIsRejected()
     {
         PacketProcessingDecision decision = Process(CreatePolicy(Region()),
             new MassWireOperation { StartX = 1, StartY = 14, EndX = 40, EndY = 14 });
 
         Assert.That(decision.Reason, Is.EqualTo("packet.region.build_denied"));
+    }
+
+    [Test]
+    public void ClientPredictedBreakAndRectangleAreRestoredWhenProtected()
+    {
+        var region = Region() with { X = 11, Y = 13, Width = 1, Height = 1 };
+        var corrections = new List<(WorldTilePosition, WorldTilePosition)>();
+        var policy = new RegionBuildAuthorizationPolicy(new FakeRegions(region), new FakeDirectory(), new FakeAuthorization([]),
+            correct: (_, first, last, _) => corrections.Add((first, last)));
+        Assert.That(Process(policy, new Tile { Action = TileAction.KillTile, TileX = 11, TileY = 13 }).Reason, Is.EqualTo("packet.region.build_denied"));
+        Assert.That(Process(policy, new TileSendSquare { TileX = 10, TileY = 12, Width = 3, Height = 3, TilePayload = new byte[27] }).Reason,
+            Is.EqualTo("packet.region.build_denied"));
+        Assert.That(corrections, Is.EqualTo(new (WorldTilePosition, WorldTilePosition)[]
+            { (new(11,13),new(11,13)), (new(10,12),new(12,14)) }));
+        Assert.That(Vega.Terraria.Networking.PacketPipelineClassification.Get(PacketTypes.TileSendSquare).SecurityProcessed, Is.True);
+        Assert.That(Process(policy, new Tile { Action = TileAction.KillTile, TileX = 14, TileY = 15 }).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        var denied = new RegionBuildAuthorizationPolicy(new FakeRegions(region), new FakeDirectory(), new FakeAuthorization([], canBuild: false));
+        Assert.That(Process(denied, new Tile { Action = TileAction.KillTile, TileX = 14, TileY = 15 }).Reason, Is.EqualTo("packet.build.permission"));
     }
 
     [Test]
@@ -317,7 +369,7 @@ public sealed class RegionBuildAuthorizationPolicyTests
         IEnumerable<string>? permissions = null) =>
         new(new FakeRegions(region), new FakeDirectory(), new FakeAuthorization(permissions ?? []));
 
-    private static PacketProcessingDecision Process(
+    internal static PacketProcessingDecision Process(
         IPacketProcessor<PacketView> policy,
         TerrariaPacket value)
     {
@@ -350,11 +402,13 @@ public sealed class RegionBuildAuthorizationPolicyTests
     private static IReadOnlySet<string> Set(params string[] values) =>
         new HashSet<string>(values, StringComparer.OrdinalIgnoreCase);
 
-    private sealed class FakeAuthorization(IEnumerable<string> permissions) : IPlayerAuthorizationService
+    private sealed class FakeAuthorization(IEnumerable<string> permissions, bool canBuild = true) : IPlayerAuthorizationService
     {
         private readonly HashSet<string> granted = new(permissions, StringComparer.OrdinalIgnoreCase);
 
-        public bool HasPermission(PlayerId playerId, string permission) => granted.Contains(permission);
+        public bool HasPermission(PlayerId playerId, string permission) => granted.Contains(permission) ||
+            canBuild && permission == RegionBuildAuthorizationPolicy.BuildPermission;
+        public string? GetEffectiveGroupName(PlayerId playerId) => granted.FirstOrDefault(p => p.StartsWith("vega.group.", StringComparison.Ordinal))?["vega.group.".Length..];
     }
 
     private sealed class FakeDirectory(PlayerSnapshot? snapshot = null) : IPlayerDirectory

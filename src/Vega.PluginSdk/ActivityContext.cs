@@ -10,6 +10,9 @@ public interface IPluginActivity
 {
     bool AuthenticationAvailable { get; }
     bool PublicChatAvailable { get; }
+    /// <summary>Publish ordinary player text through the public chat pipeline. Call on the game thread, e.g. from a RunIo completion.</summary>
+    ValueTask<PlayerOperationResult> PublishPublicChatAsync(PlayerSnapshot sender, string text, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
     bool CommandCompletionAvailable { get; }
 
     bool PlayerCommandPolicyAvailable => false;

@@ -45,6 +45,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         lifecycle.Closed += OnClosed;
         lifecycle.Opened += OnOpened;
         if (accounts is IAccountChangeSource changes) changes.AccountChanged += OnAccountChanged;
+        if (accounts is IOnlineAccountRefreshSource refresh) refresh.OnlineAccountsRequested += SnapshotAuthenticated;
     }
 
     public bool TryGetAccount(PlayerId playerId, out AccountSnapshot? account)
@@ -278,7 +279,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             }
             authenticated.Remove(playerId);
             authenticationIds.Remove(playerId);
-            playerAuthorization.Replace(playerId, []);
+            RestoreGuest(playerId);
             cultures.ResetSession(CultureSubject(playerId));
         }
         if (endedBinding is { } ended)
@@ -349,7 +350,8 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             lifecycle.Closed -= OnClosed;
             lifecycle.Opened -= OnOpened;
             if (accounts is IAccountChangeSource changes) changes.AccountChanged -= OnAccountChanged;
-            players = authenticated.Keys.ToArray();
+            if (accounts is IOnlineAccountRefreshSource refresh) refresh.OnlineAccountsRequested -= SnapshotAuthenticated;
+            players = authenticated.Keys.Union(sessionStamps.Where(pair => pair.Value.Id.HasValue).Select(pair => pair.Key)).ToArray();
             authenticated.Clear();
             authenticationIds.Clear();
         }
@@ -418,7 +420,8 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
                 current.GroupName,
                 authorization,
                 current.Id,
-                roleLeases);
+                roleLeases,
+                stamp?.Id);
             cultures.ResetSession(CultureSubject(playerId));
             if (current.Culture is not null)
                 cultures.TrySetSession(CultureSubject(playerId), current.Culture, out _);
@@ -460,6 +463,11 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         if (ended is { } binding) NotifyAuthenticationEnded(binding, PlayerAuthenticationEndReason.Disconnected);
     }
 
+    private IReadOnlyList<AccountSnapshot> SnapshotAuthenticated()
+    {
+        lock (sync) return authenticated.Values.ToArray();
+    }
+
     private void OnAccountChanged(AccountChange change)
     {
         AccountId? accountId = change.After?.Id ?? change.Before?.Id;
@@ -475,7 +483,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
                     if (updated.Revision <= pair.Value.Revision) continue;
                     authenticated[pair.Key] = updated;
                     if (!updated.GroupName.Equals(pair.Value.GroupName, StringComparison.OrdinalIgnoreCase))
-                        playerAuthorization.ReplaceAccountGroup(pair.Key, updated.GroupName, authorization, updated.Id, roleLeases);
+                        playerAuthorization.ReplaceAccountGroup(pair.Key, updated.GroupName, authorization, updated.Id, roleLeases, sessionStamps.GetValueOrDefault(pair.Key)?.Id);
                 }
                 else
                 {
@@ -484,7 +492,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
                     authenticated.Remove(pair.Key);
                     authenticationIds.Remove(pair.Key);
                     if (sessionStamps.GetValueOrDefault(pair.Key) is { } stamp) stamp.AuthenticationEpoch++;
-                    playerAuthorization.Replace(pair.Key, []);
+                    RestoreGuest(pair.Key);
                     cultures.ResetSession(CultureSubject(pair.Key));
                 }
             }
@@ -497,6 +505,14 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             }
     }
 
+    private void RestoreGuest(PlayerId id)
+    {
+        if (sessionStamps.GetValueOrDefault(id)?.Id is { } session)
+            playerAuthorization.ReplaceAccountGroup(id, "guest", authorization, sessionId: session);
+        else
+            playerAuthorization.Replace(id, []);
+    }
+
     private void OnOpened(PlayerSessionOpened opened)
     {
         PlayerAccountBinding? ended;
@@ -507,7 +523,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             sessionStamps[opened.PlayerId] = new SessionStamp(opened.SessionId);
             authenticated.Remove(opened.PlayerId);
             authenticationIds.Remove(opened.PlayerId);
-            playerAuthorization.Replace(opened.PlayerId, []);
+            RestoreGuest(opened.PlayerId);
             cultures.RemoveSession(CultureSubject(opened.PlayerId));
         }
         if (ended is { } binding) NotifyAuthenticationEnded(binding, PlayerAuthenticationEndReason.SessionReplaced);
