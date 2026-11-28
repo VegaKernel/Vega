@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 
 namespace Vega.Core.Modules;
@@ -19,12 +20,12 @@ public static class SoftRestartOptionsStore
     {
         SoftRestartOptions value = File.Exists(path)
             ? JsonSerializer.Deserialize<SoftRestartOptions>(File.ReadAllText(path), JsonOptions) ??
-              throw new InvalidDataException("Soft-restart configuration contains JSON null.")
+              throw new InvalidDataException(GetText("Soft-restart configuration contains JSON null."))
             : SoftRestartOptions.Default;
         if (value.DrainTimeoutSeconds is < 1 or > 60 || value.ModuleTimeoutSeconds is < 1 or > 120 ||
             value.TotalTimeoutSeconds < value.ModuleTimeoutSeconds || value.TotalTimeoutSeconds > 600)
         {
-            throw new InvalidDataException("Soft-restart timeouts are outside supported safety bounds.");
+            throw new InvalidDataException(GetText("Soft-restart timeouts are outside supported safety bounds."));
         }
 
         return value;

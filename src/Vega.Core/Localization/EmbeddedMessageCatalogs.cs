@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -15,15 +16,22 @@ public static class EmbeddedMessageCatalogs
             if (!resource.StartsWith(prefix, StringComparison.Ordinal) || !resource.EndsWith(".po", StringComparison.OrdinalIgnoreCase))
                 continue;
             string name = resource[prefix.Length..^3];
-            if (name.Length == 0 || name.Contains('/')) throw new InvalidDataException($"Invalid catalog resource name '{resource}'.");
+            if (name.Length == 0 || name.Contains('/')) throw new InvalidDataException(GetText($"Invalid catalog resource name '{resource}'."));
             string culture = CultureInfo.GetCultureInfo(name.Replace('_', '-')).Name;
-            if (!cultures.Add(culture)) throw new InvalidDataException($"Duplicate catalog for {culture} in {assembly.GetName().Name}.");
+            if (!cultures.Add(culture)) throw new InvalidDataException(GetText($"Duplicate catalog for {culture} in {assembly.GetName().Name}."));
 
             using var stream = assembly.GetManifestResourceStream(resource)!;
             using var reader = new StreamReader(stream, new UTF8Encoding(false, true));
-            var result = new POParser().Parse(reader);
+            var result = new POParser(new POParserSettings
+            {
+                StringDecodingOptions = new POStringDecodingOptions
+                {
+                    KeepKeyStringsPlatformIndependent = true,
+                    KeepTranslationStringsPlatformIndependent = true
+                }
+            }).Parse(reader);
             if (!result.Success)
-                throw new InvalidDataException($"Invalid {resource}: {string.Join(", ", result.Diagnostics)}");
+                throw new InvalidDataException(GetText($"Invalid {resource}: {string.Join(", ", result.Diagnostics)}"));
 
             var messages = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var entry in result.Catalog.OfType<POSingularEntry>())

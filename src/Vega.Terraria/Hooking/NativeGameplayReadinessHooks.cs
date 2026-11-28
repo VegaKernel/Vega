@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
@@ -46,7 +47,7 @@ internal sealed class NativeGameplayReadinessHooks(
             // A readiness check must not strand vanilla handshake or spam the log
             // with ordinary denied gameplay traffic while the character is loading.
             if (Interlocked.Exchange(ref failureLogged, 1) == 0)
-                logger.Log(OperationsLogLevel.Error, "character-readiness", "Gameplay readiness check failed; direct gameplay remains blocked.", ex);
+                logger.Log(OperationsLogLevel.Error, "character-readiness", ServerText("Gameplay readiness check failed; direct gameplay remains blocked."), ex);
         }
         args.Result = HookResult.Cancel;
     }

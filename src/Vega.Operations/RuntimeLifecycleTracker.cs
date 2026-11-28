@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using Vega.Contracts.Runtime;
 
@@ -47,7 +48,7 @@ public sealed class RuntimeLifecycleTracker : IRuntimeLifecycleController
                 !(nextStage == RuntimeLifecycleStage.Stopping && currentStage >= RuntimeLifecycleStage.WorldLoading))
             {
                 throw new InvalidOperationException(
-                    $"Invalid Vega lifecycle transition {currentStage} -> {nextStage}.");
+                    GetText($"Invalid Vega lifecycle transition {currentStage} -> {nextStage}."));
             }
 
             long now = Stopwatch.GetTimestamp();

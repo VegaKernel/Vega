@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Operations;
@@ -90,14 +91,14 @@ public sealed class SoftRestartCoordinator : ISoftRestartService, IModuleOperati
         CancellationToken cancellationToken = default)
     {
         if (!options.Enabled) return Result(SoftRestartStatus.Disabled, generation, generation, TimeSpan.Zero,
-            "Soft restart is disabled in config/soft-restart.json.", modules ?? new HashSet<string>());
+            GetText("Soft restart is disabled in config/soft-restart.json."), modules ?? new HashSet<string>());
         string? restartReason = processRestartGuard?.Invoke();
         if (restartReason is not null)
             return Result(SoftRestartStatus.ProcessRestartRequired, generation, generation, TimeSpan.Zero,
                 restartReason, modules ?? new HashSet<string>());
         if (!await restart.WaitAsync(0, cancellationToken).ConfigureAwait(false))
             return Result(SoftRestartStatus.Busy, generation, generation, TimeSpan.Zero,
-                "Another soft restart is already running.", modules ?? new HashSet<string>());
+                GetText("Another soft restart is already running."), modules ?? new HashSet<string>());
 
         long startedAt = Stopwatch.GetTimestamp();
         long previous = generation;
@@ -110,11 +111,11 @@ public sealed class SoftRestartCoordinator : ISoftRestartService, IModuleOperati
             {
                 if (disposed || snapshot.LastStatus == SoftRestartStatus.Degraded)
                     return Result(SoftRestartStatus.ProcessRestartRequired, previous, previous, TimeSpan.Zero,
-                        "Module host requires a process restart.", modules ?? new HashSet<string>());
+                        GetText("Module host requires a process restart."), modules ?? new HashSet<string>());
             }
-            lock (sync) snapshot = snapshot with { IsRestarting = true, LastStartedAt = DateTimeOffset.UtcNow, Detail = "Validating replacement graph." };
+            lock (sync) snapshot = snapshot with { IsRestarting = true, LastStartedAt = DateTimeOffset.UtcNow, Detail = GetText("Validating replacement graph.") };
             logger.Log(OperationsLogLevel.Warning, "soft-restart",
-                $"Preparing replacement for module generation {previous}.");
+                ServerText($"Preparing replacement for module generation {previous}."));
             string[] missing;
             lock (sync)
             {
@@ -123,7 +124,7 @@ public sealed class SoftRestartCoordinator : ISoftRestartService, IModuleOperati
             if (missing.Length > 0)
             {
                 return Finish(SoftRestartStatus.ModuleNotFound, previous, previous, startedAt,
-                    $"Unknown restartable module(s): {string.Join(", ", missing)}.", modules ?? new HashSet<string>());
+                    GetText($"Unknown restartable module(s): {string.Join(", ", missing)}."), modules ?? new HashSet<string>());
             }
 
             replacement = factory(modules);
@@ -133,10 +134,10 @@ public sealed class SoftRestartCoordinator : ISoftRestartService, IModuleOperati
             {
                 accepting = false;
                 drain = inFlight == 0 ? Task.CompletedTask : drained.Task;
-                snapshot = snapshot with { Detail = "Draining module callbacks." };
+                snapshot = snapshot with { Detail = GetText("Draining module callbacks.") };
             }
 
-            logger.Log(OperationsLogLevel.Information, "soft-restart", "Draining active module callbacks.");
+            logger.Log(OperationsLogLevel.Information, "soft-restart", ServerText("Draining active module callbacks."));
 
             await drain.WaitAsync(TimeSpan.FromSeconds(options.DrainTimeoutSeconds), cancellationToken).ConfigureAwait(false);
             RestartableModuleGraph previousGraph;
@@ -148,7 +149,7 @@ public sealed class SoftRestartCoordinator : ISoftRestartService, IModuleOperati
             try { previousGraph.Dispose(); }
             catch (Exception cleanupError)
             {
-                return Degraded("The active module graph failed to release its resources.", DisposeAfterFailure(replacement, cleanupError));
+                return Degraded(GetText("The active module graph failed to release its resources."), DisposeAfterFailure(replacement, cleanupError));
             }
             using var total = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             total.CancelAfter(TimeSpan.FromSeconds(options.TotalTimeoutSeconds));
@@ -166,9 +167,9 @@ public sealed class SoftRestartCoordinator : ISoftRestartService, IModuleOperati
                 accepting = true;
             }
 
-            logger.Log(OperationsLogLevel.Warning, "soft-restart", $"Module generation {previous} replaced by {generation}.");
+            logger.Log(OperationsLogLevel.Warning, "soft-restart", ServerText($"Module generation {previous} replaced by {generation}."));
             return Finish(SoftRestartStatus.Succeeded, previous, generation, startedAt,
-                "Restartable module graph replaced; Terraria, world, players, persistence and Operations were preserved.",
+                GetText("Restartable module graph replaced; Terraria, world, players, persistence and Operations were preserved."),
                 modules ?? active.ModuleNames.ToHashSet(StringComparer.OrdinalIgnoreCase));
         }
         catch (ModuleStartupInProgressException ex)
@@ -180,14 +181,14 @@ public sealed class SoftRestartCoordinator : ISoftRestartService, IModuleOperati
         {
             Exception failure = DisposeAfterFailure(replacement, ex);
             if (!ReferenceEquals(failure, ex))
-                return Degraded("The replacement module graph failed to release its resources.", failure);
+                return Degraded(GetText("The replacement module graph failed to release its resources."), failure);
             if (!activeDisposed)
             {
                 lock (sync) accepting = true;
                 logger.Log(OperationsLogLevel.Warning, "soft-restart",
-                    "Soft restart stopped before the active module graph changed.", ex);
+                    ServerText("Soft restart stopped before the active module graph changed."), ex);
                 return Finish(SoftRestartStatus.RolledBack, previous, previous, startedAt,
-                    $"Restart stopped before the active generation changed: {ex.Message}",
+                    GetText($"Restart stopped before the active generation changed: {ex.Message}"),
                     modules ?? new HashSet<string>());
             }
 
@@ -207,15 +208,15 @@ public sealed class SoftRestartCoordinator : ISoftRestartService, IModuleOperati
                     generation++;
                     accepting = true;
                 }
-                logger.Log(OperationsLogLevel.Error, "soft-restart", "Replacement failed; a fresh previous graph was restored.", ex);
+                logger.Log(OperationsLogLevel.Error, "soft-restart", ServerText("Replacement failed; a fresh previous graph was restored."), ex);
                 return Finish(SoftRestartStatus.RolledBack, previous, generation, startedAt,
-                    $"Replacement failed and was rolled back: {ex.Message}", modules ?? new HashSet<string>());
+                    GetText($"Replacement failed and was rolled back: {ex.Message}"), modules ?? new HashSet<string>());
             }
             catch (Exception rollbackError)
             {
                 Exception rollbackFailure = rollbackError is ModuleStartupInProgressException
                     ? rollbackError : DisposeAfterFailure(rollback, rollbackError);
-                return Degraded("Replacement and rollback failed.", new AggregateException(ex, rollbackFailure));
+                return Degraded(GetText("Replacement and rollback failed."), new AggregateException(ex, rollbackFailure));
             }
         }
         finally
@@ -228,7 +229,7 @@ public sealed class SoftRestartCoordinator : ISoftRestartService, IModuleOperati
             lock (sync) accepting = false;
             logger.Log(OperationsLogLevel.Critical, "soft-restart", detail, failure);
             return Finish(SoftRestartStatus.Degraded, previous, generation, startedAt,
-                detail + " A process restart is required.", modules ?? new HashSet<string>());
+                detail + GetText(" A process restart is required."), modules ?? new HashSet<string>());
         }
     }
 

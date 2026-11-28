@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Players;
@@ -28,7 +29,7 @@ public sealed class SyncCommand(IPlayerDirectory players, IPlayerOperations oper
         }
         if (radius is < 1 or > 16) return Usage();
         if (target is null) return CommandExecutionResult.Failed("sync.player_not_unique");
-        return VitalTargets.Result(await operations.ResynchronizeAreaAsync(target, radius, token).ConfigureAwait(false), "sync.sent", "Sent local tile state to {0}.", target.Name);
+        return VitalTargets.Result(await operations.ResynchronizeAreaAsync(target, radius, token).ConfigureAwait(false), "sync.sent", GetText("Sent local tile state to {0}."), target.Name);
     }
 
     private static CommandExecutionResult Usage() => new(CommandExecutionStatus.InvalidUsage, "sync.usage");

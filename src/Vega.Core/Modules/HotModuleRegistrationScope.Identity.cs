@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Frozen;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
@@ -210,7 +211,7 @@ internal sealed partial class HotModuleRegistrationScope
         };
         private static void Ensure(bool available)
         {
-            if (!available) throw new NotSupportedException("Identity query is unavailable in this host.");
+            if (!available) throw new NotSupportedException(GetText("Identity query is unavailable in this host."));
         }
     }
 
@@ -219,7 +220,7 @@ internal sealed partial class HotModuleRegistrationScope
         public bool IsAvailable => worldId.HasValue && reader is not null;
         public ValueTask<WorldWarpCatalogSnapshot?> SnapshotAsync(CancellationToken cancellationToken = default)
         {
-            if (!IsAvailable) throw new NotSupportedException("Warp queries are unavailable in this host.");
+            if (!IsAvailable) throw new NotSupportedException(GetText("Warp queries are unavailable in this host."));
             return owner.ReadServiceAsync<WorldWarpCatalogSnapshot?>(async token =>
             {
                 WorldWarpCatalogSnapshot? catalog = await reader!.ReadAsync(worldId!.Value, token).ConfigureAwait(false);

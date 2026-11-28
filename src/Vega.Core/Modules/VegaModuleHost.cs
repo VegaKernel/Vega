@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Modules;
@@ -75,7 +76,7 @@ public sealed class VegaModuleHost : IVegaModuleHost
 				}
 				disposed = true;
 				throw new InvalidOperationException(
-					$"Vega module '{modules[index].Descriptor.Name}' failed to start.", ex);
+					GetText($"Vega module '{modules[index].Descriptor.Name}' failed to start."), ex);
 			}
 		}
 	}
@@ -122,7 +123,7 @@ public sealed class VegaModuleHost : IVegaModuleHost
 				}
 				disposed = true;
 				throw new InvalidOperationException(
-					$"Vega module '{modules[index].Descriptor.Name}' failed to start.",
+					GetText($"Vega module '{modules[index].Descriptor.Name}' failed to start."),
 					ex);
 			}
 		}
@@ -150,7 +151,7 @@ public sealed class VegaModuleHost : IVegaModuleHost
 				state.Version != participant.RestartStateVersion ||
 				!states.TryAdd(state.Key, state))
 			{
-				throw new InvalidOperationException("A module supplied invalid, duplicate or oversized restart state.");
+				throw new InvalidOperationException(GetText("A module supplied invalid, duplicate or oversized restart state."));
 			}
 		}
 
@@ -234,7 +235,7 @@ public sealed class VegaModuleHost : IVegaModuleHost
 		{
 			if (!byName.TryAdd(module.Descriptor.Name, module))
 			{
-				throw new InvalidOperationException($"Duplicate Vega module '{module.Descriptor.Name}'.");
+				throw new InvalidOperationException(GetText($"Duplicate Vega module '{module.Descriptor.Name}'."));
 			}
 		}
 
@@ -249,7 +250,7 @@ public sealed class VegaModuleHost : IVegaModuleHost
 			if (index < 0)
 			{
 				throw new InvalidOperationException(
-					$"Vega module dependency cycle: {string.Join(", ", remaining.Select(static module => module.Descriptor.Name))}.");
+					GetText($"Vega module dependency cycle: {string.Join(", ", remaining.Select(static module => module.Descriptor.Name))}."));
 			}
 
 			ordered.Add(remaining[index]);

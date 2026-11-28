@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets.Views;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -126,14 +127,14 @@ internal sealed class RuntimeModuleGenerationRouter :
     {
         if (!TryAcquire(out IModuleCallbackLease? lease))
         {
-            return Failed("command.softrestart.busy", "Module restart is in progress; retry the command.");
+            return Failed("command.softrestart.busy", GetText("Module restart is in progress; retry the command."));
         }
 
         using (lease)
         {
             if (!Volatile.Read(ref active).Commands.TryGetValue(name, out ICommandHandler? handler))
             {
-                return Failed("command.module.unavailable", "The module command is unavailable in this generation.");
+                return Failed("command.module.unavailable", GetText("The module command is unavailable in this generation."));
             }
 
             return await handler.ExecuteAsync(invocation, cancellationToken).ConfigureAwait(false);

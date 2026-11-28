@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -100,9 +101,9 @@ public sealed class ConnectionWhitelist : IConnectionAdmissionPolicy
         var normalized = new HashSet<string>(StringComparer.Ordinal);
         foreach (string entry in entries)
         {
-            if (!TryNormalizeEntry(entry, out string value)) throw new InvalidDataException("Invalid imported whitelist IP or network.");
+            if (!TryNormalizeEntry(entry, out string value)) throw new InvalidDataException(GetText("Invalid imported whitelist IP or network."));
             normalized.Add(value);
-            if (normalized.Count > MaximumAddresses) throw new InvalidDataException("Whitelist import exceeds the entry limit.");
+            if (normalized.Count > MaximumAddresses) throw new InvalidDataException(GetText("Whitelist import exceeds the entry limit."));
         }
         return ChangeAsync(current => current.Enabled || current.Addresses.Count != 0 ? null : CreateSnapshot(enabled, normalized), token);
     }
@@ -146,7 +147,7 @@ public sealed class ConnectionWhitelist : IConnectionAdmissionPolicy
                 if (token.WaitHandle.WaitOne(20)) token.ThrowIfCancellationRequested();
             }
         }
-        throw new IOException("Whitelist store is busy or inaccessible.", last);
+        throw new IOException(GetText("Whitelist store is busy or inaccessible."), last);
     }
 
     private static void MarkInitialized(FileStream lease)
@@ -177,14 +178,14 @@ public sealed class ConnectionWhitelist : IConnectionAdmissionPolicy
     {
         // Readers see either complete version of the atomic replacement and do not hold the writer lease.
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        if (stream.Length > 1024 * 1024) throw new InvalidDataException("Whitelist file is too large.");
+        if (stream.Length > 1024 * 1024) throw new InvalidDataException(GetText("Whitelist file is too large."));
         var parsed = JsonSerializer.Deserialize<Snapshot>(stream, JsonOptions)
-            ?? throw new InvalidDataException("Whitelist file is empty.");
-        if (parsed.Addresses is null || parsed.Addresses.Count > MaximumAddresses) throw new InvalidDataException("Invalid whitelist address count.");
+            ?? throw new InvalidDataException(GetText("Whitelist file is empty."));
+        if (parsed.Addresses is null || parsed.Addresses.Count > MaximumAddresses) throw new InvalidDataException(GetText("Invalid whitelist address count."));
         var addresses = new HashSet<string>(StringComparer.Ordinal);
         foreach (string value in parsed.Addresses)
         {
-            if (!TryNormalizeEntry(value, out string address)) throw new InvalidDataException("Invalid whitelist address or network.");
+            if (!TryNormalizeEntry(value, out string address)) throw new InvalidDataException(GetText("Invalid whitelist address or network."));
             addresses.Add(address);
         }
         return CreateSnapshot(parsed.Enabled, addresses);

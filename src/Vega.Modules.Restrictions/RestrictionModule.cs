@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
@@ -29,10 +30,10 @@ public sealed class RestrictionStore
 
     private HashSet<ContentRestriction> Load()
     {
-        if (new FileInfo(path).Length > 2 * 1024 * 1024) throw new InvalidDataException("Restriction file is too large.");
+        if (new FileInfo(path).Length > 2 * 1024 * 1024) throw new InvalidDataException(GetText("Restriction file is too large."));
         var loaded = JsonSerializer.Deserialize<ContentRestriction[]>(File.ReadAllText(path), JsonOptions)
-            ?? throw new InvalidDataException("Restriction file is empty.");
-        if (loaded.Any(entry => !IsValid(entry.Kind, entry.Type))) throw new InvalidDataException("Restriction file contains an invalid content ID.");
+            ?? throw new InvalidDataException(GetText("Restriction file is empty."));
+        if (loaded.Any(entry => !IsValid(entry.Kind, entry.Type))) throw new InvalidDataException(GetText("Restriction file contains an invalid content ID."));
         return loaded.ToHashSet();
     }
 
@@ -43,7 +44,7 @@ public sealed class RestrictionStore
 
     public async ValueTask<bool> ReloadAsync(CancellationToken token = default)
     {
-        if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException("Content restrictions are busy.");
+        if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException(GetText("Content restrictions are busy."));
         try
         {
             if (!File.Exists(path)) return false;
@@ -58,7 +59,7 @@ public sealed class RestrictionStore
     public async ValueTask<bool> SetAsync(RestrictedContentKind kind, int type, bool restricted, CancellationToken token = default)
     {
         if (!IsValid(kind, type)) return false;
-        if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException("Content restrictions are busy.");
+        if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException(GetText("Content restrictions are busy."));
         try
         {
             var next = new HashSet<ContentRestriction>(Volatile.Read(ref current));

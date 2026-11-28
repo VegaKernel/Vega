@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using System.Threading.Channels;
 using Vega.Contracts.Operations;
@@ -43,9 +44,9 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         queue.Writer.TryComplete();
         try { worker.WaitAsync(ShutdownTimeout).GetAwaiter().GetResult(); }
-        catch (TimeoutException) { Report("Vega file logging did not finish within 5 seconds; queued records may not be saved."); }
+        catch (TimeoutException) { Report(GetText("Vega file logging did not finish within 5 seconds; queued records may not be saved.")); }
         long dropped = DroppedRecords;
-        if (dropped > 0) Report($"Vega file logging: {dropped} records dropped or not confirmed written.");
+        if (dropped > 0) Report(GetText($"Vega file logging: {dropped} records dropped or not confirmed written."));
     }
 
     private async Task WriteAsync(TextWriter writer)
@@ -67,7 +68,7 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
                 if (!reportedOverflow && DroppedRecords > 0 && Volatile.Read(ref disposed) == 0)
                 {
                     reportedOverflow = true;
-                    Report("Vega file logging queue overflowed; incoming file log records were dropped.");
+                    Report(GetText("Vega file logging queue overflowed; incoming file log records were dropped."));
                 }
             }
         }
@@ -76,12 +77,12 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
             queue.Writer.TryComplete();
             while (queue.Reader.TryRead(out _)) unflushed++;
             Interlocked.Add(ref droppedRecords, unflushed);
-            Report($"Vega file logging disabled after a write failure: {ex.Message}");
+            Report(GetText($"Vega file logging disabled after a write failure: {ex.Message}"));
         }
         finally
         {
             try { await writer.DisposeAsync().ConfigureAwait(false); }
-            catch (Exception ex) { Report($"Vega file logging failed to close: {ex.Message}"); }
+            catch (Exception ex) { Report(GetText($"Vega file logging failed to close: {ex.Message}")); }
         }
     }
 

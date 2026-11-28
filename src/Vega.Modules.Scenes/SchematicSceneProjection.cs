@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using TerraRuntime.Schematics;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
@@ -13,7 +14,7 @@ public static class SchematicSceneProjection
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (document.Chests.Any(chest => chest.Capacity != SceneVirtualChestDefinition.SlotCount))
-            throw new SchematicFormatException("Expanded schematic chests require native placement; virtual preview supports forty slots only.");
+            throw new SchematicFormatException(GetText("Expanded schematic chests require native placement; virtual preview supports forty slots only."));
         var (tiles, bounds) = CreateMaterialization(document, x, y);
         var chests = document.Chests.Select(chest => new SceneVirtualChestDefinition(VirtualChestId.New(), chest.X, chest.Y,
             chest.Name, 1, chest.Items.Select((item, slot) => new ChestItemSnapshot(slot, item.ItemType, item.Stack, item.Prefix)).ToArray())).ToArray();
@@ -35,7 +36,7 @@ public static class SchematicSceneProjection
     {
         ArgumentNullException.ThrowIfNull(document);
         document.Validate();
-        if (x < 0 || y < 0) throw new ArgumentOutOfRangeException(nameof(x), "Placement must be non-negative.");
+        if (x < 0 || y < 0) throw new ArgumentOutOfRangeException(nameof(x), GetText("Placement must be non-negative."));
         _ = checked(x + document.Width);
         _ = checked(y + document.Height);
         var tiles = SceneTileArea.Create(document.Width, document.Height, document.Tiles, static (destination, source) =>
@@ -62,7 +63,7 @@ public static class SchematicSceneProjection
     private static SceneTile ToSceneTile(SchematicTile tile)
     {
         // The two formats deliberately have different flag positions after WireYellow.
-        if (tile.Shape > 5) throw new SchematicFormatException("Unsupported schematic tile shape.");
+        if (tile.Shape > 5) throw new SchematicFormatException(GetText("Unsupported schematic tile shape."));
         SceneTileFlags flags = (SceneTileFlags)((ushort)tile.Flags & 31);
         if (tile.Shape == 1) flags |= SceneTileFlags.HalfBlock;
         if (tile.Flags.HasFlag(SchematicTileFlags.Actuator)) flags |= SceneTileFlags.Actuator;

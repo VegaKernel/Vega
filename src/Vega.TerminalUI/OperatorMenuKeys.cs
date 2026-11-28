@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Commands;
@@ -8,9 +9,9 @@ namespace Vega.TerminalUI;
 
 internal static class OperatorMenuKeys
 {
-    // Actions, Details, Settings, View, Help, Configs.
-    private const string TopKeys = "aesvhc";
-    private static readonly string[] ItemKeys = ["csx", "opel", "r", "opmnlugcrd st", "ka", "e"];
+    // Actions, Details, Settings, View, Help, Configs, Language.
+    private const string TopKeys = "aesvhcl";
+    private static readonly string[] ItemKeys = ["csx", "opel", "r", "opmnlugcrd st", "ka", "e", "012345"];
 
     private static bool InDialog(Visual? target)
     {
@@ -26,7 +27,7 @@ internal static class OperatorMenuKeys
             int index = i;
             app.GlobalCommands.Add(new Command
             {
-                Id = "Vega.Menu." + index, LabelMarkup = "Menu", Gesture = new KeyGesture(TopKeys[index], TerminalModifiers.Alt),
+                Id = "Vega.Menu." + index, LabelMarkup = GetText("Menu"), Gesture = new KeyGesture(TopKeys[index], TerminalModifiers.Alt),
                 CanExecute = target => menu.IsVisible && !InDialog(target), Execute = _ => menu.OpenMenu(index)
             });
         }

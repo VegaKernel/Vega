@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -49,7 +50,7 @@ public sealed class WorldEventCommand : ICommandHandler
                 "world.event.conflict" => "Another world event is already active.",
                 "world.event.slime_rain_conflict" => "Slime rain cannot be activated during normal rain. Stop the normal rainstorm and try again.",
                 "world.event.coin_rain_unavailable" => "Coin rain requires a world with a normal surface.",
-                _ => $"World event failed ({code})."
+                _ => GetText($"World event failed ({code}).")
             }));
         }
         if (result.EndedCurrentInvasion)

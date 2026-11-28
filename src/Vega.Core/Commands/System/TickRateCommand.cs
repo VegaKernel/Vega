@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -77,5 +78,5 @@ public sealed class TickRateCommand(IServerRuntimeStateReader serverState, Actio
     }
 
     private static string FormatTimestamp(DateTimeOffset? timestamp) =>
-        timestamp?.UtcDateTime.ToString("HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "n/a";
+        timestamp?.UtcDateTime.ToString(GetText("HH:mm:ss 'UTC'"), CultureInfo.InvariantCulture) ?? "n/a";
 }

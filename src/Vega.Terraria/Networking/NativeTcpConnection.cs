@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Buffers;
 using System.Net;
 using System.Net.Sockets;
@@ -35,7 +36,7 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         Action<long, NativeOutboundEnqueueResult>? onSendRejected = null, Func<bool>? shouldDeferWake = null)
     {
         this.socket = socket ?? throw new ArgumentNullException(nameof(socket));
-        if (socket.RemoteEndPoint is not IPEndPoint remote) throw new ArgumentException("An accepted TCP socket is required.", nameof(socket));
+        if (socket.RemoteEndPoint is not IPEndPoint remote) throw new ArgumentException(GetText("An accepted TCP socket is required."), nameof(socket));
         address = new TcpAddress(remote.Address, remote.Port);
         Generation = generation;
         this.afterEnqueue = afterEnqueue;
@@ -135,7 +136,7 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         {
             if (!IsClosed && size <= maxReceiveBytes)
             {
-                if (pendingRead is not null) throw new InvalidOperationException("Only one native read may be pending.");
+                if (pendingRead is not null) throw new InvalidOperationException(GetText("Only one native read may be pending."));
                 byte[] scratch = readPool.Rent(size);
                 if (scratch.Length <= maxReceiveBytes)
                 {
@@ -185,9 +186,9 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         }
     }
 
-    public bool StartListening(SocketConnectionAccepted callback) => throw new NotSupportedException("An accepted socket cannot listen.");
-    public void StopListening() => throw new NotSupportedException("An accepted socket cannot listen.");
-    public void Connect(RemoteAddress remoteAddress) => throw new NotSupportedException("This socket is already accepted.");
+    public bool StartListening(SocketConnectionAccepted callback) => throw new NotSupportedException(GetText("An accepted socket cannot listen."));
+    public void StopListening() => throw new NotSupportedException(GetText("An accepted socket cannot listen."));
+    public void Connect(RemoteAddress remoteAddress) => throw new NotSupportedException(GetText("This socket is already accepted."));
 
     private async Task ReadAsync(ReadOperation request)
     {

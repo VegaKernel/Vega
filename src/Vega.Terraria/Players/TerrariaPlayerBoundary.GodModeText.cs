@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Microsoft.Xna.Framework;
 using Terraria.ID;
 using Terraria.Localization;
@@ -44,7 +45,7 @@ public sealed partial class TerrariaPlayerBoundary
                 if (shot.Colliding(args.projRectangle, player.getRect())) ShowGodModeMiss(player, grant);
             }
         }
-        catch (Exception ex) { Console.Error.WriteLine($"Godmode projectile text failed: {ex.Message}"); }
+        catch (Exception ex) { Console.Error.WriteLine(ServerText($"Godmode projectile text failed: {ex.Message}")); }
     }
 
     private static bool CanHitGodModePlayer(Projectile shot, Player target)
@@ -90,7 +91,7 @@ public sealed partial class TerrariaPlayerBoundary
                 }
             }
         }
-        catch (Exception ex) { Console.Error.WriteLine($"Godmode contact text failed: {ex.Message}"); }
+        catch (Exception ex) { Console.Error.WriteLine(ServerText($"Godmode contact text failed: {ex.Message}")); }
     }
 
     internal void ObserveBlockedGodModeHurt(Player victim)
@@ -114,7 +115,19 @@ public sealed partial class TerrariaPlayerBoundary
         string message = MissTexts[grant.NextText];
         grant.NextText = (grant.NextText + 1) % MissTexts.Length;
         var center = player.Center;
-        global::Terraria.NetMessage.SendData(MessageID.CombatTextString, text: NetworkText.FromLiteral(message),
+        string shared = ForPlayer(new PlayerId(player.whoAmI), message);
+        void Send(int recipient, string text) => global::Terraria.NetMessage.SendData(
+            MessageID.CombatTextString, remoteClient: recipient, text: NetworkText.FromLiteral(text),
             number: MissColor, number2: center.X, number3: center.Y);
+
+        // Preserve the native broadcast when all viewers receive the same text.
+        for (int slot = 0; slot < Game.maxPlayers; slot++)
+        {
+            if (Game.player[slot] is not { active: true } || ForPlayer(new PlayerId(slot), message) == shared) continue;
+            for (int viewer = 0; viewer < Game.maxPlayers; viewer++)
+                if (Game.player[viewer] is { active: true }) Send(viewer, ForPlayer(new PlayerId(viewer), message));
+            return;
+        }
+        Send(-1, shared);
     }
 }

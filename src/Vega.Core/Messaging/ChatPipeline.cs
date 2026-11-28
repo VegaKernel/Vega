@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
 using Vega.Contracts.Operations;
@@ -45,11 +46,11 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
             {
                 PublicChatPolicyDecision decision;
                 try { decision = policy(policyContext with { Content = content }); }
-                catch (Exception) { global::System.Diagnostics.Trace.TraceWarning("Public chat policy callback failed."); continue; }
+                catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Public chat policy callback failed.")); continue; }
                 if (decision.Rejected)
                 {
                     string reason = decision.Reason is { Length: > 0 and <= 256 } candidate && !candidate.Any(char.IsControl)
-                        ? candidate : "Chat message rejected by server policy.";
+                        ? candidate : GetText("Chat message rejected by server policy.");
                     return new(false, true, Array.Empty<ChatDelivery>(), reason);
                 }
                 if (decision.Replacement is { } replacement && IsValidReplacement(replacement))
@@ -135,7 +136,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         foreach (Action<PublicChatAcceptedObservation> handler in handlers.GetInvocationList())
         {
             try { handler(observation); }
-            catch (Exception) { System.Diagnostics.Trace.TraceWarning("Public chat observation callback failed."); }
+            catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Public chat observation callback failed.")); }
         }
     }
 

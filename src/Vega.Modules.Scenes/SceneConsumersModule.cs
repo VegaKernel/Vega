@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Reflection;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Players;
@@ -29,7 +30,7 @@ public sealed class SceneConsumersModule : IVegaModule
     public VegaModuleDescriptor Descriptor { get; } = new(
         "Vega.Modules.Scenes",
         typeof(SceneConsumersModule).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown",
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? GetText("unknown"),
         ["Vega.Contracts"]);
 
     public WorldEditPreviewService WorldEdit { get; }

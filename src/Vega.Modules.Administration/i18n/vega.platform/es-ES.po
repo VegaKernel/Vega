@@ -1,0 +1,34 @@
+msgid ""
+msgstr ""
+"Language: es-ES\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "platform.others_permission"
+msgstr "No tienes permiso para inspeccionar las plataformas de otros jugadores."
+
+msgid "platform.player.reported"
+msgstr "{0} : cliente -reported plataforma: {1}."
+
+msgid "platform.player.unknown"
+msgstr "{0} : plataforma cliente es desconocida."
+
+msgid "platform.player.unrecognized"
+msgstr "{0} : cliente reportó una plataforma no reconocida."
+
+msgid "platform.player_not_found"
+msgstr "No coincide con la sesión actual de jugadores en este mundo."
+
+msgid "platform.summary.reported"
+msgstr "{0}: {1}"
+
+msgid "platform.summary.title"
+msgstr "Plataformas cliente -reported de los jugadores en línea de {0} en este mundo:"
+
+msgid "platform.summary.unknown"
+msgstr "Desconocido: {0}"
+
+msgid "platform.summary.unrecognized"
+msgstr "No reconocido: {0}"
+
+msgid "platform.usage"
+msgstr "Sintaxis: {0}."

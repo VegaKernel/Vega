@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using Terraria.ID;
 using Vega.Contracts.Items;
@@ -48,7 +49,7 @@ internal static class NativeWorldItemStats
 
     internal static (TweakItemFlags1 Primary, TweakItemFlags2 Secondary) Apply(global::Terraria.Item item, CustomWorldItemStats stats)
     {
-        if (!CanApply(item, item.stack, stats)) throw new ArgumentException("Unsupported world-item stat override.", nameof(stats));
+        if (!CanApply(item, item.stack, stats)) throw new ArgumentException(GetText("Unsupported world-item stat override."), nameof(stats));
         var primary = TweakItemFlags1.None;
         var secondary = TweakItemFlags2.None;
         if (stats.Color is { } color) { item.color = new(color.Red, color.Green, color.Blue); primary |= TweakItemFlags1.PackedColorValue; }

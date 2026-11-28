@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Operations;
 using Vega.PluginSdk;
@@ -30,7 +31,7 @@ internal sealed partial class HotModuleRegistrationScope
                 if (configs.TryGetValue(path, out object? existing))
                 {
                     return existing as IPluginConfig<T> ?? throw new InvalidOperationException(
-                        $"Plugin configuration '{fileName}' is already registered with another value type.");
+                        GetText($"Plugin configuration '{fileName}' is already registered with another value type."));
                 }
 
                 var config = new PluginConfig<T>(logicalName, path, defaults, validate);
@@ -58,7 +59,7 @@ internal sealed partial class HotModuleRegistrationScope
                 catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or NotSupportedException)
                 { expected = ex; }
             });
-            if (!succeeded) throw new InvalidDataException("Plugin configuration callback failed or is quarantined.");
+            if (!succeeded) throw new InvalidDataException(GetText("Plugin configuration callback failed or is quarantined."));
             if (expected is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(expected).Throw();
             return result;
         }
@@ -67,7 +68,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             if (Path.IsPathRooted(fileName))
             {
-                throw new ArgumentException("Plugin configuration paths must be relative.", nameof(fileName));
+                throw new ArgumentException(GetText("Plugin configuration paths must be relative."), nameof(fileName));
             }
 
             string path = Path.GetFullPath(Path.Combine(Directory, fileName));
@@ -76,7 +77,7 @@ internal sealed partial class HotModuleRegistrationScope
                 : Directory + Path.DirectorySeparatorChar;
             if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                throw new ArgumentException("Plugin configuration paths cannot leave the plugin configuration directory.", nameof(fileName));
+                throw new ArgumentException(GetText("Plugin configuration paths cannot leave the plugin configuration directory."), nameof(fileName));
             }
 
             return path;
@@ -155,7 +156,7 @@ internal sealed partial class HotModuleRegistrationScope
             try
             {
                 T value = JsonSerializer.Deserialize<T>(json, JsonOptions) ??
-                    throw new InvalidDataException($"Plugin configuration '{path}' contains null.");
+                    throw new InvalidDataException(GetText($"Plugin configuration '{path}' contains null."));
                 Validate(value);
                 return null;
             }
@@ -169,7 +170,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentNullException.ThrowIfNull(json);
             T value = JsonSerializer.Deserialize<T>(json, JsonOptions) ??
-                throw new InvalidDataException($"Plugin configuration '{path}' contains null.");
+                throw new InvalidDataException(GetText($"Plugin configuration '{path}' contains null."));
             Save(value);
         }
 
@@ -181,7 +182,7 @@ internal sealed partial class HotModuleRegistrationScope
             if (File.Exists(path))
             {
                 value = JsonSerializer.Deserialize<T>(File.ReadAllText(path), JsonOptions) ??
-                    throw new InvalidDataException($"Plugin configuration '{path}' contains null.");
+                    throw new InvalidDataException(GetText($"Plugin configuration '{path}' contains null."));
             }
             else
             {
@@ -202,7 +203,7 @@ internal sealed partial class HotModuleRegistrationScope
             string? error = validate?.Invoke(value);
             if (!string.IsNullOrWhiteSpace(error))
             {
-                throw new InvalidDataException($"Plugin configuration '{path}' is invalid: {error}");
+                throw new InvalidDataException(GetText($"Plugin configuration '{path}' is invalid: {error}"));
             }
         }
 

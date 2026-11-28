@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -16,7 +17,7 @@ public sealed record BackupOptions(
         if (!TimeSpan.TryParse(Interval, CultureInfo.InvariantCulture, out TimeSpan value) ||
             value < TimeSpan.FromMinutes(5) || value > TimeSpan.FromDays(30))
         {
-            throw new InvalidDataException("backup interval must be between 00:05:00 and 30.00:00:00.");
+            throw new InvalidDataException(GetText("backup interval must be between 00:05:00 and 30.00:00:00."));
         }
 
         return value;
@@ -39,18 +40,18 @@ public static class BackupOptionsStore
         {
             options = File.Exists(path)
                 ? JsonSerializer.Deserialize<BackupOptions>(File.ReadAllText(path), JsonOptions) ??
-                  throw new InvalidDataException($"Backup configuration '{Path.GetFullPath(path)}' contains JSON null.")
+                  throw new InvalidDataException(GetText($"Backup configuration '{Path.GetFullPath(path)}' contains JSON null."))
                 : BackupOptions.Default;
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException($"Backup configuration '{Path.GetFullPath(path)}' is invalid: {ex.Message}", ex);
+            throw new InvalidDataException(GetText($"Backup configuration '{Path.GetFullPath(path)}' is invalid: {ex.Message}"), ex);
         }
 
         _ = options.ParseInterval();
         if (options.RetainedBackups is < 1 or > 365)
         {
-            throw new InvalidDataException("retainedBackups must be between 1 and 365.");
+            throw new InvalidDataException(GetText("retainedBackups must be between 1 and 365."));
         }
 
         return options;

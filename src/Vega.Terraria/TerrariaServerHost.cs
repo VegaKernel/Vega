@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using ReLogic.OS;
 using Terraria.ID;
 using Vega.Contracts.Operations;
@@ -41,7 +42,7 @@ public static class TerrariaServerHost
             logger.Log(
                 OperationsLogLevel.Critical,
                 "runtime",
-                "Unhandled Vega Terraria runtime exception.",
+                ServerText("Unhandled Vega Terraria runtime exception."),
                 eventArgs.ExceptionObject as Exception);
 
         lifecycle.Transitioned += Report;
@@ -61,7 +62,7 @@ public static class TerrariaServerHost
         using var orderedTransport = networkLimits.UseOrderedTcp
             ? new NativeTcpTransportHost(networkLimits.ToTransportOptions(),
                 onSendRejected: (generation, reason) => logger.Log(OperationsLogLevel.Warning, "network",
-                    $"Ordered TCP connection {generation} closed: outbound queue rejected a send ({reason}).")) : null;
+                    ServerText($"Ordered TCP connection {generation} closed: outbound queue rejected a send ({reason})."))) : null;
         using var vanillaListener = orderedTransport is null
             ? new NativeTcpListener(NativeTcpTransportHost.ResolveNativeEndpoint, client => new global::Terraria.Net.Sockets.TcpSocket(client)) : null;
         using var queueDiagnostics = orderedTransport is not null && networkLimits.OrderedQueueDiagnostics
@@ -132,7 +133,7 @@ public static class TerrariaServerHost
             PrepareSavePath(args);
             InitialiseTerrariaInternals();
             global::Terraria.Main.ServerSideCharacter = characters.Authoritative;
-            if (characters.Authoritative) logger.Log(OperationsLogLevel.Information, "ssc", "Native server-side character mode enabled.");
+            if (characters.Authoritative) logger.Log(OperationsLogLevel.Information, "ssc", ServerText("Native server-side character mode enabled."));
 
             packetRates.Attach();
             nativeLifecycleHooks.Attach();
@@ -147,9 +148,9 @@ public static class TerrariaServerHost
             if (orderedTransport is not null)
             {
                 orderedTransport.Attach();
-                logger.Log(OperationsLogLevel.Information, "network", "Experimental ordered TCP transport selected; native packet processing remains unchanged.");
+                logger.Log(OperationsLogLevel.Information, "network", ServerText("Experimental ordered TCP transport selected; native packet processing remains unchanged."));
                 if (networkLimits.OrderedProducerBatching)
-                    logger.Log(OperationsLogLevel.Information, "network", "Ordered producer-owned packet batching enabled with deferred wake.");
+                    logger.Log(OperationsLogLevel.Information, "network", ServerText("Ordered producer-owned packet batching enabled with deferred wake."));
             }
             world.Images.Attach();
             world.Maintenance.Attach();
@@ -183,7 +184,7 @@ public static class TerrariaServerHost
         }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Critical, "runtime", "Vega Terraria runtime failed.", ex);
+            logger.Log(OperationsLogLevel.Critical, "runtime", ServerText("Vega Terraria runtime failed."), ex);
             return 1;
         }
         finally
@@ -193,8 +194,8 @@ public static class TerrariaServerHost
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                 try { orderedTransport.StopAsync(timeout.Token).GetAwaiter().GetResult(); }
-                catch (OperationCanceledException) { logger.Log(OperationsLogLevel.Warning, "network", "Ordered TCP transport shutdown exceeded its deadline."); }
-                catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "network", "Ordered TCP transport shutdown reported an error.", ex); }
+                catch (OperationCanceledException) { logger.Log(OperationsLogLevel.Warning, "network", ServerText("Ordered TCP transport shutdown exceeded its deadline.")); }
+                catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "network", ServerText("Ordered TCP transport shutdown reported an error."), ex); }
             }
             lifecycle.Transitioned -= Report;
             AppDomain.CurrentDomain.UnhandledException -= ReportUnhandled;
@@ -214,7 +215,7 @@ public static class TerrariaServerHost
             logger.Log(
                 OperationsLogLevel.Information,
                 "startup",
-                $"{participant.Name} ready in {elapsed.TotalMilliseconds:F1} ms.");
+                ServerText($"{participant.Name} ready in {elapsed.TotalMilliseconds:F1} ms."));
         }
     }
 
@@ -230,8 +231,8 @@ public static class TerrariaServerHost
         logger.Log(
             OperationsLogLevel.Information,
             "lifecycle",
-            $"Vega {transition.Stage,-18} {transition.Elapsed.TotalMilliseconds,8:F1} ms " +
-            $"(+{transition.StageDuration.TotalMilliseconds:F1} ms)");
+            ServerText($"Vega {transition.Stage,-18} {transition.Elapsed.TotalMilliseconds,8:F1} ms ") +
+            ServerText($"(+{transition.StageDuration.TotalMilliseconds:F1} ms)"));
 
         if (transition.Stage == RuntimeLifecycleStage.RuntimeReady &&
             transition.StageDuration > TimeSpan.FromMilliseconds(100))
@@ -239,14 +240,14 @@ public static class TerrariaServerHost
             logger.Log(
                 OperationsLogLevel.Warning,
                 "lifecycle",
-                $"Vega startup budget warning: bootstrap took {transition.StageDuration.TotalMilliseconds:F1} ms (> 100 ms).");
+                ServerText($"Vega startup budget warning: bootstrap took {transition.StageDuration.TotalMilliseconds:F1} ms (> 100 ms)."));
         }
     }
 
     public static string ChangeListenerPort(int port, Action<int> publish)
     {
         if (global::Terraria.Netplay.TcpListener is not NativeTcpListener listener)
-            throw new InvalidOperationException("The dedicated TCP listener is not available.");
+            throw new InvalidOperationException(GetText("The dedicated TCP listener is not available."));
         int previous = global::Terraria.Netplay.ListenPort;
         listener.ChangePort(port, next =>
         {
@@ -262,7 +263,7 @@ public static class TerrariaServerHost
                 global::Terraria.Netplay.OpenPort(port);
             }
         }
-        return $"TCP listener active on port {port}.";
+        return GetText($"TCP listener active on port {port}.");
     }
 
     internal static void LaunchNativeServer(string[] args)

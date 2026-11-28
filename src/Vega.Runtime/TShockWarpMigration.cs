@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data;
 using Vega.Modules.Navigation;
 
@@ -26,7 +27,7 @@ internal static class TShockWarpMigration
             int x = reader.GetInt32(1);
             int y = reader.GetInt32(2);
             if (x < 0 || y < 0 || x > 100_000 || y > 100_000 || points.Count == 4096)
-                throw new InvalidDataException("TShock warp coordinates or count exceed import bounds.");
+                throw new InvalidDataException(GetText("TShock warp coordinates or count exceed import bounds."));
             bool hidden = !reader.IsDBNull(3) && reader.GetString(3) != "0";
             points.Add(new WarpPoint(name, new(x * 16f, y * 16f + 6f), hidden));
         }

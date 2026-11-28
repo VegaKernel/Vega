@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
@@ -25,10 +26,10 @@ public sealed class SceneCommand(
         {
             SceneSnapshot[] snapshots = scenes.SnapshotScenes().ToArray();
             return ValueTask.FromResult(snapshots.Length == 0
-                ? Info("No active scenes.")
+                ? Info(GetText("No active scenes."))
                 : CommandExecutionResult.WithMessages(snapshots.Select(scene =>
                     MessageDescriptor.Info("command.scene.entry").WithDefaultText(
-                        $"{scene.Name}: owner={scene.Owner}, overlays={scene.Overlays.Count}, conflicts={scene.ConflictCount}, dirty={scene.DirtyRegions.Count}."))
+                        GetText($"{scene.Name}: owner={scene.Owner}, overlays={scene.Overlays.Count}, conflicts={scene.ConflictCount}, dirty={scene.DirtyRegions.Count}.")))
                     .ToArray()));
         }
 
@@ -37,7 +38,7 @@ public sealed class SceneCommand(
             players.TryFindExact(invocation.Arguments[1], out PlayerSnapshot? clearPlayer) && clearPlayer is not null)
         {
             bool cleared = module.RegionVision.Clear(clearPlayer.Id) | module.WorldEdit.Clear(clearPlayer.Id);
-            return ValueTask.FromResult(cleared ? Info("Player scene overlays cleared.") : Info("No player overlays found."));
+            return ValueTask.FromResult(cleared ? Info(GetText("Player scene overlays cleared.")) : Info(GetText("No player overlays found.")));
         }
 
         if (invocation.Arguments.Count is 6 or 7 &&
@@ -52,7 +53,7 @@ public sealed class SceneCommand(
         {
             ushort tile = invocation.Arguments.Count == 7 ? ushort.Parse(invocation.Arguments[6]) : (ushort)1;
             module.RegionVision.Show(target.Id, "operator", new SceneBounds(x, y, width, height), tile);
-            return ValueTask.FromResult(Info("Personal region border shown."));
+            return ValueTask.FromResult(Info(GetText("Personal region border shown.")));
         }
 
         return ValueTask.FromResult(Failure(

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Frozen;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Networking;
@@ -178,22 +179,22 @@ public sealed class OperationsSnapshotProvider(
         var warnings = new List<string>();
         if (DateTimeOffset.UtcNow - state.SampledAt > TimeSpan.FromSeconds(5))
         {
-            warnings.Add("Terraria runtime snapshot is stale.");
+            warnings.Add(GetText("Terraria runtime snapshot is stale."));
         }
 
         if (state.TickRate.SampleCount > 0 && state.TickRate.Current < 15)
         {
-            warnings.Add($"Critical tick rate: {state.TickRate.Current:F1} TPS.");
+            warnings.Add(GetText($"Critical tick rate: {state.TickRate.Current:F1} TPS."));
         }
 
         if (moduleDirectory.IsRestartRequired)
         {
-            warnings.Add("ServerPlugins change could not be hot-applied; restart required.");
+            warnings.Add(GetText("ServerPlugins change could not be hot-applied; restart required."));
         }
 
         if (moduleDirectory.Failure is not null)
         {
-            warnings.Add($"ServerPlugins hot-reload issue: {moduleDirectory.Failure}");
+            warnings.Add(GetText($"ServerPlugins hot-reload issue: {moduleDirectory.Failure}"));
         }
 
         if (worldCleanup.State == WorldCleanupRunState.Failed)
@@ -203,14 +204,14 @@ public sealed class OperationsSnapshotProvider(
 
         if (backup.State == DeploymentBackupState.Failed)
         {
-            warnings.Add($"Deployment backup failed: {backup.Detail ?? "unknown"}.");
+            warnings.Add(GetText($"Deployment backup failed: {backup.Detail ?? "unknown"}."));
         }
 
         foreach (ModuleOperationsSnapshot module in modules)
         {
             if (module.State is ModuleLoadState.Degraded or ModuleLoadState.Failed)
             {
-                warnings.Add($"Module {module.Name} is {module.State}: {module.Failure ?? "no details"}");
+                warnings.Add($"Module {module.Name} is {module.State}: {module.Failure ?? GetText("no details")}");
             }
         }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Cluster;
 
 namespace Vega.Cluster.Dispatching;
@@ -42,7 +43,7 @@ public sealed class ClusterMessageDispatcher
             (envelope, cancellationToken) =>
                 handler.HandleAsync((ClusterEnvelope<TCommand>)envelope, cancellationToken)))
         {
-            throw new InvalidOperationException($"Cluster command handler for {typeof(TCommand).Name} is already registered.");
+            throw new InvalidOperationException(GetText($"Cluster command handler for {typeof(TCommand).Name} is already registered."));
         }
     }
 
@@ -58,7 +59,7 @@ public sealed class ClusterMessageDispatcher
                     .HandleAsync((ClusterEnvelope<TRequest>)envelope, cancellationToken)
                     .ConfigureAwait(false)))
         {
-            throw new InvalidOperationException($"Cluster request handler for {typeof(TRequest).Name} is already registered.");
+            throw new InvalidOperationException(GetText($"Cluster request handler for {typeof(TRequest).Name} is already registered."));
         }
     }
 
@@ -76,7 +77,7 @@ public sealed class ClusterMessageDispatcher
         if (!eventHandlers.TryGetValue(typeof(TEvent), out var handlers) || handlers.Count == 0)
         {
             deduplicator.Forget(envelope.Metadata.SenderServerId, envelope.Metadata.MessageId);
-            return Reject(envelope.Metadata, "event", typeof(TEvent), "No handler registered.");
+            return Reject(envelope.Metadata, "event", typeof(TEvent), GetText("No handler registered."));
         }
 
         try
@@ -116,7 +117,7 @@ public sealed class ClusterMessageDispatcher
         if (!commandHandlers.TryGetValue(typeof(TCommand), out var handler))
         {
             deduplicator.Forget(envelope.Metadata.SenderServerId, envelope.Metadata.MessageId);
-            return Reject(envelope.Metadata, "command", typeof(TCommand), "No handler registered.");
+            return Reject(envelope.Metadata, "command", typeof(TCommand), GetText("No handler registered."));
         }
 
         try
@@ -158,7 +159,7 @@ public sealed class ClusterMessageDispatcher
                 envelope.Metadata,
                 "request",
                 typeof(TRequest),
-                "No handler registered.");
+                GetText("No handler registered."));
             return new ClusterResponseDispatchResult<TResponse>(rejected, default);
         }
 

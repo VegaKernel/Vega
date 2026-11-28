@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Threading;
 using Vega.PluginSdk;
@@ -34,7 +35,7 @@ internal sealed partial class HotModuleRegistrationScope
             Validate(name, action);
             if (interval <= TimeSpan.Zero)
             {
-                throw new ArgumentOutOfRangeException(nameof(interval), "The interval must be positive.");
+                throw new ArgumentOutOfRangeException(nameof(interval), GetText("The interval must be positive."));
             }
 
             owner.executionGuard.TryInvoke($"schedule:{name}", () => owner.TrackTask(() => RepeatAsync(name, interval, action)));
@@ -92,7 +93,7 @@ internal sealed partial class HotModuleRegistrationScope
                 finally { CpuLanes.Release(); }
                 token.ThrowIfCancellationRequested();
                 if (!Post(name, () => apply(result)))
-                    owner.logger.Log(OperationsLogLevel.Warning, owner.logSource, $"CPU plugin result '{name}' could not be posted to the game thread.");
+                    owner.logger.Log(OperationsLogLevel.Warning, owner.logSource, ServerText($"CPU plugin result '{name}' could not be posted to the game thread."));
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex) { owner.executionGuard.Record($"cpu:{name}", ex); }
@@ -113,7 +114,7 @@ internal sealed partial class HotModuleRegistrationScope
                     if (!Post(name, action))
                     {
                         owner.logger.Log(OperationsLogLevel.Warning, owner.logSource,
-                            $"Scheduled plugin action '{name}' could not be posted to the game thread.");
+                            ServerText($"Scheduled plugin action '{name}' could not be posted to the game thread."));
                     }
                 }
             }
@@ -123,7 +124,7 @@ internal sealed partial class HotModuleRegistrationScope
             catch (Exception ex)
             {
                 owner.logger.Log(OperationsLogLevel.Error, owner.logSource,
-                    $"Scheduled plugin action '{name}' failed.", ex);
+                    ServerText($"Scheduled plugin action '{name}' failed."), ex);
             }
         }
 
@@ -139,7 +140,7 @@ internal sealed partial class HotModuleRegistrationScope
                 if (!Post(name, () => apply(result)))
                 {
                     owner.logger.Log(OperationsLogLevel.Warning, owner.logSource,
-                        $"Async plugin result '{name}' could not be posted to the game thread.");
+                        ServerText($"Async plugin result '{name}' could not be posted to the game thread."));
                 }
             }
             catch (OperationCanceledException) when (owner.lifetime.IsCancellationRequested)

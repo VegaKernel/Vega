@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Frozen;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
@@ -51,7 +52,7 @@ public sealed class RegionObservations : IDisposable
         if (!dispatcher.TryPost("region.changed", () =>
         {
             if (!Volatile.Read(ref disposed)) events.Publish(change);
-        })) logger.Log(OperationsLogLevel.Warning, "region-observations", "Region change observation dropped: game-thread queue unavailable.");
+        })) logger.Log(OperationsLogLevel.Warning, "region-observations", ServerText("Region change observation dropped: game-thread queue unavailable."));
     }
 
     private void ObserveTick(WorldTickCompletedEvent tick)

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Terraria.ID;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
@@ -67,7 +68,7 @@ public sealed partial class TerrariaWorldTileService
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Trace.TraceWarning("Native styled tile placement failed: {0}", ex);
+            System.Diagnostics.Trace.TraceWarning(ServerText("Native styled tile placement failed: {0}"), ex);
             after = null;
         }
         finally { FrameHooks.KillTile -= Break; FrameHooks.TileFrame -= Frame; }
@@ -75,7 +76,7 @@ public sealed partial class TerrariaWorldTileService
         {
             ApplyArea(Main.tile, area, before.Tiles);
             if (!TileContentsEqual(before.Tiles, CaptureArea(Main.tile, area).Area))
-                throw new InvalidOperationException("Could not restore native placement area.");
+                throw new InvalidOperationException(GetText("Could not restore native placement area."));
             return new(WorldTileMutationStatus.Failed, before, ErrorCode: "world.tiles.placement_declined");
         }
         try { if (Main.netMode == 2) global::Terraria.NetMessage.SendTileSquare(-1, area.X, area.Y, 3, 3); }

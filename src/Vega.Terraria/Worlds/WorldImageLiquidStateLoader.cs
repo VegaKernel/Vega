@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text;
 
 namespace Vega.Terraria.Worlds;
@@ -11,12 +12,12 @@ internal static class WorldImageLiquidStateLoader
 
         if (!manifest.SnapshotFlags.HasFlag(WorldImageSnapshotFlags.LiquidRuntimeState))
         {
-            throw new InvalidOperationException("The Vega world image does not contain runtime liquid state.");
+            throw new InvalidOperationException(GetText("The Vega world image does not contain runtime liquid state."));
         }
 
         if (manifest.LiquidState.Length is <= 0 or > int.MaxValue)
         {
-            throw new InvalidDataException("The Vega world-image liquid state length is invalid.");
+            throw new InvalidDataException(GetText("The Vega world-image liquid state length is invalid."));
         }
 
         byte[] section = new byte[checked((int)manifest.LiquidState.Length)];
@@ -37,7 +38,7 @@ internal static class WorldImageLiquidStateLoader
         if (!reader.ReadBytes(8).AsSpan().SequenceEqual(VegaWorldImageFormat.LiquidStateMagic) ||
             reader.ReadInt32() != VegaWorldImageFormat.LiquidStateVersion)
         {
-            throw new InvalidDataException("The Vega world-image liquid state header is invalid.");
+            throw new InvalidDataException(GetText("The Vega world-image liquid state header is invalid."));
         }
 
         int maxLiquid = reader.ReadInt32();
@@ -63,7 +64,7 @@ internal static class WorldImageLiquidStateLoader
             liquidCount > global::Terraria.Main.liquid.Length ||
             bufferCount > global::Terraria.Main.liquidBuffer.Length)
         {
-            throw new InvalidDataException("The Vega world-image liquid state counters are invalid.");
+            throw new InvalidDataException(GetText("The Vega world-image liquid state counters are invalid."));
         }
 
         for (int index = 0; index < liquidCount; index++)
@@ -92,7 +93,7 @@ internal static class WorldImageLiquidStateLoader
 
         if (stream.Position != stream.Length)
         {
-            throw new InvalidDataException("The Vega world-image liquid state length is invalid.");
+            throw new InvalidDataException(GetText("The Vega world-image liquid state length is invalid."));
         }
 
         global::Terraria.Liquid.skipCount = skipCount;
@@ -117,7 +118,7 @@ internal static class WorldImageLiquidStateLoader
     {
         if ((uint)x >= (uint)manifest.MaxTilesX || (uint)y >= (uint)manifest.MaxTilesY)
         {
-            throw new InvalidDataException("The Vega world-image liquid queue contains invalid coordinates.");
+            throw new InvalidDataException(GetText("The Vega world-image liquid queue contains invalid coordinates."));
         }
     }
 }

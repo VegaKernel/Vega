@@ -4,6 +4,13 @@ Vega exposes operational state through immutable contracts in `Vega.Contracts` a
 
 ## Runtime modes
 
+Vega includes English, Russian, German, French and Spanish. Set `defaultCulture` in `config/server.json`
+to `en-US`, `ru-RU`, `de-DE`, `fr-FR` or `es-ES` to select the language of Vega diagnostics.
+Open **Language** (Alt+L) to change the terminal interface immediately. Vega saves the choice in `config/tui.json`.
+**Use server language** restores the default from the server configuration.
+Players select their own language with `/lang en`, `/lang ru`, `/lang de`, `/lang fr` or `/lang es`.
+Command names, permissions and structured diagnostic fields keep their original spelling.
+
 Select the operations mode with `--vega-ui`:
 
 ```text
@@ -21,8 +28,7 @@ Open **Configs → Edit configurations** (Alt+C, E) to edit JSON files. The tree
 
 The console keeps up to 2,000 lines. Command replies remain in the local console history. The structured file `logs/vega-operations.jsonl` includes native stdout and stderr during server startup and plain operation, accepted public chat, and the name and result of dispatched commands. Command arguments are omitted from completion records. Sandbox processes write under `logs/sandboxes/<world>/`.
 
-To move the primary TCP listener to a new port during a session, run
-`config port 7788` or open **Settings → Runtime settings → Apply port now**.
+To move the primary TCP listener to a new port during a session, open **Settings → Runtime settings → Apply port now**.
 Existing player connections continue on their accepted sockets. Vega binds
 the new port before closing the old listener and updates the return address
 used by running sandbox worlds. **Save for restart** stores the startup

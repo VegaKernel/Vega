@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
@@ -45,7 +46,7 @@ public sealed class SandboxPlayerTransferCommand(
         SandboxTransferResult prepared = await Task.Run(() => Prepare(player, targetId), cancellationToken).ConfigureAwait(false);
         if (!prepared.Accepted || prepared.Endpoint is null || prepared.Ticket is null)
         {
-            return Failure(prepared.ErrorCode ?? "sandbox.transfer.rejected", prepared.Message ?? "Transfer rejected.");
+            return Failure(prepared.ErrorCode ?? "sandbox.transfer.rejected", prepared.Message ?? GetText("Transfer rejected."));
         }
 
         SandboxPlayerTransferResult applied = await boundary.TransferAsync(
@@ -57,7 +58,7 @@ public sealed class SandboxPlayerTransferCommand(
             ? CommandExecutionResult.WithMessages(
                 MessageDescriptor.Success("command.sandbox.transfer", player.Name, targetId.Value)
                     .WithDefaultText("Transferring {0} to {1}."))
-            : Failure(applied.ErrorCode ?? "sandbox.transfer.failed", "The client could not be transferred.");
+            : Failure(applied.ErrorCode ?? "sandbox.transfer.failed", GetText("The client could not be transferred."));
     }
 
     private SandboxTransferResult Prepare(PlayerSnapshot player, WorldId targetId)

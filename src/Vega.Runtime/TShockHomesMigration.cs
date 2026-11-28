@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data;
 using System.Globalization;
 using Vega.Contracts.Accounts;
@@ -22,7 +23,7 @@ internal static class TShockHomesMigration
             string name = reader.GetString(1);
             float x = Convert.ToSingle(reader.GetValue(2), CultureInfo.InvariantCulture), y = Convert.ToSingle(reader.GetValue(3), CultureInfo.InvariantCulture);
             if (account <= 0 || !PlayerHome.IsValidName(name) || !float.IsFinite(x) || !float.IsFinite(y) || x < 0 || y < 0 || homes.Count == 100_000)
-                throw new InvalidDataException("Homes source contains invalid data or exceeds the import limit.");
+                throw new InvalidDataException(GetText("Homes source contains invalid data or exceeds the import limit."));
             homes.Add(new(new AccountId(account), world, worldFile, name, new(x, y)));
         }
         return homes.AsReadOnly();

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Buffers;
 using System.Diagnostics;
 using Terraria.Net.Sockets;
@@ -220,7 +221,7 @@ internal sealed class NativeOutboundQueue
         ArgumentNullException.ThrowIfNull(writeSome);
         lock (gate)
         {
-            if (writerStarted) throw new InvalidOperationException("An outbound writer has already been started.");
+            if (writerStarted) throw new InvalidOperationException(GetText("An outbound writer has already been started."));
             writerStarted = true;
         }
         return Task.Run(() => WriteLoopAsync(writeSome, cancellationToken));
@@ -344,7 +345,7 @@ internal sealed class NativeOutboundQueue
                     {
                         token.ThrowIfCancellationRequested();
                         int bytes = await writeSome(buffer.AsMemory(offset, length - offset), token).ConfigureAwait(false);
-                        if (bytes <= 0 || bytes > length - offset) throw new IOException("Socket writer returned an invalid byte count.");
+                        if (bytes <= 0 || bytes > length - offset) throw new IOException(GetText("Socket writer returned an invalid byte count."));
                         offset += bytes;
                         written += bytes;
                         if (offset == length)

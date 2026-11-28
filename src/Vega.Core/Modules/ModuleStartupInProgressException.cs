@@ -1,10 +1,11 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 
 namespace Vega.Core.Modules;
 
 // A synchronous Start cannot be cancelled. Its owner must retire it after completion.
 internal sealed class ModuleStartupInProgressException(Task startup, Exception cause)
-    : InvalidOperationException("Module startup is still running. A process restart is required.", cause)
+    : InvalidOperationException(GetText("Module startup is still running. A process restart is required."), cause)
 {
     internal static async Task RunAsync(Action start, TimeSpan timeout, CancellationToken token)
     {
@@ -21,6 +22,6 @@ internal sealed class ModuleStartupInProgressException(Task startup, Exception c
     {
         _ = completed.Exception;
         try { cleanup(); }
-        catch (Exception ex) { Trace.TraceError($"Deferred module cleanup failed: {ex}"); }
+        catch (Exception ex) { Trace.TraceError(ServerText($"Deferred module cleanup failed: {ex}")); }
     }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 }

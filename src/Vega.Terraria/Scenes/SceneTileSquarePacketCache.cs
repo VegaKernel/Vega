@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Buffers;
 using Terraria.Net.Sockets;
 using Vega.Contracts.Players;
@@ -76,7 +77,7 @@ internal sealed class SceneTileSquarePacketCache(int x, int y, int width, int he
             foreach (ResolvedTile tile in tiles) WriteTile(writer, tile.Tile, tile.IncludeFrame);
 
             int length = checked((int)stream.Position);
-            if (length > short.MaxValue) throw new InvalidDataException("Scene tile-square packet exceeds protocol length.");
+            if (length > short.MaxValue) throw new InvalidDataException(GetText("Scene tile-square packet exceeds protocol length."));
             stream.Position = 0;
             writer.Write((short)length);
             return buffer.AsSpan(0, length).ToArray();

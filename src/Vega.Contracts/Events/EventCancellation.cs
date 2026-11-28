@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.Contracts.Events;
 
 public readonly record struct EventCancellation
@@ -6,7 +7,7 @@ public readonly record struct EventCancellation
     {
         if (string.IsNullOrWhiteSpace(code))
         {
-            throw new ArgumentException("Cancellation code must not be empty.", nameof(code));
+            throw new ArgumentException(GetText("Cancellation code must not be empty."), nameof(code));
         }
 
         Code = code;

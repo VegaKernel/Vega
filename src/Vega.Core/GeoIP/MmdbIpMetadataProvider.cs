@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 #nullable enable
 
 using System;
@@ -87,6 +88,6 @@ public sealed class MmdbIpMetadataProvider : IIpMetadataProvider, IDisposable
         var databaseType = reader.Metadata.DatabaseType;
         reader.Dispose();
         throw new InvalidDataException(
-            $"MMDB database '{path}' has type '{databaseType}', expected a database ending in '{expectedDatabaseSuffix}'.");
+            GetText($"MMDB database '{path}' has type '{databaseType}', expected a database ending in '{expectedDatabaseSuffix}'."));
     }
 }

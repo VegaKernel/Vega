@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 using System.Data;
 using System.Globalization;
@@ -81,7 +82,7 @@ internal sealed class RelationalGlobalBanReplica(
         ensureReady();
         foreach (var ban in bans) Validate(ban);
         if (bans.Select(ban => ban.BanId).Distinct().Count() != bans.Count)
-            throw new InvalidDataException("Ban import contains duplicate identifiers.");
+            throw new InvalidDataException(GetText("Ban import contains duplicate identifiers."));
         await writes.WaitAsync(token).ConfigureAwait(false);
         try
         {
@@ -116,7 +117,7 @@ internal sealed class RelationalGlobalBanReplica(
                 command.AddParameter("@expiresAt", ban.ExpiresAt is { } expiresAt ? Format(expiresAt) : null);
                 command.AddParameter("@revision", ban.Revision);
                 if (await command.ExecuteNonQueryAsync(token).ConfigureAwait(false) != 1)
-                    throw new InvalidDataException("An imported ban was not inserted.");
+                    throw new InvalidDataException(GetText("An imported ban was not inserted."));
                 imported++;
             }
             await transaction.CommitAsync(token).ConfigureAwait(false);
@@ -142,7 +143,7 @@ internal sealed class RelationalGlobalBanReplica(
                 CultureInfo.InvariantCulture);
             if (!Enum.IsDefined(kind))
             {
-                throw new InvalidDataException($"Unknown global ban subject kind '{(int)kind}'.");
+                throw new InvalidDataException(GetText($"Unknown global ban subject kind '{(int)kind}'."));
             }
 
             active.Add(new GlobalBanCreated(
@@ -169,7 +170,7 @@ internal sealed class RelationalGlobalBanReplica(
             created.Revision <= 0 ||
             created.ExpiresAt <= created.CreatedAt)
         {
-            throw new ArgumentException("Global ban data is invalid.", nameof(created));
+            throw new ArgumentException(GetText("Global ban data is invalid."), nameof(created));
         }
     }
 
@@ -180,7 +181,7 @@ internal sealed class RelationalGlobalBanReplica(
             string.IsNullOrWhiteSpace(revoked.RevokedBy) ||
             revoked.Revision <= 0)
         {
-            throw new ArgumentException("Global ban revocation data is invalid.", nameof(revoked));
+            throw new ArgumentException(GetText("Global ban revocation data is invalid."), nameof(revoked));
         }
     }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Operations;
 
@@ -47,7 +48,7 @@ public static class WorldMaintenanceOptionsStore
             logger.Log(
                 OperationsLogLevel.Warning,
                 "world-maintenance",
-                $"World-maintenance configuration '{Path.GetFullPath(path)}' is invalid; stock-compatible autosave remains enabled.",
+                ServerText($"World-maintenance configuration '{Path.GetFullPath(path)}' is invalid; stock-compatible autosave remains enabled."),
                 ex);
             return WorldMaintenanceOptions.Default;
         }

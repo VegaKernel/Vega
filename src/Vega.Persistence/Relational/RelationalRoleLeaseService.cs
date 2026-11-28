@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 using System.Globalization;
 using Vega.Contracts.Accounts;
@@ -41,7 +42,7 @@ internal sealed class RelationalRoleLeaseService(
     {
         if (RoleLeaseChanged is not { } callbacks) return;
         foreach (Action<RoleLeaseChange> callback in callbacks.GetInvocationList())
-            try { callback(change); } catch (Exception) { System.Diagnostics.Trace.TraceWarning("Role lease observation callback failed."); }
+            try { callback(change); } catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Role lease observation callback failed.")); }
     }
 
     public IReadOnlyList<RoleLeaseSnapshot> SnapshotActive(DateTimeOffset now)
@@ -196,7 +197,7 @@ internal sealed class RelationalRoleLeaseService(
         string actor,
         CancellationToken cancellationToken = default)
     {
-        if (leaseId == Guid.Empty) throw new ArgumentException("A role lease identifier is required.", nameof(leaseId));
+        if (leaseId == Guid.Empty) throw new ArgumentException(GetText("A role lease identifier is required."), nameof(leaseId));
         if (expectedRevision <= 0) throw new ArgumentOutOfRangeException(nameof(expectedRevision));
         string normalizedActor = Normalize(actor, nameof(actor));
         ensureReady();

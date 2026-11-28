@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Frozen;
 using System.Data.Common;
 using System.Globalization;
@@ -35,7 +36,7 @@ internal sealed partial class RelationalIdentityService(
     {
         if (listeners is null) return;
         foreach (Action<T> listener in listeners.GetInvocationList())
-            try { listener(change); } catch (Exception) { System.Diagnostics.Trace.TraceWarning("Identity observation callback failed."); }
+            try { listener(change); } catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Identity observation callback failed.")); }
     }
     private const string AccountSelect = "SELECT a.id, a.name, a.group_name, a.last_seen_utc, a.culture, a.revision, m.registered_utc, m.last_ip, m.last_uuid FROM vega_accounts a LEFT JOIN vega_account_metadata m ON a.id = m.account_id";
 
@@ -822,7 +823,7 @@ internal sealed partial class RelationalIdentityService(
             }
         }
 
-        throw new InvalidOperationException("Unable to allocate a stable account identifier.");
+        throw new InvalidOperationException(GetText("Unable to allocate a stable account identifier."));
     }
 
     private static async ValueTask WriteAuditAsync(
@@ -905,7 +906,7 @@ internal sealed partial class RelationalIdentityService(
         string normalized = value.Trim();
         if (normalized.Length > 255)
         {
-            throw new ArgumentOutOfRangeException(parameterName, "Value must not exceed 255 characters.");
+            throw new ArgumentOutOfRangeException(parameterName, GetText("Value must not exceed 255 characters."));
         }
 
         return normalized.ToLowerInvariant();
@@ -916,7 +917,7 @@ internal sealed partial class RelationalIdentityService(
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
         if (password.Length < 8 || password.Length > 1024)
         {
-            throw new ArgumentOutOfRangeException(nameof(password), "Password length must be between 8 and 1024 characters.");
+            throw new ArgumentOutOfRangeException(nameof(password), GetText("Password length must be between 8 and 1024 characters."));
         }
     }
 
@@ -945,7 +946,7 @@ internal sealed partial class RelationalIdentityService(
             if (BackgroundPermissionReads)
             {
                 try { RefreshGroups(); }
-                catch (DbException ex) { System.Diagnostics.Trace.TraceWarning("Group snapshot reload failed: {0}", ex.Message); }
+                catch (DbException ex) { System.Diagnostics.Trace.TraceWarning(ServerText("Group snapshot reload failed: {0}"), ex.Message); }
             }
         }
     }

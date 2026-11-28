@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
@@ -14,7 +15,7 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PlayerPlaytimeView?> ReadPlaytimeAsync(PlayerSnapshot player, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(player);
-            if (!IsAvailable) throw new NotSupportedException("Player statistics are unavailable in this host.");
+            if (!IsAvailable) throw new NotSupportedException(GetText("Player statistics are unavailable in this host."));
             return owner.ReadServiceAsync<PlayerPlaytimeView?>(async token =>
             {
                 if (!IsCurrent(player)) return null;

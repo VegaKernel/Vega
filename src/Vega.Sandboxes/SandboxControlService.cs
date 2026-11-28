@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
@@ -42,7 +43,7 @@ public sealed class SandboxControlService : ISandboxControlService
         this.primaryPort = primaryPort;
         this.logger = logger;
         this.executablePath = Path.GetFullPath(executablePath ?? Environment.ProcessPath ??
-            throw new InvalidOperationException("Current Vega executable path is unavailable."));
+            throw new InvalidOperationException(GetText("Current Vega executable path is unavailable.")));
         string dataRoot = Path.Combine(this.baseDirectory, "data", "sandboxes");
         instancesRoot = Path.Combine(dataRoot, "instances");
         catalog = new SandboxCatalog(Path.Combine(dataRoot, "catalog.json"));
@@ -80,7 +81,7 @@ public sealed class SandboxControlService : ISandboxControlService
         ThrowIfDisposed();
         if (!options.Enabled)
         {
-            return Rejected("sandbox.disabled", "Sandbox management is disabled.");
+            return Rejected("sandbox.disabled", GetText("Sandbox management is disabled."));
         }
 
         await operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -99,7 +100,7 @@ public sealed class SandboxControlService : ISandboxControlService
             int port = request.ListenerPort ?? NextPort();
             if (port == primaryPort || states.Values.Any(state => state.Descriptor.ListenerPort == port))
             {
-                return Conflict("sandbox.port_in_use", $"Sandbox port {port} is already assigned.");
+                return Conflict("sandbox.port_in_use", GetText($"Sandbox port {port} is already assigned."));
             }
 
             if (request.Schematic is { } schematic)
@@ -110,7 +111,7 @@ public sealed class SandboxControlService : ISandboxControlService
             }
             else
             {
-                source = Path.GetFullPath(request.SourceWorldPath ?? throw new ArgumentException("A source world is required."));
+                source = Path.GetFullPath(request.SourceWorldPath ?? throw new ArgumentException(GetText("A source world is required.")));
                 if (request.Persistence == SandboxPersistenceMode.External) instance = source;
             }
 
@@ -129,7 +130,7 @@ public sealed class SandboxControlService : ISandboxControlService
                 catalog.Add(descriptor);
                 templateCommitted = true;
                 Log("created", state);
-                return Applied(state, $"Sandbox '{worldId}' created.");
+                return Applied(state, GetText($"Sandbox '{worldId}' created."));
             }
             catch
             {
@@ -140,14 +141,14 @@ public sealed class SandboxControlService : ISandboxControlService
                     // that a later retry could mistake for a successfully created schematic world.
                     try { materializer.Destroy(descriptor); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    { logger.Log(OperationsLogLevel.Warning, "sandbox-schematic", "Could not clean up uncommitted instance.", ex); }
+                    { logger.Log(OperationsLogLevel.Warning, "sandbox-schematic", ServerText("Could not clean up uncommitted instance."), ex); }
                 }
                 throw;
             }
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            logger.Log(OperationsLogLevel.Error, "sandboxes", "Sandbox creation failed.", ex);
+            logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText("Sandbox creation failed."), ex);
             return Failed("sandbox.create_failed", ex.Message);
         }
         finally
@@ -160,8 +161,8 @@ public sealed class SandboxControlService : ISandboxControlService
     private SandboxOperationResult DescribeExistingCreation(WorldId worldId, SandboxCreateRequest request, RuntimeState existing)
     {
         if (request.Schematic is not null)
-            return Conflict("sandbox.exists", $"Schematic creation requires an unused sandbox ID; '{worldId}' already exists.");
-        if (request.SourceWorldPath is null) return Rejected("sandbox.missing_source", "A source world is required.");
+            return Conflict("sandbox.exists", GetText($"Schematic creation requires an unused sandbox ID; '{worldId}' already exists."));
+        if (request.SourceWorldPath is null) return Rejected("sandbox.missing_source", GetText("A source world is required."));
         string requestedSource = Path.GetFullPath(request.SourceWorldPath);
         return string.Equals(existing.Descriptor.DisplayName, request.DisplayName.Trim(), StringComparison.Ordinal) &&
                string.Equals(existing.Descriptor.SourceWorldPath, requestedSource, StringComparison.OrdinalIgnoreCase) &&
@@ -175,20 +176,20 @@ public sealed class SandboxControlService : ISandboxControlService
                existing.Descriptor.IdleTimeToLive == (request.IdleTimeToLive ?? (request.Persistence == SandboxPersistenceMode.Temporary
                    ? TimeSpan.FromMinutes(options.DefaultIdleTtlMinutes) : null)) &&
                (request.ListenerPort is null || existing.Descriptor.ListenerPort == request.ListenerPort)
-            ? Already(existing, $"Sandbox '{worldId}' already exists with the requested descriptor.")
-            : Conflict("sandbox.exists", $"Sandbox '{worldId}' already exists with a different descriptor.");
+            ? Already(existing, GetText($"Sandbox '{worldId}' already exists with the requested descriptor."))
+            : Conflict("sandbox.exists", GetText($"Sandbox '{worldId}' already exists with a different descriptor."));
     }
 
     private SandboxOperationResult? CheckSchematicCreation(SandboxCreateRequest request, string instance)
     {
         if (request.Persistence is not (SandboxPersistenceMode.Temporary or SandboxPersistenceMode.Persistent))
-            return Rejected("sandbox.schematic_external", "Schematic creation requires a newly managed sandbox, not an external world.");
+            return Rejected("sandbox.schematic_external", GetText("Schematic creation requires a newly managed sandbox, not an external world."));
         if (Directory.Exists(Path.GetDirectoryName(instance)))
-            return Conflict("sandbox.instance_exists", "An existing instance directory must be recovered before schematic creation.");
+            return Conflict("sandbox.instance_exists", GetText("An existing instance directory must be recovered before schematic creation."));
         int active;
         lock (sync) active = states.Values.Count(static state => state.Process is { HasExited: false });
         if (active >= options.MaximumActiveWorlds)
-            return Rejected("sandbox.admission_budget", "The global active-sandbox budget is full.");
+            return Rejected("sandbox.admission_budget", GetText("The global active-sandbox budget is full."));
         return null;
     }
 
@@ -287,10 +288,10 @@ public sealed class SandboxControlService : ISandboxControlService
         {
             if (!TryGet(worldId, out RuntimeState? state)) return NotFound(worldId);
             if (expected is { } identity && (state.Descriptor.Revision != identity.Revision || state.Descriptor.CreatedAt != identity.CreatedAt))
-                return Conflict("sandbox.revision_conflict", "The observed sandbox descriptor has changed.");
+                return Conflict("sandbox.revision_conflict", GetText("The observed sandbox descriptor has changed."));
             if (state.Descriptor.Persistence == SandboxPersistenceMode.External)
             {
-                return Rejected("sandbox.external_reset", "Externally managed worlds cannot be reset by Vega.");
+                return Rejected("sandbox.external_reset", GetText("Externally managed worlds cannot be reset by Vega."));
             }
 
             bool restart = state.DesiredRunning || state.Process is { HasExited: false };
@@ -313,11 +314,11 @@ public sealed class SandboxControlService : ISandboxControlService
             Log("reset", state);
             return restart
                 ? await StartCoreAsync(worldId, cancellationToken).ConfigureAwait(false)
-                : Applied(state, $"Sandbox '{worldId}' reset.");
+                : Applied(state, GetText($"Sandbox '{worldId}' reset."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            logger.Log(OperationsLogLevel.Error, "sandboxes", $"Sandbox reset '{worldId}' failed.", ex);
+            logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText($"Sandbox reset '{worldId}' failed."), ex);
             return Failed("sandbox.reset_failed", ex.Message);
         }
         finally
@@ -344,9 +345,9 @@ public sealed class SandboxControlService : ISandboxControlService
             if (expected is { } identity)
             {
                 if (state.Descriptor.Revision != identity.Revision || state.Descriptor.CreatedAt != identity.CreatedAt)
-                    return Conflict("sandbox.revision_conflict", "The observed sandbox descriptor has changed.");
+                    return Conflict("sandbox.revision_conflict", GetText("The observed sandbox descriptor has changed."));
                 if (state.Descriptor.Persistence == SandboxPersistenceMode.External)
-                    return Rejected("sandbox.external_destroy", "Confirmed management only applies to Vega-owned sandbox instances.");
+                    return Rejected("sandbox.external_destroy", GetText("Confirmed management only applies to Vega-owned sandbox instances."));
             }
             SandboxOperationResult stopped = await StopCoreAsync(worldId, false, cancellationToken).ConfigureAwait(false);
             if (!stopped.IsSuccess) return stopped;
@@ -355,12 +356,12 @@ public sealed class SandboxControlService : ISandboxControlService
             sscStore.DeleteWorldState(worldId);
             catalog.Remove(worldId);
             lock (sync) states.Remove(worldId);
-            logger.Log(OperationsLogLevel.Warning, "sandboxes", $"Sandbox '{worldId}' destroyed.");
-            return new SandboxOperationResult(SandboxOperationStatus.Applied, Message: $"Sandbox '{worldId}' destroyed.");
+            logger.Log(OperationsLogLevel.Warning, "sandboxes", ServerText($"Sandbox '{worldId}' destroyed."));
+            return new SandboxOperationResult(SandboxOperationStatus.Applied, Message: GetText($"Sandbox '{worldId}' destroyed."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.Log(OperationsLogLevel.Error, "sandboxes", $"Sandbox destroy '{worldId}' failed.", ex);
+            logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText($"Sandbox destroy '{worldId}' failed."), ex);
             return Failed("sandbox.destroy_failed", ex.Message);
         }
         finally
@@ -389,7 +390,7 @@ public sealed class SandboxControlService : ISandboxControlService
             }
             catch (Exception ex)
             {
-                logger.Log(OperationsLogLevel.Error, "sandboxes", $"Sandbox '{worldId}' did not stop cleanly.", ex);
+                logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText($"Sandbox '{worldId}' did not stop cleanly."), ex);
             }
         }
 
@@ -403,19 +404,19 @@ public sealed class SandboxControlService : ISandboxControlService
 
     private async ValueTask<SandboxOperationResult> StartCoreAsync(WorldId worldId, CancellationToken cancellationToken)
     {
-        if (!options.Enabled) return Rejected("sandbox.disabled", "Sandbox management is disabled.");
+        if (!options.Enabled) return Rejected("sandbox.disabled", GetText("Sandbox management is disabled."));
         if (!TryGet(worldId, out RuntimeState? state)) return NotFound(worldId);
         if (state.Process is { HasExited: false } && state.State == SandboxLifecycleState.Ready)
         {
             state.DesiredRunning = true;
-            return Already(state, $"Sandbox '{worldId}' is already ready.");
+            return Already(state, GetText($"Sandbox '{worldId}' is already ready."));
         }
 
         int active;
         lock (sync) active = states.Values.Count(static candidate => candidate.Process is { HasExited: false });
         if (active >= options.MaximumActiveWorlds)
         {
-            return Rejected("sandbox.admission_budget", "The global active-sandbox budget is full.");
+            return Rejected("sandbox.admission_budget", GetText("The global active-sandbox budget is full."));
         }
 
         await startGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -446,13 +447,13 @@ public sealed class SandboxControlService : ISandboxControlService
                 {
                     if (process.HasExited)
                     {
-                        throw new InvalidOperationException($"Backend exited with code {process.ExitCode} before readiness.");
+                        throw new InvalidOperationException(GetText($"Backend exited with code {process.ExitCode} before readiness."));
                     }
 
                     if (TryRefreshHeartbeat(state) && state.State == SandboxLifecycleState.Ready)
                     {
                         Log("ready", state);
-                        return Applied(state, $"Sandbox '{worldId}' is ready on port {state.Descriptor.ListenerPort}.");
+                        return Applied(state, GetText($"Sandbox '{worldId}' is ready on port {state.Descriptor.ListenerPort}."));
                     }
 
                     await Task.Delay(250, timeout.Token).ConfigureAwait(false);
@@ -462,7 +463,7 @@ public sealed class SandboxControlService : ISandboxControlService
             {
                 TryTerminate(process);
                 state.State = SandboxLifecycleState.Failed;
-                state.Failure = "Readiness handshake timed out.";
+                state.Failure = GetText("Readiness handshake timed out.");
                 state.DesiredRunning = false;
                 return new SandboxOperationResult(
                     SandboxOperationStatus.TimedOut,
@@ -488,7 +489,7 @@ public sealed class SandboxControlService : ISandboxControlService
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            return Failed("sandbox.start_failed", "Sandbox did not reach readiness.", state);
+            return Failed("sandbox.start_failed", GetText("Sandbox did not reach readiness."), state);
         }
         finally
         {
@@ -509,7 +510,7 @@ public sealed class SandboxControlService : ISandboxControlService
         {
             state.State = SandboxLifecycleState.Stopped;
             state.Process = null;
-            return Already(state, $"Sandbox '{worldId}' is already stopped.");
+            return Already(state, GetText($"Sandbox '{worldId}' is already stopped."));
         }
 
         state.State = SandboxLifecycleState.Stopping;
@@ -518,7 +519,7 @@ public sealed class SandboxControlService : ISandboxControlService
         {
             if (!process.StartInfo.RedirectStandardInput)
             {
-                throw new IOException("The reconciled backend has no control stream.");
+                throw new IOException(GetText("The reconciled backend has no control stream."));
             }
 
             await process.StandardInput.WriteLineAsync("shutdown Sandbox control-plane stop").ConfigureAwait(false);
@@ -530,7 +531,7 @@ public sealed class SandboxControlService : ISandboxControlService
         catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException)
         {
             if (cancellationToken.IsCancellationRequested) cancellationToken.ThrowIfCancellationRequested();
-            logger.Log(OperationsLogLevel.Warning, "sandboxes", $"Forcing sandbox '{worldId}' to stop.", ex);
+            logger.Log(OperationsLogLevel.Warning, "sandboxes", ServerText($"Forcing sandbox '{worldId}' to stop."), ex);
             TryTerminate(process);
         }
 
@@ -539,7 +540,7 @@ public sealed class SandboxControlService : ISandboxControlService
         state.State = SandboxLifecycleState.Stopped;
         state.LastHeartbeatAt = DateTimeOffset.UtcNow;
         Log("stopped", state);
-        return Applied(state, $"Sandbox '{worldId}' stopped.");
+        return Applied(state, GetText($"Sandbox '{worldId}' stopped."));
     }
 
     private Process Launch(
@@ -587,7 +588,7 @@ public sealed class SandboxControlService : ISandboxControlService
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         process.OutputDataReceived += (_, args) => LogBackend(descriptor.WorldId, args.Data, false);
         process.ErrorDataReceived += (_, args) => LogBackend(descriptor.WorldId, args.Data, true);
-        if (!process.Start()) throw new InvalidOperationException("Sandbox backend process did not start.");
+        if (!process.Start()) throw new InvalidOperationException(GetText("Sandbox backend process did not start."));
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         return process;
@@ -614,7 +615,7 @@ public sealed class SandboxControlService : ISandboxControlService
                             state.Process = null;
                             bool restart = state.DesiredRunning && state.RestartCount < options.MaximumAutomaticRestarts;
                             state.State = restart ? SandboxLifecycleState.Degraded : SandboxLifecycleState.Failed;
-                            state.Failure = restart ? "Backend exited; restart scheduled." : "Backend exited; restart budget exhausted.";
+                            state.Failure = restart ? GetText("Backend exited; restart scheduled.") : GetText("Backend exited; restart budget exhausted.");
                             if (restart)
                             {
                                 state.RestartCount++;
@@ -631,7 +632,7 @@ public sealed class SandboxControlService : ISandboxControlService
                             now - heartbeat > TimeSpan.FromSeconds(options.HeartbeatTimeoutSeconds))
                         {
                             state.State = SandboxLifecycleState.Degraded;
-                            state.Failure = "Backend heartbeat is stale.";
+                            state.Failure = GetText("Backend heartbeat is stale.");
                         }
 
                         if (state.CpuPercent > options.MaximumCpuPercent)
@@ -645,13 +646,13 @@ public sealed class SandboxControlService : ISandboxControlService
 
                         if (state.CpuBudgetBreaches >= 3)
                         {
-                            state.Failure = "Backend exceeded its sustained CPU budget.";
+                            state.Failure = GetText("Backend exceeded its sustained CPU budget.");
                             state.DesiredRunning = false;
                             actions.Add((state.Descriptor.WorldId, false));
                         }
                         else if (state.WorkingSetBytes > checked((long)options.MaximumWorkingSetMegabytes * 1024 * 1024))
                         {
-                            state.Failure = "Backend exceeded its working-set budget.";
+                            state.Failure = GetText("Backend exceeded its working-set budget.");
                             state.DesiredRunning = false;
                             actions.Add((state.Descriptor.WorldId, false));
                         }
@@ -708,7 +709,7 @@ public sealed class SandboxControlService : ISandboxControlService
                 state.StatusPath = statusPath;
                 state.DesiredRunning = true;
                 ApplyHeartbeat(state, heartbeat);
-                logger.Log(OperationsLogLevel.Information, "sandboxes", $"Reconciled running sandbox '{state.Descriptor.WorldId}' (PID {heartbeat.ProcessId}).");
+                logger.Log(OperationsLogLevel.Information, "sandboxes", ServerText($"Reconciled running sandbox '{state.Descriptor.WorldId}' (PID {heartbeat.ProcessId})."));
             }
             catch (ArgumentException)
             {
@@ -728,7 +729,7 @@ public sealed class SandboxControlService : ISandboxControlService
                 logger.Log(
                     OperationsLogLevel.Warning,
                     "sandboxes",
-                    $"Orphaned sandbox instance directory detected and preserved: '{directory}'.");
+                    ServerText($"Orphaned sandbox instance directory detected and preserved: '{directory}'."));
             }
         }
     }
@@ -793,7 +794,7 @@ public sealed class SandboxControlService : ISandboxControlService
             if (port != primaryPort && !occupied.Contains(port)) return port;
         }
 
-        throw new InvalidOperationException("No sandbox listener port remains in the configured range.");
+        throw new InvalidOperationException(GetText("No sandbox listener port remains in the configured range."));
     }
 
     public void PublishPrimaryPort(int port)
@@ -811,11 +812,11 @@ public sealed class SandboxControlService : ISandboxControlService
 
     public string ChangePrimaryPort(int port, Func<int, Action<int>, string> change)
     {
-        if (!operationGate.Wait(0)) throw new InvalidOperationException("A sandbox operation is in progress. Retry when it finishes.");
+        if (!operationGate.Wait(0)) throw new InvalidOperationException(GetText("A sandbox operation is in progress. Retry when it finishes."));
         try
         {
             if (states.Values.Any(state => state.Descriptor.ListenerPort == port))
-                throw new InvalidOperationException($"Port {port} is assigned to a sandbox.");
+                throw new InvalidOperationException(GetText($"Port {port} is assigned to a sandbox."));
             return change(port, PublishPrimaryPort);
         }
         finally { operationGate.Release(); }
@@ -829,7 +830,7 @@ public sealed class SandboxControlService : ISandboxControlService
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
             return int.TryParse(reader.ReadToEnd(), out int port) && port is >= 1 and <= 65535
-                ? port : throw new InvalidDataException("Invalid primary listener port.");
+                ? port : throw new InvalidDataException(GetText("Invalid primary listener port."));
         }
         catch (FileNotFoundException) { return fallback; }
     }
@@ -842,7 +843,7 @@ public sealed class SandboxControlService : ISandboxControlService
             request.IdleTimeToLive is { } ttl && (ttl < TimeSpan.FromMinutes(1) || ttl > TimeSpan.FromDays(30)) ||
             request.Access.Mode == SandboxAccessMode.Permission && string.IsNullOrWhiteSpace(request.Access.Permission))
         {
-            throw new ArgumentException("Sandbox descriptor contains an invalid display name, capacity, port, TTL or access policy.");
+            throw new ArgumentException(GetText("Sandbox descriptor contains an invalid display name, capacity, port, TTL or access policy."));
         }
     }
 
@@ -854,7 +855,7 @@ public sealed class SandboxControlService : ISandboxControlService
     private string StatusPath(WorldId worldId) => Path.Combine(instancesRoot, worldId.Value, "backend-status.json");
 
     private static string RuntimeVersion =>
-        typeof(SandboxControlService).Assembly.GetName().Version?.ToString() ?? "unknown";
+        typeof(SandboxControlService).Assembly.GetName().Version?.ToString() ?? GetText("unknown");
 
     private static SandboxStatus Snapshot(RuntimeState state) => new(
         state.Descriptor,
@@ -880,7 +881,7 @@ public sealed class SandboxControlService : ISandboxControlService
         new(SandboxOperationStatus.AlreadyInDesiredState, Snapshot(state), Message: message);
 
     private static SandboxOperationResult NotFound(WorldId worldId) =>
-        new(SandboxOperationStatus.NotFound, ErrorCode: "sandbox.not_found", Message: $"Sandbox '{worldId}' was not found.");
+        new(SandboxOperationStatus.NotFound, ErrorCode: "sandbox.not_found", Message: GetText($"Sandbox '{worldId}' was not found."));
 
     private static SandboxOperationResult Rejected(string code, string message) =>
         new(SandboxOperationStatus.Rejected, ErrorCode: code, Message: message);
@@ -894,7 +895,7 @@ public sealed class SandboxControlService : ISandboxControlService
     private void Log(string transition, RuntimeState state) => logger.Log(
         OperationsLogLevel.Information,
         "sandboxes",
-        $"Sandbox '{state.Descriptor.WorldId}' transition: {transition}; state={state.State}; revision={state.Descriptor.Revision}.");
+        ServerText($"Sandbox '{state.Descriptor.WorldId}' transition: {transition}; state={state.State}; revision={state.Descriptor.Revision}."));
 
     private void LogBackend(WorldId worldId, string? text, bool error)
     {

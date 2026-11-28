@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.Persistence.Sqlite;
 
 public sealed record SqliteVegaDatabaseOptions
@@ -11,7 +12,7 @@ public sealed record SqliteVegaDatabaseOptions
         {
             throw new ArgumentOutOfRangeException(
                 nameof(busyTimeout),
-                "SQLite busy timeout must be greater than zero and no more than one minute.");
+                GetText("SQLite busy timeout must be greater than zero and no more than one minute."));
         }
 
         DatabasePath = Path.GetFullPath(databasePath);

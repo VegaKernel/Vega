@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 
 namespace Vega.Sandboxes;
@@ -45,11 +46,11 @@ public static class SandboxOptionsStore
         try
         {
             options = JsonSerializer.Deserialize<SandboxOptions>(File.ReadAllText(path), JsonOptions) ??
-                throw new InvalidDataException($"Sandbox configuration '{Path.GetFullPath(path)}' contains JSON null.");
+                throw new InvalidDataException(GetText($"Sandbox configuration '{Path.GetFullPath(path)}' contains JSON null."));
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException($"Sandbox configuration '{Path.GetFullPath(path)}' is invalid: {ex.Message}", ex);
+            throw new InvalidDataException(GetText($"Sandbox configuration '{Path.GetFullPath(path)}' is invalid: {ex.Message}"), ex);
         }
 
         Validate(options);
@@ -72,7 +73,7 @@ public static class SandboxOptionsStore
             options.MaximumInstanceMegabytes is < 64 or > 1_048_576 ||
             options.DefaultIdleTtlMinutes is < 1 or > 10_080)
         {
-            throw new InvalidDataException("Sandbox configuration contains a value outside its supported safety bounds.");
+            throw new InvalidDataException(GetText("Sandbox configuration contains a value outside its supported safety bounds."));
         }
     }
 

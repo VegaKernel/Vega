@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
@@ -204,7 +205,7 @@ public sealed partial class SceneRuntime : IManagedDisplayAuthority
         }
         // State is committed even if a congested renderer cannot admit this visual refresh.
         try { if (sink is not null && !sink.TryInvalidate(redraw)) result = result with { Error = "display.refresh_unavailable" }; }
-        catch (Exception) { ReportFailure(target.SceneId,"Managed display refresh failed."); result = result with { Error = "display.refresh_failed" }; }
+        catch (Exception) { ReportFailure(target.SceneId,GetText("Managed display refresh failed.")); result = result with { Error = "display.refresh_failed" }; }
         return true;
     }
 

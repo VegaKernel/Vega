@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Regions;
 using Vega.Contracts.Worlds;
 
@@ -8,7 +9,7 @@ public sealed class BindableWorldResetParticipant(string name) : IWorldResetPart
     private IWorldResetParticipant? inner;
 
     public string Name { get; } = string.IsNullOrWhiteSpace(name)
-        ? throw new ArgumentException("Participant name is required.", nameof(name))
+        ? throw new ArgumentException(GetText("Participant name is required."), nameof(name))
         : name.Trim();
 
     public void Bind(IWorldResetParticipant participant)
@@ -16,7 +17,7 @@ public sealed class BindableWorldResetParticipant(string name) : IWorldResetPart
         ArgumentNullException.ThrowIfNull(participant);
         if (Interlocked.CompareExchange(ref inner, participant, null) is not null)
         {
-            throw new InvalidOperationException($"World reset participant '{Name}' is already bound.");
+            throw new InvalidOperationException(GetText($"World reset participant '{Name}' is already bound."));
         }
     }
 
@@ -29,7 +30,7 @@ public sealed class BindableWorldResetParticipant(string name) : IWorldResetPart
         Target().PrepareAsync(plan, cancellationToken);
 
     private IWorldResetParticipant Target() => Volatile.Read(ref inner) ??
-        throw new InvalidOperationException($"World reset participant '{Name}' is not bound.");
+        throw new InvalidOperationException(GetText($"World reset participant '{Name}' is not bound."));
 }
 
 public sealed class RegionWorldResetParticipant(IRegionService regions) : IWorldResetParticipant
@@ -74,7 +75,7 @@ public sealed class RegionWorldResetParticipant(IRegionService regions) : IWorld
                 if (current.Revision != expected.Revision)
                 {
                     throw new InvalidOperationException(
-                        $"Region '{expected.Name}' changed while world reset {plan.OperationId} was being prepared.");
+                        GetText($"Region '{expected.Name}' changed while world reset {plan.OperationId} was being prepared."));
                 }
 
                 RegionMutationResult result = await regions.DeleteAsync(
@@ -86,7 +87,7 @@ public sealed class RegionWorldResetParticipant(IRegionService regions) : IWorld
                 if (!result.Succeeded)
                 {
                     throw new InvalidOperationException(
-                        $"Region '{expected.Name}' could not be removed for world reset: {result.Code}.");
+                        GetText($"Region '{expected.Name}' could not be removed for world reset: {result.Code}."));
                 }
 
                 removed.Add(expected);
@@ -103,7 +104,7 @@ public sealed class RegionWorldResetParticipant(IRegionService regions) : IWorld
                         string.Equals(region.Name, saved.Name, StringComparison.OrdinalIgnoreCase)))
                 {
                     throw new InvalidOperationException(
-                        $"Region '{saved.Name}' reappeared while world reset rollback was restoring persistence.");
+                        GetText($"Region '{saved.Name}' reappeared while world reset rollback was restoring persistence."));
                 }
 
                 RegionMutationResult mutation = await regions.CreateAsync(
@@ -120,7 +121,7 @@ public sealed class RegionWorldResetParticipant(IRegionService regions) : IWorld
                 RegionSnapshot current = mutation.Succeeded && mutation.After is not null
                     ? mutation.After
                     : throw new InvalidOperationException(
-                        $"Region '{saved.Name}' could not be restored after world reset rollback: {mutation.Code}.");
+                        GetText($"Region '{saved.Name}' could not be restored after world reset rollback: {mutation.Code}."));
 
                 foreach ((string flag, bool value) in saved.Flags)
                 {
@@ -176,6 +177,6 @@ public sealed class RegionWorldResetParticipant(IRegionService regions) : IWorld
             result.Succeeded && result.After is not null
                 ? result.After
                 : throw new InvalidOperationException(
-                    $"Region '{name}' could not be restored after world reset rollback: {result.Code}.");
+                    GetText($"Region '{name}' could not be restored after world reset rollback: {result.Code}."));
     }
 }

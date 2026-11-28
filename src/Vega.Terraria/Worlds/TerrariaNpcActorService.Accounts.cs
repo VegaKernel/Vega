@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
@@ -80,7 +81,7 @@ public sealed partial class TerrariaNpcActorService
                 [], token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex) { LogSafe("Persistent quest read failed.", ex); return []; }
+        catch (Exception ex) { LogSafe(GetText("Persistent quest read failed."), ex); return []; }
     }
 
     private async ValueTask<NpcQuestResult> AcceptPersistentQuestAsync(Actor actor, PlayerSnapshot player, string questId, long revision, CancellationToken token)
@@ -96,7 +97,7 @@ public sealed partial class TerrariaNpcActorService
             return QuestResult(accepted.Status, operation, accepted.Progress);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex) { LogSafe("Persistent quest acceptance failed.", ex); return new(NpcQuestStatus.PersistenceUnavailable, revision); }
+        catch (Exception ex) { LogSafe(GetText("Persistent quest acceptance failed."), ex); return new(NpcQuestStatus.PersistenceUnavailable, revision); }
     }
 
     private async ValueTask<NpcQuestResult> TurnInPersistentQuestAsync(Actor actor, PlayerSnapshot player, string questId, long revision, CancellationToken token)
@@ -116,7 +117,7 @@ public sealed partial class TerrariaNpcActorService
         {
             // A failed transport may have durably reserved before reporting the error. Do not
             // issue items or silently retry the same operation with a new reservation.
-            LogSafe($"Quest reservation outcome is uncertain (operation {id}).", ex);
+            LogSafe(GetText($"Quest reservation outcome is uncertain (operation {id})."), ex);
             return Recovery();
         }
         if (reserved.Status != NpcQuestStatus.Applied) return QuestResult(reserved.Status, operation, reserved.Progress);
@@ -139,7 +140,7 @@ public sealed partial class TerrariaNpcActorService
                     out var result) ? result : NpcShopPurchaseStatus.AccountRequired;
             }, NpcShopPurchaseStatus.Unavailable, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception ex) { LogSafe($"Native quest outcome is uncertain (operation {id}).", ex); return Recovery(); }
+        catch (Exception ex) { LogSafe(GetText($"Native quest outcome is uncertain (operation {id})."), ex); return Recovery(); }
 
         bool granted = inventoryStatus == NpcShopPurchaseStatus.Committed;
         if (granted && !await CheckpointGrantAsync(player, operation.Account, id).ConfigureAwait(false)) return Recovery();
@@ -148,7 +149,7 @@ public sealed partial class TerrariaNpcActorService
             if (!await OffThread(ct => persistentQuests!.FinalizeTurnInAsync(operation.Account.Scope, questId, id, granted, ct)).ConfigureAwait(false))
                 return Recovery();
         }
-        catch (Exception ex) { LogSafe($"Quest finalization is uncertain (operation {id}).", ex); return Recovery(); }
+        catch (Exception ex) { LogSafe(GetText($"Quest finalization is uncertain (operation {id})."), ex); return Recovery(); }
         if (!granted) return QuestResult(NpcQuestStatus.InventoryRejected, operation, new(NpcQuestState.Accepted), inventoryStatus, id);
         await PublishAccountQuestAsync(actor, player, operation, NpcQuestState.Completed).ConfigureAwait(false);
         return QuestResult(NpcQuestStatus.Applied, operation, new(NpcQuestState.Completed, id));
@@ -161,11 +162,11 @@ public sealed partial class TerrariaNpcActorService
             _ = await Dispatch(() =>
             {
                 if (!SameAccount(actor, player, operation.Account, false)) return false;
-                PublishSafe(new NpcActorQuestEvent(actor.Id, player, operation.Quest.Id, state), "Persistent quest observer failed.");
+                PublishSafe(new NpcActorQuestEvent(actor.Id, player, operation.Quest.Id, state), GetText("Persistent quest observer failed."));
                 return true;
             }, false, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception ex) { LogSafe("Persistent quest notification could not be dispatched.", ex); }
+        catch (Exception ex) { LogSafe(GetText("Persistent quest notification could not be dispatched."), ex); }
     }
 
     private EconomyPreparation PrepareEconomyPurchase(Actor actor, PlayerSnapshot player, string offerId, long revision, bool walletOnly)
@@ -194,7 +195,7 @@ public sealed partial class TerrariaNpcActorService
             { EconomyPaid = price, OperationId = operationId };
         NpcEconomyReservationResult reservation;
         try { reservation = await OffThread(ct => economyProvider!.ReserveDebitAsync(operation.Account.Scope, price, id, ct), token).ConfigureAwait(false); }
-        catch (Exception ex) { LogSafe($"Economy reservation outcome is uncertain (operation {id}).", ex); return Recovery(id); }
+        catch (Exception ex) { LogSafe(GetText($"Economy reservation outcome is uncertain (operation {id})."), ex); return Recovery(id); }
         if (reservation.Status is NpcEconomyStatus.RecoveryRequired or NpcEconomyStatus.AlreadyApplied)
             return Recovery(reservation.OperationId);
         if (reservation.Status != NpcEconomyStatus.Applied)
@@ -216,7 +217,7 @@ public sealed partial class TerrariaNpcActorService
                 return (status, actor.ShopRevision);
             }, (NpcShopPurchaseStatus.Unavailable, revision), CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception ex) { LogSafe($"Native wallet purchase outcome is uncertain (operation {id}).", ex); return Recovery(id); }
+        catch (Exception ex) { LogSafe(GetText($"Native wallet purchase outcome is uncertain (operation {id})."), ex); return Recovery(id); }
 
         bool granted = native.Status == NpcShopPurchaseStatus.Committed;
         if (granted && !await CheckpointGrantAsync(player, operation.Account, id).ConfigureAwait(false)) return Recovery(id);
@@ -225,7 +226,7 @@ public sealed partial class TerrariaNpcActorService
             if (!await OffThread(ct => economyProvider!.FinalizeDebitAsync(operation.Account.Scope, id, granted, ct)).ConfigureAwait(false))
                 return Recovery(id);
         }
-        catch (Exception ex) { LogSafe($"Economy finalization is uncertain (operation {id}).", ex); return Recovery(id); }
+        catch (Exception ex) { LogSafe(GetText($"Economy finalization is uncertain (operation {id})."), ex); return Recovery(id); }
         if (!granted) return new(native.Status, native.Revision) { OperationId = id };
         var purchase = new NpcShopPurchaseResult(native.Status, native.Revision, 0, operation.Offer.ItemType, operation.Offer.Stack)
         { EconomyPaid = price, OperationId = id };
@@ -234,11 +235,11 @@ public sealed partial class TerrariaNpcActorService
             _ = await Dispatch(() =>
             {
                 if (!SameAccount(actor, player, operation.Account, false)) return false;
-                PublishSafe(new NpcActorPurchasedEvent(actor.Id, player, offerId, purchase), "Committed wallet purchase observer failed.");
+                PublishSafe(new NpcActorPurchasedEvent(actor.Id, player, offerId, purchase), GetText("Committed wallet purchase observer failed."));
                 return true;
             }, false, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception ex) { LogSafe("Wallet purchase notification could not be dispatched.", ex); }
+        catch (Exception ex) { LogSafe(GetText("Wallet purchase notification could not be dispatched."), ex); }
         return purchase;
     }
 
@@ -255,7 +256,7 @@ public sealed partial class TerrariaNpcActorService
                 new NpcEconomyBalanceResult(NpcEconomyStatus.Unavailable), token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex) { LogSafe("Wallet balance read failed.", ex); return new(NpcEconomyStatus.Unavailable); }
+        catch (Exception ex) { LogSafe(GetText("Wallet balance read failed."), ex); return new(NpcEconomyStatus.Unavailable); }
     }
 
     private async ValueTask<NpcEconomyBalanceResult> CreditCurrencyAsync(Actor actor, PlayerSnapshot player, NpcEconomyPrice credit, Guid operationId, CancellationToken token)
@@ -266,7 +267,7 @@ public sealed partial class TerrariaNpcActorService
         if (scoped is not { } captured) return new(NpcEconomyStatus.AccountRequired);
         try { return await OffThread(ct => economyProvider!.CreditAsync(captured.Scope, credit, operationId, ct), token).ConfigureAwait(false); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (Exception ex) { LogSafe($"Idempotent wallet credit failed (operation {operationId}).", ex); return new(NpcEconomyStatus.Unavailable); }
+        catch (Exception ex) { LogSafe(GetText($"Idempotent wallet credit failed (operation {operationId})."), ex); return new(NpcEconomyStatus.Unavailable); }
     }
 
     private async ValueTask<bool> CheckpointGrantAsync(PlayerSnapshot player, ScopedAccount account, Guid operationId)
@@ -278,6 +279,6 @@ public sealed partial class TerrariaNpcActorService
         {
             return await OffThread(ct => persistInventory(player, account.Binding, ct)).ConfigureAwait(false);
         }
-        catch (Exception ex) { LogSafe($"Actor inventory checkpoint is uncertain (operation {operationId}).", ex); return false; }
+        catch (Exception ex) { LogSafe(GetText($"Actor inventory checkpoint is uncertain (operation {operationId})."), ex); return false; }
     }
 }

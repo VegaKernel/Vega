@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
@@ -30,7 +31,7 @@ public sealed partial class SceneRuntime : ISceneButtonRuntime
                     target.LocalX < 0 || target.LocalY < 0 || target.LocalX >= definition.Bounds.Width || target.LocalY >= definition.Bounds.Height ||
                     (definition.Tiles[target.LocalX, target.LocalY].Flags & SceneTileFlags.Active) == 0 ||
                     !keys.Add(target.Key) || !positions.TryAdd((target.LocalX, target.LocalY), target))
-                    throw new ArgumentException("Button targets must have unique keys and distinct active tiles within the provider.", nameof(targets));
+                    throw new ArgumentException(GetText("Button targets must have unique keys and distinct active tiles within the provider."), nameof(targets));
             }
             RemoveButtonPresses(scene, overlay);
             buttonTargets.Remove((scene, overlay));

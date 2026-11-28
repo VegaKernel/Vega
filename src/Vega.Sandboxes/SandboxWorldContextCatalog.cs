@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
@@ -20,7 +21,7 @@ public sealed class SandboxWorldContextCatalog(
         {
             new(
                 WorldId.Primary,
-                server.WorldName ?? "Primary world",
+                server.WorldName ?? GetText("Primary world"),
                 WorldContextKind.Primary,
                 server.IsWorldReady ? WorldContextSimulationState.Running : WorldContextSimulationState.Stopped,
                 players.SnapshotOnlinePlayers().Select(static player => player.Id).ToArray(),

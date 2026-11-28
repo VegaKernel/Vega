@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Extensions;
 
 namespace Vega.Core.Extensions;
@@ -17,7 +18,7 @@ public sealed class ExtensionStateStore : IExtensionStateStore
             ObjectDisposedException.ThrowIf(disposed, this);
             if (scopes.ContainsKey(id))
             {
-                throw new InvalidOperationException($"Extension state scope '{id}' already exists.");
+                throw new InvalidOperationException(GetText($"Extension state scope '{id}' already exists."));
             }
 
             var scope = new ExtensionStateScope(id);

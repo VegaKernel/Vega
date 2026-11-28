@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text;
 using System.Text.Json;
 using Vega.Contracts.Sandboxes;
@@ -72,7 +73,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
         State target = Load(path);
         ValidateImportState(target, primaryOnly: false);
         if (target.Leases.Any(lease => lease.ExpiresAt > now))
-            throw new InvalidDataException("Active SSC transfers exist. Stop all worlds and wait for the leases to expire before migrating.");
+            throw new InvalidDataException(GetText("Active SSC transfers exist. Stop all worlds and wait for the leases to expire before migrating."));
         int imported = 0;
         int identical = 0;
         var primary = target.Entries.Where(entry => string.Equals(entry.ScopeWorldId, WorldId.Primary.Value, StringComparison.OrdinalIgnoreCase))
@@ -82,7 +83,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
             if (primary.TryGetValue(entry.AccountId, out Entry? existing))
             {
                 if (!string.Equals(existing.Payload, entry.Payload, StringComparison.Ordinal))
-                    throw new InvalidDataException("Primary SSC stores contain conflicting character data. Neither store was modified.");
+                    throw new InvalidDataException(GetText("Primary SSC stores contain conflicting character data. Neither store was modified."));
                 identical++;
                 continue;
             }
@@ -106,7 +107,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
     private static void ValidateImportState(State state, bool primaryOnly)
     {
         if (state.Sequence < 0 || state.Entries is null || state.Leases is null || state.Leases.Any(lease => lease is null))
-            throw new InvalidDataException("SSC store metadata is invalid.");
+            throw new InvalidDataException(GetText("SSC store metadata is invalid."));
         var keys = new HashSet<(string AccountId, string Scope)>();
         foreach (Entry entry in state.Entries)
         {
@@ -115,7 +116,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
                 entry.Payload is null || !IsPayloadValid(entry.Payload) ||
                 (primaryOnly && !string.Equals(entry.ScopeWorldId, WorldId.Primary.Value, StringComparison.OrdinalIgnoreCase)) ||
                 !keys.Add((entry.AccountId.ToUpperInvariant(), entry.ScopeWorldId.ToUpperInvariant())))
-                throw new InvalidDataException("SSC store contains invalid or duplicate character entries.");
+                throw new InvalidDataException(GetText("SSC store contains invalid or duplicate character entries."));
         }
     }
 
@@ -141,7 +142,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
             return new SandboxSscWriteResult(
                 SandboxSscWriteStatus.Rejected,
                 ErrorCode: "sandbox.ssc.disabled",
-                Message: "SSC is disabled for this world.");
+                Message: GetText("SSC is disabled for this world."));
         }
 
         if (!IsPayloadValid(payload))
@@ -149,7 +150,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
             return new SandboxSscWriteResult(
                 SandboxSscWriteStatus.Rejected,
                 ErrorCode: "sandbox.ssc.payload_too_large",
-                Message: $"SSC payload exceeds {MaximumPayloadBytes} bytes.");
+                Message: GetText($"SSC payload exceeds {MaximumPayloadBytes} bytes."));
         }
 
         WorldId scope = Scope(worldId, mode);
@@ -224,7 +225,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
                 SandboxSscWriteStatus.Conflict,
                 existing?.ToSnapshot(),
                 "sandbox.ssc.revision_conflict",
-                $"Expected SSC revision {expectedRevision}, current revision is {current}.");
+                GetText($"Expected SSC revision {expectedRevision}, current revision is {current}."));
         }
 
         if (skipUnchanged && existing is not null && string.Equals(existing.Payload, payload, StringComparison.Ordinal))
@@ -251,7 +252,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
 
         if (!Supports(originMode) || !Supports(targetMode) || lifetime <= TimeSpan.Zero)
         {
-            return Reject("sandbox.ssc.unsupported", "SSC policy is not supported.");
+            return Reject("sandbox.ssc.unsupported", GetText("SSC policy is not supported."));
         }
 
         return WithLockedState(now, state =>
@@ -288,7 +289,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
         ArgumentNullException.ThrowIfNull(payload);
         if (!IsPayloadValid(payload))
         {
-            return Reject("sandbox.ssc.payload_too_large", $"SSC payload exceeds {MaximumPayloadBytes} bytes.");
+            return Reject("sandbox.ssc.payload_too_large", GetText($"SSC payload exceeds {MaximumPayloadBytes} bytes."));
         }
 
         return WithLockedState(now, state =>
@@ -296,7 +297,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
             Lease? lease = FindLease(state, leaseId, accountId, now);
             if (lease is null)
             {
-                return Reject("sandbox.ssc.lease_missing", "SSC transfer lease was not found or expired.");
+                return Reject("sandbox.ssc.lease_missing", GetText("SSC transfer lease was not found or expired."));
             }
 
             if (lease.OriginMode != SandboxSscMode.Disabled)
@@ -308,7 +309,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
                 {
                     return Reject(
                         "sandbox.ssc.revision_conflict",
-                        $"Origin SSC revision changed from {lease.OriginRevision} to {revision} while transfer was being prepared.");
+                        GetText($"Origin SSC revision changed from {lease.OriginRevision} to {revision} while transfer was being prepared."));
                 }
             }
 
@@ -328,12 +329,12 @@ public sealed class SandboxSscStore : ISandboxSscStore
             Lease? lease = FindLease(state, leaseId, accountId, now);
             if (lease is null)
             {
-                return Reject("sandbox.ssc.lease_missing", "SSC transfer lease was not found or expired.");
+                return Reject("sandbox.ssc.lease_missing", GetText("SSC transfer lease was not found or expired."));
             }
 
             if (!string.Equals(lease.TargetWorldId, receivingWorldId.Value, StringComparison.OrdinalIgnoreCase))
             {
-                return Reject("sandbox.ssc.lease_mismatch", "SSC transfer lease does not match this target world.");
+                return Reject("sandbox.ssc.lease_mismatch", GetText("SSC transfer lease does not match this target world."));
             }
 
             WorldId? sourceScope = lease.OriginMode == SandboxSscMode.Disabled ? null
@@ -342,7 +343,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
             // A normal disconnect can persist the exact staged payload before the client arrives.
             bool alreadySaved = lease.SourcePayload is not null && origin?.Payload == lease.SourcePayload;
             if (sourceScope.HasValue && !alreadySaved && (origin?.Revision ?? 0) != lease.OriginRevision)
-                return Reject("sandbox.ssc.revision_conflict", "Origin character changed while transfer was in flight.");
+                return Reject("sandbox.ssc.revision_conflict", GetText("Origin character changed while transfer was in flight."));
 
             if (lease.TargetMode != SandboxSscMode.Disabled)
             {
@@ -353,7 +354,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
                 {
                     return Reject(
                         "sandbox.ssc.revision_conflict",
-                        $"Target SSC revision changed from {lease.TargetRevision} to {currentTargetRevision} while transfer was in flight.");
+                        GetText($"Target SSC revision changed from {lease.TargetRevision} to {currentTargetRevision} while transfer was in flight."));
                 }
 
                 switch (lease.TargetMode)
@@ -365,7 +366,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
                             {
                                 return Reject(
                                     "sandbox.ssc.primary_baseline_missing",
-                                    "The shared primary character baseline is missing; refusing to leak sandbox state into primary.");
+                                    GetText("The shared primary character baseline is missing; refusing to leak sandbox state into primary."));
                             }
 
                             break;
@@ -373,7 +374,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
 
                         if (lease.SourcePayload is null)
                         {
-                            return Reject("sandbox.ssc.source_state_missing", "Source character state was not staged before transfer.");
+                            return Reject("sandbox.ssc.source_state_missing", GetText("Source character state was not staged before transfer."));
                         }
 
                         WorldId? originScope = lease.OriginMode == SandboxSscMode.Disabled
@@ -387,7 +388,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
                     case SandboxSscMode.CopyOnEnter:
                         if (lease.SourcePayload is null)
                         {
-                            return Reject("sandbox.ssc.source_state_missing", "Source character state was not staged before transfer.");
+                            return Reject("sandbox.ssc.source_state_missing", GetText("Source character state was not staged before transfer."));
                         }
 
                         WriteEntry(state, accountId, targetScope, lease.SourcePayload, now);
@@ -401,7 +402,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
                     case SandboxSscMode.Disabled:
                         break;
                     default:
-                        return Reject("sandbox.ssc.unsupported", "Target SSC mode is not supported.");
+                        return Reject("sandbox.ssc.unsupported", GetText("Target SSC mode is not supported."));
                 }
             }
 
@@ -460,7 +461,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
             }
         }
 
-        throw new IOException("Sandbox SSC store is busy.", last);
+        throw new IOException(GetText("Sandbox SSC store is busy."), last);
     }
 
     private static Lease? FindLease(State state, Guid leaseId, string accountId, DateTimeOffset now) =>
@@ -503,7 +504,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
     {
         if (!File.Exists(path))
         {
-            if (requireExisting) throw new FileNotFoundException("SSC store does not exist.", path);
+            if (requireExisting) throw new FileNotFoundException(GetText("SSC store does not exist."), path);
             return new State();
         }
 
@@ -511,11 +512,11 @@ public sealed class SandboxSscStore : ISandboxSscStore
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             return JsonSerializer.Deserialize<State>(stream, JsonOptions)
-                ?? throw new InvalidDataException($"SSC store '{path}' is empty.");
+                ?? throw new InvalidDataException(GetText($"SSC store '{path}' is empty."));
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException($"Sandbox SSC store '{path}' is invalid: {ex.Message}", ex);
+            throw new InvalidDataException(GetText($"Sandbox SSC store '{path}' is invalid: {ex.Message}"), ex);
         }
     }
 

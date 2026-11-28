@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Worlds;
@@ -21,10 +22,10 @@ public sealed class ChestPolicyCommand(ChestPolicyModule module) : ICommandHandl
         {
             ChestTemplate[] templates = module.SnapshotTemplates().ToArray();
             return templates.Length == 0
-                ? Info("No chest templates configured.")
+                ? Info(GetText("No chest templates configured."))
                 : CommandExecutionResult.WithMessages(templates.Select(template =>
                     MessageDescriptor.Info("command.chestpolicy.entry").WithDefaultText(
-                        $"{template.Identity} mode={template.Mode} delay={template.DelaySeconds}s items={template.Items.Count}."))
+                        GetText($"{template.Identity} mode={template.Mode} delay={template.DelaySeconds}s items={template.Items.Count}.")))
                     .ToArray());
         }
 
@@ -37,14 +38,14 @@ public sealed class ChestPolicyCommand(ChestPolicyModule module) : ICommandHandl
             if (action == "restore" && invocation.Arguments.Count == 3)
             {
                 return await module.RestoreNowAsync(identity, cancellationToken).ConfigureAwait(false)
-                    ? Success("Chest restored from its template.")
+                    ? Success(GetText("Chest restored from its template."))
                     : Failure("chest.restore_failed", "Chest template could not be restored.");
             }
 
             if (action == "remove" && invocation.Arguments.Count == 3)
             {
                 return module.RemoveTemplate(identity)
-                    ? Success("Chest template removed.")
+                    ? Success(GetText("Chest template removed."))
                     : Failure("chest.template_not_found", "Chest template not found.");
             }
         }
@@ -63,7 +64,7 @@ public sealed class ChestPolicyCommand(ChestPolicyModule module) : ICommandHandl
                 delay,
                 cancellationToken).ConfigureAwait(false);
             return captured
-                ? Success("Chest template captured.")
+                ? Success(GetText("Chest template captured."))
                 : Failure("chest.capture_failed", "Chest template could not be captured.");
         }
 

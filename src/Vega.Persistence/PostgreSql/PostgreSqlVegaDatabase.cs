@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Persistence.Relational;
 using Npgsql;
 
@@ -33,7 +34,7 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
     {
         EnsureBackupReady();
         var value = new NpgsqlConnectionStringBuilder(connectionString);
-        if (string.IsNullOrWhiteSpace(value.Database)) throw new InvalidDataException("PostgreSQL database name is required for backup.");
+        if (string.IsNullOrWhiteSpace(value.Database)) throw new InvalidDataException(GetText("PostgreSQL database name is required for backup."));
         await RunDumpAsync(
             "pg_dump",
             [

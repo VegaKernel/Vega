@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -64,14 +65,14 @@ public sealed class KickCommand(
             : "Misbehaviour.";
 
         PlayerOperationResult operation = await playerOperations
-            .KickAsync(target, $"Kicked: {reason}", cancellationToken)
+            .KickAsync(target, GetText($"Kicked: {reason}"), cancellationToken)
             .ConfigureAwait(false);
 
         if (!operation.IsSuccess)
         {
             return Failure(
                 operation.ErrorCode ?? "command.kick.failed",
-                "Unable to kick {0}.",
+                GetText("Unable to kick {0}."),
                 target.Name);
         }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Persistence.MySql;
 using Vega.Persistence.PostgreSql;
 using Vega.Persistence.Sqlite;
@@ -17,7 +18,7 @@ public static class VegaDatabaseFactory
         if (provider == VegaDatabaseProvider.Sqlite &&
             string.IsNullOrWhiteSpace(options.SqlitePath))
         {
-            throw new InvalidDataException("sqlitePath must not be empty.");
+            throw new InvalidDataException(GetText("sqlitePath must not be empty."));
         }
 
         return provider switch
@@ -31,7 +32,7 @@ public static class VegaDatabaseFactory
             VegaDatabaseProvider.MySql => MySqlVegaDatabase.Create(
                 options.ResolveExternalConnectionString()),
             _ => throw new InvalidDataException(
-                $"Unsupported Vega database provider '{options.Provider}'.")
+                GetText($"Unsupported Vega database provider '{options.Provider}'."))
         };
     }
 

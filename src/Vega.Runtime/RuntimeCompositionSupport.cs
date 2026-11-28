@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Reflection;
 using Vega.Backups;
 using Vega.Cluster.Transport;
@@ -26,6 +27,8 @@ internal static class RuntimeCompositionSupport
             (culture, messages) => resources.Own(localization.RegisterResourceCatalog(domain, culture, messages)),
             $"i18n/{domain}/");
         Load(typeof(RuntimeHost), "vega");
+        Load(typeof(RuntimeHost), VegaText.Domain);
+        Load(typeof(RuntimeHost), "vega.errors");
         Load(typeof(PlatformCommand), "vega.platform");
         Load(typeof(UserInfoCommand), "vega.userinfo");
         Load(typeof(Vega.Core.Commands.Players.PlaytimeCommand), "vega.playtime");
@@ -42,7 +45,7 @@ internal static class RuntimeCompositionSupport
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"Vega file logging is unavailable; startup continues: {ex.Message}");
+            Console.Error.WriteLine(ServerText($"Vega file logging is unavailable; startup continues: {ex.Message}"));
             return null;
         }
     }

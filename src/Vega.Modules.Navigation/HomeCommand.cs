@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
@@ -61,7 +62,7 @@ public sealed class HomeCommand(HomeCommandAction action, IPlayerDirectory playe
             if (point is null) return Missing(name);
             var moved = await navigation.ToAuthenticatedPositionAsync(live, point.Position, worldFile, accounts, binding, token).ConfigureAwait(false);
             return moved.IsSuccess ? Success("homes.teleported", "Teleported you to your home '{0}'.", name)
-                : Failure(moved.ErrorCode ?? "homes.teleport", "Teleport failed: player or destination unavailable.");
+                : Failure(moved.ErrorCode ?? "homes.teleport", GetText("Teleport failed: player or destination unavailable."));
         }
         catch (DbException)
         {

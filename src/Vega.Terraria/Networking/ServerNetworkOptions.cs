@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Operations;
 
@@ -54,7 +55,7 @@ public sealed record ServerNetworkOptions
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            logger.Log(OperationsLogLevel.Warning, "network", "Invalid network configuration; using default budgets.", ex);
+            logger.Log(OperationsLogLevel.Warning, "network", ServerText("Invalid network configuration; using default budgets."), ex);
             return new();
         }
     }

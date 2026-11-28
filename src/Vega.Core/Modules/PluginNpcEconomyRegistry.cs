@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Core.Modules;
@@ -12,12 +13,12 @@ public sealed class PluginNpcEconomyRegistry(INpcEconomyProvider builtIn) : INpc
 
     internal IDisposable Register(NpcEconomyProviderAddress address, INpcEconomyProvider provider, Func<bool> active)
     {
-        if (!address.IsValid) throw new ArgumentException("Invalid economy provider address.", nameof(address));
+        if (!address.IsValid) throw new ArgumentException(GetText("Invalid economy provider address."), nameof(address));
         var key = Key(address);
         var registration = new Registration(address, provider, active);
         lock (sync)
         {
-            if (!providers.TryAdd(key, registration)) throw new InvalidOperationException("This economy provider is already registered.");
+            if (!providers.TryAdd(key, registration)) throw new InvalidOperationException(GetText("This economy provider is already registered."));
         }
         return new Lease(() =>
         {

@@ -1,4 +1,5 @@
 {
+  "language": null,
   "refreshIntervalMilliseconds": 250,
   "historySamples": 120,
   "windows": {}

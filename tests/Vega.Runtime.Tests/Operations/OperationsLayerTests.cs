@@ -622,6 +622,15 @@ public sealed class TickRateMonitorTests
 [TestFixture]
 public sealed class TerminalUiLayoutTests
 {
+    [TestCase("fR-fr", "fr-FR")]
+    [TestCase("unavailable", null)]
+    [TestCase(null, null)]
+    public void SavedInterfaceLanguageUsesSupportedCultureOrServerDefault(string? saved, string? expected)
+    {
+        var layout = TerminalUiLayoutOptions.Default with { Language = saved };
+        Assert.That(TerminalUiLayoutOptions.Normalize(layout).Language, Is.EqualTo(expected));
+    }
+
     [Test]
     public void LayoutNormalizationRestoresMissingWindowsAndBoundsUnsafeValues()
     {

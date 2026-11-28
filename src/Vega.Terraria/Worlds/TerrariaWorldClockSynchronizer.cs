@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Terraria.ID;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
@@ -27,7 +28,7 @@ public sealed class TerrariaWorldClockSynchronizer(
         logger.Log(
             OperationsLogLevel.Information,
             "world-clock",
-            "Monotonic primary-world clock synchronization is enabled.");
+            ServerText("Monotonic primary-world clock synchronization is enabled."));
     }
 
     public void Dispose()

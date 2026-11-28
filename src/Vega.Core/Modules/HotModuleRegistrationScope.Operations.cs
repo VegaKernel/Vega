@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.Core.Modules;
 
 internal sealed partial class HotModuleRegistrationScope
@@ -23,7 +24,7 @@ internal sealed partial class HotModuleRegistrationScope
 
     private int scopedOperations;
     private const int MaximumScopedOperations = 64;
-    private sealed class PluginScopeBusyException() : InvalidOperationException("Plugin service/database work queue is full.");
+    private sealed class PluginScopeBusyException() : InvalidOperationException(GetText("Plugin service/database work queue is full."));
 
     // Service/data/REST/cluster work starts on a worker. Snapshot reads may initiate native
     // dispatch synchronously but discard results after retirement. Both use one bounded drain.

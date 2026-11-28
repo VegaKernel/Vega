@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 
@@ -14,7 +15,7 @@ internal sealed class NpcActorInteractionState(NpcDialogueDefinition? dialogue, 
 
     private Session For(PlayerSnapshot player)
     {
-        if (player.SessionId is not { } id) throw new InvalidOperationException("An exact player session is required.");
+        if (player.SessionId is not { } id) throw new InvalidOperationException(GetText("An exact player session is required."));
         if (!sessions.TryGetValue(player.Id, out var current) || current.Id != id)
             sessions[player.Id] = current = new Session(id);
         return current;

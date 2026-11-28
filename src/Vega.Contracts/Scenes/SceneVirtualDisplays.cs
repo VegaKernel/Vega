@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Contracts.Scenes;
@@ -24,14 +25,14 @@ public sealed record SceneVirtualDisplayDefinition
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(dyes);
         if (id.Value == Guid.Empty || localX < 0 || localY < 0 || revision < 1 || !Enum.IsDefined(kind))
-            throw new ArgumentException("Virtual display identity, shape or revision is invalid.");
+            throw new ArgumentException(GetText("Virtual display identity, shape or revision is invalid."));
         int capacity = kind == SceneVirtualDisplayKind.DisplayDoll ? 9 : kind == SceneVirtualDisplayKind.HatRack ? 2 : 1;
         int dyeCapacity = kind is SceneVirtualDisplayKind.DisplayDoll or SceneVirtualDisplayKind.HatRack ? capacity : 0;
-        if (items.Count > capacity || dyes.Count > dyeCapacity) throw new ArgumentException("Virtual display slot count exceeds native capacity.");
+        if (items.Count > capacity || dyes.Count > dyeCapacity) throw new ArgumentException(GetText("Virtual display slot count exceeds native capacity."));
         var itemCopy = items.ToArray();
         var dyeCopy = dyes.ToArray();
         if (itemCopy.Length > capacity || dyeCopy.Length > dyeCapacity || itemCopy.Any(item => !item.IsValid) || dyeCopy.Any(item => !item.IsValid))
-            throw new ArgumentException("Virtual display items must contain valid stacks.");
+            throw new ArgumentException(GetText("Virtual display items must contain valid stacks."));
         Id = id;
         Kind = kind;
         LocalX = localX;

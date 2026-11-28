@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -56,12 +57,12 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
         if (!PluginClusterNotification.ValidName(options.ServerId, 96) || options.ListenPort is < 1024 or > 65535 ||
             !Enum.IsDefined(options.Role) ||
             options.Peers is not { Length: > 0 and <= MaximumPeers })
-            throw new ArgumentException("Invalid cluster server ID, listen port or peer count.", nameof(options));
+            throw new ArgumentException(GetText("Invalid cluster server ID, listen port or peer count."), nameof(options));
         LocalServerId = new ServerId(options.ServerId);
         role = options.Role;
         displayName = options.DisplayName ?? options.ServerId;
         if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 128 || displayName.Any(char.IsControl))
-            throw new ArgumentException("Invalid cluster display name.", nameof(options));
+            throw new ArgumentException(GetText("Invalid cluster display name."), nameof(options));
         messages = new(LocalServerId, clock);
         peers = [];
         resolveSecret ??= Environment.GetEnvironmentVariable;
@@ -72,19 +73,19 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
                 !Uri.TryCreate(configured.Endpoint, UriKind.Absolute, out Uri? endpoint) || endpoint.UserInfo.Length != 0 ||
                 endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 || endpoint.AbsolutePath != NotificationPath ||
                 !(endpoint.Scheme == "https" || (endpoint.Scheme == "http" && IPAddress.TryParse(endpoint.Host, out var address) && IPAddress.IsLoopback(address))))
-                throw new ArgumentException("Cluster peer must have an explicit ID and HTTPS (or literal loopback HTTP) notification endpoint.", nameof(options));
+                throw new ArgumentException(GetText("Cluster peer must have an explicit ID and HTTPS (or literal loopback HTTP) notification endpoint."), nameof(options));
             var id = new ServerId(configured.ServerId);
-            if (id == LocalServerId) throw new ArgumentException("A cluster peer cannot be the local server.", nameof(options));
+            if (id == LocalServerId) throw new ArgumentException(GetText("A cluster peer cannot be the local server."), nameof(options));
             string send = ReadSecret(configured.SendTokenEnvironmentVariable, resolveSecret);
             byte[] receive = HashToken(ReadSecret(configured.ReceiveTokenEnvironmentVariable, resolveSecret));
             // A peer must never know any other peer's credential in either direction.
             foreach (string hash in new[] { Convert.ToHexString(receive), Convert.ToHexString(HashToken(send)) })
             {
                 if (tokenOwners.TryGetValue(hash, out var owner) && owner != id)
-                    throw new ArgumentException("Cluster peer credentials must not be shared across peers.", nameof(options));
+                    throw new ArgumentException(GetText("Cluster peer credentials must not be shared across peers."), nameof(options));
                 tokenOwners[hash] = id;
             }
-            if (!peers.TryAdd(id, new(id, endpoint, send, receive))) throw new ArgumentException("Duplicate cluster peer ID.", nameof(options));
+            if (!peers.TryAdd(id, new(id, endpoint, send, receive))) throw new ArgumentException(GetText("Duplicate cluster peer ID."), nameof(options));
         }
         presence = new ServerPresenceDirectory(clock, options.Peers.ToDictionary(peer => new ServerId(peer.ServerId), peer => peer.Role));
         // Only host-owned presence events are admitted in addition to typed plugin notifications.
@@ -126,8 +127,8 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
     public ValueTask<ClusterDeliveryResult> SendAsync(ServerId target, PluginClusterNotification notification, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(notification);
-        if (!notification.IsValid) return ValueTask.FromResult(new ClusterDeliveryResult(ClusterDeliveryStatus.Rejected, "Invalid notification."));
-        if (!peers.TryGetValue(target, out var peer)) return ValueTask.FromResult(ClusterDeliveryResult.Unavailable("Unknown cluster peer."));
+        if (!notification.IsValid) return ValueTask.FromResult(new ClusterDeliveryResult(ClusterDeliveryStatus.Rejected, GetText("Invalid notification.")));
+        if (!peers.TryGetValue(target, out var peer)) return ValueTask.FromResult(ClusterDeliveryResult.Unavailable(GetText("Unknown cluster peer.")));
         return SendFrameAsync(peer, Serialize(notification), token);
     }
 
@@ -135,7 +136,7 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
     {
         ArgumentNullException.ThrowIfNull(notification);
         if (!notification.IsValid) return Array.AsReadOnly(Peers.Select(peer => new ClusterPeerDelivery(peer,
-            new ClusterDeliveryResult(ClusterDeliveryStatus.Rejected, "Invalid notification."))).ToArray());
+            new ClusterDeliveryResult(ClusterDeliveryStatus.Rejected, GetText("Invalid notification.")))).ToArray());
         return await BroadcastFrameAsync(Serialize(notification), token).ConfigureAwait(false);
     }
 
@@ -156,10 +157,10 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
     private async ValueTask<ClusterDeliveryResult> SendFrameAsync(Peer peer, byte[] frame, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!IsAvailable || !outbound.Wait(0)) return ClusterDeliveryResult.Unavailable("Cluster transport unavailable or busy.");
+        if (!IsAvailable || !outbound.Wait(0)) return ClusterDeliveryResult.Unavailable(GetText("Cluster transport unavailable or busy."));
         try
         {
-            if (frame.Length > MaximumWireBytes) return new(ClusterDeliveryStatus.Rejected, "Notification exceeds wire limit.");
+            if (frame.Length > MaximumWireBytes) return new(ClusterDeliveryStatus.Rejected, GetText("Notification exceeds wire limit."));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, shutdownToken);
             linked.CancelAfter(Deadline);
             using var request = new HttpRequestMessage(HttpMethod.Post, peer.Endpoint);
@@ -172,16 +173,16 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
             {
                 204 => ClusterDeliveryResult.Delivered(),
                 208 => ClusterDeliveryResult.Duplicate(),
-                400 or 401 or 403 or 404 or 413 => new(ClusterDeliveryStatus.Rejected, "Peer rejected the notification."),
-                408 or 504 => new(ClusterDeliveryStatus.TimedOut, "Peer notification timed out."),
-                503 => ClusterDeliveryResult.Unavailable("Peer notification service is busy or unavailable."),
-                _ => new(ClusterDeliveryStatus.Failed, "Peer notification failed.")
+                400 or 401 or 403 or 404 or 413 => new(ClusterDeliveryStatus.Rejected, GetText("Peer rejected the notification.")),
+                408 or 504 => new(ClusterDeliveryStatus.TimedOut, GetText("Peer notification timed out.")),
+                503 => ClusterDeliveryResult.Unavailable(GetText("Peer notification service is busy or unavailable.")),
+                _ => new(ClusterDeliveryStatus.Failed, GetText("Peer notification failed."))
             };
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { return shutdownToken.IsCancellationRequested ? ClusterDeliveryResult.Unavailable() : new(ClusterDeliveryStatus.TimedOut); }
         catch (Exception ex) when (ex is HttpRequestException or IOException or ObjectDisposedException)
-        { return ClusterDeliveryResult.Unavailable("Peer connection unavailable."); }
+        { return ClusterDeliveryResult.Unavailable(GetText("Peer connection unavailable.")); }
         finally { outbound.Release(); }
     }
 
@@ -284,7 +285,7 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
                     return dispatcher.DispatchEventAsync(new ClusterEnvelope<ServerPresenceWithdrawn>(metadata, withdrawn), token);
                 break;
         }
-        return ValueTask.FromResult(new ClusterDeliveryResult(ClusterDeliveryStatus.Rejected, "Invalid notification family or payload."));
+        return ValueTask.FromResult(new ClusterDeliveryResult(ClusterDeliveryStatus.Rejected, GetText("Invalid notification family or payload.")));
     }
 
     private static void Close(HttpListenerResponse response, int status)
@@ -303,9 +304,9 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
 
     private static string ReadSecret(string name, Func<string, string?> resolver)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 128) throw new ArgumentException("Invalid cluster token environment-variable name.");
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 128) throw new ArgumentException(GetText("Invalid cluster token environment-variable name."));
         string? token = resolver(name);
-        if (!ValidToken(token)) throw new ArgumentException("Cluster peer token must be a base64url-style secret of 32–128 characters.");
+        if (!ValidToken(token)) throw new ArgumentException(GetText("Cluster peer token must be a base64url-style secret of 32–128 characters."));
         return token!;
     }
 

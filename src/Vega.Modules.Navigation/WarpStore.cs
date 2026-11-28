@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Players;
 
@@ -16,7 +17,7 @@ public sealed class WarpStore(string directory)
 
     public async ValueTask<IReadOnlyList<WarpPoint>> ReadAsync(Guid world, CancellationToken token = default)
     {
-        if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException("Warp storage is busy.");
+        if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException(GetText("Warp storage is busy."));
         try { return await Task.Run(() => LoadAsync(world, token).AsTask(), token).ConfigureAwait(false); }
         finally { gate.Release(); }
     }
@@ -54,13 +55,13 @@ public sealed class WarpStore(string directory)
         ArgumentNullException.ThrowIfNull(imported);
         if (imported.Count > MaximumWarps || imported.Any(point => !Valid(point)) ||
             imported.Select(point => point.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != imported.Count)
-            throw new InvalidDataException("Imported warps contain invalid or duplicate points, or exceed the store limit.");
+            throw new InvalidDataException(GetText("Imported warps contain invalid or duplicate points, or exceed the store limit."));
         return ChangeAsync(world, points => { points.AddRange(imported); return true; }, token, createOnly: true);
     }
 
     private async ValueTask<bool> ChangeAsync(Guid world, Func<List<WarpPoint>, bool> change, CancellationToken token, bool createOnly = false)
     {
-        if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException("Warp storage is busy.");
+        if (!await gate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException(GetText("Warp storage is busy."));
         try
         {
             return await Task.Run(async () =>
@@ -93,17 +94,17 @@ public sealed class WarpStore(string directory)
         string path = PathFor(world);
         if (!File.Exists(path)) return [];
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
-        if (stream.Length > MaximumFileBytes) throw new InvalidDataException("Warp file exceeds its size limit.");
+        if (stream.Length > MaximumFileBytes) throw new InvalidDataException(GetText("Warp file exceeds its size limit."));
         List<WarpPoint> points = await JsonSerializer.DeserializeAsync<List<WarpPoint>>(stream, JsonOptions, token).ConfigureAwait(false)
-            ?? throw new InvalidDataException("Warp file is empty.");
+            ?? throw new InvalidDataException(GetText("Warp file is empty."));
         if (points.Count > MaximumWarps || points.Any(p => !Valid(p)) ||
             points.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != points.Count)
-            throw new InvalidDataException("Warp file contains invalid or duplicate points.");
+            throw new InvalidDataException(GetText("Warp file contains invalid or duplicate points."));
         return points;
     }
 
     private string PathFor(Guid world) => world != Guid.Empty ? Path.Combine(root, world.ToString("N") + ".json")
-        : throw new ArgumentException("A persistent world identity is required.", nameof(world));
+        : throw new ArgumentException(GetText("A persistent world identity is required."), nameof(world));
 
     private static int Find(List<WarpPoint> points, string name) => points.FindIndex(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 

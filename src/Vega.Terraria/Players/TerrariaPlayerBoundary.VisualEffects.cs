@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using Microsoft.Xna.Framework;
 using Terraria.DataStructures;
@@ -42,7 +43,7 @@ public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IP
     {
         if (!adminGodMode.TryGetValue(slot, out var grant) || grant.Session != session) return;
         try { CreativePowerManager.Instance.GetPower<CreativePowers.GodmodePower>().SetEnabledState(slot, false); }
-        catch (Exception ex) { Console.Error.WriteLine($"Vega godmode cleanup failed: {ex}"); }
+        catch (Exception ex) { Console.Error.WriteLine(ServerText($"Vega godmode cleanup failed: {ex}")); }
         finally { adminGodMode.Remove(slot); UpdateGodModeProjectileSubscription(); }
     }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using Terraria.Net.Sockets;
 using Vega.Contracts.Operations;
@@ -33,7 +34,7 @@ public sealed partial class TerrariaSceneRenderSink : ISceneVirtualSignUiSink
         }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Warning, "scenes", "Virtual sign presentation failed.", ex);
+            logger.Log(OperationsLogLevel.Warning, "scenes", ServerText("Virtual sign presentation failed."), ex);
             return false;
         }
     }

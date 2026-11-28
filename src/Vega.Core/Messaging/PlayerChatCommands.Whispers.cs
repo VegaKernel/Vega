@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
@@ -64,7 +65,7 @@ public sealed partial class PlayerChatCommands
             string prefix = $"{delivery.SenderDisplayName ?? sender.Name}: ";
             rendered = delivery.Content.StartsWith(prefix, StringComparison.Ordinal) ? delivery.Content[prefix.Length..] : delivery.Content;
         }
-        if (!(await messenger.SendChatMessageAsync(partner, $"<From {sender?.Name ?? "Server"}> {rendered}", WhisperColor, token).ConfigureAwait(false)).IsSuccess)
+        if (!(await messenger.SendChatMessageAsync(partner, ForPlayer(partner.Id, $"<From {sender?.Name ?? "Server"}> {rendered}"), WhisperColor, token).ConfigureAwait(false)).IsSuccess)
             return Unavailable();
         if (newConversation)
         {
@@ -80,7 +81,7 @@ public sealed partial class PlayerChatCommands
         }
         if (sender is null) return CommandExecutionResult.WithMessages(MessageDescriptor.Info("chat.whisper_sent", partner.Name, content)
             .WithDefaultText("<To {0}> {1}"));
-        await messenger.SendChatMessageAsync(sender, $"<To {partner.Name}> {content}", WhisperColor, token).ConfigureAwait(false);
+        await messenger.SendChatMessageAsync(sender, GetText($"<To {partner.Name}> {content}"), WhisperColor, token).ConfigureAwait(false);
         return CommandExecutionResult.Success;
     }
 }

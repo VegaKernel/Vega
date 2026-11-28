@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Core.Worlds;
@@ -15,18 +16,18 @@ public sealed class FileWorldResetBackend : IWorldResetBackend
         string replacement = Path.GetFullPath(plan.ReplacementSourcePath);
         if (!File.Exists(current))
         {
-            throw new FileNotFoundException("Active world file does not exist.", current);
+            throw new FileNotFoundException(GetText("Active world file does not exist."), current);
         }
 
         if (!File.Exists(replacement))
         {
-            throw new FileNotFoundException("Replacement world file does not exist.", replacement);
+            throw new FileNotFoundException(GetText("Replacement world file does not exist."), replacement);
         }
 
         if (!string.Equals(Path.GetExtension(current), ".wld", StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(Path.GetExtension(replacement), ".wld", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException("World reset accepts only .wld files.");
+            throw new InvalidDataException(GetText("World reset accepts only .wld files."));
         }
 
         return ValueTask.CompletedTask;
@@ -72,7 +73,7 @@ public sealed class FileWorldResetBackend : IWorldResetBackend
             cancellationToken.ThrowIfCancellationRequested();
             if (File.Exists(pending))
             {
-                throw new IOException("Another world reset is already pending restart.");
+                throw new IOException(GetText("Another world reset is already pending restart."));
             }
 
             File.Move(staging, pending, false);

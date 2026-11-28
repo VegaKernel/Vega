@@ -1,0 +1,19 @@
+msgid ""
+msgstr ""
+"Language: fr-FR\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "playtime.current"
+msgstr "Session mondiale authentifiée en cours: {0}"
+
+msgid "playtime.not-authenticated-in-world"
+msgstr "Entrez dans le monde et connectez-vous pour voir le temps de jeu."
+
+msgid "playtime.session-unavailable"
+msgstr "La session de jeu actuelle n'est pas disponible."
+
+msgid "playtime.total"
+msgstr "Temps économisé à travers les mondes: {0} ( sessions {1}; comprend le dernier point de contrôle enregistré de cette session)"
+
+msgid "playtime.world"
+msgstr "Temps gagné dans ce monde: {0} ( sessions {1})"

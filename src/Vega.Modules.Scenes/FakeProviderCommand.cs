@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using TerraRuntime.Schematics;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -35,7 +36,7 @@ public sealed class FakeProviderCommand(FakeProviderService providers, IPlayerDi
                 try { completion.TrySetResult(action()); }
                 catch (Exception ex) { completion.TrySetException(ex); }
             }
-        })) return ValueTask.FromResult(Failure("Game thread is unavailable."));
+        })) return ValueTask.FromResult(Failure(GetText("Game thread is unavailable.")));
         return new ValueTask<CommandExecutionResult>(completion.Task);
     }
 
@@ -45,8 +46,8 @@ public sealed class FakeProviderCommand(FakeProviderService providers, IPlayerDi
         if (args.Count != fileIndex + 3 || !int.TryParse(args[fileIndex + 1], out int x) ||
             !int.TryParse(args[fileIndex + 2], out int y) || x < 0 || y < 0) return Failure(Descriptor.Syntax);
         if (SchematicOperations.ResolveFile(args[fileIndex]) is not { } path)
-            return Failure("Use a schematic filename (letters, digits, underscore or hyphen) from the schematics directory.");
-        if (!SchematicOperations.Gate.Wait(0)) return Failure("Another schematic operation is in progress.");
+            return Failure(GetText("Use a schematic filename (letters, digits, underscore or hyphen) from the schematics directory."));
+        if (!SchematicOperations.Gate.Wait(0)) return Failure(GetText("Another schematic operation is in progress."));
         try
         {
             string stem = Path.GetFileNameWithoutExtension(path);
@@ -56,7 +57,7 @@ public sealed class FakeProviderCommand(FakeProviderService providers, IPlayerDi
                 cancellationToken.ThrowIfCancellationRequested();
                 var definition = SchematicSceneProjection.Create(document, args[1], x, y, SceneObserverScope.Global);
                 int displayed = definition.VirtualItemFrames.Count + definition.VirtualDisplays.Count;
-                return (Definition: definition, Summary: $"{displayed} read-only virtual display entities; {document.Npcs.Length} NPCs, {document.WorldItems.Length} world items, {document.TileEntities.Length - displayed} other tile entities remain in the source file and were not spawned.");
+                return (Definition: definition, Summary: GetText($"{displayed} read-only virtual display entities; {document.Npcs.Length} NPCs, {document.WorldItems.Length} world items, {document.TileEntities.Length - displayed} other tile entities remain in the source file and were not spawned."));
             }, cancellationToken).ConfigureAwait(false);
             return await DispatchAsync(() =>
             {
@@ -65,31 +66,31 @@ public sealed class FakeProviderCommand(FakeProviderService providers, IPlayerDi
                     var definition = prepared.Definition;
                     if (personal)
                     {
-                        if (!players.TryFindExact(args[2], out var player) || player is not { SessionId: not null }) return Failure("Online player not found.");
+                        if (!players.TryFindExact(args[2], out var player) || player is not { SessionId: not null }) return Failure(GetText("Online player not found."));
                         definition = definition with { Observers = SceneObserverScope.PersonalSessions([SceneSessionObserver.From(player)]) };
                     }
-                    return providers.Create(definition) ? Info($"Schematic '{stem}' loaded as provider '{definition.Name}'. {prepared.Summary}")
-                        : Failure("Provider name already exists in this world.");
+                    return providers.Create(definition) ? Info(GetText($"Schematic '{stem}' loaded as provider '{definition.Name}'. {prepared.Summary}"))
+                        : Failure(GetText("Provider name already exists in this world."));
                 }
-                catch (ObjectDisposedException) { return Failure("FakeProvider module is restarting or unavailable."); }
+                catch (ObjectDisposedException) { return Failure(GetText("FakeProvider module is restarting or unavailable.")); }
                 catch (ArgumentException ex) { return Failure(ex.Message); }
-                catch (OverflowException) { return Failure("Provider bounds exceed the supported coordinate range."); }
+                catch (OverflowException) { return Failure(GetText("Provider bounds exceed the supported coordinate range.")); }
             }, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException ex) { return Failure($"Schematic could not be loaded: {ex.Message}"); }
-        catch (SchematicFormatException ex) { return Failure($"Invalid schematic: {ex.Message}"); }
-        catch (UnauthorizedAccessException) { return Failure("Schematic file is inaccessible."); }
+        catch (IOException ex) { return Failure(GetText($"Schematic could not be loaded: {ex.Message}")); }
+        catch (SchematicFormatException ex) { return Failure(GetText($"Invalid schematic: {ex.Message}")); }
+        catch (UnauthorizedAccessException) { return Failure(GetText("Schematic file is inaccessible.")); }
         catch (ArgumentException ex) { return Failure(ex.Message); }
-        catch (OverflowException) { return Failure("Provider bounds exceed the supported coordinate range."); }
+        catch (OverflowException) { return Failure(GetText("Provider bounds exceed the supported coordinate range.")); }
         finally { SchematicOperations.Gate.Release(); }
     }
 
     private CommandExecutionResult ExecuteSafely(IReadOnlyList<string> args)
     {
         try { return Execute(args); }
-        catch (ObjectDisposedException) { return Failure("FakeProvider module is restarting or unavailable."); }
+        catch (ObjectDisposedException) { return Failure(GetText("FakeProvider module is restarting or unavailable.")); }
         catch (ArgumentException ex) { return Failure(ex.Message); }
-        catch (OverflowException) { return Failure("Provider bounds exceed the supported coordinate range."); }
+        catch (OverflowException) { return Failure(GetText("Provider bounds exceed the supported coordinate range.")); }
     }
 
     private CommandExecutionResult Execute(IReadOnlyList<string> args)
@@ -101,7 +102,7 @@ public sealed class FakeProviderCommand(FakeProviderService providers, IPlayerDi
         string name = args[1];
         if (action == "create") return CreateProvider(args, name);
         if (action == "info" && args.Count == 2)
-            return providers.TryGet(name, personal, out var definition) ? Info(Describe(definition!)) : Failure("Provider not found.");
+            return providers.TryGet(name, personal, out var definition) ? Info(Describe(definition!)) : Failure(GetText("Provider not found."));
 
         bool? updated = action switch
         {
@@ -114,18 +115,18 @@ public sealed class FakeProviderCommand(FakeProviderService providers, IPlayerDi
             "remove" when args.Count == 2 => providers.Remove(name, personal),
             _ => null
         };
-        return updated is true ? Info($"Provider '{name}' {action}: ok.") : Failure(updated is false ? "Provider not found." : Descriptor.Syntax);
+        return updated is true ? Info(GetText($"Provider '{name}' {action}: ok.")) : Failure(updated is false ? GetText("Provider not found.") : Descriptor.Syntax);
     }
 
     private CommandExecutionResult ListProviders(IReadOnlyList<string> args)
     {
         int page = 1;
-        if (args.Count == 2 && (!int.TryParse(args[1], out page) || page < 1)) return Failure("Invalid page.");
+        if (args.Count == 2 && (!int.TryParse(args[1], out page) || page < 1)) return Failure(GetText("Invalid page."));
         var all = providers.Snapshot(personal);
         var pages = Math.Max(1, (all.Count + 9) / 10);
-        if (page > pages) return Failure($"Page must be between 1 and {pages}.");
+        if (page > pages) return Failure(GetText($"Page must be between 1 and {pages}."));
         string entries = string.Join("; ", all.Skip((page - 1) * 10).Take(10).Select(Describe));
-        return Info($"Providers ({page}/{pages}): {(entries.Length == 0 ? "none" : entries)}");
+        return Info(GetText($"Providers ({page}/{pages}): {(entries.Length == 0 ? GetText("none") : entries)}"));
     }
 
     private CommandExecutionResult CreateProvider(IReadOnlyList<string> args, string name)
@@ -134,19 +135,19 @@ public sealed class FakeProviderCommand(FakeProviderService providers, IPlayerDi
         if (args.Count != start + 4 && args.Count != start + 5) return Failure(Descriptor.Syntax);
         if (!int.TryParse(args[start], out int x) || !int.TryParse(args[start + 1], out int y) ||
             !int.TryParse(args[start + 2], out int width) || !int.TryParse(args[start + 3], out int height) ||
-            x < 0 || y < 0 || width is < 1 or > 255 || height is < 1 or > 255) return Failure("Invalid bounds (width/height 1–255).");
+            x < 0 || y < 0 || width is < 1 or > 255 || height is < 1 or > 255) return Failure(GetText("Invalid bounds (width/height 1–255)."));
         string fill = args.Count == start + 5 ? args[start + 4].ToLowerInvariant() : "air";
-        if (fill is not ("air" or "stone")) return Failure("Fill must be air or stone.");
+        if (fill is not ("air" or "stone")) return Failure(GetText("Fill must be air or stone."));
         PlayerId[]? observers = null;
         if (personal)
         {
-            if (!players.TryFindExact(args[2], out var player) || player is not { SessionId: not null }) return Failure("Online player not found.");
+            if (!players.TryFindExact(args[2], out var player) || player is not { SessionId: not null }) return Failure(GetText("Online player not found."));
             observers = [player.Id];
         }
         var tile = fill == "stone" ? new SceneTile(1, Flags: SceneTileFlags.Active) : SceneTile.Air;
         var tiles = SceneTileArea.Fill(width, height, tile);
         return providers.Create(name, new SceneBounds(x, y, width, height), tiles, observers)
-            ? Info($"Provider '{name}' created.") : Failure("Provider name already exists in this world.");
+            ? Info(GetText($"Provider '{name}' created.")) : Failure(GetText("Provider name already exists in this world."));
     }
 
     private static string Describe(SceneOverlayDefinition definition) =>

@@ -1,0 +1,37 @@
+msgid ""
+msgstr ""
+"Language: fr-FR\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "command.userinfo.account"
+msgstr " -> -in bloqué comme : {0} ; dans le groupe {1}."
+
+msgid "command.userinfo.asn"
+msgstr "ASN: {0}"
+
+msgid "command.userinfo.country"
+msgstr "Pays: {0}"
+
+msgid "command.userinfo.invalid_player"
+msgstr "Joueur invalide."
+
+msgid "command.userinfo.ip"
+msgstr "IP Adresse: {0}."
+
+msgid "command.userinfo.multiple_matches"
+msgstr "Plusieurs joueurs correspondent : {0}."
+
+msgid "command.userinfo.platform"
+msgstr "Plateforme : {0}"
+
+msgid "command.userinfo.platform_unknown"
+msgstr "Plateforme : Inconnue"
+
+msgid "command.userinfo.platform_unrecognized"
+msgstr "Plateforme : Non reconnue"
+
+msgid "command.userinfo.usage"
+msgstr "Syntaxe non valide. Syntaxe correcte: /userinfo <player>."
+
+msgid "command.userinfo.uuid"
+msgstr "Courte UUID : {0}"

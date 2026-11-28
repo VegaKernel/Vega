@@ -44,6 +44,7 @@ public sealed class PluginSdkContextTests
         Assert.That(reply.Key, Is.EqualTo("Hello, {0}!"));
         Assert.That(language.Format(reply, new("ru-RU")), Is.EqualTo("Привет, server!"));
         Assert.That(language.Format(reply, new("de-DE")), Is.EqualTo("Hallo, server!"));
+        Assert.That(language.Format(reply, new("es-ES")), Is.EqualTo("¡Hola, server!"));
         Assert.That(language.Format(reply, new("fr-FR")), Is.EqualTo("Bonjour, server !"));
         Assert.That(language.Format(reply, new("en-US")), Is.EqualTo("Hello, server!"));
         var otherReply = await Reply("othergreet");

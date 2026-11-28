@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 
@@ -42,8 +43,8 @@ public sealed class HelpCommand(ICommandCatalog commands) : ICommandHandler
                     .WithDefaultText("Unknown or unavailable command: {0}.")));
         }
 
-        string aliases = match.Aliases.Count == 0 ? "none" : string.Join(", ", match.Aliases);
-        string permissions = match.Permissions.Count == 0 ? "none" : string.Join(" or ", match.Permissions);
+        string aliases = match.Aliases.Count == 0 ? GetText("none") : string.Join(", ", match.Aliases);
+        string permissions = match.Permissions.Count == 0 ? GetText("none") : string.Join(GetText(" or "), match.Permissions);
         string syntax = string.IsNullOrWhiteSpace(match.Syntax) ? match.Name : match.Syntax;
         return ValueTask.FromResult(CommandExecutionResult.WithMessages(
             MessageDescriptor.Info("command.help.command", match.Name, syntax, aliases, permissions)

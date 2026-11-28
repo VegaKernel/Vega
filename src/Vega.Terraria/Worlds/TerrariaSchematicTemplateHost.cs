@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -31,7 +32,7 @@ internal static class TerrariaSchematicTemplateHost
                 (<= 4200, <= 1200) => "1",
                 (<= 6400, <= 1800) => "2",
                 (<= 8400, <= 2400) => "3",
-                _ => throw new InvalidDataException("Placement exceeds the largest native world.")
+                _ => throw new InvalidDataException(GetText("Placement exceeds the largest native world."))
             };
             args = [.. args, "-autocreate", size, "-worldname", "Sandbox"];
         }
@@ -42,7 +43,7 @@ internal static class TerrariaSchematicTemplateHost
             {
                 if (global::Terraria.Main.ActiveWorldFileData is not { IsCloudSave: false } active ||
                     !string.Equals(Path.GetFullPath(active.Path), path, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("The native server did not load the fresh staged world.");
+                    throw new InvalidOperationException(GetText("The native server did not load the fresh staged world."));
 
                 // The native ready hook runs on DedServ's owning thread, before its first tick.
                 var placement = new TerrariaSchematicPlacement(new OwningThread(), new WorldId("schematic-build"));
@@ -56,18 +57,18 @@ internal static class TerrariaSchematicTemplateHost
                 try { global::Terraria.IO.WorldFile.SaveWorld(resetTime: false, useTemps: false, canBeSkipped: false); }
                 finally { Hooks.Main.DedicatedWorldSaveCompleted -= OnSave; }
                 if (!saved || new FileInfo(path).Length is <= 0 || new FileInfo(path).Length > maximumBytes)
-                    throw new IOException("The native save did not complete within the template budget.", saveFailure);
+                    throw new IOException(GetText("The native save did not complete within the template budget."), saveFailure);
                 // The controller accepts only a successful exited child with this marker. A
                 // native exit status alone is not evidence that placement and validated save ran.
                 using var marker = new FileStream(Path.Combine(directory, "complete"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 marker.WriteByte(1);
                 marker.Flush(flushToDisk: true);
                 completed = true;
-                Console.WriteLine($"Native schematic template saved with {result.NpcsPlaced} NPCs.");
+                Console.WriteLine(ServerText($"Native schematic template saved with {result.NpcsPlaced} NPCs."));
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"Native schematic placement/save failed: {ex.Message}");
+                Console.Error.WriteLine(ServerText($"Native schematic placement/save failed: {ex.Message}"));
             }
             finally
             {
@@ -92,7 +93,7 @@ internal static class TerrariaSchematicTemplateHost
         private readonly int id = Environment.CurrentManagedThreadId;
         public bool IsGameThreadKnown => true;
         public bool IsGameThread => Environment.CurrentManagedThreadId == id;
-        public void AssertGameThread() { if (!IsGameThread) throw new InvalidOperationException("Native template mutation must stay on the owning thread."); }
+        public void AssertGameThread() { if (!IsGameThread) throw new InvalidOperationException(GetText("Native template mutation must stay on the owning thread.")); }
         public bool TryPost(string name, Action action) => false;
         public bool TrySchedule(string name, Func<bool> step) => false;
     }

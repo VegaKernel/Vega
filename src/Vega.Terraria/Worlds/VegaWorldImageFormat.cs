@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
@@ -284,7 +285,7 @@ internal static class VegaWorldImageReader
         using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: false);
         if (!reader.ReadBytes(8).AsSpan().SequenceEqual(VegaWorldImageFormat.ManifestMagic))
         {
-            throw new InvalidDataException("Invalid Vega world-image manifest magic.");
+            throw new InvalidDataException(GetText("Invalid Vega world-image manifest magic."));
         }
 
         int schemaVersion = reader.ReadInt32();
@@ -299,7 +300,7 @@ internal static class VegaWorldImageReader
         int sectionCount = reader.ReadInt32();
         if (sectionCount != 3)
         {
-            throw new InvalidDataException("Unexpected Vega world-image section count.");
+            throw new InvalidDataException(GetText("Unexpected Vega world-image section count."));
         }
 
         WorldImageSectionEntry first = ReadSection(reader);
@@ -307,7 +308,7 @@ internal static class VegaWorldImageReader
         WorldImageSectionEntry third = ReadSection(reader);
         if (stream.Position != stream.Length)
         {
-            throw new InvalidDataException("Unexpected data after the Vega world-image manifest.");
+            throw new InvalidDataException(GetText("Unexpected data after the Vega world-image manifest."));
         }
 
         WorldImageSectionEntry[] sections = [first, second, third];
@@ -319,7 +320,7 @@ internal static class VegaWorldImageReader
             static section => section.Id == WorldImageSection.LiquidState);
         if (source is null || tiles is null || liquid is null)
         {
-            throw new InvalidDataException("Required Vega world-image sections are missing.");
+            throw new InvalidDataException(GetText("Required Vega world-image sections are missing."));
         }
 
         return new VegaWorldImageManifest(
@@ -389,13 +390,13 @@ internal static class VegaWorldImageCompiler
         {
             if (!sourceHash.AsSpan().SequenceEqual(runtimeSnapshot.SourceSha256))
             {
-                throw new InvalidDataException("The canonical world changed after its runtime snapshot was captured.");
+                throw new InvalidDataException(GetText("The canonical world changed after its runtime snapshot was captured."));
             }
 
             if (runtimeSnapshot.MaxTilesX != layout.MaxTilesX ||
                 runtimeSnapshot.MaxTilesY != layout.MaxTilesY)
             {
-                throw new InvalidDataException("Runtime snapshot dimensions do not match the canonical world.");
+                throw new InvalidDataException(GetText("Runtime snapshot dimensions do not match the canonical world."));
             }
         }
 
@@ -487,7 +488,7 @@ internal static class VegaWorldImageCompiler
             WorldImageValidationResult validation = VegaWorldImageReader.Validate(sourcePath, temporaryPath);
             if (!validation.IsValid)
             {
-                throw new InvalidDataException($"Generated Vega world image failed validation: {validation.Reason}.");
+                throw new InvalidDataException(GetText($"Generated Vega world image failed validation: {validation.Reason}."));
             }
 
             if (File.Exists(imagePath))
@@ -522,7 +523,7 @@ internal static class VegaWorldImageCompiler
         // tiles from native capture; the legacy file tile decoder is not yet qualified.
         if (version is <= 87 || (version > 319 && !(runtimeCaptured && version == 329)))
         {
-            throw new InvalidDataException($"Terraria world version {version} is not supported by world-image schema {VegaWorldImageFormat.SchemaVersion} for this capture mode.");
+            throw new InvalidDataException(GetText($"Terraria world version {version} is not supported by world-image schema {VegaWorldImageFormat.SchemaVersion} for this capture mode."));
         }
 
         stream.Position = 0;
@@ -535,7 +536,7 @@ internal static class VegaWorldImageCompiler
         short positionCount = reader.ReadInt16();
         if (positionCount < 3)
         {
-            throw new InvalidDataException("Terraria world does not contain the required section pointers.");
+            throw new InvalidDataException(GetText("Terraria world does not contain the required section pointers."));
         }
 
         int[] positions = new int[positionCount];
@@ -593,7 +594,7 @@ internal static class VegaWorldImageCompiler
         int maxTilesX = reader.ReadInt32();
         if (maxTilesX <= 0 || maxTilesY <= 0 || positions[1] <= positions[0] || positions[2] <= positions[1])
         {
-            throw new InvalidDataException("Terraria world dimensions or tile section pointers are invalid.");
+            throw new InvalidDataException(GetText("Terraria world dimensions or tile section pointers are invalid."));
         }
 
         return new WorldSourceLayout(
@@ -633,7 +634,7 @@ internal static class VegaWorldImageCompiler
                     TileRun run = ReadTileRun(reader, layout.Importance);
                     if (run.RunLength >= layout.MaxTilesY - y)
                     {
-                        throw new InvalidDataException("A Terraria tile run crosses a column boundary.");
+                        throw new InvalidDataException(GetText("A Terraria tile run crosses a column boundary."));
                     }
 
                     WriteTileRun(writer, run, packedTile);
@@ -650,7 +651,7 @@ internal static class VegaWorldImageCompiler
 
         if (reader.BaseStream.Position != layout.TileEnd)
         {
-            throw new InvalidDataException("Terraria tile decoder did not end at the declared section boundary.");
+            throw new InvalidDataException(GetText("Terraria tile decoder did not end at the declared section boundary."));
         }
     }
 
@@ -691,7 +692,7 @@ internal static class VegaWorldImageCompiler
                 : reader.ReadByte();
             if (type >= importance.Length)
             {
-                throw new InvalidDataException($"Tile type {type} exceeds the importance table.");
+                throw new InvalidDataException(GetText($"Tile type {type} exceeds the importance table."));
             }
 
             if (importance[type])
@@ -771,7 +772,7 @@ internal static class VegaWorldImageCompiler
         };
         if (runLength < 0)
         {
-            throw new InvalidDataException("Terraria tile run length is negative.");
+            throw new InvalidDataException(GetText("Terraria tile run length is negative."));
         }
 
         return new TileRun(

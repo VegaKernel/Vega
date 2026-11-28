@@ -539,7 +539,7 @@ Vega's NuGet build props embed the project's `i18n/<culture>.po` files in the pl
 from the module's own assembly at activation. Use the English template as the singular PO `msgid`, e.g. `Hello, {0}!`.
 Translations may reorder placeholders. Empty and fuzzy translations fall back. Plural and context-specific
 PO entries are outside the singular `GetString` API. Reload the plugin DLL to update its translations.
-The [localized greeting sample](../samples/Vega.LocalizedGreeting/GreetingPlugin.cs) ships Russian, German and French.
+The [localized greeting sample](../samples/Vega.LocalizedGreeting/GreetingPlugin.cs) ships Russian, German, French and Spanish.
 Other plugin classes can call `context.Localization.GetString(...)`. Code-defined catalogs remain available through
 `context.Localization.Register(culture, templates)`. Matching embedded entries take precedence in the same locale.
 To format an unsolicited

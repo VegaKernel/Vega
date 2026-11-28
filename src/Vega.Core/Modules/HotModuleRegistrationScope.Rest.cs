@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Vega.Contracts.Operations;
@@ -40,7 +41,7 @@ internal sealed partial class HotModuleRegistrationScope
 
         private void Register(string operation, PluginRestMethod method, Func<byte[], CancellationToken, ValueTask<PluginRestResponse>> invoke)
         {
-            if (registry is null) throw new NotSupportedException("Plugin REST operations are unavailable in this host.");
+            if (registry is null) throw new NotSupportedException(GetText("Plugin REST operations are unavailable in this host."));
             owner.RegisterOwned(() => registry.Register(pluginName, operation, method, () => owner.executionGuard.AcceptsCallbacks, invoke));
         }
     }
@@ -56,10 +57,10 @@ internal sealed partial class HotModuleRegistrationScope
         {
             entered = true;
             PluginRestReply<T> reply = await handler(ct).ConfigureAwait(false);
-            if (reply is null || !Enum.IsDefined(reply.Status)) throw new InvalidOperationException("Invalid plugin REST reply status.");
+            if (reply is null || !Enum.IsDefined(reply.Status)) throw new InvalidOperationException(GetText("Invalid plugin REST reply status."));
             if (reply.Status != PluginRestStatus.Success) return new PluginRestResponse(reply.Status);
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(reply.Value!, type);
-            if (payload.Length > PluginRestRegistry.MaximumResponseBytes) throw new InvalidOperationException("Plugin REST response exceeds 64 KiB.");
+            if (payload.Length > PluginRestRegistry.MaximumResponseBytes) throw new InvalidOperationException(GetText("Plugin REST response exceeds 64 KiB."));
             return new PluginRestResponse(PluginRestStatus.Success, payload);
         }, token).ConfigureAwait(false);
         return result.Accepted ? result.Value! : new(entered ? PluginRestStatus.Failed : PluginRestStatus.Unavailable);

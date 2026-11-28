@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 using System.Globalization;
 
@@ -72,7 +73,7 @@ internal static class RelationalSchemaBaseline
                 if (supported && extra && Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture) > Version)
                     throw NewerSchema(Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture));
                 if (!supported || extra)
-                    throw new InvalidDataException("This database uses a pre-release or unsupported Vega schema. Its schema and data were not changed. Create a fresh release database or retain the matching development binary to export its data.");
+                    throw new InvalidDataException(GetText("This database uses a pre-release or unsupported Vega schema. Its schema and data were not changed. Create a fresh release database or retain the matching development binary to export its data."));
                 if (existing == Version) return Version;
                 upgrade = true;
             }
@@ -96,7 +97,7 @@ internal static class RelationalSchemaBaseline
         return Version;
     }
 
-    private static InvalidDataException NewerSchema(int version) => new($"Database schema {version} is newer than supported schema {Version}. Its schema and data were not changed.");
+    private static InvalidDataException NewerSchema(int version) => new(GetText($"Database schema {version} is newer than supported schema {Version}. Its schema and data were not changed."));
 
     internal static async ValueTask ExecuteAsync(DbConnection connection, DbTransaction? transaction, string sql, CancellationToken token)
     {

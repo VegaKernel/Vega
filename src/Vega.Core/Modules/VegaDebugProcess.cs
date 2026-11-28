@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 using Vega.PluginSdk;
 
@@ -33,8 +34,8 @@ public static class VegaDebugProcess
             logger.Log(
                 OperationsLogLevel.Information,
                 "debug-api",
-                $"DEBUG API is {(options.Enabled ? "enabled" : "disabled")}; " +
-                $"trusted plugins: {(options.AllowedPlugins.Length == 0 ? "none" : string.Join(", ", options.AllowedPlugins))}.");
+                ServerText($"DEBUG API is {(options.Enabled ? "enabled" : "disabled")}; ") +
+                ServerText($"trusted plugins: {(options.AllowedPlugins.Length == 0 ? "none" : string.Join(", ", options.AllowedPlugins))}."));
         }
     }
 

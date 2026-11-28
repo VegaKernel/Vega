@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.Terraria.Networking;
 
 /// <summary>Explicit opt-in candidate limits; production bootstrap sizing still requires live-client measurements.</summary>
@@ -41,6 +42,6 @@ internal sealed record NativeTcpTransportOptions
             MaxCallbacksPerPass <= 0 || CallbackBudget <= TimeSpan.Zero || CompletionDrainBatch is < 1 or > 8 || MaxBatchRequests is < 1 or > NativeOutboundQueue.BatchRequestLimit ||
             (ProducerBatching && (!DeferWriterWake || MaxBatchRequests <= 1)) ||
             DeferredWakeFlushInterval <= TimeSpan.Zero || DeferredWakeFlushInterval > TimeSpan.FromMilliseconds(2))
-            throw new ArgumentOutOfRangeException(nameof(NativeTcpTransportOptions), "Invalid native TCP transport limits.");
+            throw new ArgumentOutOfRangeException(nameof(NativeTcpTransportOptions), GetText("Invalid native TCP transport limits."));
     }
 }

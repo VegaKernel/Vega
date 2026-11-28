@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Text;
 using XenoAtom.Terminal.UI;
@@ -111,13 +112,13 @@ internal sealed class NetworkTrafficChartView
         int middleRow = (height - 1) / 2;
         int bottomRow = height - 1;
 
-        DrawLeftAxisRow(context, 0, FormatScale(inboundScaleMaximum), "IN");
+        DrawLeftAxisRow(context, 0, FormatScale(inboundScaleMaximum), GetText("IN"));
         if (middleRow > 0 && middleRow < bottomRow)
             DrawLeftAxisRow(context, middleRow, FormatScale(inboundScaleMaximum * 0.5d), null);
         if (bottomRow > 0)
             DrawLeftAxisRow(context, bottomRow, "0", null);
 
-        DrawRightAxisRow(context, rightAxisX, 0, FormatScale(outboundScaleMaximum), "OUT");
+        DrawRightAxisRow(context, rightAxisX, 0, FormatScale(outboundScaleMaximum), GetText("OUT"));
         if (middleRow > 0 && middleRow < bottomRow)
             DrawRightAxisRow(context, rightAxisX, middleRow, FormatScale(outboundScaleMaximum * 0.5d), null);
         if (bottomRow > 0)

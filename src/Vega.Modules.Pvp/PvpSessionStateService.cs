@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics.CodeAnalysis;
 using Vega.Contracts.Players;
 using Vega.Contracts.Extensions;
@@ -188,7 +189,7 @@ public sealed class PvpSessionStateService : IDisposable
     private IExtensionStateScope ScopeFor(PlayerId playerId) =>
         TryScopeFor(playerId, out IExtensionStateScope? scope)
             ? scope
-            : throw new InvalidOperationException($"Player slot {playerId.Slot} has no active PvP session scope.");
+            : throw new InvalidOperationException(GetText($"Player slot {playerId.Slot} has no active PvP session scope."));
 
     private bool TryScopeFor(
         PlayerId playerId,

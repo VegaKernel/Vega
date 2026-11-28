@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 
 namespace Vega.Persistence.Relational;
@@ -25,7 +26,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
                     groups.RefreshPermissionGroups();
                     leases.RefreshCache();
                 }
-                catch (DbException ex) { System.Diagnostics.Trace.TraceWarning("Permission snapshot reload failed: {0}", ex.Message); }
+                catch (DbException ex) { System.Diagnostics.Trace.TraceWarning(ServerText("Permission snapshot reload failed: {0}"), ex.Message); }
             }
         });
     }

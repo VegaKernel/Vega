@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
@@ -11,10 +12,10 @@ internal sealed class ConfigEditorWindow
     private readonly string groupOptions;
     private readonly TreeView tree = new();
     private readonly TextArea editor = new() { IsEnabled = false, AcceptTab = false, WordWrap = false };
-    private readonly TextBlock title = new("Select a JSON file"), status = new();
+    private readonly TextBlock title = new(GetText("Select a JSON file")), status = new();
     private TreeNode? current;
     private string original = "", initialEditorText = "";
-    private readonly Dialog dialog = new() { IsModal = true, Padding = 1, Title = new TextBlock("Configuration files") };
+    private readonly Dialog dialog = new() { IsModal = true, Padding = 1, Title = new TextBlock(GetText("Configuration files")) };
 
     internal ConfigEditorWindow(string directory, int width, int height, IEnumerable<string>? installedPlugins = null)
     {
@@ -22,15 +23,15 @@ internal sealed class ConfigEditorWindow
         groupOptions = Path.GetFullPath(Path.Combine(root, "..", "data", "ControlGroupOption.json"));
         dialog.Width = width - 2;
         dialog.Height = height - 2;
-        var buttons = new HStack(new Button("Save").Click(Save), new Button("Cancel edits").Click(Cancel),
-            new Button("Close").Click(Close));
+        var buttons = new HStack(new Button(GetText("Save")).Click(Save), new Button(GetText("Cancel edits")).Click(Cancel),
+            new Button(GetText("Close")).Click(Close));
         var right = new DockLayout(title, new ScrollViewer(editor), new VStack(status, buttons));
         dialog.Content = new Grid()
             .Columns(new ColumnDefinition { Width = GridLength.Star(1) }, new ColumnDefinition { Width = GridLength.Star(2) })
             .Rows(new RowDefinition { Height = GridLength.Star(1) })
             .Cell(new ScrollViewer(tree), 0, 0).Cell(right, 0, 1);
-        var server = new TreeNode(new TextBlock("Server")) { IsExpanded = true };
-        var plugins = new TreeNode(new TextBlock("Plugins")) { IsExpanded = true };
+        var server = new TreeNode(new TextBlock(GetText("Server"))) { IsExpanded = true };
+        var plugins = new TreeNode(new TextBlock(GetText("Plugins"))) { IsExpanded = true };
         tree.Roots.Add(server);
         tree.Roots.Add(plugins);
         var pluginNodes = new SortedDictionary<string, TreeNode>(StringComparer.OrdinalIgnoreCase);
@@ -107,10 +108,10 @@ internal sealed class ConfigEditorWindow
         string boundary = path == groupOptions ? Path.GetDirectoryName(groupOptions)! : root;
         for (var entry = path; entry is not null; entry = Path.GetDirectoryName(entry))
         {
-            if (IsLink(entry)) throw new IOException("Configuration path is a symbolic link.");
+            if (IsLink(entry)) throw new IOException(GetText("Configuration path is a symbolic link."));
             if (entry == boundary) return;
         }
-        throw new IOException("File is outside the configuration directory.");
+        throw new IOException(GetText("File is outside the configuration directory."));
     }
 
     private bool Dirty => current is not null && editor.Text != initialEditorText;
@@ -122,7 +123,7 @@ internal sealed class ConfigEditorWindow
         if (Dirty)
         {
             tree.TrySelectNode(current!);
-            status.Text = "Save or cancel the current edits first.";
+            status.Text = GetText("Save or cancel the current edits first.");
             return;
         }
         try
@@ -156,7 +157,7 @@ internal sealed class ConfigEditorWindow
             CheckPath(path);
             if (File.ReadAllText(path) != original)
             {
-                status.Text = "File changed on disk. Cancel edits to reload.";
+                status.Text = GetText("File changed on disk. Cancel edits to reload.");
                 return;
             }
             string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -169,9 +170,9 @@ internal sealed class ConfigEditorWindow
             finally { File.Delete(temporary); }
             original = saved;
             initialEditorText = draft;
-            status.Text = "Saved.";
+            status.Text = GetText("Saved.");
         }
-        catch (JsonException ex) { status.Text = $"Invalid JSON at line {ex.LineNumber + 1}, byte {ex.BytePositionInLine + 1}."; }
+        catch (JsonException ex) { status.Text = GetText($"Invalid JSON at line {ex.LineNumber + 1}, byte {ex.BytePositionInLine + 1}."); }
         catch (Exception ex) when (FileError(ex)) { status.Text = ex.Message; }
     }
 
@@ -183,7 +184,7 @@ internal sealed class ConfigEditorWindow
             CheckPath(path);
             editor.Text = original = File.ReadAllText(path);
             initialEditorText = editor.Text ?? "";
-            status.Text = "Edits cancelled.";
+            status.Text = GetText("Edits cancelled.");
         }
         catch (Exception ex) when (FileError(ex))
         {
@@ -194,7 +195,7 @@ internal sealed class ConfigEditorWindow
 
     private void Close()
     {
-        if (Dirty) status.Text = "Save or cancel the current edits first.";
+        if (Dirty) status.Text = GetText("Save or cancel the current edits first.");
         else dialog.Close();
     }
 }

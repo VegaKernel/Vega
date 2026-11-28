@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 using System.Globalization;
 
@@ -58,7 +59,7 @@ internal sealed class ExternalSchemaInitializer(
         if (Convert.ToInt32(result, CultureInfo.InvariantCulture) != 1)
         {
             throw new InvalidOperationException(
-                "Could not acquire the MySQL Vega schema initialization lock.");
+                GetText("Could not acquire the MySQL Vega schema initialization lock."));
         }
 
     }

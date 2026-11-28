@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
@@ -41,7 +42,7 @@ public sealed class PlayingCommand(IPlayerDirectory players) : ICommandHandler
         }
 
         IReadOnlyList<string> lines = CommandPagination.BuildLines(onlinePlayers.Select(player =>
-            displayIds ? $"{player.Name} (Index: {player.Id.Slot})" : player.Name));
+            displayIds ? GetText($"{player.Name} (Index: {player.Id.Slot})") : player.Name));
         int pageCount = (lines.Count - 1) / CommandPagination.LinesPerPage + 1;
         pageNumber = Math.Min(pageNumber, pageCount);
 

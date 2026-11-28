@@ -63,6 +63,8 @@ public sealed class ReloadConfigurationCommandTests
             Assert.That(restrictions.HasRestrictions, Is.False);
             Assert.That(protection.Current, Is.EqualTo(new BuildProtectionState(false, true, 25)));
             Assert.That(configuration.Current.Values["port"].DisplayValue, Is.Not.EqualTo("7778"));
+            var port = await dispatcher.DispatchAsync(invocation with { Name = "config", Arguments = ["port", "17000"] });
+            Assert.That(port.Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

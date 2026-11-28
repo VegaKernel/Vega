@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Operations;
@@ -71,12 +72,12 @@ public sealed class AutoWorldCleanerCommand(AutoWorldCleanerModule cleaner) : IC
     private CommandExecutionResult Status()
     {
         WorldCleanupStatusSnapshot status = cleaner.Read();
-        string last = status.LastCompletedAt?.ToString("O") ?? "never";
+        string last = status.LastCompletedAt?.ToString("O") ?? GetText("never");
         return CommandExecutionResult.WithMessages(
             MessageDescriptor.Info("command.worldclean.status")
                 .WithDefaultText(
-                    $"AutoWorldCleaner: enabled={status.Enabled.ToString().ToLowerInvariant()}, " +
-                    $"state={status.State}, last={last}, items={status.LastRemovedItems}, " +
-                    $"projectiles={status.LastRemovedProjectiles}."));
+                    GetText($"AutoWorldCleaner: enabled={status.Enabled.ToString().ToLowerInvariant()}, ") +
+                    GetText($"state={status.State}, last={last}, items={status.LastRemovedItems}, ") +
+                    GetText($"projectiles={status.LastRemovedProjectiles}.")));
     }
 }

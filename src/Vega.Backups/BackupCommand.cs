@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Backups;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -29,7 +30,7 @@ public sealed class BackupCommand(IDeploymentBackupService backups) : ICommandHa
             ? backups.Read()
             : await backups.CreateAsync(cancellationToken).ConfigureAwait(false);
         bool success = status.State is DeploymentBackupState.Idle or DeploymentBackupState.Succeeded or DeploymentBackupState.Disabled;
-        string text = $"Backup: {status.State}; archive={status.ArchivePath ?? "-"}; bytes={status.ArchiveBytes}; detail={status.Detail ?? "-"}";
+        string text = GetText($"Backup: {status.State}; archive={status.ArchivePath ?? "-"}; bytes={status.ArchiveBytes}; detail={status.Detail ?? "-"}");
         return success
             ? CommandExecutionResult.WithMessages(MessageDescriptor.Success("command.backup.status").WithDefaultText(text))
             : CommandExecutionResult.Failed(

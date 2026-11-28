@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
@@ -22,7 +23,7 @@ public sealed class TerrariaStartupProgress :
     private readonly IOperationsLogger? logger;
 
     private StartupProgressSnapshot snapshot = new(
-        "Preparing Terraria world",
+        GetText("Preparing Terraria world"),
         null,
         string.Empty,
         DateTimeOffset.UtcNow);
@@ -87,7 +88,7 @@ public sealed class TerrariaStartupProgress :
                 }
                 catch (IOException ex)
                 {
-                    logger?.Log(OperationsLogLevel.Warning, "terminal-ui", "Could not select UTF-8 for the Windows console.", ex);
+                    logger?.Log(OperationsLogLevel.Warning, "terminal-ui", ServerText("Could not select UTF-8 for the Windows console."), ex);
                 }
             }
             AcquireConsoleOwnership(0);
@@ -178,7 +179,7 @@ public sealed class TerrariaStartupProgress :
         cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(commandText))
         {
-            throw new ArgumentException("Command text must not be empty.", nameof(commandText));
+            throw new ArgumentException(GetText("Command text must not be empty."), nameof(commandText));
         }
 
         nativeCommands.Add(commandText, cancellationToken);

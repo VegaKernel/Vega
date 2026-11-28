@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using HookWorldFile = HookEvents.Terraria.IO.WorldFile;
 using HookWorldGen = HookEvents.Terraria.WorldGen;
@@ -178,7 +179,7 @@ public sealed class TerrariaWorldImageService : IDisposable, IWorldLoadMetricsRe
             logger.Log(
                 OperationsLogLevel.Warning,
                 "world-image",
-                "world_image cache=fallback reason=cache-load-exception; retrying canonical .wld",
+                "world_image cache=fallback reason=cache-load-exception; " + ServerText("retrying canonical .wld"),
                 ex);
             activeImage = null;
             cacheHit = false;
@@ -200,7 +201,7 @@ public sealed class TerrariaWorldImageService : IDisposable, IWorldLoadMetricsRe
             logger.Log(
                 OperationsLogLevel.Warning,
                 "world-image",
-                "world_image cache=fallback reason=cache-load-failed; retrying canonical .wld");
+                "world_image cache=fallback reason=cache-load-failed; " + ServerText("retrying canonical .wld"));
             activeImage = null;
             cacheHit = false;
             runtimeSnapshotHit = false;
@@ -305,7 +306,7 @@ public sealed class TerrariaWorldImageService : IDisposable, IWorldLoadMetricsRe
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException)
                 {
-                    logger.Log(OperationsLogLevel.Warning, "world-image", "Could not capture the decoded tile section.", ex);
+                    logger.Log(OperationsLogLevel.Warning, "world-image", ServerText("Could not capture the decoded tile section."), ex);
                 }
                 finally { stream.Position = position; }
             }
@@ -378,7 +379,7 @@ public sealed class TerrariaWorldImageService : IDisposable, IWorldLoadMetricsRe
             logger.Log(
                 OperationsLogLevel.Warning,
                 "world-image",
-                "world_image snapshot=failed; rebuilding a file-derived cache with stock liquid initialization",
+                "world_image snapshot=failed; " + ServerText("rebuilding a file-derived cache with stock liquid initialization"),
                 ex);
             RebuildAfterSave(sourcePath);
         }
@@ -527,7 +528,7 @@ public sealed class TerrariaWorldImageService : IDisposable, IWorldLoadMetricsRe
                 logger.Log(
                     OperationsLogLevel.Warning,
                     "world-image",
-                    "world_image build=failed; canonical .wld remains authoritative",
+                    "world_image build=failed; " + ServerText("canonical .wld remains authoritative"),
                     ex);
             }
         }
@@ -576,7 +577,7 @@ public sealed class TerrariaWorldImageService : IDisposable, IWorldLoadMetricsRe
         if (CanRestoreRuntimeLiquidState() && waterCheckCount != 2)
         {
             throw new InvalidDataException(
-                $"Terraria liquid initialization sequence changed; expected two WaterCheck calls, observed {waterCheckCount}.");
+                GetText($"Terraria liquid initialization sequence changed; expected two WaterCheck calls, observed {waterCheckCount}."));
         }
     }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using TerrariaRuntime;
 using Vega.Contracts.Players;
@@ -51,10 +52,10 @@ internal sealed class NativeSceneNetworkHooks(
         if (!dispatcher.IsGameThread) return;
         if (scenes is IVirtualChestGuiAuthority { HasManagedChestPlayers: true } authority)
             try { authority.TickManagedChestGuis(players, DateTimeOffset.UtcNow); }
-            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "scenes", "Managed virtual chest reconciliation failed.", ex); }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "scenes", ServerText("Managed virtual chest reconciliation failed."), ex); }
         if (scenes is ISceneGestureRuntime { HasPendingGestures: true } gestures && players is ISceneGestureToolState tool)
             try { gestures.TickGestures(players, tool, DateTimeOffset.UtcNow); }
-            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "scenes", "Virtual gesture reconciliation failed.", ex); }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "scenes", ServerText("Virtual gesture reconciliation failed."), ex); }
     }
 
     private void OnProjectileSynced(int sender, global::Terraria.Projectile projectile)
@@ -69,7 +70,7 @@ internal sealed class NativeSceneNetworkHooks(
         { gestures.CancelGesture(player, projectile.whoAmI, projectile.key, DateTimeOffset.UtcNow); return; }
         try { gestures.ObserveGesturePosition(player, projectile.whoAmI, projectile.key,
             new((int)(position.X / 16f), (int)(position.Y / 16f)), DateTimeOffset.UtcNow); }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "scenes", "Virtual gesture input failed.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "scenes", ServerText("Virtual gesture input failed."), ex); }
     }
 
     private void OnProjectileRemoved(int sender, global::Terraria.Projectile projectile)

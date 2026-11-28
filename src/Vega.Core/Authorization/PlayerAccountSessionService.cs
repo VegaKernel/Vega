@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Bans;
@@ -440,7 +441,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         foreach (Action<PlayerAccountBinding> handler in handlers.GetInvocationList())
         {
             try { handler(binding); }
-            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Account {0} callback failed: {1}", phase, ex.Message); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning(ServerText("Account {0} callback failed: {1}"), phase, ex.Message); }
         }
     }
 
@@ -541,7 +542,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         foreach (Action<PlayerAuthenticationEnded> handler in handlers.GetInvocationList())
         {
             try { handler(new(binding, reason)); }
-            catch (Exception) { System.Diagnostics.Trace.TraceWarning("Account observation callback failed."); }
+            catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Account observation callback failed.")); }
         }
     }
 

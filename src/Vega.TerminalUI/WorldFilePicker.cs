@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
@@ -14,15 +15,15 @@ internal sealed class WorldFilePicker : OperatorWindow
     private readonly string pattern;
 
     internal WorldFilePicker(string worldDirectory, string? initial, Action<string> select, bool schematic = false)
-        : base(schematic ? "Select schematic (.trschem)" : "Select source world (.wld)")
+        : base(schematic ? GetText("Select schematic (.trschem)") : GetText("Select source world (.wld)"))
     {
         this.select = select;
         pattern = schematic ? "*.trschem" : "*.wld";
         directory = worldDirectory;
-        Field("Directory", location);
+        Field(GetText("Directory"), location);
         Body.Children.Add(new ScrollViewer(entries).MinHeight(6).MaxHeight(12));
-        ActionButton("Go", () => Navigate(location.Text ?? directory));
-        ActionButton("Open", Open);
+        ActionButton(GetText("Go"), () => Navigate(location.Text ?? directory));
+        ActionButton(GetText("Open"), Open);
         entries.KeyDown((_, e) =>
         {
             if (e.Key == TerminalKey.Enter && !e.Handled) { e.Handled = true; Open(); }

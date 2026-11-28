@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using TerrariaRuntime;
@@ -117,15 +118,16 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             player,
             messageText,
             audience);
+        using var chatLanguage = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(playerId)));
         ChatPipelineResult chatResult = chat.Process(chatContext);
         if (!chatResult.Allowed)
         {
             args.Result = HookResult.Cancel;
-            _ = messenger.SendMessageAsync(player, chatResult.RejectionReason ?? "Chat message rejected.");
+            _ = messenger.SendMessageAsync(player, chatResult.RejectionReason ?? GetText("Chat message rejected."));
             logger.Log(
                 OperationsLogLevel.Information,
                 "moderation",
-                $"Chat rejected for {player.Name}: {chatResult.RejectionReason}",
+                ServerText($"Chat rejected for {player.Name}: {chatResult.RejectionReason}"),
                 correlationId: player.SessionId?.ToString());
             return;
         }
@@ -208,10 +210,11 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         try
         {
             if (!players.TryGet(playerId, out var current) || current is null || current.SessionId != player.SessionId || current.WorldId != player.WorldId) return;
+            using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(playerId)));
             var output = new PlayerCommandOutput(messenger, player);
             if (gameplayReadiness is not null && !IsAllowedBeforeReadiness(command.Name) && !gameplayReadiness(current))
             {
-                await output.WarningAsync("Please authenticate and wait for your character to be ready before using gameplay commands.").ConfigureAwait(false);
+                await output.WarningAsync(GetText("Please authenticate and wait for your character to be ready before using gameplay commands.")).ConfigureAwait(false);
                 return;
             }
             accountSessions.TryGetAccount(playerId, out AccountSnapshot? account);
@@ -234,7 +237,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         catch (Exception ex)
         {
             Console.Error.WriteLine(
-                $"Vega player command '{command.Name}' failed for slot {playerId.Slot}: {ex}");
+                ServerText($"Vega player command '{command.Name}' failed for slot {playerId.Slot}: {ex}"));
         }
     }
 
@@ -270,7 +273,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
 
         if (result.Status != CommandExecutionStatus.Success && !string.IsNullOrWhiteSpace(result.ErrorCode))
         {
-            await output.ErrorAsync(result.ErrorCode).ConfigureAwait(false);
+            await output.ErrorAsync(localization.FormatError(result.ErrorCode, cultures.Resolve(CultureSubject(playerId)))).ConfigureAwait(false);
         }
     }
 
@@ -287,7 +290,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             }
             catch (Exception ex)
             {
-                logger.Log(OperationsLogLevel.Warning, "chat", "Unable to deliver transformed chat.", ex);
+                logger.Log(OperationsLogLevel.Warning, "chat", ServerText("Unable to deliver transformed chat."), ex);
             }
         }
     }

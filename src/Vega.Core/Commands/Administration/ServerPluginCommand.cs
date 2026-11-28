@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Modules;
@@ -53,10 +54,10 @@ public sealed class ServerPluginCommand(IServerPluginController plugins) : IComm
     private CommandExecutionResult List()
     {
         IReadOnlyList<ModuleOperationsSnapshot> modules = plugins.SnapshotModules();
-        string mode = plugins.HotReloadEnabled ? "enabled" : "disabled";
+        string mode = plugins.HotReloadEnabled ? GetText("enabled") : GetText("disabled");
         string summary = modules.Count == 0
-            ? $"Plugin hot reload is {mode}; no hot-loadable plugins are registered."
-            : $"Plugin hot reload is {mode}: " + string.Join(
+            ? GetText($"Plugin hot reload is {mode}; no hot-loadable plugins are registered.")
+            : GetText($"Plugin hot reload is {mode}: ") + string.Join(
                 ", ",
                 modules.Select(static module => $"{module.Name} {module.Version} [{module.State}]"));
         return CommandExecutionResult.WithMessages(

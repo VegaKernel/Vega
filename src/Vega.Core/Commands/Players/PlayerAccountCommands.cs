@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Core.Authorization;
@@ -24,7 +25,7 @@ public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions)
         string password = invocation.Arguments[^1];
         PlayerAccountSessionResult result = await sessions.RegisterAsync(
             player.PlayerId, accountName, password, cancellationToken, player.SessionId).ConfigureAwait(false);
-        return PlayerAccountCommandResult.Authentication(result, "Account {0} registered and authenticated.");
+        return PlayerAccountCommandResult.Authentication(result, GetText("Account {0} registered and authenticated."));
     }
 }
 
@@ -48,7 +49,7 @@ public sealed class LoginAccountCommand(PlayerAccountSessionService sessions) : 
         string password = invocation.Arguments[^1];
         PlayerAccountSessionResult result = await sessions.LoginAsync(
             player.PlayerId, accountName, password, cancellationToken, player.SessionId).ConfigureAwait(false);
-        return PlayerAccountCommandResult.Authentication(result, "Authenticated as {0}.");
+        return PlayerAccountCommandResult.Authentication(result, GetText("Authenticated as {0}."));
     }
 }
 

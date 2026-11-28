@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -67,7 +68,7 @@ internal sealed class RelationalPluginDocumentStore(
         ensureReady();
         ArgumentNullException.ThrowIfNull(mutations);
         string id = OwnerId(owner);
-        if (mutations.Count is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(mutations), "Between 1 and 32 mutations are allowed.");
+        if (mutations.Count is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(mutations), GetText("Between 1 and 32 mutations are allowed."));
         var normalized = new List<PluginDocumentMutation>(mutations.Count);
         var keys = new HashSet<(string Collection, string Key)>();
         foreach (PluginDocumentMutation mutation in mutations)
@@ -76,10 +77,10 @@ internal sealed class RelationalPluginDocumentStore(
             string collection = Normalize(mutation.Collection, 80, nameof(mutations));
             string key = Normalize(mutation.Key, 160, nameof(mutations));
             if (!keys.Add((collection, key)) || mutation.ExpectedRevision < 0 || mutation.ExpectedRevision == long.MaxValue ||
-                (mutation.ExpectedRevision == 0 && mutation.Json is null)) throw new ArgumentException("Invalid or repeated document mutation.", nameof(mutations));
+                (mutation.ExpectedRevision == 0 && mutation.Json is null)) throw new ArgumentException(GetText("Invalid or repeated document mutation."), nameof(mutations));
             if (mutation.Json is { } json)
             {
-                if (Encoding.UTF8.GetByteCount(json) > MaximumDocumentBytes) throw new ArgumentException("Document exceeds 48 KiB.", nameof(mutations));
+                if (Encoding.UTF8.GetByteCount(json) > MaximumDocumentBytes) throw new ArgumentException(GetText("Document exceeds 48 KiB."), nameof(mutations));
                 using JsonDocument parsed = JsonDocument.Parse(json);
             }
             normalized.Add(mutation with { Collection = collection, Key = key });
@@ -132,7 +133,7 @@ internal sealed class RelationalPluginDocumentStore(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value, parameter);
         if (value.Length > maximumLength || value.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or ':')))
-            throw new ArgumentException("Document names use ASCII letters, digits, '.', '_', '-' and ':'.", parameter);
+            throw new ArgumentException(GetText("Document names use ASCII letters, digits, '.', '_', '-' and ':'."), parameter);
         return value.ToLowerInvariant();
     }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -19,7 +20,7 @@ public sealed class HealCommand(IPlayerDirectory players, IPlayerVitalOperations
             ? VitalTargets.Self(players, invocation) : VitalTargets.Find(players, invocation, invocation.Arguments[0]);
         if (target is null) return CommandExecutionResult.Failed("heal.player_not_unique");
         var result = await vitals.HealAsync(target, amount, token).ConfigureAwait(false);
-        return VitalTargets.Result(result, "heal.applied", "Healed {0}.", target.Name);
+        return VitalTargets.Result(result, "heal.applied", GetText("Healed {0}."), target.Name);
     }
 }
 
@@ -41,7 +42,7 @@ public sealed class BuffCommand(IPlayerDirectory players, IPlayerVitalOperations
         if (target is null) return CommandExecutionResult.Failed("buff.player_not_unique");
         string buff = invocation.Arguments[required - 1];
         var result = await vitals.BuffAsync(target, buff, seconds, token).ConfigureAwait(false);
-        return VitalTargets.Result(result, "buff.applied", "Applied {0} to {1} for {2} seconds.", buff, target.Name, seconds);
+        return VitalTargets.Result(result, "buff.applied", GetText("Applied {0} to {1} for {2} seconds."), buff, target.Name, seconds);
     }
 }
 
@@ -56,7 +57,7 @@ public sealed class KillCommand(IPlayerDirectory players, IPlayerVitalOperations
         if (target is null) return CommandExecutionResult.Failed("kill.player_not_unique");
         if (target.IsDead) return CommandExecutionResult.Failed("kill.already_dead");
         var result = await vitals.KillAsync(target, token).ConfigureAwait(false);
-        return VitalTargets.Result(result, "kill.requested", "Requested death of {0}.", target.Name);
+        return VitalTargets.Result(result, "kill.requested", GetText("Requested death of {0}."), target.Name);
     }
 }
 
@@ -75,7 +76,7 @@ public sealed class SlapCommand(IPlayerDirectory players, IPlayerVitalOperations
         if (target.IsDead) return CommandExecutionResult.Failed("slap.already_dead");
         if (!invocation.Principal.HasPermission("vega.players.kill")) damage = Math.Min(15, damage);
         var result = await vitals.SlapAsync(target, damage, token).ConfigureAwait(false);
-        return VitalTargets.Result(result, "slap.requested", "Requested {0} damage to {1}.", damage, target.Name);
+        return VitalTargets.Result(result, "slap.requested", GetText("Requested {0} damage to {1}."), damage, target.Name);
     }
 }
 
@@ -92,7 +93,7 @@ public sealed class RespawnCommand(IPlayerDirectory players, IPlayerVitalOperati
         if (target is null) return CommandExecutionResult.Failed("respawn.player_not_unique");
         if (!target.IsDead) return CommandExecutionResult.Failed("respawn.not_dead");
         var result = await vitals.RespawnAsync(target, token).ConfigureAwait(false);
-        return VitalTargets.Result(result, "respawn.requested", "Requested respawn of {0}.", target.Name);
+        return VitalTargets.Result(result, "respawn.requested", GetText("Requested respawn of {0}."), target.Name);
     }
 }
 

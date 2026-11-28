@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Core.Operations;
 using Vega.Core.Commands.Administration;
 using Vega.Contracts.Commands;
@@ -33,6 +34,20 @@ internal static partial class RuntimeHost
 {
     internal static int Run(string[] args, long processStartedAt)
     {
+        using var resources = new RuntimeResourceScope();
+        string configPath = Path.Combine(AppContext.BaseDirectory, "config", "server.json");
+        var localization = new LocalizationService(VegaServerConfigurationStore.ReadMessageCulture(configPath));
+        RegisterBuiltInCatalogs(localization, resources);
+        using var serverLanguage = Use(localization, localization.ServerCulture);
+
+        if (File.Exists("TerrariaServer.exe"))
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.Error.WriteLine(ServerText("A TerrariaServer.exe file was found in the current working directory."));
+            Console.Error.WriteLine(ServerText("Vega must run from its own server directory, not from a Terraria client or legacy server installation."));
+            Console.ResetColor();
+            return 1;
+        }
         if (OfflineMigrationCommands.TryRun(args, AppContext.BaseDirectory) is { } migrationExitCode) return migrationExitCode;
         if (OfflineSchematicTemplateCommand.TryRun(args) is { } schematicExitCode) return schematicExitCode;
         if (ReadLaunch(args) is not { } launch) return 2;
@@ -43,8 +58,7 @@ internal static partial class RuntimeHost
         if (!PrepareWorld(launch, tileStorage, out string configuredWorldPath)) return 2;
 
         // Every successfully created resource is released in the original reverse construction order.
-        using var resources = new RuntimeResourceScope();
-        var foundation = CreateFoundation(resources, launch, processStartedAt);
+        var foundation = CreateFoundation(resources, launch, processStartedAt, localization);
         if (CreateAdmission(resources, launch, foundation) is not { } admission) return 2;
         if (CreateWorld(resources, launch, foundation, admission) is not { } world) return 2;
         if (StartModules(resources, launch, foundation, world, configuredWorldPath) is not { } softRestart) return 1;
@@ -120,11 +134,11 @@ internal static partial class RuntimeHost
             try
             {
                 PagedNativeTileCollection canonical = tileStorage.Complete();
-                Console.WriteLine($"Vega paged native tile storage: {canonical.Width}x{canonical.Height}.");
+                Console.WriteLine(ServerText($"Vega paged native tile storage: {canonical.Width}x{canonical.Height}."));
             }
             catch (Exception ex) when (ex is InvalidOperationException or TypeInitializationException)
             {
-                Console.Error.WriteLine($"Paged tile storage initialization failed: {ex.Message}");
+                Console.Error.WriteLine(ServerText($"Paged tile storage initialization failed: {ex.Message}"));
                 return false;
             }
         }
@@ -136,25 +150,21 @@ internal static partial class RuntimeHost
                 string? resetBackup = FileWorldResetBackend.ApplyPending(configuredWorldPath);
                 if (resetBackup is not null)
                 {
-                    Console.WriteLine($"Applied pending world reset; previous world: {resetBackup}");
+                    Console.WriteLine(ServerText($"Applied pending world reset; previous world: {resetBackup}"));
                 }
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"Pending world reset could not be applied: {ex.Message}");
+                Console.Error.WriteLine(ServerText($"Pending world reset could not be applied: {ex.Message}"));
                 return false;
             }
         }
         return true;
     }
 
-    private static Foundation CreateFoundation(RuntimeResourceScope resources, Launch launch, long processStartedAt)
+    private static Foundation CreateFoundation(RuntimeResourceScope resources, Launch launch, long processStartedAt, LocalizationService localization)
     {
         var backendLaunch = launch.BackendLaunch;
-        string configuredCulture = launch.ServerConfiguration.Current.Values["defaultCulture"].DisplayValue;
-        var localization = new LocalizationService(
-            configuredCulture.StartsWith('<') ? "en-US" : configuredCulture);
-        RegisterBuiltInCatalogs(localization, resources);
 
         // Explicit composition root: no assembly scanning or reflection-based handler discovery.
         IEventPipeline<WorldHardmodeStarting> hardmodeStarting = new EventPipeline<WorldHardmodeStarting>(
@@ -176,7 +186,7 @@ internal static partial class RuntimeHost
         {
             foreach (var player in playerBoundary.SnapshotOnlinePlayers())
                 if (playerAuthorization.HasPermission(player.Id, "tickrate.admin"))
-                    _ = playerBoundary.SendMessageAsync(player, $"[WARNING] Low TPS detected: {tps:F2}");
+                    _ = playerBoundary.SendMessageAsync(player, ForPlayer(player.Id, $"[WARNING] Low TPS detected: {tps:F2}"));
         };
         var moduleRouter = new RuntimeModuleGenerationRouter();
         ICommandHandler[] commandHandlers =
@@ -213,7 +223,7 @@ internal static partial class RuntimeHost
         var startupProgress = resources.Own(new TerrariaStartupProgress(logger));
         startupProgress.ObserveConsole(useTerminalEncoding: launch.UiOptions.EffectiveMode == OperationsUiMode.Terminal);
         commandDispatcher.Completed += command => logger.Log(OperationsLogLevel.Information, "commands",
-            $"{(command.IsServer ? "Console" : $"Player {command.PlayerId?.Slot}")} /{command.CommandName}: {command.Status}",
+            $"{(command.IsServer ? "Console" : ServerText($"Player {command.PlayerId?.Slot}"))} /{command.CommandName}: {command.Status}",
             correlationId: command.SessionId?.ToString());
         return new(localization, hardmodeStarting, gameThreadDispatcher, runtimeWorldId, runtimeDataRoot, connectionMetadata, playerBoundary, playerAuthorization, extensionState, operationsState, moduleRouter, commandDispatcher, lifecycle, networkMetrics, securitySignals, logStore, startupProgress, logger);
     }

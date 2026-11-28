@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Frozen;
 using System.Data.Common;
 using System.Globalization;
@@ -378,7 +379,7 @@ internal sealed class RelationalRegionService(
         foreach (Action<RegionChangedEvent> handler in handlers.GetInvocationList())
         {
             try { handler(change); }
-            catch (Exception) { System.Diagnostics.Trace.TraceWarning("Region change observer failed."); }
+            catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Region change observer failed.")); }
         }
     }
 
@@ -548,7 +549,7 @@ internal sealed class RelationalRegionService(
             }
         }
 
-        throw new InvalidOperationException("Unable to allocate a stable region identifier.");
+        throw new InvalidOperationException(GetText("Unable to allocate a stable region identifier."));
     }
 
     private static async ValueTask WriteAuditAsync(
@@ -604,7 +605,7 @@ internal sealed class RelationalRegionService(
     {
         if (string.IsNullOrWhiteSpace(worldId.Value) || worldId.Value.Length > 255)
         {
-            throw new ArgumentException("World identity is invalid.", nameof(worldId));
+            throw new ArgumentException(GetText("World identity is invalid."), nameof(worldId));
         }
     }
 
@@ -613,7 +614,7 @@ internal sealed class RelationalRegionService(
         if (x < 0 || y < 0 || width <= 0 || height <= 0 ||
             (long)x + width > int.MaxValue || (long)y + height > int.MaxValue)
         {
-            throw new ArgumentOutOfRangeException(nameof(width), "Region bounds are invalid.");
+            throw new ArgumentOutOfRangeException(nameof(width), GetText("Region bounds are invalid."));
         }
     }
 

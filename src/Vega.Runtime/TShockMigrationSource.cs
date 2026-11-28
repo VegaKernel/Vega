@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data;
 using System.Data.Common;
 using Microsoft.Data.Sqlite;
@@ -36,7 +37,7 @@ internal sealed class TShockMigrationSource
     {
         var settings = ParseMySqlSettings(connectionString);
         if (string.IsNullOrWhiteSpace(settings.Server) || string.IsNullOrWhiteSpace(settings.UserID))
-            throw new InvalidDataException("The TShock MySQL source must explicitly identify a server, user and database.");
+            throw new InvalidDataException(GetText("The TShock MySQL source must explicitly identify a server, user and database."));
         settings.Pooling = false;
         settings.PersistSecurityInfo = false;
         settings.AllowLoadLocalInfile = false;
@@ -48,18 +49,18 @@ internal sealed class TShockMigrationSource
     private static MySqlConnectionStringBuilder ParseMySqlSettings(string? connectionString)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
-            throw new InvalidDataException("Explicit MySQL connection settings and a database name are required.");
+            throw new InvalidDataException(GetText("Explicit MySQL connection settings and a database name are required."));
         try
         {
             var settings = new MySqlConnectionStringBuilder(connectionString);
             if (string.IsNullOrWhiteSpace(settings.Database))
-                throw new InvalidDataException("An explicit MySQL database name is required.");
+                throw new InvalidDataException(GetText("An explicit MySQL database name is required."));
             return settings;
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
         {
             // Never forward parser diagnostics that might echo connection-string values.
-            throw new InvalidDataException("MySQL connection settings are invalid.");
+            throw new InvalidDataException(GetText("MySQL connection settings are invalid."));
         }
     }
 
@@ -71,7 +72,7 @@ internal sealed class TShockMigrationSource
         // prove the stores distinct without contacting the destination. Reject
         // before any destination schema initialization can touch the source.
         if (string.Equals(mysqlDatabase, target.Database, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("TShock and Vega MySQL database names must differ for offline migration.");
+            throw new InvalidDataException(GetText("TShock and Vega MySQL database names must differ for offline migration."));
     }
 
     internal string GroupsIdentifier => IsMySql ? "`Groups`" : "\"Groups\"";

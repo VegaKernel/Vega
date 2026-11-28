@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using Terraria.Net.Sockets;
 using Vega.Contracts.Operations;
@@ -42,7 +43,7 @@ public sealed partial class TerrariaSceneRenderSink(
     {
         if (scenes is not null)
         {
-            throw new InvalidOperationException("Scene renderer is already attached.");
+            throw new InvalidOperationException(GetText("Scene renderer is already attached."));
         }
 
         scenes = runtime ?? throw new ArgumentNullException(nameof(runtime));
@@ -60,13 +61,13 @@ public sealed partial class TerrariaSceneRenderSink(
             if (scenes is null) return false;
             if (request.WorldId != currentWorld)
             {
-                scenes.ReportFailure(request.SceneId, "Scene belongs to another world.");
+                scenes.ReportFailure(request.SceneId, GetText("Scene belongs to another world."));
                 return false;
             }
             if (queued >= MaximumQueuedRegions)
             {
-                scenes.ReportFailure(request.SceneId, "Dirty-region queue capacity was exceeded.");
-                logger.Log(OperationsLogLevel.Warning, "scenes", "Scene dirty-region queue is full; redraw rejected.");
+                scenes.ReportFailure(request.SceneId, GetText("Dirty-region queue capacity was exceeded."));
+                logger.Log(OperationsLogLevel.Warning, "scenes", ServerText("Scene dirty-region queue is full; redraw rejected."));
                 return false;
             }
 
@@ -80,8 +81,8 @@ public sealed partial class TerrariaSceneRenderSink(
             // lock exits. Roll back the sole reservation instead of stranding it.
             drainPosted = false;
             if (pending.TryDequeue(out _)) queued--;
-            scenes.ReportFailure(request.SceneId, "Game-thread queue capacity was exceeded.");
-            logger.Log(OperationsLogLevel.Warning, "scenes", "Scene redraw could not enter the game-thread queue.");
+            scenes.ReportFailure(request.SceneId, GetText("Game-thread queue capacity was exceeded."));
+            logger.Log(OperationsLogLevel.Warning, "scenes", ServerText("Scene redraw could not enter the game-thread queue."));
             return false;
         }
     }
@@ -172,7 +173,7 @@ public sealed partial class TerrariaSceneRenderSink(
             catch (Exception ex)
             {
                 scenes?.ReportFailure(job.Request.SceneId, ex.Message);
-                logger.Log(OperationsLogLevel.Error, "scenes", "Scene redraw failed.", ex);
+                logger.Log(OperationsLogLevel.Error, "scenes", ServerText("Scene redraw failed."), ex);
             }
             finally
             {

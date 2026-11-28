@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Cluster;
 using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Runtime;
@@ -41,12 +42,12 @@ public sealed class ServerPresenceDirectory(TimeProvider? timeProvider = null,
         if (string.IsNullOrWhiteSpace(presence.DisplayName) || presence.DisplayName.Length > 128 || presence.DisplayName.Any(char.IsControl) ||
             !Enum.IsDefined(presence.Stage) || !Enum.IsDefined(presence.Role) || presence.OnlinePlayers is < 0 or > 255 ||
             presence.MaximumPlayers is < 0 or > 255)
-            throw new ArgumentException("Invalid server presence values.");
+            throw new ArgumentException(GetText("Invalid server presence values."));
 
         DateTimeOffset now = time.GetUtcNow();
         TimeSpan lifetime = presence.ExpiresAt - envelope.Metadata.Timestamp;
         if (lifetime <= TimeSpan.Zero || lifetime > MaximumLifetime)
-            throw new ArgumentException("Presence lifetime lies outside its allowed window.");
+            throw new ArgumentException(GetText("Presence lifetime lies outside its allowed window."));
         if (presence.ExpiresAt <= now) return ValueTask.CompletedTask;
         // A future-skewed sender cannot extend presence beyond one receive-relative lease.
         DateTimeOffset expires = presence.ExpiresAt - now <= lifetime ? presence.ExpiresAt : now + lifetime;
@@ -126,9 +127,9 @@ public sealed class ServerPresenceDirectory(TimeProvider? timeProvider = null,
     {
         if (id != metadata.SenderServerId || !PluginClusterNotification.ValidName(id.Value, 96) ||
             (roles is not null && !roles.ContainsKey(id)))
-            throw new InvalidOperationException("Presence sender is not an allowed server identity.");
+            throw new InvalidOperationException(GetText("Presence sender is not an allowed server identity."));
         if ((time.GetUtcNow() - metadata.Timestamp).Duration() > MaximumLifetime)
-            throw new ArgumentException("Presence timestamp lies outside its allowed window.");
+            throw new ArgumentException(GetText("Presence timestamp lies outside its allowed window."));
     }
 
     private void EnsureCapacity()
@@ -140,7 +141,7 @@ public sealed class ServerPresenceDirectory(TimeProvider? timeProvider = null,
         foreach (ServerId stale in servers.Where(pair => now - pair.Value.LastTimestamp > MaximumLifetime &&
                     (pair.Value.Snapshot is null || IsExpired(pair.Value, now))).Select(pair => pair.Key).ToArray())
             servers.Remove(stale);
-        if (servers.Count >= MaximumTrackedServers) throw new InvalidOperationException("Presence directory capacity reached.");
+        if (servers.Count >= MaximumTrackedServers) throw new InvalidOperationException(GetText("Presence directory capacity reached."));
     }
 
     private bool IsExpired(Entry entry, DateTimeOffset now) => entry.Snapshot!.ExpiresAt <= now ||

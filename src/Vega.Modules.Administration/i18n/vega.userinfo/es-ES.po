@@ -1,0 +1,37 @@
+msgid ""
+msgstr ""
+"Language: es-ES\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "command.userinfo.account"
+msgstr " -Logged -in como: {0} ; en el grupo {1}."
+
+msgid "command.userinfo.asn"
+msgstr "ASN: {0}"
+
+msgid "command.userinfo.country"
+msgstr "País: {0}"
+
+msgid "command.userinfo.invalid_player"
+msgstr "Jugador inválido."
+
+msgid "command.userinfo.ip"
+msgstr "IP Dirección: {0}."
+
+msgid "command.userinfo.multiple_matches"
+msgstr "Múltiples jugadores coincidieron: {0}."
+
+msgid "command.userinfo.platform"
+msgstr "Plataforma: {0}"
+
+msgid "command.userinfo.platform_unknown"
+msgstr "Plataforma: Desconocida"
+
+msgid "command.userinfo.platform_unrecognized"
+msgstr "Plataforma: no reconocida"
+
+msgid "command.userinfo.usage"
+msgstr "Sintaxis inválida. Sintaxis adecuada: /userinfo <player>."
+
+msgid "command.userinfo.uuid"
+msgstr "Short UUID : {0}"

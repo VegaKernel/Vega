@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics.CodeAnalysis;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
@@ -79,7 +80,7 @@ internal sealed partial class HotModuleRegistrationScope
                 if (!result.IsSuccess)
                 {
                     owner.logger.Log(OperationsLogLevel.Warning, owner.logSource,
-                        $"Player message was not applied: {result.ErrorCode ?? result.Status.ToString()}.");
+                        ServerText($"Player message was not applied: {result.ErrorCode ?? result.Status.ToString()}."));
                 }
             }
             catch (OperationCanceledException) when (owner.lifetime.IsCancellationRequested)
@@ -88,7 +89,7 @@ internal sealed partial class HotModuleRegistrationScope
             catch (Exception ex)
             {
                 owner.logger.Log(OperationsLogLevel.Error, owner.logSource,
-                    "Player message failed.", ex);
+                    ServerText("Player message failed."), ex);
             }
         }
 

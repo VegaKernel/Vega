@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Core.Commands.Administration;
 using System.Reflection;
 using Vega.Backups;
@@ -16,6 +17,7 @@ using Vega.PluginSdk;
 using Vega.Regions;
 using Vega.Sandboxes;
 using Vega.TerminalUI;
+using Vega.Terraria;
 using Vega.Terraria.Operations;
 using Vega.Terraria.Worlds;
 using Vega.Modules.Navigation;
@@ -41,15 +43,15 @@ internal static partial class RuntimeHost
         {
             try
             {
-                if (!int.TryParse(restPort, out int port)) throw new InvalidDataException("Invalid REST port.");
+                if (!int.TryParse(restPort, out int port)) throw new InvalidDataException(GetText("Invalid REST port."));
                 rest.Start(port, Environment.GetEnvironmentVariable("VEGA_REST_TOKEN_SHA256") ?? "",
                     Environment.GetEnvironmentVariable("VEGA_REST_MAINTENANCE_TOKEN_SHA256"),
                     Environment.GetEnvironmentVariable("VEGA_REST_ADMIN_TOKEN_SHA256"));
-                logger.Log(OperationsLogLevel.Information, "rest", $"Scoped REST available on loopback port {port}.");
+                logger.Log(OperationsLogLevel.Information, "rest", ServerText($"Scoped REST available on loopback port {port}."));
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or System.Net.HttpListenerException or UnauthorizedAccessException or ArgumentException)
             {
-                logger.Log(OperationsLogLevel.Critical, "rest", "Could not start configured loopback REST listener.", ex);
+                logger.Log(OperationsLogLevel.Critical, "rest", ServerText("Could not start configured loopback REST listener."), ex);
                 return null;
             }
         }
@@ -106,7 +108,7 @@ internal static partial class RuntimeHost
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or InvalidDataException or System.Text.Json.JsonException or System.Net.HttpListenerException or UnauthorizedAccessException)
         {
-            logger.Log(OperationsLogLevel.Critical, "cluster", "Configured cluster transport could not start. Check cluster.json, local listener and peer token environment variables.");
+            logger.Log(OperationsLogLevel.Critical, "cluster", ServerText("Configured cluster transport could not start. Check cluster.json, local listener and peer token environment variables."));
             return null;
         }
         var clusterTransport = resources.Own(configuredCluster);
@@ -146,7 +148,7 @@ internal static partial class RuntimeHost
             pluginConfigurationRoot: launch.BackendLaunch.IsBackend ? Path.Combine(foundation.RuntimeDataRoot, "plugin-config") : null));
         serverPlugins.Start();
         softRestart.SetProcessRestartGuard(() => serverPlugins.Read().IsRestartRequired
-            ? "ServerPlugins contains a change or cleanup failure that requires a process restart."
+            ? GetText("ServerPlugins contains a change or cleanup failure that requires a process restart.")
             : null);
         resources.Own(commandDispatcher.Register(
             new SoftRestartCommand(softRestart, logger)));
@@ -213,6 +215,7 @@ internal static partial class RuntimeHost
             pages: plugins.Windows,
             operators: new(playerBoundary, admission.SandboxControl, playerTransfer.TransferAsync, operationsCommands.ModerateAsync,
                 launch.BackendLaunch.IsBackend ? null : launch.ServerConfiguration.SaveListenerDefaults,
+                admission.SandboxControl is { } supervisor ? port => supervisor.ChangePrimaryPort(port, TerrariaServerHost.ChangeListenerPort) : null,
                 static () => global::Terraria.Main.WorldPath)));
         startupProgress.Attach(() => terminalUi.IsRunning);
         terminalUi.Started += startupProgress.AcquireConsoleOwnership;
@@ -226,31 +229,31 @@ internal static partial class RuntimeHost
         logger.Log(
             OperationsLogLevel.Information,
             "operations",
-            $"Operations mode: {launch.UiOptions.EffectiveMode}; bounded log capacity: {foundation.LogStore.Capacity}.");
+            ServerText($"Operations mode: {launch.UiOptions.EffectiveMode}; bounded log capacity: {foundation.LogStore.Capacity}."));
         logger.Log(
             OperationsLogLevel.Information,
             "cluster",
-            clusterTransport is null ? "Cluster transport disabled; standalone operation remains enabled."
-                : $"Cluster notifications and presence available as {clusterTransport.LocalServerId}, {clusterTransport.Peers.Count} configured peers.");
+            clusterTransport is null ? ServerText("Cluster transport disabled; standalone operation remains enabled.")
+                : ServerText($"Cluster notifications and presence available as {clusterTransport.LocalServerId}, {clusterTransport.Peers.Count} configured peers."));
         logger.Log(
             OperationsLogLevel.Information,
             "persistence",
-            $"Database provider: {database.Provider}; initialization is required before world loading.");
+            ServerText($"Database provider: {database.Provider}; initialization is required before world loading."));
         logger.Log(
             OperationsLogLevel.Information,
             "world-image",
-            $"World image mode: {(launch.WorldImageOptions.Enabled ? "on" : "off")}; " +
+            ServerText($"World image mode: {(launch.WorldImageOptions.Enabled ? "on" : "off")}; ") +
             $"direct_image={launch.WorldImageOptions.DirectImageRequested.ToString().ToLowerInvariant()}.");
         logger.Log(
             OperationsLogLevel.Information,
             "world-maintenance",
-            $"Autosave: {(world.WorldMaintenanceOptions.AutoSave.Enabled ? "on" : "off")} " +
-            $"every {world.WorldMaintenanceOptions.AutoSave.IntervalMinutes} min.");
+            ServerText($"Autosave: {(world.WorldMaintenanceOptions.AutoSave.Enabled ? "on" : "off")} ") +
+            ServerText($"every {world.WorldMaintenanceOptions.AutoSave.IntervalMinutes} min."));
         logger.Log(
             OperationsLogLevel.Information,
             "auto-world-cleaner",
-            $"AutoWorldCleaner: {(cleanerOptions.Enabled ? "on" : "off")} " +
-            $"every {cleanerOptions.IntervalMinutes} min; " +
+            ServerText($"AutoWorldCleaner: {(cleanerOptions.Enabled ? "on" : "off")} ") +
+            ServerText($"every {cleanerOptions.IntervalMinutes} min; ") +
             $"items={cleanerOptions.Items.Enabled.ToString().ToLowerInvariant()}, " +
             $"projectiles={cleanerOptions.Projectiles.Enabled.ToString().ToLowerInvariant()}.");
     }

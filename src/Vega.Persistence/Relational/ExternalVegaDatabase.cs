@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
@@ -151,7 +152,7 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         string destination = Path.GetFullPath(destinationPath);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        if (File.Exists(destination)) throw new IOException($"Backup destination '{destination}' already exists.");
+        if (File.Exists(destination)) throw new IOException(GetText($"Backup destination '{destination}' already exists."));
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
@@ -164,11 +165,11 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
         using var process = new Process { StartInfo = start };
         try
         {
-            if (!process.Start()) throw new IOException($"Database dump tool '{executable}' did not start.");
+            if (!process.Start()) throw new IOException(GetText($"Database dump tool '{executable}' did not start."));
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new IOException($"Database dump tool '{executable}' is not installed or cannot be started.", ex);
+            throw new IOException(GetText($"Database dump tool '{executable}' is not installed or cannot be started."), ex);
         }
 
         Task<string> stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
@@ -180,7 +181,7 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
         {
             if (File.Exists(destination)) File.Delete(destination);
             string detail = stderr.Length > 1024 ? stderr[..1024] : stderr;
-            throw new IOException($"Database dump tool '{executable}' failed with exit code {process.ExitCode}: {detail}");
+            throw new IOException(GetText($"Database dump tool '{executable}' failed with exit code {process.ExitCode}: {detail}"));
         }
     }
 
@@ -189,7 +190,7 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
         if (!IsReady)
         {
             throw new InvalidOperationException(
-                $"{Name} has not completed runtime initialization.");
+                GetText($"{Name} has not completed runtime initialization."));
         }
     }
 }

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using Vega.Contracts.Operations;
@@ -12,7 +13,7 @@ internal sealed class RuntimeSettingsWindow : OperatorWindow
     private readonly Action<string> execute;
 
     internal RuntimeSettingsWindow(IOperationsCommandService commands, Func<int, int, string>? saveListener,
-        CancellationToken stopping) : base("Runtime settings")
+        Func<int, string>? changeListenerPort, CancellationToken stopping) : base(GetText("Runtime settings"))
     {
         Body.Children.Add(status);
         Body.Children.Add(new ScrollViewer(settings).MinHeight(5).MaxHeight(8));
@@ -25,25 +26,26 @@ internal sealed class RuntimeSettingsWindow : OperatorWindow
         {
             var port = new TextBox();
             var slots = new TextBox();
-            Field("Port", port);
-            Field("Max players", slots);
+            Field(GetText("Port"), port);
+            Field(GetText("Max players"), slots);
             initializeFields = server => { port.Text = server.ListenerPort.ToString(); slots.Text = server.MaximumPlayers.ToString(); };
-            var apply = new Button("Apply port now").Click(() =>
+            var apply = new Button(GetText("Apply port now")).Click(() =>
             {
                 if (!int.TryParse(port.Text, out int value) || value is < 1 or > 65535)
-                { Feedback.Text = "Enter a port from 1 to 65535."; return; }
-                execute("port " + value);
+                { Feedback.Text = GetText("Enter a port from 1 to 65535."); return; }
+                if (changeListenerPort is not null) Submit(() => Task.FromResult(changeListenerPort(value)));
             });
-            var save = new Button("Save for restart").Click(() =>
+            apply.IsEnabled = changeListenerPort is not null;
+            var save = new Button(GetText("Save for restart")).Click(() =>
             {
                 if (!int.TryParse(port.Text, out int value) || !int.TryParse(slots.Text, out int maximum))
-                { Feedback.Text = "Enter the port and maximum players."; return; }
+                { Feedback.Text = GetText("Enter the port and maximum players."); return; }
                 Submit(() => Task.FromResult(saveListener(value, maximum)));
             });
             Body.Children.Add(new HStack(apply, save));
         }
         foreach (string action in new[] { "show", "validate", "reload" })
-            ActionButton(action, () => execute(action));
+            ActionButton(action switch { "show" => GetText("Show"), "validate" => GetText("Validate"), _ => GetText("Reload") }, () => execute(action));
     }
 
     internal void LoadSettings() => execute("show");
@@ -58,6 +60,6 @@ internal sealed class RuntimeSettingsWindow : OperatorWindow
     {
         initializeFields?.Invoke(snapshot.Server);
         initializeFields = null;
-        status.Text = $"Port: {snapshot.Server.ListenerPort}   Players: {snapshot.Server.OnlinePlayers}/{snapshot.Server.MaximumPlayers}";
+        status.Text = GetText($"Port: {snapshot.Server.ListenerPort}   Players: {snapshot.Server.OnlinePlayers}/{snapshot.Server.MaximumPlayers}");
     }
 }

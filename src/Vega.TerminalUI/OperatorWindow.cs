@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
@@ -19,7 +20,7 @@ internal class OperatorWindow
         Dialog.Title = new TextBlock(title);
         Dialog.Width = width;
         Dialog.Content = new VStack(new ScrollViewer(Body) { HorizontalScrollEnabled = false }, Feedback, Actions);
-        Actions.Children.Add(new Button("Close").Click(Dialog.Close));
+        Actions.Children.Add(new Button(GetText("Close")).Click(Dialog.Close));
         Dialog.KeyDown((_, e) =>
         {
             if (e.Key == TerminalKey.Escape && !e.Handled)
@@ -50,12 +51,12 @@ internal class OperatorWindow
     {
         if (Busy || Dialog.App is not { } app) return;
         Busy = true;
-        Feedback.Text = "Working…";
+        Feedback.Text = GetText("Working…");
         _ = Task.Run(async () =>
         {
             string text;
             try { text = await operation().ConfigureAwait(false); }
-            catch (OperationCanceledException) { text = "Cancelled."; }
+            catch (OperationCanceledException) { text = GetText("Cancelled."); }
             catch (Exception ex) { text = ex.Message; }
             app.Post(() =>
             {

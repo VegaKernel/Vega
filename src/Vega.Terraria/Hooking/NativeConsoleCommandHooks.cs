@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using TerrariaRuntime;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -71,6 +72,7 @@ internal sealed class NativeConsoleCommandHooks : IDisposable
     {
         try
         {
+            using var language = VegaText.Use(localization, cultures.ServerCulture);
             var invocation = new CommandInvocation(
                 command.Name,
                 command.Arguments,
@@ -86,7 +88,7 @@ internal sealed class NativeConsoleCommandHooks : IDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"Vega console command '{command.Name}' failed: {ex}");
+            Console.Error.WriteLine(ServerText($"Vega console command '{command.Name}' failed: {ex}"));
         }
     }
 
@@ -104,7 +106,7 @@ internal sealed class NativeConsoleCommandHooks : IDisposable
 
         if (result.Status != CommandExecutionStatus.Success && !string.IsNullOrWhiteSpace(result.ErrorCode))
         {
-            Console.Error.WriteLine($"Vega command failed: {result.ErrorCode}");
+            Console.Error.WriteLine(localization.FormatError(result.ErrorCode, cultures.ServerCulture));
         }
     }
 

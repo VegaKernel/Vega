@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Vega.Contracts.Updates;
@@ -34,7 +35,7 @@ public sealed class GitHubReleaseUpdateChecker : IUpdateChecker, IDisposable
 		if (!document.RootElement.TryGetProperty("tag_name", out JsonElement tag) ||
 			string.IsNullOrWhiteSpace(tag.GetString()))
 		{
-			throw new InvalidDataException("The Vega release response did not contain a tag name.");
+			throw new InvalidDataException(GetText("The Vega release response did not contain a tag name."));
 		}
 	}
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.Contracts.Runtime;
 
 /// <summary>
@@ -12,8 +13,8 @@ public interface IServerControl
         CancellationToken cancellationToken = default);
 
     ValueTask ShutdownWithoutSaveAsync(string reason, CancellationToken cancellationToken = default) =>
-        ValueTask.FromException(new NotSupportedException("Shutdown without save is unavailable."));
+        ValueTask.FromException(new NotSupportedException(GetText("Shutdown without save is unavailable.")));
 
     ValueTask SetPasswordAsync(string password, CancellationToken cancellationToken = default) =>
-        ValueTask.FromException(new NotSupportedException("Runtime password changes are unavailable."));
+        ValueTask.FromException(new NotSupportedException(GetText("Runtime password changes are unavailable.")));
 }

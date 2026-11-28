@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Modules;
@@ -41,12 +42,12 @@ public sealed class SoftRestartCommand(
             ? null
             : arguments.ToHashSet(StringComparer.OrdinalIgnoreCase);
         logger?.Log(OperationsLogLevel.Warning, "soft-restart",
-            $"Soft restart requested by {invocation.Principal.Name}; target={(modules is null ? "all" : string.Join(',', modules))}.");
+            ServerText($"Soft restart requested by {invocation.Principal.Name}; target={(modules is null ? "all" : string.Join(',', modules))}."));
         SoftRestartResult result = await restart.RestartAsync(modules, cancellationToken).ConfigureAwait(false);
         logger?.Log(
             result.Status == SoftRestartStatus.Succeeded ? OperationsLogLevel.Information : OperationsLogLevel.Warning,
             "soft-restart",
-            $"Soft restart requested by {invocation.Principal.Name} completed with {result.Status}: {result.Message}");
+            ServerText($"Soft restart requested by {invocation.Principal.Name} completed with {result.Status}: {result.Message}"));
         bool success = result.Status is SoftRestartStatus.Succeeded or SoftRestartStatus.RolledBack;
         return success
             ? CommandExecutionResult.WithMessages(MessageDescriptor.Success("command.softrestart.completed").WithDefaultText(result.Message))

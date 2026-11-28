@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Text;
 using Vega.Contracts.Operations;
@@ -36,7 +37,7 @@ internal sealed partial class OperationsDashboardView
         foreach (var unknown in playersByWorld.Where(group => !knownWorlds.Contains(group.Key)))
         {
             var members = unknown;
-            rows.Add(new PlayerListRow($"◆ {unknown.Key} [UNKNOWN] · {members.Count()}p", null, null));
+            rows.Add(new PlayerListRow(GetText($"◆ {unknown.Key} [UNKNOWN] · {members.Count()}p"), null, null));
             rows.AddRange(members.Select(player => new PlayerListRow($"  {RenderPlayer(player)}", player, null)));
         }
 
@@ -45,20 +46,20 @@ internal sealed partial class OperationsDashboardView
 
     private static string RenderWorldHeader(WorldContextSnapshot context, int playerCount, double localTps)
     {
-        string kind = context.Kind == WorldContextKind.Primary ? "PRIMARY" : "SANDBOX";
+        string kind = context.Kind == WorldContextKind.Primary ? GetText("PRIMARY") : GetText("SANDBOX");
         string ttl = context.Kind == WorldContextKind.Sandbox && context.TimeToLiveRemaining > TimeSpan.Zero
-            ? $" · ttl {FormatDuration(context.TimeToLiveRemaining)}"
+            ? GetText($" · ttl {FormatDuration(context.TimeToLiveRemaining)}")
             : string.Empty;
         string tps = playerCount == 0 ? "—" : $"{context.Sandbox?.TicksPerSecond ?? localTps:F1}";
         string backend = context.Sandbox is { } sandbox
-            ? $" · {sandbox.State} · :{sandbox.Descriptor.ListenerPort} · {tps} TPS · {sandbox.Resources.WorkingSetBytes / 1024 / 1024} MiB"
-            : context.Kind == WorldContextKind.Primary ? $" · {tps} TPS" : string.Empty;
+            ? GetText($" · {sandbox.State} · :{sandbox.Descriptor.ListenerPort} · {tps} TPS · {sandbox.Resources.WorkingSetBytes / 1024 / 1024} MiB")
+            : context.Kind == WorldContextKind.Primary ? GetText($" · {tps} TPS") : string.Empty;
         return $"{context.DisplayName} [{kind}] · {playerCount}p · {context.SimulationState}{backend}{ttl}";
     }
 
     private static string RenderRegion(RegionSnapshot region)
     {
-        string owner = region.Owner ?? "none";
+        string owner = region.Owner ?? GetText("none");
         string access = $"m{region.Members.Count}/g{region.Groups.Count}/f{region.Flags.Count}";
         return $"{region.WorldId} · {region.Name} · ({region.X},{region.Y}) {region.Width}x{region.Height} · p{region.Priority} · {owner} · {access} · r{region.Revision}";
     }
@@ -67,20 +68,20 @@ internal sealed partial class OperationsDashboardView
     {
         ServerDashboardSnapshot server = snapshot.Server;
         string tps = server.OnlinePlayers == 0 ? "—"
-            : FormattableString.Invariant($"{server.TickRate.Current:F1} · avg {server.TickRate.AverageOneMinute:F1}");
+            : GetText($"{server.TickRate.Current:F1} · avg {server.TickRate.AverageOneMinute:F1}");
         var text = new StringBuilder()
             .Append(server.ServerName).Append(' ').Append(server.Version).AppendLine()
-            .Append(server.WorldName ?? "not loaded").Append(" · :").Append(server.ListenerPort).AppendLine()
+            .Append(server.WorldName ?? GetText("not loaded")).Append(" · :").Append(server.ListenerPort).AppendLine()
             .Append("P ").Append(server.OnlinePlayers).Append('/').Append(server.MaximumPlayers)
-            .Append(" · up ").Append(FormatDuration(server.Uptime)).AppendLine()
+            .Append(GetText(" · up ")).Append(FormatDuration(server.Uptime)).AppendLine()
             .Append("TPS ").AppendLine(tps)
-            .Append("Interval p50/95/99 ")
+            .Append(GetText("Interval p50/95/99 "))
             .Append(server.TickRate.TickDurationP50Milliseconds.ToString("F1", CultureInfo.InvariantCulture)).Append('/')
             .Append(server.TickRate.TickDurationP95Milliseconds.ToString("F1", CultureInfo.InvariantCulture)).Append('/')
             .Append(server.TickRate.TickDurationP99Milliseconds.ToString("F1", CultureInfo.InvariantCulture)).Append(" ms");
 
         if (server.TickRate.GameThreadCpuPercent is double threadCpu)
-            text.AppendLine().Append("Game CPU ").Append(threadCpu.ToString("F1", CultureInfo.InvariantCulture)).Append('%');
+            text.AppendLine().Append(GetText("Game CPU ")).Append(threadCpu.ToString("F1", CultureInfo.InvariantCulture)).Append('%');
 
         if (server.Warnings.Count > 0)
         {
@@ -90,24 +91,24 @@ internal sealed partial class OperationsDashboardView
         if (snapshot.Scenes.Count > 0 || snapshot.VisibilityLayers.Count > 0)
         {
             text.AppendLine()
-                .Append("Scenes ").Append(snapshot.Scenes.Count)
-                .Append(" · overlays ").Append(snapshot.Scenes.Sum(static scene => scene.Overlays.Count))
-                .Append(" · conflicts ").Append(snapshot.Scenes.Sum(static scene => scene.ConflictCount))
-                .Append(" · visibility ").Append(snapshot.VisibilityLayers.Count);
+                .Append(GetText("Scenes ")).Append(snapshot.Scenes.Count)
+                .Append(GetText(" · overlays ")).Append(snapshot.Scenes.Sum(static scene => scene.Overlays.Count))
+                .Append(GetText(" · conflicts ")).Append(snapshot.Scenes.Sum(static scene => scene.ConflictCount))
+                .Append(GetText(" · visibility ")).Append(snapshot.VisibilityLayers.Count);
         }
 
         text.AppendLine()
-            .Append("Backup ").Append(snapshot.Backup.State)
-            .Append(" · ").Append(snapshot.Backup.CompletedAt?.ToString("u") ?? "never");
+            .Append(GetText("Backup ")).Append(GetText(snapshot.Backup.State.ToString()))
+            .Append(" · ").Append(snapshot.Backup.CompletedAt?.ToString("u") ?? GetText("never"));
 
         return text.ToString();
     }
 
     private static string RenderNetwork(OperationsMetricSample sample, int width)
     {
-        string inbound = $"IN {sample.InboundPacketsPerSecond:F0} p/s";
-        string outbound = $"OUT {sample.OutboundPacketsPerSecond:F0} p/s";
-        string rates = $"{inbound} {sample.InboundKiBPerSecond:F1} KiB/s  {outbound} {sample.OutboundKiBPerSecond:F1} KiB/s";
+        string inbound = GetText($"IN {sample.InboundPacketsPerSecond:F0} p/s");
+        string outbound = GetText($"OUT {sample.OutboundPacketsPerSecond:F0} p/s");
+        string rates = GetText($"{inbound} {sample.InboundKiBPerSecond:F1} KiB/s  {outbound} {sample.OutboundKiBPerSecond:F1} KiB/s");
         return rates.Length <= width ? rates : $"{inbound}  {outbound}";
     }
 

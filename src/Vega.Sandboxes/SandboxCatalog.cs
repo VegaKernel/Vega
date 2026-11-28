@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Vega.Contracts.Sandboxes;
@@ -66,7 +67,7 @@ internal sealed class SandboxCatalog
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException($"Sandbox catalog '{path}' is invalid: {ex.Message}", ex);
+            throw new InvalidDataException(GetText($"Sandbox catalog '{path}' is invalid: {ex.Message}"), ex);
         }
     }
 
@@ -172,7 +173,7 @@ internal sealed class SandboxMaterializer(
     {
         if (descriptor.Persistence == SandboxPersistenceMode.External)
         {
-            throw new InvalidOperationException("Externally managed worlds cannot be reset by Vega.");
+            throw new InvalidOperationException(GetText("Externally managed worlds cannot be reset by Vega."));
         }
 
         string source = ValidateSource(sourcePath);
@@ -207,7 +208,7 @@ internal sealed class SandboxMaterializer(
         if (sourceInfo.Length > maximumBytes)
         {
             throw new InvalidDataException(
-                $"World image is {sourceInfo.Length} bytes and exceeds the {maximumBytes}-byte sandbox limit.");
+                GetText($"World image is {sourceInfo.Length} bytes and exceeds the {maximumBytes}-byte sandbox limit."));
         }
 
         string targetRoot = Path.GetPathRoot(Path.GetFullPath(target))!;
@@ -216,7 +217,7 @@ internal sealed class SandboxMaterializer(
         if (freeSpace < requiredFreeSpace)
         {
             throw new IOException(
-                $"Insufficient free space to stage sandbox world; {requiredFreeSpace} bytes are required.");
+                GetText($"Insufficient free space to stage sandbox world; {requiredFreeSpace} bytes are required."));
         }
 
         string directory = Path.GetDirectoryName(target)!;
@@ -256,7 +257,7 @@ internal sealed class SandboxMaterializer(
         string prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
         if (!resolved.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("Sandbox instance path escapes the managed instance root.");
+            throw new InvalidOperationException(GetText("Sandbox instance path escapes the managed instance root."));
         }
 
         return resolved;
@@ -267,7 +268,7 @@ internal sealed class SandboxMaterializer(
         string resolved = Path.GetFullPath(path);
         if (!File.Exists(resolved) || !string.Equals(Path.GetExtension(resolved), ".wld", StringComparison.OrdinalIgnoreCase))
         {
-            throw new FileNotFoundException("Sandbox source must be an existing .wld file.", resolved);
+            throw new FileNotFoundException(GetText("Sandbox source must be an existing .wld file."), resolved);
         }
 
         return resolved;
@@ -285,7 +286,7 @@ internal sealed class SandboxMaterializer(
         if (worldId == WorldId.Primary || string.IsNullOrWhiteSpace(worldId.Value) || worldId.Value.Length > 64 ||
             worldId.Value.Any(static value => !char.IsAsciiLetterOrDigit(value) && value is not '-' and not '_'))
         {
-            throw new ArgumentException("Sandbox WorldId must contain 1-64 ASCII letters, digits, '-' or '_' and cannot be 'primary'.");
+            throw new ArgumentException(GetText("Sandbox WorldId must contain 1-64 ASCII letters, digits, '-' or '_' and cannot be 'primary'."));
         }
     }
 }

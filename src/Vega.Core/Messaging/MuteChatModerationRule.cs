@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Moderation;
@@ -26,6 +27,6 @@ public sealed class MuteChatModerationRule(
         return mute is null
             ? ChatModerationDecision.Allow
             : ChatModerationDecision.Reject(
-                $"You are muted until {mute.ExpiresAt:u}. Reason: {mute.Reason}");
+                GetText($"You are muted until {mute.ExpiresAt:u}. Reason: {mute.Reason}"));
     }
 }

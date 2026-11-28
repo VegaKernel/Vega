@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 using System.Globalization;
 using Vega.Contracts.Accounts;
@@ -63,7 +64,7 @@ internal sealed class RelationalPlaytimeStore(
         {
             if (checkpoint.AuthenticationId == Guid.Empty || checkpoint.SessionId.Value == Guid.Empty || checkpoint.AccountId.Value <= 0 ||
                 checkpoint.Elapsed < TimeSpan.Zero || string.IsNullOrWhiteSpace(checkpoint.WorldId.Value) || checkpoint.WorldId.Value.Length > 255)
-                throw new ArgumentException("Invalid gameplay checkpoint.", nameof(checkpoints));
+                throw new ArgumentException(GetText("Invalid gameplay checkpoint."), nameof(checkpoints));
             command.Parameters.Clear();
             command.AddParameter("@id", checkpoint.AuthenticationId.ToString("N"));
             command.AddParameter("@account", checkpoint.AccountId.Value);
@@ -82,7 +83,7 @@ internal sealed class RelationalPlaytimeStore(
     {
         ensureReady();
         if (account.Value <= 0 || string.IsNullOrWhiteSpace(world.Value) || world.Value.Length > 255)
-            throw new ArgumentException("Invalid playtime scope.");
+            throw new ArgumentException(GetText("Invalid playtime scope."));
         await using DbConnection connection = await open(cancellationToken).ConfigureAwait(false);
         await using DbCommand command = connection.CreateCommand();
         command.CommandText = """

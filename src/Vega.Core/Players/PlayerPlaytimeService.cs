@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
@@ -112,7 +113,7 @@ public sealed class PlayerPlaytimeService : IPlayerPlaytimeSessionReader, IDispo
                 return true;
             }
         }, out _);
-        if (warned) logger.Log(OperationsLogLevel.Warning, "playtime", "Checkpoint backlog exhausted; new tenures cannot be tracked until persistence recovers.");
+        if (warned) logger.Log(OperationsLogLevel.Warning, "playtime", ServerText("Checkpoint backlog exhausted; new tenures cannot be tracked until persistence recovers."));
     }
 
     private void OnAuthenticationEnded(PlayerAuthenticationEnded ended)
@@ -195,7 +196,7 @@ public sealed class PlayerPlaytimeService : IPlayerPlaytimeSessionReader, IDispo
             {
                 try { await FlushOnceAsync(token).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                catch (Exception) { logger.Log(OperationsLogLevel.Warning, "playtime", "Gameplay time checkpoint failed; retained for retry."); }
+                catch (Exception) { logger.Log(OperationsLogLevel.Warning, "playtime", ServerText("Gameplay time checkpoint failed; retained for retry.")); }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -232,7 +233,7 @@ public sealed class PlayerPlaytimeService : IPlayerPlaytimeSessionReader, IDispo
                 finally { shutdown.Dispose(); }
             }).WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
         }
-        catch (Exception) { logger.Log(OperationsLogLevel.Warning, "playtime", "Final gameplay time checkpoint did not complete before shutdown."); }
+        catch (Exception) { logger.Log(OperationsLogLevel.Warning, "playtime", ServerText("Final gameplay time checkpoint did not complete before shutdown.")); }
     }
 
     private sealed record ActiveTenure(PlayerAccountBinding Binding, DateTimeOffset StartedAt, long StartTimestamp);

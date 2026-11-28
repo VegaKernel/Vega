@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.Terraria.Worlds;
 
 public sealed record WorldImageOptions(
@@ -41,7 +42,7 @@ public static class WorldImageOptionsParser
         if (directImageRequested && explicitlyEnabled is false)
         {
             throw new ArgumentException(
-                "A .vworld file cannot be selected while --vega-world-image=off is set.");
+                GetText("A .vworld file cannot be selected while --vega-world-image=off is set."));
         }
 
         return new WorldImageOptions(

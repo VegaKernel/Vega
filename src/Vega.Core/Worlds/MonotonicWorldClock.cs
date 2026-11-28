@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Worlds;
@@ -45,7 +46,7 @@ public static class WorldClockOptionsStore
             logger.Log(
                 OperationsLogLevel.Warning,
                 "world-clock",
-                $"World-clock configuration '{Path.GetFullPath(path)}' is invalid; synchronization remains disabled.",
+                ServerText($"World-clock configuration '{Path.GetFullPath(path)}' is invalid; synchronization remains disabled."),
                 ex);
             return WorldClockOptions.Default;
         }
@@ -137,7 +138,7 @@ public sealed class MonotonicWorldClock : IWorldClockController
         double limit = value.IsDaytime ? DayTicks : NightTicks;
         if (!double.IsFinite(value.TimeTicks) || value.TimeTicks < 0 || value.TimeTicks > limit)
         {
-            throw new ArgumentOutOfRangeException(nameof(value), $"World time must be between 0 and {limit} ticks.");
+            throw new ArgumentOutOfRangeException(nameof(value), GetText($"World time must be between 0 and {limit} ticks."));
         }
     }
 

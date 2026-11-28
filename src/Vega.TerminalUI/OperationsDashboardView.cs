@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
@@ -12,13 +13,13 @@ internal sealed partial class OperationsDashboardView
 {
     internal OperatorDesktop Desktop { get; }
     internal readonly PromptEditor CommandLine = new() { MaxHeight = 1 };
-    internal readonly TextBlock Feedback = new("Ready. F1 shows keyboard help.");
+    internal readonly TextBlock Feedback = new(GetText("Ready. F1 shows keyboard help."));
     private readonly TextBlock overview = new(), rates = new();
     private readonly ListBox<string> players = new(), modules = new(), regions = new(), moderation = new();
     private readonly LogControl logs = new() { MaxCapacity = OperationsDashboardViewModel.ConsoleHistory }, chat = new() { MaxCapacity = 200 };
     private readonly NetworkTrafficChartView traffic = new();
-    private readonly CyclingSelect<string> logMode = new(["Logs OFF", "Logs ALL", "Logs TRACE+", "Logs DEBUG+", "Logs INFO+", "Logs WARN+", "Logs ERROR+", "Logs CRITICAL+"], 1);
-    private readonly CyclingSelect<string> chatMode = new(["Chat ON", "Chat OFF"], 0);
+    private readonly CyclingSelect<string> logMode = new([GetText("Logs OFF"), GetText("Logs ALL"), GetText("Logs TRACE+"), GetText("Logs DEBUG+"), GetText("Logs INFO+"), GetText("Logs WARN+"), GetText("Logs ERROR+"), GetText("Logs CRITICAL+")], 1);
+    private readonly CyclingSelect<string> chatMode = new([GetText("Chat ON"), GetText("Chat OFF")], 0);
     private readonly OperationsMetricHistory history;
     private readonly State<IReadOnlyList<OperationsMetricSample>> graphSamples = new(Array.Empty<OperationsMetricSample>());
     private readonly HashSet<WorldId> collapsedWorlds = [];
@@ -35,18 +36,18 @@ internal sealed partial class OperationsDashboardView
     {
         Desktop = new(layout);
         history = new(layout.HistorySamples);
-        addSandbox = new Button("+ Sandbox").Click(() => SandboxCreateRequested?.Invoke());
-        Desktop.Add("overview", "Server", new ScrollViewer(overview));
-        Desktop.Add("performance", "TPS / CPU", Chart("TPS", s => s.TicksPerSecond, "CPU %", s => s.CpuPercent));
-        Desktop.Add("memory", "Memory", Chart("Working set MiB", s => s.WorkingSetMiB, "GC heap MiB", s => s.GcHeapMiB));
-        Desktop.Add("network", "Network", new DockLayout(rates, traffic.View, null));
+        addSandbox = new Button(GetText("+ Sandbox")).Click(() => SandboxCreateRequested?.Invoke());
+        Desktop.Add("overview", GetText("Server"), new ScrollViewer(overview));
+        Desktop.Add("performance", GetText("TPS / CPU"), Chart("TPS", s => s.TicksPerSecond, GetText("CPU %"), s => s.CpuPercent));
+        Desktop.Add("memory", GetText("Memory"), Chart(GetText("Working set MiB"), s => s.WorkingSetMiB, GetText("GC heap MiB"), s => s.GcHeapMiB));
+        Desktop.Add("network", GetText("Network"), new DockLayout(rates, traffic.View, null));
         var roster = new ScrollViewer(players);
-        Desktop.Add("players", "Worlds / Players", new DockLayout(addSandbox, roster, null));
-        Desktop.Add("modules", "Modules", new ScrollViewer(modules));
-        Desktop.Add("regions", "Regions", new ScrollViewer(regions));
-        Desktop.Add("moderation", "Moderation", new ScrollViewer(moderation));
-        Desktop.Add("chat", "Chat", chat);
-        Desktop.Add("logs", "Console", new DockLayout(new HStack(logMode, chatMode), logs,
+        Desktop.Add("players", GetText("Worlds / Players"), new DockLayout(addSandbox, roster, null));
+        Desktop.Add("modules", GetText("Modules"), new ScrollViewer(modules));
+        Desktop.Add("regions", GetText("Regions"), new ScrollViewer(regions));
+        Desktop.Add("moderation", GetText("Moderation"), new ScrollViewer(moderation));
+        Desktop.Add("chat", GetText("Chat"), chat);
+        Desktop.Add("logs", GetText("Console"), new DockLayout(new HStack(logMode, chatMode), logs,
             new VStack(Feedback, CommandLine)));
         CommandLine.Accepted((_, e) =>
         {
@@ -72,7 +73,7 @@ internal sealed partial class OperationsDashboardView
             if ((uint)index >= (uint)latest.Modules.Count) return;
             modules.SelectedIndex = index;
             var module = latest.Modules[index];
-            MenuItem Action(string verb) => new MenuItem(verb, () => CommandRequested?.Invoke($"plugin {verb.ToLowerInvariant()} {QuoteArgument(module.Name)}"))
+            MenuItem Action(string verb) => new MenuItem(GetText(verb), () => CommandRequested?.Invoke($"plugin {verb.ToLowerInvariant()} {QuoteArgument(module.Name)}"))
                 { IsEnabled = module.IsHotReloadable };
             ContextMenuService.Show(modules, [Action("Reload"), Action("Unload")], e.UiX, e.UiY);
             e.Handled = true;
@@ -143,11 +144,11 @@ internal sealed partial class OperationsDashboardView
         MenuItem[] items;
         if (row.Context?.Sandbox is { } sandbox)
             items = new[] { "Status", "Start", "Stop", "Restart" }.Select(verb =>
-                new MenuItem(verb, () => CommandRequested?.Invoke($"sandbox {verb.ToLowerInvariant()} {sandbox.Descriptor.WorldId.Value}"))).ToArray();
+                new MenuItem(GetText(verb), () => CommandRequested?.Invoke($"sandbox {verb.ToLowerInvariant()} {sandbox.Descriptor.WorldId.Value}"))).ToArray();
         else if (row.Player is { } player)
-            items = [new MenuItem("Kick", () => ModerationRequested?.Invoke(player, false)),
-                new MenuItem("Ban", () => ModerationRequested?.Invoke(player, true)),
-                new MenuItem("Details", () => PlayerDetailsRequested?.Invoke(player))];
+            items = [new MenuItem(GetText("Kick"), () => ModerationRequested?.Invoke(player, false)),
+                new MenuItem(GetText("Ban"), () => ModerationRequested?.Invoke(player, true)),
+                new MenuItem(GetText("Details"), () => PlayerDetailsRequested?.Invoke(player))];
         else return;
         e.Handled = true;
         ContextMenuService.Show(players, items, e.UiX, e.UiY);
@@ -169,7 +170,7 @@ internal sealed partial class OperationsDashboardView
         if (target is null || target == source.WorldId) return;
         e.Handled = true;
         if (!latest.CanMovePlayersBetweenWorlds || latest.WorldContexts.FirstOrDefault(w => w.Id == target)?.SimulationState == WorldContextSimulationState.Stopped)
-            Feedback.Text = $"Start sandbox '{target}' before transferring a player.";
+            Feedback.Text = GetText($"Start sandbox '{target}' before transferring a player.");
         else PlayerMoveRequested?.Invoke(source, target.Value);
     }
 
@@ -197,11 +198,11 @@ internal sealed partial class OperationsDashboardView
         if (Desktop.Visible("performance") || Desktop.Visible("memory")) graphSamples.Value = history.Samples;
         if (Desktop.Visible("players")) UpdatePlayers(snapshot);
         if (Desktop.Visible("modules")) UpdateRows(modules, snapshot.Modules.Select(m =>
-            $"{StateGlyph(m.State)} {m.Name} {m.Version} {m.StartupDuration.TotalMilliseconds:F0}ms{(m.FaultCount > 0 ? $" faults={m.FaultCount} last={m.LastFaultOperation}: {m.LastFaultSummary}" : "")}{FormatFailure(m.Failure)}"));
+            $"{StateGlyph(m.State)} {m.Name} {m.Version} {m.StartupDuration.TotalMilliseconds:F0}ms{(m.FaultCount > 0 ? GetText($" faults={m.FaultCount} last={m.LastFaultOperation}: {m.LastFaultSummary}") : "")}{FormatFailure(m.Failure)}"));
         if (Desktop.Visible("regions")) UpdateRows(regions, snapshot.Regions.Select(RenderRegion));
         if (Desktop.Visible("moderation")) UpdateRows(moderation, snapshot.Bans.Select(b =>
-            $"BAN · {b.Id} · {b.Subject.Kind}:{b.Subject.Value} · {b.ExpiresAt?.ToString("u") ?? "never"} · {b.Reason}")
-            .Concat(snapshot.Mutes.Select(m => $"MUTE · {m.Id} · {m.SubjectKind}:{m.SubjectValue} · {m.ExpiresAt:u} · {m.Reason}")));
+            GetText($"BAN · {b.Id} · {b.Subject.Kind}:{b.Subject.Value} · {b.ExpiresAt?.ToString("u") ?? GetText("never")} · {b.Reason}"))
+            .Concat(snapshot.Mutes.Select(m => GetText($"MUTE · {m.Id} · {m.SubjectKind}:{m.SubjectValue} · {m.ExpiresAt:u} · {m.Reason}"))));
         applyingFilter = true;
         if (logMode.SelectedIndex > 0) logMode.SelectedIndex = filter.MinimumLevel is { } level ? (int)level + 2 : 1;
         applyingFilter = false;
@@ -270,12 +271,12 @@ internal sealed partial class OperationsDashboardView
                 break;
             case ":show": case ":hide":
                 bool show = parts[0] == ":show";
-                message = Desktop.SetVisible(name ?? "", show) ? $"Window {name}: {(show ? "visible" : "hidden")}." : $"Unknown window '{name}'. Use :windows.";
+                message = Desktop.SetVisible(name ?? "", show) ? GetText($"Window {name}: {(show ? "visible" : "hidden")}.") : GetText($"Unknown window '{name}'. Use :windows.");
                 break;
             case ":layout" when name is "save" or "reset":
                 if (name == "reset") Desktop.Reset();
                 saveRequested = true;
-                message = "Window layout saved.";
+                message = GetText("Window layout saved.");
                 break;
             default: message = ""; return false;
         }

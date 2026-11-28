@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net;
 using System.Net.Sockets;
 using Vega.Contracts.Bans;
@@ -28,7 +29,7 @@ public sealed class GlobalBanService(
         string value = subject.Value.Trim();
         if (value.Length == 0)
         {
-            error = "The ban subject is empty.";
+            error = GetText("The ban subject is empty.");
             return false;
         }
 
@@ -41,7 +42,7 @@ public sealed class GlobalBanService(
             case GlobalBanSubjectKind.Uuid:
                 if (!TryNormalizeUuid(subject.Value, out string? uuid))
                 {
-                    error = "The UUID ban subject must be a non-empty Terraria client token of at most 128 characters.";
+                    error = GetText("The UUID ban subject must be a non-empty Terraria client token of at most 128 characters.");
                     return false;
                 }
 
@@ -50,7 +51,7 @@ public sealed class GlobalBanService(
             case GlobalBanSubjectKind.IpAddress:
                 if (!IPAddress.TryParse(value, out IPAddress? address))
                 {
-                    error = "The IP ban subject is not a valid IPv4 or IPv6 address.";
+                    error = GetText("The IP ban subject is not a valid IPv4 or IPv6 address.");
                     return false;
                 }
 
@@ -59,14 +60,14 @@ public sealed class GlobalBanService(
             case GlobalBanSubjectKind.Network:
                 if (!TryParseNetwork(value, out IPAddress? network, out int prefixLength))
                 {
-                    error = "The network ban subject is not valid CIDR notation.";
+                    error = GetText("The network ban subject is not valid CIDR notation.");
                     return false;
                 }
 
                 normalized = subject with { Value = $"{network}/{prefixLength}" };
                 return true;
             default:
-                error = $"Unsupported ban subject kind '{subject.Kind}'.";
+                error = GetText($"Unsupported ban subject kind '{subject.Kind}'.");
                 return false;
         }
     }

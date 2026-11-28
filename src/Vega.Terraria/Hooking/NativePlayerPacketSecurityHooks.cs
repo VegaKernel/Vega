@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using TerrariaRuntime;
@@ -115,7 +116,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
             logger.Log(
                 OperationsLogLevel.Error,
                 "connection-metadata",
-                $"Connection metadata parsing failed for packet {args.PacketId}, slot {slot}; packet rejected.",
+                ServerText($"Connection metadata parsing failed for packet {args.PacketId}, slot {slot}; packet rejected."),
                 ex);
             RecordRejection(
                 args,
@@ -163,14 +164,14 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         {
             if (preWorldInventory)
             {
-                logger.Log(OperationsLogLevel.Error, "packet-security", "Initial character synchronization could not be validated.", ex);
+                logger.Log(OperationsLogLevel.Error, "packet-security", ServerText("Initial character synchronization could not be validated."), ex);
                 RecordRejection(args, slot, PacketProcessingDecision.Reject("packet.inventory.validation_failed"));
                 return;
             }
             if (PacketPipelineClassification.Get(args.PacketId).Family is PacketFamily.WorldInteraction or PacketFamily.Chest or PacketFamily.TileEntity)
             {
                 RecordRejection(args, slot, PacketProcessingDecision.Reject("packet.world.validation_failed"));
-                logger.Log(OperationsLogLevel.Error, "packet-security", $"World interaction {args.PacketId} could not be validated.", ex);
+                logger.Log(OperationsLogLevel.Error, "packet-security", ServerText($"World interaction {args.PacketId} could not be validated."), ex);
                 return;
             }
             // Packet policy is an additional Vega guard, not the Terraria connection state machine.
@@ -178,7 +179,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
             logger.Log(
                 OperationsLogLevel.Error,
                 "packet-security",
-                $"Inbound packet security failed for packet {args.PacketId}, slot {slot}, state {connectionState}; vanilla processing continues.",
+                ServerText($"Inbound packet security failed for packet {args.PacketId}, slot {slot}, state {connectionState}; vanilla processing continues."),
                 ex);
         }
     }
@@ -209,7 +210,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
                 ? OperationsLogLevel.Warning
                 : OperationsLogLevel.Debug,
             "packet-security",
-            $"Inbound packet {args.PacketId} from slot {slot}: {decision.Kind} ({decision.Reason ?? "no-reason"}).");
+            ServerText($"Inbound packet {args.PacketId} from slot {slot}: {decision.Kind} ({decision.Reason ?? "no-reason"})."));
         if (ShouldTerminateConnection(connectionState, decision.Kind))
         {
             TerminateConnection(slot, decision.Reason);
@@ -235,22 +236,22 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
                 slot,
                 global::Terraria.Localization.NetworkText.FromLiteral(reason switch
                 {
-                    "admission.whitelist" => "This server requires a whitelisted IP address.",
-                    "admission.whitelist_unavailable" => "The shared whitelist is temporarily unavailable. Contact the server operator.",
-                    _ => "Invalid connection handshake."
+                    "admission.whitelist" => GetText("This server requires a whitelisted IP address."),
+                    "admission.whitelist_unavailable" => GetText("The shared whitelist is temporarily unavailable. Contact the server operator."),
+                    _ => GetText("Invalid connection handshake.")
                 }));
             logger.Log(
                 OperationsLogLevel.Debug,
                 "packet-security",
-                $"Rejected pre-login connection from slot {slot} ({reason ?? "no-reason"}).");
+                ServerText($"Rejected pre-login connection from slot {slot} ({reason ?? "no-reason"})."));
         }
         catch (Exception ex)
         {
-            client.RequestTermination("Rejected connection handshake");
+            client.RequestTermination(GetText("Rejected connection handshake"));
             logger.Log(
                 OperationsLogLevel.Warning,
                 "packet-security",
-                $"Failed to send disconnect packet to rejected pre-login slot {slot}; connection marked for termination.",
+                ServerText($"Failed to send disconnect packet to rejected pre-login slot {slot}; connection marked for termination."),
                 ex);
         }
     }

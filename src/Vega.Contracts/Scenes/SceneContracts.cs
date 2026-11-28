@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Buffers;
 using System.Collections.Frozen;
 using Vega.Contracts.Players;
@@ -79,7 +80,7 @@ public sealed record SceneTileArea
     {
         if (width <= 0 || height <= 0 || tiles.Count != checked(width * height))
         {
-            throw new ArgumentException("Tile area dimensions must match its tile count.", nameof(tiles));
+            throw new ArgumentException(GetText("Tile area dimensions must match its tile count."), nameof(tiles));
         }
 
         Width = width;
@@ -96,7 +97,7 @@ public sealed record SceneTileArea
 
     public static SceneTileArea Fill(int width, int height, SceneTile tile)
     {
-        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), "Tile area dimensions must be positive.");
+        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), GetText("Tile area dimensions must be positive."));
         var tiles = new SceneTile[checked(width * height)];
         Array.Fill(tiles, tile);
         return new SceneTileArea(width, height, tiles);
@@ -106,7 +107,7 @@ public sealed record SceneTileArea
     public static SceneTileArea Create<TState>(int width, int height, TState state, SpanAction<SceneTile, TState> populate)
     {
         ArgumentNullException.ThrowIfNull(populate);
-        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), "Tile area dimensions must be positive.");
+        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), GetText("Tile area dimensions must be positive."));
         var tiles = new SceneTile[checked(width * height)];
         populate(tiles, state);
         return new SceneTileArea(width, height, tiles);
@@ -144,7 +145,7 @@ public sealed record SceneObserverScope(bool IsGlobal, IReadOnlySet<PlayerId> Pl
         foreach (var observer in observers)
         {
             if (selected.TryGetValue(observer.Player, out var previous) && previous != observer.Session)
-                throw new ArgumentException("Conflicting sessions for one player slot.", nameof(observers));
+                throw new ArgumentException(GetText("Conflicting sessions for one player slot."), nameof(observers));
             selected[observer.Player] = observer.Session;
         }
         var sessions = selected.ToFrozenDictionary();
@@ -157,7 +158,7 @@ public sealed record SceneObserverScope(bool IsGlobal, IReadOnlySet<PlayerId> Pl
 public readonly record struct SceneSessionObserver(PlayerId Player, PlayerSessionId Session)
 {
     public static SceneSessionObserver From(PlayerSnapshot player) => new(player.Id,
-        player.SessionId ?? throw new ArgumentException("The player has no active session.", nameof(player)));
+        player.SessionId ?? throw new ArgumentException(GetText("The player has no active session."), nameof(player)));
     public static SceneSessionObserver From(PlayerSessionOpened opened) => new(opened.PlayerId, opened.SessionId);
 }
 
@@ -270,8 +271,8 @@ public interface ISceneLease : IDisposable
     bool UpdateOverlay(OverlayId overlayId, SceneOverlayDefinition definition);
 
     bool RemoveOverlay(OverlayId overlayId);
-    bool BringToFront(OverlayId overlayId) => throw new NotSupportedException("Overlay ordering is unavailable.");
-    bool Redraw(OverlayId overlayId) => throw new NotSupportedException("Overlay redraw is unavailable.");
+    bool BringToFront(OverlayId overlayId) => throw new NotSupportedException(GetText("Overlay ordering is unavailable."));
+    bool Redraw(OverlayId overlayId) => throw new NotSupportedException(GetText("Overlay redraw is unavailable."));
 }
 
 public interface ISceneRuntime
@@ -377,11 +378,11 @@ public interface IVisibilityLayerLease : IDisposable
 
     bool Remove(SceneEntity entity);
     void SetSessionObservers(IEnumerable<SceneSessionObserver> observers) =>
-        throw new NotSupportedException("Session-bound visibility is unavailable.");
+        throw new NotSupportedException(GetText("Session-bound visibility is unavailable."));
     bool AssignPlayerSession(SceneSessionObserver observer) =>
-        throw new NotSupportedException("Session-bound visibility is unavailable.");
+        throw new NotSupportedException(GetText("Session-bound visibility is unavailable."));
     bool RemovePlayerSession(SceneSessionObserver observer) =>
-        throw new NotSupportedException("Session-bound visibility is unavailable.");
+        throw new NotSupportedException(GetText("Session-bound visibility is unavailable."));
 }
 
 public interface ISceneVisibilityRuntime
@@ -395,7 +396,7 @@ public interface ISceneVisibilityRuntime
         IEnumerable<PlayerId> observers);
     IVisibilityLayerLease CreateSessionLayer(WorldId worldId, string name, string owner,
         IEnumerable<SceneSessionObserver> observers) =>
-        throw new NotSupportedException("Session-bound visibility is unavailable.");
+        throw new NotSupportedException(GetText("Session-bound visibility is unavailable."));
 
     bool CanObserve(WorldId worldId, PlayerId observer, SceneEntity entity);
 

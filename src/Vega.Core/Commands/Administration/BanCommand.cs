@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Bans;
@@ -72,7 +73,7 @@ public sealed class BanCommand(
         {
             string text = action switch
             {
-                "identifiers" => "Ban subject types: name, account, uuid, ip, cidr.",
+                "identifiers" => GetText("Ban subject types: name, account, uuid, ip, cidr."),
                 "examples" => "ban add name ExamplePlayer 2h reason | ban list | ban del <id>",
                 _ => Descriptor.Syntax
             };
@@ -128,7 +129,7 @@ public sealed class BanCommand(
         }
 
         PlayerOperationResult kick = await playerOperations
-            .KickAsync(target, $"Banned: {reason}", cancellationToken)
+            .KickAsync(target, GetText($"Banned: {reason}"), cancellationToken)
             .ConfigureAwait(false);
         if (!kick.IsSuccess)
         {
@@ -206,7 +207,7 @@ public sealed class BanCommand(
                 if (await bans.CreateAsync(new(id, normalized, args[2], invocation.Principal.Name, now, duration is { } d ? now.Add(d) : null, 1), token).ConfigureAwait(false)) tickets.Add($"{normalized.Kind}: {id.Value}");
             }
             if (tickets.Count == 0) return Failure("command.ban.persist-failed", "Unable to persist ban.");
-            if (targets.Count == 1) await playerOperations.KickAsync(targets[0], $"Banned: {args[2]}", token).ConfigureAwait(false);
+            if (targets.Count == 1) await playerOperations.KickAsync(targets[0], GetText($"Banned: {args[2]}"), token).ConfigureAwait(false);
             return CommandExecutionResult.WithMessages(MessageDescriptor.Success("command.bt.add", args[1], string.Join(", ", tickets)).WithDefaultText("Player {0} is banned by ticket's: {1}"));
         }
         return BanToolsUsage();
@@ -257,7 +258,7 @@ public sealed class BanCommand(
 
         string reason = invocation.Arguments.Count > 4
             ? string.Join(" ", invocation.Arguments.Skip(4))
-            : "No reason supplied.";
+            : GetText("No reason supplied.");
         DateTimeOffset now = time.GetUtcNow();
         var created = new GlobalBanCreated(
             GlobalBanId.New(),
@@ -416,7 +417,7 @@ public sealed class BanCommand(
     }
 
     private static string FormatExpiry(DateTimeOffset? expiresAt) =>
-        expiresAt?.ToString("u", global::System.Globalization.CultureInfo.InvariantCulture) ?? "never";
+        expiresAt?.ToString("u", global::System.Globalization.CultureInfo.InvariantCulture) ?? GetText("never");
 
     private IReadOnlyList<PlayerSnapshot> FindPlayers(string rawSearch, WorldId worldId)
     {

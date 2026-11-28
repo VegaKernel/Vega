@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 
@@ -60,18 +61,18 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
             return ValueTask.FromResult(CreateFailure(
                 CommandExecutionStatus.Failed,
                 "command.not_found",
-                "Unknown command."));
+                GetText("Unknown command.")));
         }
 
         CommandDescriptor descriptor = handler.Descriptor;
         if (!descriptor.AllowPlayer && !invocation.Principal.IsServer)
-            return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden, "command.console_only", "This command requires the server console."));
+            return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden, "command.console_only", GetText("This command requires the server console.")));
         if (!descriptor.AllowServer && invocation.Principal.IsServer)
         {
             return ValueTask.FromResult(CreateFailure(
                 CommandExecutionStatus.Forbidden,
                 "command.server_not_allowed",
-                "This command cannot be executed from the server console."));
+                GetText("This command cannot be executed from the server console.")));
         }
 
         if (descriptor.Permissions.Count > 0 && !descriptor.Permissions.Any(invocation.Principal.HasPermission))
@@ -79,7 +80,7 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
             return ValueTask.FromResult(CreateFailure(
                 CommandExecutionStatus.Forbidden,
                 "command.permission_denied",
-                "You do not have permission to use this command."));
+                GetText("You do not have permission to use this command.")));
         }
 
         // Player-only restrictive policy, after normal authorization. The callback sees
@@ -92,17 +93,17 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
             {
                 CommandPolicyDecision decision;
                 try { decision = policy(context); }
-                catch (Exception) { global::System.Diagnostics.Trace.TraceWarning("Command policy callback failed."); continue; }
+                catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Command policy callback failed.")); continue; }
                 if (!decision.Rejected) continue;
                 string reason = decision.Reason is { Length: > 0 and <= 256 } candidate && !candidate.Any(char.IsControl)
-                    ? candidate : "Command rejected by server policy.";
+                    ? candidate : GetText("Command rejected by server policy.");
                 return ValueTask.FromResult(new CommandExecutionResult(CommandExecutionStatus.Forbidden, "command.policy_rejected",
                     [MessageDescriptor.Error("command.policy_rejected", reason).WithDefaultText("{0}")]));
             }
             // A policy callback may have yielded the authority held by this principal.
             // Never execute using a permission check made before the callback invoked.
             if (descriptor.Permissions.Count > 0 && !descriptor.Permissions.Any(invocation.Principal.HasPermission))
-                return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden, "command.permission_denied", "You do not have permission to use this command."));
+                return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden, "command.permission_denied", GetText("You do not have permission to use this command.")));
         }
 
         if (Completed is null) return handler.ExecuteAsync(invocation, cancellationToken);
@@ -132,7 +133,7 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
         foreach (Action<CommandCompletedObservation> handler in handlers.GetInvocationList())
         {
             try { handler(observation); }
-            catch (Exception) { global::System.Diagnostics.Trace.TraceWarning("Command observation callback failed."); }
+            catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Command observation callback failed.")); }
         }
     }
 
@@ -151,10 +152,10 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
         ICommandHandler handler)
     {
         if (string.IsNullOrEmpty(name) || name.Any(c => c is < '!' or > '~'))
-            throw new ArgumentException("Command names and aliases must be single printable ASCII tokens.", nameof(name));
+            throw new ArgumentException(GetText("Command names and aliases must be single printable ASCII tokens."), nameof(name));
 
         if (!handlers.TryAdd(name, handler))
-            throw new InvalidOperationException($"Command name or alias '{name}' is already registered.");
+            throw new InvalidOperationException(GetText($"Command name or alias '{name}' is already registered."));
     }
 
     private static void RegisterHandlers(IDictionary<string, ICommandHandler> map, IEnumerable<ICommandHandler> commandFamily)

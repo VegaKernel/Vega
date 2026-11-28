@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Concurrent;
 using Vega.Contracts.Worlds;
 
@@ -13,7 +14,7 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
     {
         ArgumentNullException.ThrowIfNull(provider);
         if (Interlocked.CompareExchange(ref npcScaling, provider, null) is not null)
-            throw new InvalidOperationException("Another plugin already supplies the world NPC player count.");
+            throw new InvalidOperationException(GetText("Another plugin already supplies the world NPC player count."));
         return new ScalingRegistration(this, provider);
     }
 

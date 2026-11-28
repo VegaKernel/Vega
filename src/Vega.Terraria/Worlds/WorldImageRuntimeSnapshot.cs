@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -30,7 +31,7 @@ internal sealed record WorldImageRuntimeSnapshot(
         int maxTilesY = global::Terraria.Main.maxTilesY;
         if (maxTilesX <= 0 || maxTilesY <= 0)
         {
-            throw new InvalidOperationException("Terraria world dimensions are unavailable for a runtime snapshot.");
+            throw new InvalidOperationException(GetText("Terraria world dimensions are unavailable for a runtime snapshot."));
         }
 
         TileRunChunk[] tileRuns = CaptureTileRuns(maxTilesX, maxTilesY);
@@ -115,7 +116,7 @@ internal sealed record WorldImageRuntimeSnapshot(
         if (liquidCount < 0 || liquidCount > global::Terraria.Main.liquid.Length ||
             bufferCount < 0 || bufferCount > global::Terraria.Main.liquidBuffer.Length)
         {
-            throw new InvalidOperationException("Terraria liquid queues are inconsistent.");
+            throw new InvalidOperationException(GetText("Terraria liquid queues are inconsistent."));
         }
 
         using var stream = new MemoryStream();
@@ -163,7 +164,7 @@ internal sealed record WorldImageRuntimeSnapshot(
     {
         if ((uint)x >= (uint)maxTilesX || (uint)y >= (uint)maxTilesY)
         {
-            throw new InvalidOperationException("Terraria liquid queue contains out-of-world coordinates.");
+            throw new InvalidOperationException(GetText("Terraria liquid queue contains out-of-world coordinates."));
         }
     }
 

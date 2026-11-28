@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vega.Contracts.Accounts;
@@ -169,7 +170,7 @@ internal sealed partial class HotModuleRegistrationScope
                 instance.Owner.AccountId.Value <= 0 || instance.Owner.RegisteredUtc == default || instance.DefinitionVersion < 1 ||
                 instance.Definition is null || instance.Definition.Stack != 1 || !ValidItemRecipe(instance.Definition) ||
                 instance.IssuedUtc == default || instance.UpdatedUtc < instance.IssuedUtc || document.Revision <= 0)
-                throw new InvalidDataException("Invalid persistent custom item instance; ownership was not changed.");
+                throw new InvalidDataException(GetText("Invalid persistent custom item instance; ownership was not changed."));
             return new(instance, document.Revision);
         }
 
@@ -191,10 +192,10 @@ internal sealed partial class HotModuleRegistrationScope
 
         private void EnsureAvailable()
         {
-            if (!IsAvailable) throw new NotSupportedException("Persistent custom item ownership is unavailable in this activation.");
+            if (!IsAvailable) throw new NotSupportedException(GetText("Persistent custom item ownership is unavailable in this activation."));
         }
 
-        private static string Key(Guid id) => id != Guid.Empty ? id.ToString("N") : throw new ArgumentException("Instance ID cannot be empty.", nameof(id));
+        private static string Key(Guid id) => id != Guid.Empty ? id.ToString("N") : throw new ArgumentException(GetText("Instance ID cannot be empty."), nameof(id));
         private static void ValidateRevision(long revision)
         {
             if (revision is <= 0 or long.MaxValue) throw new ArgumentOutOfRangeException(nameof(revision));

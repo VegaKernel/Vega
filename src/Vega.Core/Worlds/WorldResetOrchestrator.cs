@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Worlds;
 
@@ -68,7 +69,7 @@ public sealed class WorldResetOrchestrator : IWorldResetOrchestrator, IDisposabl
             logger.Log(
                 OperationsLogLevel.Warning,
                 "world-reset",
-                $"World reset {plan.OperationId} committed for {plan.WorldId} by {plan.RequestedBy}.");
+                ServerText($"World reset {plan.OperationId} committed for {plan.WorldId} by {plan.RequestedBy}."));
             return new WorldResetResult(true, Read());
         }
         catch (OperationCanceledException) when (linked.IsCancellationRequested)
@@ -85,7 +86,7 @@ public sealed class WorldResetOrchestrator : IWorldResetOrchestrator, IDisposabl
             logger.Log(
                 OperationsLogLevel.Error,
                 "world-reset",
-                $"World reset {plan.OperationId} failed for {plan.WorldId}.",
+                ServerText($"World reset {plan.OperationId} failed for {plan.WorldId}."),
                 ex);
             return new WorldResetResult(false, Read(), "world-reset.failed");
         }
@@ -136,14 +137,14 @@ public sealed class WorldResetOrchestrator : IWorldResetOrchestrator, IDisposabl
             string.IsNullOrWhiteSpace(plan.ReplacementSourcePath) ||
             string.IsNullOrWhiteSpace(plan.RequestedBy))
         {
-            throw new ArgumentException("World reset plan is incomplete.", nameof(plan));
+            throw new ArgumentException(GetText("World reset plan is incomplete."), nameof(plan));
         }
 
         string current = Path.GetFullPath(plan.CurrentWorldPath);
         string replacement = Path.GetFullPath(plan.ReplacementSourcePath);
         if (string.Equals(current, replacement, StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("Replacement source must differ from the active world.", nameof(plan));
+            throw new ArgumentException(GetText("Replacement source must differ from the active world."), nameof(plan));
         }
     }
 
@@ -157,7 +158,7 @@ public sealed class WorldResetOrchestrator : IWorldResetOrchestrator, IDisposabl
             }
             catch (Exception ex)
             {
-                logger.Log(OperationsLogLevel.Critical, "world-reset", "World reset rollback failed.", ex);
+                logger.Log(OperationsLogLevel.Critical, "world-reset", ServerText("World reset rollback failed."), ex);
             }
         }
     }

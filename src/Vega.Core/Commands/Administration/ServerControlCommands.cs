@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Runtime;
@@ -44,7 +45,7 @@ public sealed class ShutdownCommand(IServerControl server, bool save = true) : I
         CancellationToken cancellationToken)
     {
         string reason = invocation.Arguments.Count == 0
-            ? "Server shutting down."
+            ? GetText("Server shutting down.")
             : string.Join(' ', invocation.Arguments);
         if (save) await server.ShutdownAsync(reason, cancellationToken).ConfigureAwait(false);
         else await server.ShutdownWithoutSaveAsync(reason, cancellationToken).ConfigureAwait(false);

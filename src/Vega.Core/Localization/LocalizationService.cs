@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Localization;
 using Vega.Contracts.Messaging;
@@ -75,13 +76,26 @@ public sealed class LocalizationService : ILocalizationService, IPlayerCultureSe
 
     public void RemoveSession(string subjectId) => ResetSession(subjectId);
 
+    public string? GetTemplate(string source, string key, PlayerCulture culture)
+    {
+        if (key.Contains('\r')) key = key.ReplaceLineEndings("\n");
+        string? exact = FindTemplate(source, culture.Name, key);
+        if (exact is not null) return exact;
+        string neutral = Neutral(culture.Name);
+        string? shared = neutral == culture.Name ? null : FindTemplate(source, neutral, key);
+        if (shared is not null) return shared;
+        string? regional = neutral switch { "ru" => "ru-RU", "es" => "es-ES", "fr" => "fr-FR", "de" => "de-DE", _ => null };
+        return regional is not null && regional != culture.Name ? FindTemplate(source, regional, key) : null;
+    }
+
     public string Format(MessageDescriptor message, PlayerCulture culture)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(culture);
         string neutral = Neutral(culture.Name);
-        string? template = FindTemplate(message.Source, culture.Name, message.Key) ??
-            FindTemplate(message.Source, neutral, message.Key);
+        string? template = GetTemplate(message.Source, message.Key, culture);
+        if (template is null && message.Source == "vega" && message.DefaultText is { } english)
+            template = GetTemplate(VegaText.Domain, english, culture);
         if (template is null && neutral == "en")
             template = FindTemplate(message.Source, "en-US", message.Key) ?? message.DefaultText;
         template ??= FindTemplate(message.Source, ServerCulture.Name, message.Key) ??
@@ -121,7 +135,7 @@ public sealed class LocalizationService : ILocalizationService, IPlayerCultureSe
         var copy = new Dictionary<string, string>(messages, StringComparer.Ordinal);
         if (copy.Any(static pair => string.IsNullOrWhiteSpace(pair.Key) || pair.Value is null))
         {
-            throw new ArgumentException("Localization keys and templates must not be empty.", nameof(messages));
+            throw new ArgumentException(GetText("Localization keys and templates must not be empty."), nameof(messages));
         }
 
         long id = Interlocked.Increment(ref nextRegistrationId);

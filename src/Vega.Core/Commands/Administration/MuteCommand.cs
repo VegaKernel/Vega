@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
@@ -97,7 +98,7 @@ public sealed class MuteCommand(
         if (!CanMute(invocation.Principal, matches.FirstOrDefault(), account)) return Failure("command.mute.authority", "You can't mute {0}!", name);
         var (ip, uuid) = ObservedIdentifiers(account, matches.FirstOrDefault());
         return await CreateAsync(account is null ? MuteSubjectKind.PlayerName : MuteSubjectKind.Account,
-            account?.Name ?? matches[0].Name, duration, invocation.Arguments.Count > 3 ? string.Join(" ", invocation.Arguments.Skip(3)) : "Offensive behavior", invocation.Principal.Name, cancellationToken, ip, uuid).ConfigureAwait(false);
+            account?.Name ?? matches[0].Name, duration, invocation.Arguments.Count > 3 ? string.Join(" ", invocation.Arguments.Skip(3)) : GetText("Offensive behavior"), invocation.Principal.Name, cancellationToken, ip, uuid).ConfigureAwait(false);
     }
 
     private static (string? Ip, string? Uuid) ObservedIdentifiers(AccountSnapshot? account, PlayerSnapshot? online)
@@ -125,7 +126,7 @@ public sealed class MuteCommand(
         {
             return Failure(
                 matches.Length == 0 ? "command.mute.player-not-found" : "command.mute.multiple-matches",
-                matches.Length == 0 ? "Player not found." : "Multiple players matched: {0}.",
+                matches.Length == 0 ? GetText("Player not found.") : GetText("Multiple players matched: {0}."),
                 string.Join(", ", matches.Select(static player => player.Name)));
         }
 
@@ -137,7 +138,7 @@ public sealed class MuteCommand(
             account is null ? MuteSubjectKind.PlayerName : MuteSubjectKind.Account,
             account?.Name ?? target.Name,
             duration,
-            invocation.Arguments.Count > 2 ? string.Join(" ", invocation.Arguments.Skip(2)) : "Muted by an operator.",
+            invocation.Arguments.Count > 2 ? string.Join(" ", invocation.Arguments.Skip(2)) : GetText("Muted by an operator."),
             invocation.Principal.Name,
             cancellationToken, ip, target.Connection?.ClientUuid).ConfigureAwait(false);
     }
@@ -164,7 +165,7 @@ public sealed class MuteCommand(
             kind,
             invocation.Arguments[2],
             duration,
-            invocation.Arguments.Count > 4 ? string.Join(" ", invocation.Arguments.Skip(4)) : "Muted by an operator.",
+            invocation.Arguments.Count > 4 ? string.Join(" ", invocation.Arguments.Skip(4)) : GetText("Muted by an operator."),
             invocation.Principal.Name,
             cancellationToken).ConfigureAwait(false);
     }

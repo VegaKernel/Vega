@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 
 namespace Vega.Core.Modules;
@@ -14,11 +15,11 @@ public sealed class PluginRestRegistry : IPluginRestRouter
     internal IDisposable Register(string plugin, string operation, PluginRestMethod method, Func<bool> active,
         Func<byte[], CancellationToken, ValueTask<PluginRestResponse>> invoke)
     {
-        if (!ValidSegment(plugin) || !ValidSegment(operation) || !Enum.IsDefined(method)) throw new ArgumentException("Invalid plugin REST route.");
+        if (!ValidSegment(plugin) || !ValidSegment(operation) || !Enum.IsDefined(method)) throw new ArgumentException(GetText("Invalid plugin REST route."));
         var key = Key(plugin, operation, method);
         var endpoint = new Endpoint(active, invoke);
         lock (sync)
-            if (!endpoints.TryAdd(key, endpoint)) throw new InvalidOperationException("Plugin REST operation already registered.");
+            if (!endpoints.TryAdd(key, endpoint)) throw new InvalidOperationException(GetText("Plugin REST operation already registered."));
         return new Lease(() =>
         {
             lock (sync)

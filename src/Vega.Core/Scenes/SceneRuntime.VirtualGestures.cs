@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
@@ -33,7 +34,7 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
                 if (target is null || string.IsNullOrWhiteSpace(target.Key) || target.Key.Length > 64 || target.Key.Any(char.IsControl) ||
                     !FitsGestureBounds(target.LocalBounds, bounds) || !keys.Add(target.Key) ||
                     selected.Take(i).Any(other => other.LocalBounds.Intersects(target.LocalBounds)))
-                    throw new ArgumentException("Gesture targets must be uniquely keyed, nonoverlapping rectangles within the provider.", nameof(targets));
+                    throw new ArgumentException(GetText("Gesture targets must be uniquely keyed, nonoverlapping rectangles within the provider."), nameof(targets));
             }
             RemoveGestures(scene, overlay);
             if (selected.Length != 0) gestureTargets[(scene, overlay)] = new(Guid.NewGuid(), selected);

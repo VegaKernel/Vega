@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using System.Globalization;
 using Vega.Contracts.Operations;
@@ -22,7 +23,7 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
             !string.Equals(Path.GetExtension(input), ".trschem", StringComparison.OrdinalIgnoreCase) ||
             source is not null && (!File.Exists(source) || !string.Equals(Path.GetExtension(source), ".wld", StringComparison.OrdinalIgnoreCase) ||
             new FileInfo(source).Length > maximumBytes))
-            throw new InvalidDataException("Check the .trschem file, tile coordinates and optional base .wld.");
+            throw new InvalidDataException(GetText("Check the .trschem file, tile coordinates and optional base .wld."));
         Directory.CreateDirectory(templatesRoot);
         string directory = Path.Combine(templatesRoot, $"{worldId.Value}-{Guid.NewGuid():N}");
         string output = Path.Combine(directory, "world.wld");
@@ -50,7 +51,7 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
         {
             process.OutputDataReceived += (_, args) => LogLine(worldId, args.Data, false);
             process.ErrorDataReceived += (_, args) => LogLine(worldId, args.Data, true);
-            if (!process.Start()) throw new IOException("Native schematic template builder did not start.");
+            if (!process.Start()) throw new IOException(GetText("Native schematic template builder did not start."));
             started = true;
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
@@ -58,15 +59,15 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
             timeout.CancelAfter(TimeSpan.FromSeconds(options.StartTimeoutSeconds + options.GracefulStopTimeoutSeconds));
             try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            { throw new InvalidDataException("Native schematic template build timed out."); }
+            { throw new InvalidDataException(GetText("Native schematic template build timed out.")); }
             if (process.ExitCode != 0 || !File.Exists(Path.Combine(directory, "complete")) || !File.Exists(output) ||
                 new FileInfo(output).Length is <= 0 || new FileInfo(output).Length > maximumBytes)
-                throw new InvalidDataException("Native schematic template build or save failed; see schematic builder diagnostics.");
+                throw new InvalidDataException(GetText("Native schematic template build or save failed; see schematic builder diagnostics."));
             completed = true;
             return output;
         }
         catch (System.ComponentModel.Win32Exception ex)
-        { throw new IOException("Native schematic template builder could not be started.", ex); }
+        { throw new IOException(GetText("Native schematic template builder could not be started."), ex); }
         finally
         {
             if (started && !process.HasExited)
@@ -78,7 +79,7 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
                     await process.WaitForExitAsync(stopTimeout.Token).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException)
-                { LogLine(worldId, $"Could not terminate failed builder: {ex.Message}", true); }
+                { LogLine(worldId, GetText($"Could not terminate failed builder: {ex.Message}"), true); }
             }
             if (!completed && (!started || process.HasExited)) Remove(output);
         }
@@ -91,7 +92,7 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
             !string.Equals(Path.GetFileName(output), "world.wld", StringComparison.Ordinal) || !Directory.Exists(directory)) return;
         try { Directory.Delete(directory, true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { LogLine(new WorldId("schematic-build"), $"Could not clean up uncommitted generated template: {ex.Message}", true); }
+        { LogLine(new WorldId("schematic-build"), GetText($"Could not clean up uncommitted generated template: {ex.Message}"), true); }
     }
 
     private void LogLine(WorldId worldId, string? line, bool error)

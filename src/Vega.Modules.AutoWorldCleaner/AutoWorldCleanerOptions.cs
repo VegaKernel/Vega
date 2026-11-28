@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Operations;
 
@@ -81,7 +82,7 @@ public static class AutoWorldCleanerOptionsStore
             logger.Log(
                 OperationsLogLevel.Warning,
                 "auto-world-cleaner",
-                $"AutoWorldCleaner configuration '{Path.GetFullPath(path)}' is invalid; automatic cleanup remains disabled.",
+                ServerText($"AutoWorldCleaner configuration '{Path.GetFullPath(path)}' is invalid; automatic cleanup remains disabled."),
                 ex);
             return AutoWorldCleanerOptions.Default;
         }

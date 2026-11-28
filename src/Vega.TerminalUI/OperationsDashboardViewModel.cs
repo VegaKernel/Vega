@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Text;
 using Vega.Contracts.Operations;
@@ -85,7 +86,7 @@ public sealed class OperationsDashboardViewModel(
         string input = text.Trim();
         if (input.Length == 0)
         {
-            return "Enter a command or palette action.";
+            return GetText("Enter a command or palette action.");
         }
 
         if (!input.StartsWith(':'))
@@ -96,7 +97,7 @@ public sealed class OperationsDashboardViewModel(
             if (result.ErrorCode == "command.not_found" && unhandledCommands is not null)
             {
                 await unhandledCommands.SubmitAsync(input, cancellationToken).ConfigureAwait(false);
-                return "Submitted to the Terraria server console.";
+                return GetText("Submitted to the Terraria server console.");
             }
 
             string message = result.Messages.Count > 0
@@ -113,24 +114,24 @@ public sealed class OperationsDashboardViewModel(
         {
             case "pause":
                 SetFollowing(false);
-                return "Log following paused.";
+                return GetText("Log following paused.");
             case "follow":
                 SetFollowing(true);
-                return "Log following enabled.";
+                return GetText("Log following enabled.");
             case "level":
                 SetLogFilter(ParseLevel(value), logFilter.Source, logFilter.Text);
-                return $"Minimum log level: {logFilter.MinimumLevel?.ToString() ?? "all"}.";
+                return GetText($"Minimum log level: {logFilter.MinimumLevel?.ToString() ?? GetText("all")}.");
             case "source":
                 SetLogFilter(logFilter.MinimumLevel, value, logFilter.Text);
-                return $"Log source filter: {logFilter.Source ?? "all"}.";
+                return GetText($"Log source filter: {logFilter.Source ?? GetText("all")}.");
             case "find":
                 SetLogFilter(logFilter.MinimumLevel, logFilter.Source, value);
-                return $"Log text filter: {logFilter.Text ?? "all"}.";
+                return GetText($"Log text filter: {logFilter.Text ?? GetText("all")}.");
             case "clear":
                 ClearLogFilters();
-                return "Log filters cleared.";
+                return GetText("Log filters cleared.");
             default:
-                return "Palette actions: :pause, :follow, :level <level|all>, :source <text>, :find <text>, :clear.";
+                return GetText("Palette actions: :pause, :follow, :level <level|all>, :source <text>, :find <text>, :clear.");
         }
     }
 
@@ -143,7 +144,7 @@ public sealed class OperationsDashboardViewModel(
 
         return Enum.TryParse(value, true, out OperationsLogLevel level)
             ? level
-            : throw new ArgumentException($"Unknown log level '{value}'.");
+            : throw new ArgumentException(GetText($"Unknown log level '{value}'."));
     }
 
     private static string? NormalizeFilterValue(string? value) =>
@@ -162,84 +163,84 @@ public static class OperationsDashboardRenderer
         var text = new StringBuilder();
         ServerDashboardSnapshot server = snapshot.Server;
 
-        text.AppendLine($"SERVER  {server.ServerName} {server.Version}  {server.LifecycleStage}  uptime {FormatDuration(server.Uptime)}");
-        text.AppendLine($"WORLD   {server.WorldName ?? "not loaded"}  ready={server.IsWorldReady}  network={server.IsNetworkReady}  port={server.ListenerPort}");
+        text.AppendLine(GetText($"SERVER  {server.ServerName} {server.Version}  {server.LifecycleStage}  uptime {FormatDuration(server.Uptime)}"));
+        text.AppendLine(GetText($"WORLD   {server.WorldName ?? GetText("not loaded")}  ready={server.IsWorldReady}  network={server.IsNetworkReady}  port={server.ListenerPort}"));
         string tps = server.OnlinePlayers == 0 ? "—"
-            : $"{server.TickRate.Current:F1} avg1m={server.TickRate.AverageOneMinute:F1} min={server.TickRate.Minimum:F1} max={server.TickRate.Maximum:F1}";
-        text.AppendLine($"PLAYERS {server.OnlinePlayers}/{server.MaximumPlayers}  TPS={tps}");
-        text.AppendLine($"TICKMS  p50={server.TickRate.TickDurationP50Milliseconds:F1} p95={server.TickRate.TickDurationP95Milliseconds:F1} p99={server.TickRate.TickDurationP99Milliseconds:F1}");
-        if (server.TickRate.GameThreadCpuPercent is double threadCpu) text.AppendLine($"GAME CPU {threadCpu:F1}% of one logical core");
-        text.AppendLine($"MEMORY  working={FormatBytes(snapshot.Runtime.Host.WorkingSetBytes)} managed={FormatBytes(snapshot.Runtime.ManagedMemoryBytes)} heap={FormatBytes(snapshot.Runtime.GcHeapBytes)}");
-        text.AppendLine($"GC      gen0={snapshot.Runtime.Gen0Collections} gen1={snapshot.Runtime.Gen1Collections} gen2={snapshot.Runtime.Gen2Collections} fragmented={FormatBytes(snapshot.Runtime.GcFragmentedBytes)}");
-        text.AppendLine($"NETWORK in={snapshot.Network.InboundPackets:N0}/{FormatBytes(snapshot.Network.InboundBytes)} out={snapshot.Network.OutboundPackets:N0}/{FormatBytes(snapshot.Network.OutboundBytes)}");
-        text.AppendLine($"BACKUP  state={snapshot.Backup.State} completed={snapshot.Backup.CompletedAt?.ToString("u") ?? "never"} archive={snapshot.Backup.ArchivePath ?? "-"}");
+            : GetText($"{server.TickRate.Current:F1} avg1m={server.TickRate.AverageOneMinute:F1} min={server.TickRate.Minimum:F1} max={server.TickRate.Maximum:F1}");
+        text.AppendLine(GetText($"PLAYERS {server.OnlinePlayers}/{server.MaximumPlayers}  TPS={tps}"));
+        text.AppendLine(GetText($"TICKMS  p50={server.TickRate.TickDurationP50Milliseconds:F1} p95={server.TickRate.TickDurationP95Milliseconds:F1} p99={server.TickRate.TickDurationP99Milliseconds:F1}"));
+        if (server.TickRate.GameThreadCpuPercent is double threadCpu) text.AppendLine(GetText($"GAME CPU {threadCpu:F1}% of one logical core"));
+        text.AppendLine(GetText($"MEMORY  working={FormatBytes(snapshot.Runtime.Host.WorkingSetBytes)} managed={FormatBytes(snapshot.Runtime.ManagedMemoryBytes)} heap={FormatBytes(snapshot.Runtime.GcHeapBytes)}"));
+        text.AppendLine(GetText($"GC      gen0={snapshot.Runtime.Gen0Collections} gen1={snapshot.Runtime.Gen1Collections} gen2={snapshot.Runtime.Gen2Collections} fragmented={FormatBytes(snapshot.Runtime.GcFragmentedBytes)}"));
+        text.AppendLine(GetText($"NETWORK in={snapshot.Network.InboundPackets:N0}/{FormatBytes(snapshot.Network.InboundBytes)} out={snapshot.Network.OutboundPackets:N0}/{FormatBytes(snapshot.Network.OutboundBytes)}"));
+        text.AppendLine(GetText($"BACKUP  state={snapshot.Backup.State} completed={snapshot.Backup.CompletedAt?.ToString("u") ?? GetText("never")} archive={snapshot.Backup.ArchivePath ?? "-"}"));
         if (snapshot.WorldClocks.FirstOrDefault() is { } clock)
         {
-            text.AppendLine($"CLOCK   {(clock.Predicted.IsDaytime ? "day" : "night")} time={clock.Predicted.TimeTicks / 60d:F1}s drift={clock.DriftTicks / 60d:+0.00;-0.00;0.00}s corrections={clock.CorrectionCount} reanchors={clock.ReanchorCount}");
+            text.AppendLine(GetText($"CLOCK   {(clock.Predicted.IsDaytime ? "day" : "night")} time={clock.Predicted.TimeTicks / 60d:F1}s drift={clock.DriftTicks / 60d:+0.00;-0.00;0.00}s corrections={clock.CorrectionCount} reanchors={clock.ReanchorCount}"));
         }
 
         if (server.Warnings.Count > 0)
         {
-            text.AppendLine("WARNINGS " + string.Join(" | ", server.Warnings));
+            text.AppendLine(GetText("WARNINGS ") + string.Join(" | ", server.Warnings));
         }
 
         text.AppendLine();
-        text.AppendLine("PLAYERS");
+        text.AppendLine(GetText("PLAYERS"));
         if (snapshot.Players.Count == 0)
         {
-            text.AppendLine("  no connected players");
+            text.AppendLine(GetText("  no connected players"));
         }
         else
         {
             foreach (var player in snapshot.Players)
             {
-                text.AppendLine($"  [{player.Id.Slot,3}] {player.Name,-20} HP {player.Life,4}/{player.MaxLife,-4} MP {player.Mana,3}/{player.MaxMana,-3} team={player.Team} pvp={player.IsHostile}");
+                text.AppendLine(GetText($"  [{player.Id.Slot,3}] {player.Name,-20} HP {player.Life,4}/{player.MaxLife,-4} MP {player.Mana,3}/{player.MaxMana,-3} team={player.Team} pvp={player.IsHostile}"));
             }
         }
 
         text.AppendLine();
-        text.AppendLine("MODULES");
-        text.AppendLine($"  hot reload: {(snapshot.ModuleDirectory.IsHotReloadEnabled ? "enabled" : "disabled")}");
+        text.AppendLine(GetText("MODULES"));
+        text.AppendLine(GetText($"  hot reload: {(snapshot.ModuleDirectory.IsHotReloadEnabled ? "enabled" : "disabled")}"));
         if (snapshot.ModuleDirectory.IsRestartRequired)
         {
-            text.AppendLine($"  RESTART REQUIRED: {string.Join(", ", snapshot.ModuleDirectory.ChangedFiles)}");
+            text.AppendLine(GetText($"  RESTART REQUIRED: {string.Join(", ", snapshot.ModuleDirectory.ChangedFiles)}"));
         }
         foreach (ModuleOperationsSnapshot module in snapshot.Modules)
         {
-            text.AppendLine($"  {module.Name,-22} {module.Version,-12} {module.State,-10} {module.StartupDuration.TotalMilliseconds,7:F1} ms deps=[{string.Join(",", module.Dependencies)}]{(module.FaultCount > 0 ? $" faults={module.FaultCount} last={module.LastFaultOperation}: {module.LastFaultSummary}" : "")}{FormatFailure(module.Failure)}");
+            text.AppendLine(GetText($"  {module.Name,-22} {module.Version,-12} {module.State,-10} {module.StartupDuration.TotalMilliseconds,7:F1} ms deps=[{string.Join(",", module.Dependencies)}]{(module.FaultCount > 0 ? GetText($" faults={module.FaultCount} last={module.LastFaultOperation}: {module.LastFaultSummary}") : "")}{FormatFailure(module.Failure)}"));
         }
 
         text.AppendLine();
-        text.AppendLine("REGIONS");
+        text.AppendLine(GetText("REGIONS"));
         if (snapshot.Regions.Count == 0)
         {
-            text.AppendLine("  no configured regions");
+            text.AppendLine(GetText("  no configured regions"));
         }
         else
         {
             foreach (RegionSnapshot region in snapshot.Regions)
             {
-                text.AppendLine($"  {region.WorldId}/{region.Name} ({region.X},{region.Y}) {region.Width}x{region.Height} priority={region.Priority} owner={region.Owner ?? "none"} members={region.Members.Count} groups={region.Groups.Count} revision={region.Revision}");
+                text.AppendLine(GetText($"  {region.WorldId}/{region.Name} ({region.X},{region.Y}) {region.Width}x{region.Height} priority={region.Priority} owner={region.Owner ?? GetText("none")} members={region.Members.Count} groups={region.Groups.Count} revision={region.Revision}"));
             }
         }
 
         text.AppendLine();
-        text.AppendLine("MODERATION");
+        text.AppendLine(GetText("MODERATION"));
         foreach (var ban in snapshot.Bans)
         {
-            text.AppendLine($"  BAN {ban.Id} {ban.Subject.Kind}:{ban.Subject.Value} expires={ban.ExpiresAt?.ToString("u") ?? "never"} reason={ban.Reason}");
+            text.AppendLine(GetText($"  BAN {ban.Id} {ban.Subject.Kind}:{ban.Subject.Value} expires={ban.ExpiresAt?.ToString("u") ?? GetText("never")} reason={ban.Reason}"));
         }
         foreach (var mute in snapshot.Mutes)
         {
-            text.AppendLine($"  MUTE {mute.Id} {mute.SubjectKind}:{mute.SubjectValue} expires={mute.ExpiresAt:u} reason={mute.Reason}");
+            text.AppendLine(GetText($"  MUTE {mute.Id} {mute.SubjectKind}:{mute.SubjectValue} expires={mute.ExpiresAt:u} reason={mute.Reason}"));
         }
         if (snapshot.Bans.Count == 0 && snapshot.Mutes.Count == 0)
         {
-            text.AppendLine("  no active bans or mutes");
+            text.AppendLine(GetText("  no active bans or mutes"));
         }
 
         text.AppendLine();
-        text.AppendLine($"LOGS {(isFollowing ? "FOLLOW" : "PAUSED")} level={filter.MinimumLevel?.ToString() ?? "all"} source={filter.Source ?? "all"} text={filter.Text ?? "all"}");
+        text.AppendLine(GetText($"LOGS {(isFollowing ? GetText("FOLLOW") : GetText("PAUSED"))} level={filter.MinimumLevel?.ToString() ?? GetText("all")} source={filter.Source ?? GetText("all")} text={filter.Text ?? GetText("all")}"));
         foreach (OperationsLogRecord record in snapshot.Logs)
         {
             text.AppendLine($"  {record.Timestamp:HH:mm:ss} {record.Level,-11} {record.Source}: {record.Text}");

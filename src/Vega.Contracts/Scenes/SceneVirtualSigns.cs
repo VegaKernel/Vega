@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
 using Vega.Contracts.Players;
 
@@ -20,7 +21,7 @@ public sealed record SceneVirtualSignDefinition
     {
         ArgumentNullException.ThrowIfNull(text);
         if (id.Value == Guid.Empty || localX < 0 || localY < 0 || revision < 1 || !IsValidText(text))
-            throw new ArgumentException("Virtual sign identity, position, revision or text is invalid.");
+            throw new ArgumentException(GetText("Virtual sign identity, position, revision or text is invalid."));
         Id = id;
         LocalX = localX;
         LocalY = localY;

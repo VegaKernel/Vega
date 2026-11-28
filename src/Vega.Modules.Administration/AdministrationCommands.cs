@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Net;
 using Vega.Contracts.Accounts;
@@ -116,7 +117,7 @@ public sealed class AccountCommand(
             group,
             invocation.Principal.Name,
             cancellationToken).ConfigureAwait(false);
-        return Mutation(result, "Created account {0} in group {1}.");
+        return Mutation(result, GetText("Created account {0} in group {1}."));
     }
 
     private async ValueTask<CommandExecutionResult> DeleteAsync(
@@ -145,7 +146,7 @@ public sealed class AccountCommand(
             before.Revision,
             invocation.Principal.Name,
             cancellationToken).ConfigureAwait(false);
-        return Mutation(result, "Deleted account {0}.");
+        return Mutation(result, GetText("Deleted account {0}."));
     }
 
     private async ValueTask<CommandExecutionResult> SetGroupAsync(
@@ -177,7 +178,7 @@ public sealed class AccountCommand(
             before.Revision,
             invocation.Principal.Name,
             cancellationToken).ConfigureAwait(false);
-        return Mutation(result, "Assigned account {0} to group {1}.");
+        return Mutation(result, GetText("Assigned account {0} to group {1}."));
     }
 
     private async ValueTask<CommandExecutionResult> SetPasswordAsync(
@@ -212,7 +213,7 @@ public sealed class AccountCommand(
             expectedRevision: before.Revision,
             actor: invocation.Principal.Name,
             cancellationToken).ConfigureAwait(false);
-        return Mutation(result, "Changed password for account {0}.");
+        return Mutation(result, GetText("Changed password for account {0}."));
     }
 
     private async ValueTask<CommandExecutionResult> GrantTemporaryGroupAsync(
@@ -567,8 +568,8 @@ public sealed class InventoryCommand(
         return result.IsSuccess
             ? CommandExecutionResult.WithMessages(
                 MessageDescriptor.Success("command.invsee.updated")
-                    .WithDefaultText($"{target.Name} inventory slot {slot} updated; revision={result.Snapshot!.Revision}."))
-            : Failure(result.ErrorCode ?? "inventory.failed", result.ErrorCode ?? "Inventory update failed.");
+                    .WithDefaultText(GetText($"{target.Name} inventory slot {slot} updated; revision={result.Snapshot!.Revision}.")))
+            : Failure(result.ErrorCode ?? "inventory.failed", result.ErrorCode ?? GetText("Inventory update failed."));
     }
 
     private async ValueTask<CommandExecutionResult> InspectAsync(
@@ -598,8 +599,8 @@ public sealed class InventoryCommand(
         return CommandExecutionResult.WithMessages(
             MessageDescriptor.Info("command.invsee.snapshot")
                 .WithDefaultText(
-                    $"{snapshot.PlayerName} inventory revision={snapshot.Revision}: " +
-                    (items.Length == 0 ? "empty" : items)));
+                    GetText($"{snapshot.PlayerName} inventory revision={snapshot.Revision}: ") +
+                    (items.Length == 0 ? GetText("empty") : items)));
     }
 
     private static CommandExecutionResult Usage() => Failure(

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
@@ -97,7 +98,7 @@ internal sealed class OperatorDesktop : Panel
             if (maximized != null) Maximize(maximized);
             arranging = windows.First(pair => pair.Value == frame).Key;
             beforeArrangement = Layout;
-            frame.TopRightText = new TextBlock("Arrange");
+            frame.TopRightText = new TextBlock(GetText("Arrange"));
             App?.Focus(this);
             return;
         }

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -41,19 +42,19 @@ public sealed class LoopbackRestService(
     public void Start(int listenPort, string expectedTokenSha256, string? maintenanceTokenSha256 = null, string? adminTokenSha256 = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-        if (listener is not null) throw new InvalidOperationException("REST listener already started.");
+        if (listener is not null) throw new InvalidOperationException(GetText("REST listener already started."));
         if (listenPort is < 1 or > 65535)
-            throw new InvalidDataException("REST requires a valid port and SHA-256 token fingerprint.");
+            throw new InvalidDataException(GetText("REST requires a valid port and SHA-256 token fingerprint."));
         byte[] hash = ParseFingerprint(expectedTokenSha256);
         byte[]? writerHash = maintenanceTokenSha256 is null ? null : ParseFingerprint(maintenanceTokenSha256);
         byte[]? adminHash = adminTokenSha256 is null ? null : ParseFingerprint(adminTokenSha256);
         if (writerHash is not null && ((maintenance is null && environment is null &&
             players is not IPlayerOperations { SupportsSessionBoundKicks: true } &&
             players is not IPlayerMessenger { SupportsSessionBoundMessages: true }) || CryptographicOperations.FixedTimeEquals(hash, writerHash)))
-            throw new InvalidDataException("REST maintenance requires a distinct token and an available maintenance service.");
+            throw new InvalidDataException(GetText("REST maintenance requires a distinct token and an available maintenance service."));
         if (adminHash is not null && (administration is null || CryptographicOperations.FixedTimeEquals(hash, adminHash) ||
             writerHash is not null && CryptographicOperations.FixedTimeEquals(writerHash, adminHash)))
-            throw new InvalidDataException("REST administration requires its own distinct token and available administration services.");
+            throw new InvalidDataException(GetText("REST administration requires its own distinct token and available administration services."));
 
         var next = new HttpListener();
         try
@@ -501,7 +502,7 @@ public sealed class LoopbackRestService(
     }
 
     private void AuditMaintenance(string action, int status) => logger?.Log(status == 204 ? OperationsLogLevel.Information : OperationsLogLevel.Warning,
-        "rest", $"Maintenance world={worldId.Value} action={action} status={status}");
+        "rest", ServerText($"Maintenance world={worldId.Value} action={action} status={status}"));
 
     private static object ReadMetrics(IRuntimeMetricsReader reader)
     {
@@ -518,9 +519,9 @@ public sealed class LoopbackRestService(
 
     private static byte[] ParseFingerprint(string value)
     {
-        if (value.Length != 64) throw new InvalidDataException("REST token fingerprint must contain 64 hexadecimal characters.");
+        if (value.Length != 64) throw new InvalidDataException(GetText("REST token fingerprint must contain 64 hexadecimal characters."));
         try { return Convert.FromHexString(value); }
-        catch (FormatException) { throw new InvalidDataException("REST token fingerprint must be hexadecimal."); }
+        catch (FormatException) { throw new InvalidDataException(GetText("REST token fingerprint must be hexadecimal.")); }
     }
 
     private Access Authenticate(string? authorization)

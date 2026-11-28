@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
 
@@ -31,7 +32,7 @@ internal sealed partial class HotModuleRegistrationScope
         public void SetNpcScalingPlayerCount(Func<WorldId, int?> provider)
         {
             ArgumentNullException.ThrowIfNull(provider);
-            if (events is null) throw new NotSupportedException("World gameplay events are unavailable in this host.");
+            if (events is null) throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
             Func<WorldId, NpcScalingCount> guarded = world => new(provider(world));
             owner.RegisterOwned(() => events.RegisterNpcScaling(world => owner.lifetime.IsCancellationRequested ? default :
                 owner.executionGuard.InvokePolicy("world.npc.scaling", guarded, world)));
@@ -56,7 +57,7 @@ internal sealed partial class HotModuleRegistrationScope
         private void RegisterPolicy<T>(string operation, Func<T, bool> allow) where T : struct
         {
             ArgumentNullException.ThrowIfNull(allow);
-            if (events is null) throw new NotSupportedException("World gameplay events are unavailable in this host.");
+            if (events is null) throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
             owner.RegisterOwned(() => events.SubscribePolicy<T>(value =>
                 owner.lifetime.IsCancellationRequested || owner.executionGuard.Allows(operation, allow, value)));
         }
@@ -64,7 +65,7 @@ internal sealed partial class HotModuleRegistrationScope
         private void Register<T>(string operation, Action<T> handler) where T : struct
         {
             ArgumentNullException.ThrowIfNull(handler);
-            if (events is null) throw new NotSupportedException("World gameplay events are unavailable in this host.");
+            if (events is null) throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
             owner.RegisterOwned(() => events.Subscribe<T>(value =>
             {
                 if (!owner.lifetime.IsCancellationRequested) owner.executionGuard.TryInvoke(operation, handler, value);

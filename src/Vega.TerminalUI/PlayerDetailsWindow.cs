@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using Vega.Contracts.Operations;
@@ -13,26 +14,26 @@ internal sealed class PlayerDetailsWindow : OperatorWindow
     private readonly TextBlock session = new();
     private readonly TextBlock vitals = new();
     private readonly TextBlock position = new();
-    private readonly CyclingSelect<string> godMode = new(["Select…", "Enabled", "Disabled"], 0);
+    private readonly CyclingSelect<string> godMode = new([GetText("Select…"), GetText("Enabled"), GetText("Disabled")], 0);
     private readonly Button apply;
     private readonly IPlayerGodModeOperations? powers;
     private PlayerSnapshot? current;
 
     internal PlayerDetailsWindow(PlayerSnapshot player, IPlayerGodModeOperations? powers, CancellationToken stopping)
-        : base($"Player #{player.Id.Slot} · {player.Name}")
+        : base(GetText($"Player #{player.Id.Slot} · {player.Name}"))
     {
         opened = player;
         this.powers = powers;
         Body.Children.AddRange(identity, endpoint, session, vitals, position);
-        Field("God mode", godMode);
-        apply = ActionButton("Apply", () =>
+        Field(GetText("God mode"), godMode);
+        apply = ActionButton(GetText("Apply"), () =>
         {
             if (current is not { } target || powers is null || godMode.SelectedIndex == 0) return;
             bool enabled = godMode.SelectedIndex == 1;
             Submit(async () =>
             {
                 var (result, active) = await powers.SetGodModeAsync(target, enabled, stopping);
-                return result.IsSuccess ? $"God mode {(active ? "enabled" : "disabled")}." : result.ErrorCode ?? result.Status.ToString();
+                return result.IsSuccess ? GetText($"God mode {(active ? "enabled" : "disabled")}.") : result.ErrorCode ?? result.Status.ToString();
             });
         });
     }
@@ -45,12 +46,12 @@ internal sealed class PlayerDetailsWindow : OperatorWindow
     {
         current = FindSession(opened, snapshot.Players);
         var player = current ?? opened;
-        identity.Text = $"World: {player.WorldId}   Slot: {player.Id.Slot}";
-        endpoint.Text = $"IP: {player.RemoteEndpoint ?? "unknown"}   Platform: {player.Platform.Kind}";
-        session.Text = current is null ? "Session ended or unavailable" : player.ConnectedAt is { } start
-            ? $"Session: {(DateTimeOffset.UtcNow > start ? DateTimeOffset.UtcNow - start : TimeSpan.Zero):g}" : "Session: unknown";
-        vitals.Text = $"HP: {player.Life}/{player.MaxLife}   MP: {player.Mana}/{player.MaxMana}   Team: {player.Team}";
-        position.Text = $"Position: {player.Position.X:F1}, {player.Position.Y:F1}";
+        identity.Text = GetText($"World: {player.WorldId}   Slot: {player.Id.Slot}");
+        endpoint.Text = GetText($"IP: {player.RemoteEndpoint ?? "unknown"}   Platform: {player.Platform.Kind}");
+        session.Text = current is null ? GetText("Session ended or unavailable") : player.ConnectedAt is { } start
+            ? GetText($"Session: {(DateTimeOffset.UtcNow > start ? DateTimeOffset.UtcNow - start : TimeSpan.Zero):g}") : GetText("Session: unknown");
+        vitals.Text = GetText($"HP: {player.Life}/{player.MaxLife}   MP: {player.Mana}/{player.MaxMana}   Team: {player.Team}");
+        position.Text = GetText($"Position: {player.Position.X:F1}, {player.Position.Y:F1}");
         godMode.IsEnabled = current is not null && powers is not null && !Busy;
         apply.IsEnabled = godMode.IsEnabled;
     }

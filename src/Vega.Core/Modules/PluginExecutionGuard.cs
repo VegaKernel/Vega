@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Operations;
 
@@ -191,8 +192,8 @@ internal sealed class PluginExecutionGuard
         try
         {
             logger.Log(OperationsLogLevel.Error, source,
-                $"Plugin callback '{operation}' failed and was isolated from the host. fault={count}.", exception);
-            if (trip) logger.Log(OperationsLogLevel.Warning, source, "Plugin callback breaker tripped; new callbacks are quarantined.");
+                ServerText($"Plugin callback '{operation}' failed and was isolated from the host. fault={count}."), exception);
+            if (trip) logger.Log(OperationsLogLevel.Warning, source, ServerText("Plugin callback breaker tripped; new callbacks are quarantined."));
         }
         finally { if (trip) onQuarantine?.Invoke(); }
     }

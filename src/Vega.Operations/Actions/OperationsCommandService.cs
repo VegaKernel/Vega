@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Operations;
@@ -21,7 +22,7 @@ public sealed class OperationsCommandService(
             return new OperationsActionResult(
                 CommandExecutionStatus.InvalidUsage,
                 "command.empty",
-                ["Enter a command."]);
+                [GetText("Enter a command.")]);
         }
 
         return await DispatchAsync(command, null, cancellationToken).ConfigureAwait(false);
@@ -30,14 +31,16 @@ public sealed class OperationsCommandService(
     public ValueTask<OperationsActionResult> ModerateAsync(Vega.Contracts.Players.PlayerSnapshot target, bool ban, CancellationToken token)
     {
         if (target.SessionId is null || target.WorldId != (worldId ?? WorldId.Primary))
-            return ValueTask.FromResult(new OperationsActionResult(CommandExecutionStatus.Failed, "command.player.session_ended", ["Player session ended."]));
-        return DispatchAsync(new ParsedCommandText(ban ? "ban" : "kick", [$"tsi:{target.Id.Slot}", "Operator action"], false),
+            return ValueTask.FromResult(new OperationsActionResult(CommandExecutionStatus.Failed, "command.player.session_ended", [GetText("Player session ended.")]));
+        return DispatchAsync(new ParsedCommandText(ban ? "ban" : "kick", [$"tsi:{target.Id.Slot}", GetText("Operator action")], false),
             target.SessionId, token);
     }
 
     private async ValueTask<OperationsActionResult> DispatchAsync(ParsedCommandText command,
         Vega.Contracts.Players.PlayerSessionId? expectedTarget, CancellationToken cancellationToken)
     {
+        var display = VegaText.CurrentCulture ?? cultures.ServerCulture;
+        using var language = VegaText.Use(localization, cultures.ServerCulture, display);
         var output = new BufferedCommandOutput();
         var invocation = new CommandInvocation(
             command.Name,
@@ -54,8 +57,11 @@ public sealed class OperationsCommandService(
         if (result.Messages is not null)
         {
             messages.AddRange(result.Messages.Select(message =>
-                localization.Format(message, cultures.ServerCulture)));
+                localization.Format(message, display)));
         }
+
+        if (messages.Count == 0 && result.Status != CommandExecutionStatus.Success && result.ErrorCode is { } code)
+            messages.Add(localization.FormatError(code, display));
 
         return new OperationsActionResult(
             result.Status,

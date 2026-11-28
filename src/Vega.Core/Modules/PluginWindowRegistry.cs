@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 using Vega.PluginSdk;
 
@@ -24,11 +25,11 @@ public sealed class PluginWindowRegistry(params OperatorPage[] builtInPages) : I
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(commands);
         if (commands.Any(c => c is null || string.IsNullOrWhiteSpace(c.Label) || string.IsNullOrWhiteSpace(c.Command)))
-            throw new ArgumentException("Window buttons require a label and command.", nameof(commands));
+            throw new ArgumentException(GetText("Window buttons require a label and command."), nameof(commands));
         var key = (plugin.ToUpperInvariant(), id.ToUpperInvariant());
         lock (entries)
         {
-            if (entries.ContainsKey(key)) throw new InvalidOperationException($"Window '{id}' is already registered by {plugin}.");
+            if (entries.ContainsKey(key)) throw new InvalidOperationException(GetText($"Window '{id}' is already registered by {plugin}."));
             var window = new Window(() => { lock (entries) { entries.Remove(key); Publish(); } });
             entries.Add(key, new($"{plugin} / {title}", window.ReadText, Array.AsReadOnly(commands.ToArray())));
             Publish();

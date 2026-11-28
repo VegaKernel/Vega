@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
@@ -60,7 +61,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
     {
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(owner))
         {
-            throw new ArgumentException("Visibility layer name and owner are required.");
+            throw new ArgumentException(GetText("Visibility layer name and owner are required."));
         }
 
         var state = new LayerState(
@@ -204,7 +205,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
 
     private LayerState Get(VisibilityLayerId id) => layers.TryGetValue(id, out LayerState? layer)
         ? layer
-        : throw new ObjectDisposedException($"Visibility layer {id.Value}");
+        : throw new ObjectDisposedException(GetText($"Visibility layer {id.Value}"));
 
     private sealed class Lease(SceneVisibilityRuntime owner, VisibilityLayerId id) : IVisibilityLayerLease
     {

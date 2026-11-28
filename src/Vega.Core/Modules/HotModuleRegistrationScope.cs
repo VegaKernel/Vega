@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Modules;
@@ -140,7 +141,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         IPlayerDirectory? players, WorldId? world) : IPluginLocalization
     {
         public IDisposable Register(string culture, IReadOnlyDictionary<string, string> messages) =>
-            owner.RegisterOwned(() => (localization ?? throw new NotSupportedException("Plugin localization is unavailable."))
+            owner.RegisterOwned(() => (localization ?? throw new NotSupportedException(GetText("Plugin localization is unavailable.")))
                 .RegisterCatalog(owner.logSource, culture, messages));
 
         public Vega.Contracts.Messaging.MessageDescriptor Message(Vega.Contracts.Messaging.MessageDescriptor descriptor) => descriptor.WithSource(owner.logSource);
@@ -155,7 +156,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
     private sealed class PluginWindows(HotModuleRegistrationScope owner, string plugin, PluginWindowRegistry? registry) : IPluginWindows
     {
         public IPluginWindow Register(string id, string title, params OperatorPageCommand[] commands) =>
-            (IPluginWindow)owner.RegisterOwned(() => (registry ?? throw new NotSupportedException("Operator windows are unavailable."))
+            (IPluginWindow)owner.RegisterOwned(() => (registry ?? throw new NotSupportedException(GetText("Operator windows are unavailable.")))
                 .Register(plugin, id, title, commands));
     }
     internal PluginExecutionGuard.FaultSnapshot Faults => executionGuard.Snapshot();
@@ -198,7 +199,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         lock (sync)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException("Plugin activation is retiring.");
+            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException(GetText("Plugin activation is retiring."));
             var registration = register();
             registrations.Add(registration);
             return registration;
@@ -217,7 +218,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         lock (sync)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException("Plugin activation is retiring.");
+            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException(GetText("Plugin activation is retiring."));
             registrations.Add(registration);
             return registration;
         }
@@ -283,7 +284,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         lifetime.Dispose();
         if (failures is not null)
         {
-            throw new AggregateException("One or more plugin-owned operations failed to detach.", failures);
+            throw new AggregateException(GetText("One or more plugin-owned operations failed to detach."), failures);
         }
     }
 
@@ -294,7 +295,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         lock (sync)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException("Plugin activation is retiring.");
+            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException(GetText("Plugin activation is retiring."));
             // Completed successful operations have no remaining unload work. Retain active,
             // canceled and faulted operations for the existing shutdown/exception behavior.
             tasks.RemoveAll(static tracked => tracked.IsCompletedSuccessfully);
@@ -340,12 +341,12 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
             string path = Resolve(fileName);
             T value = File.Exists(path)
                 ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), JsonOptions) ??
-                    throw new InvalidDataException($"Plugin JSON '{path}' contains null.")
+                    throw new InvalidDataException(GetText($"Plugin JSON '{path}' contains null."))
                 : defaults();
             string? error = validate?.Invoke(value);
             if (!string.IsNullOrWhiteSpace(error))
             {
-                throw new InvalidDataException($"Plugin JSON '{path}' is invalid: {error}");
+                throw new InvalidDataException(GetText($"Plugin JSON '{path}' is invalid: {error}"));
             }
 
             return value;
@@ -365,7 +366,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
             ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
             if (Path.IsPathRooted(fileName))
             {
-                throw new ArgumentException("Plugin storage paths must be relative.", nameof(fileName));
+                throw new ArgumentException(GetText("Plugin storage paths must be relative."), nameof(fileName));
             }
 
             string path = Path.GetFullPath(Path.Combine(DataDirectory, fileName));
@@ -374,7 +375,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
                 : DataDirectory + Path.DirectorySeparatorChar;
             if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                throw new ArgumentException("Plugin storage paths cannot leave the plugin data directory.", nameof(fileName));
+                throw new ArgumentException(GetText("Plugin storage paths cannot leave the plugin data directory."), nameof(fileName));
             }
 
             return path;
@@ -424,7 +425,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
             new SandboxOperationResult(
                 SandboxOperationStatus.Rejected,
                 ErrorCode: "sandbox.control_unavailable",
-                Message: "Sandbox control is unavailable in this Vega process."));
+                Message: GetText("Sandbox control is unavailable in this Vega process.")));
     }
 
     private sealed class PluginLog(IOperationsLogger logger, string source) : IPluginLog

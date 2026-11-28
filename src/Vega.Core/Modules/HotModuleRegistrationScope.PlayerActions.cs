@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Items;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
@@ -28,16 +29,16 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentNullException.ThrowIfNull(recipe);
             if (!ValidItemRecipe(recipe))
-                throw new ArgumentException("A valid named native item recipe is required.", nameof(recipe));
+                throw new ArgumentException(GetText("A valid named native item recipe is required."), nameof(recipe));
             recipe = recipe with { Name = recipe.Name.Trim() };
             lock (owner.sync)
             {
                 ObjectDisposedException.ThrowIf(owner.disposed || owner.lifetime.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks, owner);
-                if (!ItemDeliveryAvailable) throw new NotSupportedException("Item delivery is unavailable in this host.");
+                if (!ItemDeliveryAvailable) throw new NotSupportedException(GetText("Item delivery is unavailable in this host."));
                 if (recipe.WorldStats is not null && items is not IPlayerCustomWorldItemDelivery)
-                    throw new NotSupportedException("Native world-item stats are unavailable in this host.");
+                    throw new NotSupportedException(GetText("Native world-item stats are unavailable in this host."));
                 if (recipes.Count == 0) owner.RegisterCleanup(() => { lock (owner.sync) recipes.Clear(); });
-                if (!recipes.TryAdd(recipe.Name, recipe)) throw new ArgumentException("An item recipe by this name is already registered in this activation.", nameof(recipe));
+                if (!recipes.TryAdd(recipe.Name, recipe)) throw new ArgumentException(GetText("An item recipe by this name is already registered in this activation."), nameof(recipe));
             }
         }
 
@@ -133,7 +134,7 @@ internal sealed partial class HotModuleRegistrationScope
                 catch (Exception ex)
                 {
                     result = PlayerOperationResult.Failed("player.action_failed");
-                    try { owner.logger.Log(OperationsLogLevel.Error, owner.logSource, "Player action failed.", ex); }
+                    try { owner.logger.Log(OperationsLogLevel.Error, owner.logSource, ServerText("Player action failed."), ex); }
                     catch (Exception) { /* Logging must not strand the tracked action during retirement. */ }
                 }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -65,7 +66,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             if (!execution.Wait(0, cancellationToken))
-                return snapshot with { Detail = "A deployment backup is already running." };
+                return snapshot with { Detail = GetText("A deployment backup is already running.") };
             lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopping.Token);
         }
         using var operation = lifetime;
@@ -77,7 +78,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
         try
         {
             Set(new DeploymentBackupSnapshot(options.Enabled, DeploymentBackupState.SavingWorld,
-                started, null, Read().NextScheduledAt, null, 0, "Saving the authoritative world."));
+                started, null, Read().NextScheduledAt, null, 0, GetText("Saving the authoritative world.")));
             await barrier.SaveAndFlushAsync(cancellationToken).ConfigureAwait(false);
 
             string sourceWorld = ResolveWorldPath();
@@ -123,7 +124,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
                 cancellationToken).ConfigureAwait(false);
             await WriteChecksumsAsync(stage, cancellationToken).ConfigureAwait(false);
 
-            Set(Read() with { State = DeploymentBackupState.Archiving, Detail = "Creating deployment archive." });
+            Set(Read() with { State = DeploymentBackupState.Archiving, Detail = GetText("Creating deployment archive.") });
             Directory.CreateDirectory(stagingDirectory);
             stagedArchive = Path.Combine(stagingDirectory, $"archive-{Guid.NewGuid():N}.zip");
             await Task.Run(
@@ -137,7 +138,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
             try { ApplyRetention(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                logger.Log(OperationsLogLevel.Warning, "backups", "Backup published, but pruning older archives failed.", ex);
+                logger.Log(OperationsLogLevel.Warning, "backups", ServerText("Backup published, but pruning older archives failed."), ex);
             }
             var completed = new DeploymentBackupSnapshot(
                 options.Enabled,
@@ -147,10 +148,10 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
                 options.Enabled ? DateTimeOffset.UtcNow + options.ParseInterval() : null,
                 archive,
                 new FileInfo(archive).Length,
-                "Backup completed and passed archive integrity validation.");
+                GetText("Backup completed and passed archive integrity validation."));
             Set(completed);
             logger.Log(OperationsLogLevel.Information, "backups",
-                $"Deployment backup completed: '{archive}' ({completed.ArchiveBytes} bytes).");
+                ServerText($"Deployment backup completed: '{archive}' ({completed.ArchiveBytes} bytes)."));
             return completed;
         }
         catch (OperationCanceledException)
@@ -163,8 +164,8 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
                 options.Enabled ? DateTimeOffset.UtcNow + options.ParseInterval() : null,
                 null,
                 0,
-                "Backup cancelled before publication."));
-            logger.Log(OperationsLogLevel.Warning, "backups", "Deployment backup was cancelled.");
+                GetText("Backup cancelled before publication.")));
+            logger.Log(OperationsLogLevel.Warning, "backups", ServerText("Deployment backup was cancelled."));
             throw;
         }
         catch (Exception ex)
@@ -179,7 +180,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
                 0,
                 ex.Message);
             Set(failed);
-            logger.Log(OperationsLogLevel.Error, "backups", "Deployment backup failed.", ex);
+            logger.Log(OperationsLogLevel.Error, "backups", ServerText("Deployment backup failed."), ex);
             return failed;
         }
         finally
@@ -191,7 +192,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                logger.Log(OperationsLogLevel.Warning, "backups", $"Could not remove backup staging files in '{stagingDirectory}'.", ex);
+                logger.Log(OperationsLogLevel.Warning, "backups", ServerText($"Could not remove backup staging files in '{stagingDirectory}'."), ex);
             }
             finally { execution.Release(); }
         }
@@ -228,13 +229,13 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
         string? value = worldPath();
         if (string.IsNullOrWhiteSpace(value))
         {
-            throw new InvalidOperationException("The active world path is unavailable.");
+            throw new InvalidOperationException(GetText("The active world path is unavailable."));
         }
 
         string resolved = Path.GetFullPath(value);
         if (!File.Exists(resolved) || !string.Equals(Path.GetExtension(resolved), ".wld", StringComparison.OrdinalIgnoreCase))
         {
-            throw new FileNotFoundException("The active .wld file does not exist.", resolved);
+            throw new FileNotFoundException(GetText("The active .wld file does not exist."), resolved);
         }
 
         return resolved;
@@ -280,7 +281,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
             // following one into a different deployment or including unrelated data.
             for (string? path = file; path != baseDirectory && path is not null; path = Path.GetDirectoryName(path))
                 if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException($"Cannot snapshot linked gameplay state '{path}'.");
+                    throw new IOException(GetText($"Cannot snapshot linked gameplay state '{path}'."));
             string destination = Path.Combine(stage, Path.GetRelativePath(baseDirectory, file));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             await CopyAsync(file, destination, token).ConfigureAwait(false);
@@ -353,7 +354,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
         {
             if (!obsolete.FullName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("Backup retention target escaped the backups directory.");
+                throw new InvalidOperationException(GetText("Backup retention target escaped the backups directory."));
             }
 
             obsolete.Delete();

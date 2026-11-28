@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -50,12 +51,12 @@ public sealed class VegaServerConfigurationState
     public string SaveListenerDefaults(int port, int maximumPlayers)
     {
         if (port is < 1 or > 65535 || maximumPlayers is < 1 or > 255)
-            throw new ArgumentOutOfRangeException(nameof(port), "Port must be 1–65535 and maximum players 1–255.");
+            throw new ArgumentOutOfRangeException(nameof(port), GetText("Port must be 1–65535 and maximum players 1–255."));
 
         bool exists = File.Exists(path);
         var nodeOptions = new JsonNodeOptions { PropertyNameCaseInsensitive = true };
         var document = exists
-            ? JsonNode.Parse(File.ReadAllText(path), nodeOptions) as JsonObject ?? throw new InvalidDataException("Invalid server configuration.")
+            ? JsonNode.Parse(File.ReadAllText(path), nodeOptions) as JsonObject ?? throw new InvalidDataException(GetText("Invalid server configuration."))
             : new JsonObject(nodeOptions);
         document["port"] = port;
         document["maximumPlayers"] = maximumPlayers;
@@ -70,7 +71,7 @@ public sealed class VegaServerConfigurationState
             var effective = VegaServerConfigurationStore.Compose(temporary, commandLine, environment);
             if (exists) File.Replace(temporary, path, null);
             else File.Move(temporary, path);
-            return $"Saved for restart. Effective port {effective.Values["port"].DisplayValue}, maximum players {effective.Values["maxPlayers"].DisplayValue}.";
+            return GetText($"Saved for restart. Effective port {effective.Values["port"].DisplayValue}, maximum players {effective.Values["maxPlayers"].DisplayValue}.");
         }
         finally { File.Delete(temporary); }
     }
@@ -98,7 +99,7 @@ public static class VegaServerConfigurationStore
         var values = new Dictionary<string, EffectiveConfigurationValue>(StringComparer.OrdinalIgnoreCase);
         var defaults = new WorldSpawnDefaults();
         var spawn = new WorldSpawnDefaults(file.DefaultSpawnRate ?? defaults.DefaultSpawnRate, file.DefaultMaximumSpawns ?? defaults.DefaultMaximumSpawns);
-        if (!spawn.IsValid) throw new InvalidDataException("defaultSpawnRate must be 0..60000 and defaultMaximumSpawns must be 0..200.");
+        if (!spawn.IsValid) throw new InvalidDataException(GetText("defaultSpawnRate must be 0..60000 and defaultMaximumSpawns must be 0..200."));
         values["defaultSpawnRate"] = new(spawn.DefaultSpawnRate.ToString(CultureInfo.InvariantCulture), file.DefaultSpawnRate.HasValue ? "config/server.json" : "Vega/default");
         values["defaultMaximumSpawns"] = new(spawn.DefaultMaximumSpawns.ToString(CultureInfo.InvariantCulture), file.DefaultMaximumSpawns.HasValue ? "config/server.json" : "Vega/default");
 
@@ -116,6 +117,22 @@ public static class VegaServerConfigurationStore
             new Dictionary<string, EffectiveConfigurationValue>(values, StringComparer.OrdinalIgnoreCase), spawn);
     }
 
+    /// <summary>Choose the language for startup diagnostics and offline commands before validating other settings.</summary>
+    public static string ReadMessageCulture(string path)
+    {
+        try
+        {
+            string? language = Environment.GetEnvironmentVariable("VEGA_DEFAULT_CULTURE");
+            if (string.IsNullOrWhiteSpace(language)) language = LoadFile(path).DefaultCulture;
+            return string.IsNullOrWhiteSpace(language) ? "en-US" : CultureInfo.GetCultureInfo(language.Trim()).Name;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or CultureNotFoundException)
+        {
+            // Validation will report the original configuration error after the catalogs are available.
+            return "en-US";
+        }
+    }
+
     private static VegaServerConfiguration LoadFile(string path)
     {
         if (!File.Exists(path))
@@ -128,12 +145,12 @@ public static class VegaServerConfigurationStore
             return JsonSerializer.Deserialize<VegaServerConfiguration>(
                 File.ReadAllText(path),
                 SerializerOptions) ?? throw new InvalidDataException(
-                $"Server configuration '{System.IO.Path.GetFullPath(path)}' contains JSON null.");
+                GetText($"Server configuration '{System.IO.Path.GetFullPath(path)}' contains JSON null."));
         }
         catch (JsonException ex)
         {
             throw new InvalidDataException(
-                $"Server configuration '{System.IO.Path.GetFullPath(path)}' is invalid JSON: {ex.Message}",
+                GetText($"Server configuration '{System.IO.Path.GetFullPath(path)}' is invalid JSON: {ex.Message}"),
                 ex);
         }
     }
@@ -208,7 +225,7 @@ public static class VegaServerConfigurationStore
         if (value < minimum || value > maximum)
         {
             throw new InvalidDataException(
-                $"Configuration property '{name}' must be between {minimum} and {maximum}; got {value}.");
+                GetText($"Configuration property '{name}' must be between {minimum} and {maximum}; got {value}."));
         }
 
         arguments.Add(option);
@@ -301,7 +318,7 @@ public static class VegaServerConfigurationStore
             parsed < minimum || parsed > maximum)
         {
             throw new InvalidDataException(
-                $"Configuration property '{name}' must be an integer between {minimum} and {maximum}; got '{value}'.");
+                GetText($"Configuration property '{name}' must be an integer between {minimum} and {maximum}; got '{value}'."));
         }
 
         return parsed;
@@ -312,7 +329,7 @@ public static class VegaServerConfigurationStore
         "1" or "true" or "on" or "yes" => true,
         "0" or "false" or "off" or "no" => false,
         _ => throw new InvalidDataException(
-            $"Configuration property '{name}' must be on/off or true/false; got '{value}'.")
+            GetText($"Configuration property '{name}' must be on/off or true/false; got '{value}'."))
     };
 
     private static void ValidateCulture(string value)
@@ -324,7 +341,7 @@ public static class VegaServerConfigurationStore
         catch (CultureNotFoundException ex)
         {
             throw new InvalidDataException(
-                $"Configuration property 'defaultCulture' contains unknown culture '{value}'.",
+                GetText($"Configuration property 'defaultCulture' contains unknown culture '{value}'."),
                 ex);
         }
     }

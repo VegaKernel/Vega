@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using Vega.Contracts.Operations;
@@ -6,7 +7,7 @@ namespace Vega.TerminalUI;
 
 internal sealed class OperatorPageWorkspace(IOperatorPageSource? source, Action<string> showPanel, Action<string, TextBlock> execute)
 {
-    internal readonly MenuItem Menu = new("Details");
+    internal readonly MenuItem Menu = new(GetText("Details"));
     private IReadOnlyList<OperatorPage>? known;
     private OperatorPage? active;
     private TextBox filter = new();
@@ -32,11 +33,11 @@ internal sealed class OperatorPageWorkspace(IOperatorPageSource? source, Action<
         if (!ReferenceEquals(known, pages))
         {
             var menu = new List<MenuItem>();
-            foreach (var (name, title) in new[] { ("overview", "Overview"), ("players", "Worlds / Players"),
-                ("network", "Network"), ("logs", "Logs") })
+            foreach (var (name, title) in new[] { ("overview", GetText("Overview")), ("players", GetText("Worlds / Players")),
+                ("network", GetText("Network")), ("logs", GetText("Logs")) })
                 menu.Add(new MenuItem(title, () => { Close(); showPanel(name); }));
             foreach (var page in pages)
-                menu.Add(new MenuItem(page.Title, () => Open(page)));
+                menu.Add(new MenuItem(page.DisplayTitle, () => Open(page)));
             Menu.Items(menu);
             known = pages;
             if (active is not null && !pages.Contains(active)) Close();
@@ -60,13 +61,13 @@ internal sealed class OperatorPageWorkspace(IOperatorPageSource? source, Action<
         filter = new();
         rows = new();
         Feedback = new();
-        var buttons = new HStack(new Button("Back").Click(Close));
+        var buttons = new HStack(new Button(GetText("Back")).Click(Close));
         foreach (var command in page.Commands)
             buttons.Children.Add(new Button(command.Label).Click(() =>
             {
                 if (source.Pages.Contains(page)) execute(command.Command, Feedback);
             }));
-        View = new DockLayout(new VStack(new TextBlock(page.Title), new HStack(new TextBlock("Filter "), filter.MinWidth(24))),
+        View = new DockLayout(new VStack(new TextBlock(page.DisplayTitle), new HStack(new TextBlock(GetText("Filter ")), filter.MinWidth(24))),
             new ScrollViewer(rows), new VStack(Feedback, buttons));
         Refresh();
         Changed?.Invoke();

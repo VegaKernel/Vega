@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Microsoft.Xna.Framework;
 using Multiplicity.Packets;
@@ -378,7 +379,7 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.Version != SchemaVersion || !Validate(state))
-            throw new InvalidDataException("Imported character does not match the native SSC schema.");
+            throw new InvalidDataException(GetText("Imported character does not match the native SSC schema."));
         return JsonSerializer.Serialize(state, JsonOptions);
     }
 

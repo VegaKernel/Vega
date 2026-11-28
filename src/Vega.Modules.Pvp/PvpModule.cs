@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Reflection;
 using Multiplicity.Packets.Views;
 using Vega.Contracts.Networking;
@@ -17,7 +18,7 @@ public sealed class PvpModule(
 
 	public VegaModuleDescriptor Descriptor { get; } = new(
 		"Vega.Modules.Pvp",
-		typeof(PvpModule).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown",
+		typeof(PvpModule).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? GetText("unknown"),
 		["Vega.Contracts", "TZ.Multiplicity"]);
 
 	public IPacketProcessor<PacketView> PacketProcessor { get; private set; } =
@@ -44,6 +45,6 @@ public sealed class PvpModule(
 	private sealed class InactivePacketProcessor : IPacketProcessor<PacketView>
 	{
 		public PacketProcessingDecision Process(scoped in PacketProcessingContext<PacketView> context) =>
-			throw new InvalidOperationException("The PvP module has not been started.");
+			throw new InvalidOperationException(GetText("The PvP module has not been started."));
 	}
 }

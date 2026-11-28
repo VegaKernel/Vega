@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Terraria.Net.Sockets;
 using TerrariaRuntime;
 using Vega.Contracts.Accounts;
@@ -55,7 +56,7 @@ internal sealed class NativeSscLifecycleHooks(TerrariaSandboxSscCharacterAdapter
         }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Error, "ssc", "Could not synchronize pending server character.", ex);
+            logger.Log(OperationsLogLevel.Error, "ssc", ServerText("Could not synchronize pending server character."), ex);
             TerminatePendingCharacter(slot, socket);
         }
     }
@@ -64,8 +65,8 @@ internal sealed class NativeSscLifecycleHooks(TerrariaSandboxSscCharacterAdapter
     {
         if ((uint)slot >= (uint)global::Terraria.Netplay.Clients.Length ||
             global::Terraria.Netplay.Clients[slot] is not { } client || !ReferenceEquals(client.Socket, socket)) return;
-        logger.Log(OperationsLogLevel.Warning, "ssc", "Pending server character initialization failed; connection is closing.");
-        client.RequestTermination("Server character initialization failed.");
+        logger.Log(OperationsLogLevel.Warning, "ssc", ServerText("Pending server character initialization failed; connection is closing."));
+        client.RequestTermination(GetText("Server character initialization failed."));
     }
 
     private void OnBindingEnded(PlayerAccountBinding binding)
@@ -75,10 +76,10 @@ internal sealed class NativeSscLifecycleHooks(TerrariaSandboxSscCharacterAdapter
             if (!players.TryGet(binding.PlayerId, out var player) || player?.SessionId != binding.SessionId ||
                 accounts.TryGetBinding(player, out _) || !players.TryGetSessionPlayer(player, out _)) return;
             if (!characters.ResetPendingCharacter(player))
-                logger.Log(OperationsLogLevel.Warning, "ssc", "Could not clear the pending character after logout; gameplay remains gated.");
+                logger.Log(OperationsLogLevel.Warning, "ssc", ServerText("Could not clear the pending character after logout; gameplay remains gated."));
         }
         if (dispatcher.IsGameThread) Reset();
         else if (!dispatcher.TryPost("ssc.logout.reset", Reset))
-            logger.Log(OperationsLogLevel.Warning, "ssc", "Character reset could not enter the game-thread queue; gameplay remains gated.");
+            logger.Log(OperationsLogLevel.Warning, "ssc", ServerText("Character reset could not enter the game-thread queue; gameplay remains gated."));
     }
 }

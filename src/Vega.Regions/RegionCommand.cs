@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -288,7 +289,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
         var position = new PlayerPosition((region.X + region.Width / 2f) * 16f, (region.Y + region.Height / 2f) * 16f);
         var result = await navigation.ToPositionAsync(player, position, token).ConfigureAwait(false);
         return result.IsSuccess ? CommandExecutionResult.WithMessages(MessageDescriptor.Success("command.region.teleported", region.Name)
-            .WithDefaultText("Teleported to region {0}.")) : Error(result.ErrorCode ?? "command.region.teleport-failed", "Region teleport failed.");
+            .WithDefaultText("Teleported to region {0}.")) : Error(result.ErrorCode ?? "command.region.teleport-failed", GetText("Region teleport failed."));
     }
 
     private async ValueTask<CommandExecutionResult> SetPointAsync(CommandInvocation invocation, CancellationToken token)
@@ -552,7 +553,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     private static string Join(IEnumerable<string> values)
     {
         string[] snapshot = values.ToArray();
-        return snapshot.Length == 0 ? "none" : string.Join(", ", snapshot);
+        return snapshot.Length == 0 ? GetText("none") : string.Join(", ", snapshot);
     }
 
     private static CommandExecutionResult Info(string key, string text) =>
@@ -571,5 +572,5 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     private static CommandExecutionResult Usage() => new(
         CommandExecutionStatus.InvalidUsage,
         "command.region.usage",
-        [MessageDescriptor.Error("command.region.usage").WithDefaultText("Usage: " + Syntax + ".")]);
+        [MessageDescriptor.Error("command.region.usage").WithDefaultText(GetText("Usage: ") + Syntax + ".")]);
 }

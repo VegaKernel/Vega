@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Contracts.Scenes;
@@ -17,7 +18,7 @@ public sealed record SceneVirtualItemFrameDefinition
     {
         if (id.Value == Guid.Empty || localX < 0 || localY < 0 || revision < 1 || itemType is < 0 or > ushort.MaxValue ||
             stack is < 0 or > 9999 || (itemType == 0 ? stack != 0 || prefix != 0 : stack == 0))
-            throw new ArgumentException("Virtual item frame identity, position, revision or item is invalid.");
+            throw new ArgumentException(GetText("Virtual item frame identity, position, revision or item is invalid."));
         Id = id;
         LocalX = localX;
         LocalY = localY;

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Sandboxes;
 using Multiplicity.Packets.Views;
 using Vega.Contracts.Operations;
@@ -45,7 +46,7 @@ internal static partial class RuntimeHost
             foundation.Logger.Log(
                 OperationsLogLevel.Critical,
                 "persistence",
-                "Vega database configuration is invalid.",
+                ServerText("Vega database configuration is invalid."),
                 ex);
             return null;
         }
@@ -91,7 +92,7 @@ internal static partial class RuntimeHost
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or MaxMind.Db.InvalidDatabaseException)
         {
-            foundation.Logger.Log(OperationsLogLevel.Warning, "geoip", "Could not open the configured GeoIP databases.", ex);
+            foundation.Logger.Log(OperationsLogLevel.Warning, "geoip", ServerText("Could not open the configured GeoIP databases."), ex);
         }
         resources.Own(commandDispatcher.Register(
             new UserInfoCommand(playerBoundary, accountSessions, database.RoleLeases, geoIp)));
@@ -136,14 +137,14 @@ internal static partial class RuntimeHost
         }
         catch (InvalidDataException ex)
         {
-            logger.Log(OperationsLogLevel.Critical, "connection-metadata", "Dimensions trust configuration is invalid.", ex);
+            logger.Log(OperationsLogLevel.Critical, "connection-metadata", ServerText("Dimensions trust configuration is invalid."), ex);
             return null;
         }
         PrimaryCharacterPersistenceOptions primaryCharacterOptions;
         try { primaryCharacterOptions = PrimaryCharacterPersistenceOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "primary-character-persistence.json")); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
         {
-            logger.Log(OperationsLogLevel.Critical, "character-persistence", "Primary character persistence settings are invalid.", ex);
+            logger.Log(OperationsLogLevel.Critical, "character-persistence", ServerText("Primary character persistence settings are invalid."), ex);
             return null;
         }
         bool authoritativeCharacters = backendLaunch.IsBackend
@@ -151,7 +152,7 @@ internal static partial class RuntimeHost
         if (!backendLaunch.IsBackend && primaryCharacterOptions.Enabled && File.Exists(Path.Combine(foundation.RuntimeDataRoot, "primary-characters.json")))
         {
             logger.Log(OperationsLogLevel.Critical, "character-persistence",
-                "A pre-release primary-characters.json exists. The release uses only the shared SSC store. Preserve the old file and export it with the matching development version if its data is needed.");
+                ServerText("A pre-release primary-characters.json exists. The release uses only the shared SSC store. Preserve the old file and export it with the matching development version if its data is needed."));
             return null;
         }
         var sandboxSscSessions = resources.Own(new SandboxSscSessionCoordinator(
@@ -295,10 +296,10 @@ internal static partial class RuntimeHost
         string groupOptionsPath = Path.Combine(AppContext.BaseDirectory, "data", "ControlGroupOption.json");
         var groupOptions = File.Exists(groupOptionsPath)
             ? System.Text.Json.JsonSerializer.Deserialize<GroupAssignmentOptions>(File.ReadAllText(groupOptionsPath))
-                ?? throw new InvalidDataException("ControlGroupOption.json is empty.")
+                ?? throw new InvalidDataException(GetText("ControlGroupOption.json is empty."))
             : null;
         if (groupOptions is not null && (groupOptions.Groups is null || groupOptions.Groups.Any(entry => entry.Value is null)))
-            throw new InvalidDataException("ControlGroupOption.json must contain a valid Groups object.");
+            throw new InvalidDataException(GetText("ControlGroupOption.json must contain a valid Groups object."));
         var accountCommand = new AccountCommand(database.Accounts, database.Authorization, database.RoleLeases, groupAssignments: groupOptions?.Groups);
         resources.Own(commandDispatcher.Register(new SetupCommand(database.Accounts)));
         resources.Own(commandDispatcher.Register(accountCommand));

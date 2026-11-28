@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using Vega.Contracts.Networking;
@@ -45,7 +46,7 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
         if (committed && decision.Kind == PacketDecisionKind.Allow)
         {
             try { events.Publish(new PlayerTileInteractionAcceptedEvent(intent)); }
-            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "gameplay-intent", "Unable to observe accepted tile interaction.", ex); }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "gameplay-intent", ServerText("Unable to observe accepted tile interaction."), ex); }
         }
         return decision;
     }
@@ -86,14 +87,14 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
     {
         // Host-internal subscribers may also exist; an observation failure must never break native processing.
         try { if (observed) events.Publish(intent); }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "gameplay-intent", "Gameplay intent observation failed.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "gameplay-intent", ServerText("Gameplay intent observation failed."), ex); }
         try
         {
             if (restricted && !events.Allows(intent)) return PacketProcessingDecision.Reject(reason + ".denied");
         }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Error, "gameplay-intent", "Gameplay intent decision failed.", ex);
+            logger.Log(OperationsLogLevel.Error, "gameplay-intent", ServerText("Gameplay intent decision failed."), ex);
             return PacketProcessingDecision.Reject(reason + ".failed");
         }
 
@@ -105,7 +106,7 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
         try { return currentState(player); }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Warning, "gameplay-intent", "Live gameplay intent session unavailable.", ex);
+            logger.Log(OperationsLogLevel.Warning, "gameplay-intent", ServerText("Live gameplay intent session unavailable."), ex);
             return null;
         }
     }

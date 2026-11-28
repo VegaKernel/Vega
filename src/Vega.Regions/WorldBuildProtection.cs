@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Text.Json;
 using Vega.Contracts.Authorization;
@@ -36,7 +37,7 @@ public sealed class WorldBuildProtection
 
     public async ValueTask<bool> ReloadAsync(CancellationToken token = default)
     {
-        if (!await writeGate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException("Build protection settings are busy.");
+        if (!await writeGate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException(GetText("Build protection settings are busy."));
         try
         {
             if (!File.Exists(path)) return false;
@@ -64,7 +65,7 @@ public sealed class WorldBuildProtection
 
     public async ValueTask<BuildProtectionState> ChangeAsync(Func<BuildProtectionState, BuildProtectionState> change, CancellationToken token = default)
     {
-        if (!await writeGate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException("Build protection settings are busy.");
+        if (!await writeGate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException(GetText("Build protection settings are busy."));
         try
         {
             var next = change(Current);
@@ -94,16 +95,16 @@ public sealed class WorldBuildProtection
 
     private static BuildProtectionState Read(string path)
     {
-        if (new FileInfo(path).Length > 4096) throw new InvalidDataException("Build protection file is too large.");
+        if (new FileInfo(path).Length > 4096) throw new InvalidDataException(GetText("Build protection file is too large."));
         var settings = JsonSerializer.Deserialize<BuildProtectionState>(File.ReadAllText(path), JsonOptions) ??
-            throw new InvalidDataException("Build protection settings are empty.");
+            throw new InvalidDataException(GetText("Build protection settings are empty."));
         Validate(settings);
         return settings;
     }
 
     private static void Validate(BuildProtectionState settings)
     {
-        if (settings.SpawnRadius is < 1 or > 500) throw new InvalidDataException("Spawn protection radius must be 1–500 tiles.");
+        if (settings.SpawnRadius is < 1 or > 500) throw new InvalidDataException(GetText("Spawn protection radius must be 1–500 tiles."));
     }
 }
 

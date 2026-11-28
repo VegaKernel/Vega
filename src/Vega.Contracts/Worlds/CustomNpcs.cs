@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Players;
 
 namespace Vega.Contracts.Worlds;
@@ -27,7 +28,7 @@ public sealed class NpcShopCatalog
                 offer.ItemPrice is { } price && (!price.IsValid || offer.CoinPrice is not null || offer.EconomyPrice is not null) ||
                 offer.EconomyPrice is { } economy && (!economy.IsValid || offer.CoinPrice is not null)) ||
             values.Select(static offer => offer.Id).Distinct(StringComparer.Ordinal).Count() != values.Length)
-            throw new ArgumentException("Shop requires unique, valid offers and at most forty slots.", nameof(offers));
+            throw new ArgumentException(GetText("Shop requires unique, valid offers and at most forty slots."), nameof(offers));
         Offers = Array.AsReadOnly(values);
     }
     public IReadOnlyList<NpcShopOffer> Offers { get; }

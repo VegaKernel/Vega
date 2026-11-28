@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -26,21 +27,21 @@ internal static class TShockBanMigration
             string identifier = reader.GetString(1);
             int delimiter = identifier.IndexOf(':');
             if (ticket <= 0 || delimiter <= 0 || bans.Count == 100_000)
-                throw new InvalidDataException("TShock ban ticket or import count is invalid.");
+                throw new InvalidDataException(GetText("TShock ban ticket or import count is invalid."));
             var kind = identifier[..delimiter] switch
             {
                 "ip" => GlobalBanSubjectKind.IpAddress,
                 "uuid" => GlobalBanSubjectKind.Uuid,
                 "name" => GlobalBanSubjectKind.PlayerName,
                 "acc" => GlobalBanSubjectKind.Account,
-                _ => throw new InvalidDataException($"TShock ban ticket {ticket} has an unsupported identifier type.")
+                _ => throw new InvalidDataException(GetText($"TShock ban ticket {ticket} has an unsupported identifier type."))
             };
             if (!validator.TryNormalizeSubject(new(kind, identifier[(delimiter + 1)..]), out var subject, out _))
-                throw new InvalidDataException($"TShock ban ticket {ticket} has an invalid identifier.");
+                throw new InvalidDataException(GetText($"TShock ban ticket {ticket} has an invalid identifier."));
             long date = reader.GetInt64(4);
             long expiry = reader.GetInt64(5);
             if (date < 0 || expiry <= date || expiry > DateTime.MaxValue.Ticks)
-                throw new InvalidDataException($"TShock ban ticket {ticket} has an invalid date.");
+                throw new InvalidDataException(GetText($"TShock ban ticket {ticket} has an invalid date."));
             // Stable ID for repeat imports. A previously revoked imported ban is never reactivated by import.
             string key = string.Create(CultureInfo.InvariantCulture, $"vega:tshock:ban:{ticket}:{date}:{identifier}");
             Guid id = new(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16));

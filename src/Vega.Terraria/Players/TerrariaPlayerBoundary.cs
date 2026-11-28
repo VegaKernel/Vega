@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Microsoft.Xna.Framework;
 using Terraria.Chat;
 using Terraria.ID;
@@ -371,7 +372,7 @@ public sealed partial class TerrariaPlayerBoundary :
 			sessionSockets[slot] is not { } socket || !ReferenceEquals(closingSocket, socket)) return;
 		ClearAdminGodMode(slot, session);
 		try { Closing?.Invoke(new PlayerSessionClosed(session, new PlayerId(slot), sessionNames[slot] ?? string.Empty, DateTimeOffset.UtcNow)); }
-		catch (Exception ex) { Console.Error.WriteLine($"Vega pre-reset session capture failed: {ex}"); }
+		catch (Exception ex) { Console.Error.WriteLine(ServerText($"Vega pre-reset session capture failed: {ex}")); }
 	}
 
 	private void OnPlayerEnteringWorld(int slot, global::Terraria.Net.Sockets.ISocket socket)
@@ -382,7 +383,7 @@ public sealed partial class TerrariaPlayerBoundary :
 		{
 			ClearStaleAdminGodMode(slot, player.SessionId.Value);
 			try { EnteredWorld?.Invoke(player); }
-			catch (Exception ex) { Console.Error.WriteLine($"Vega world-entry snapshot failed: {ex}"); }
+			catch (Exception ex) { Console.Error.WriteLine(ServerText($"Vega world-entry snapshot failed: {ex}")); }
 		}
 	}
 
@@ -395,7 +396,7 @@ public sealed partial class TerrariaPlayerBoundary :
 				!ReferenceEquals(GetSocket(slot), socket)) continue;
 			ClearAdminGodMode(slot, session);
 			try { Closing?.Invoke(new PlayerSessionClosed(session, new PlayerId(slot), sessionNames[slot] ?? string.Empty, DateTimeOffset.UtcNow)); }
-			catch (Exception ex) { Console.Error.WriteLine($"Vega shutdown session capture failed: {ex}"); }
+			catch (Exception ex) { Console.Error.WriteLine(ServerText($"Vega shutdown session capture failed: {ex}")); }
 		}
 	}
 
@@ -473,7 +474,7 @@ public sealed partial class TerrariaPlayerBoundary :
 		{
 			// Player read-model projection is observability/supporting infrastructure.
 			// A bad snapshot must never tear down the Terraria update loop.
-			Console.Error.WriteLine($"Vega player snapshot refresh failed: {ex}");
+			Console.Error.WriteLine(ServerText($"Vega player snapshot refresh failed: {ex}"));
 		}
 	}
 
@@ -681,7 +682,7 @@ public sealed partial class TerrariaPlayerBoundary :
 		}
 		catch (Exception ex)
 		{
-			Console.Error.WriteLine($"Vega player operation '{name}' failed: {ex}");
+			Console.Error.WriteLine(ServerText($"Vega player operation '{name}' failed: {ex}"));
 			return PlayerOperationResult.Failed(failureCode);
 		}
 	}

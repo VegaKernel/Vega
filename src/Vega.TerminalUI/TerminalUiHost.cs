@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Commands;
@@ -15,7 +16,7 @@ namespace Vega.TerminalUI;
 public sealed record TerminalUiOperatorServices(IPlayerGodModeOperations Players, ISandboxControlService? Sandboxes,
     Func<PlayerSnapshot, WorldId, CancellationToken, ValueTask<CommandExecutionResult>> MovePlayer,
     Func<PlayerSnapshot, bool, CancellationToken, ValueTask<OperationsActionResult>> ModeratePlayer,
-    Func<int, int, string>? SaveListenerDefaults, Func<string> GetWorldDirectory);
+    Func<int, int, string>? SaveListenerDefaults, Func<int, string>? ChangeListenerPort, Func<string> GetWorldDirectory);
 
 public sealed class TerminalUiHost : IDisposable
 {
@@ -29,7 +30,8 @@ public sealed class TerminalUiHost : IDisposable
     private readonly IOperationsLogger logger;
     private readonly IStartupProgressReader startupProgress;
     private readonly TerminalUiLayoutStore layoutStore;
-    private readonly TerminalUiLayoutOptions layout;
+    private TerminalUiLayoutOptions layout;
+    private string commandDraft = string.Empty;
     private readonly CancellationTokenSource shutdown = new();
     private readonly ManualResetEventSlim initialized = new(false);
     private Thread? uiThread;
@@ -93,7 +95,7 @@ public sealed class TerminalUiHost : IDisposable
             logger.Log(
                 OperationsLogLevel.Warning,
                 "terminal-ui",
-                "Terminal UI could not be started; the server will continue in plain mode.",
+                ServerText("Terminal UI could not be started; the server will continue in plain mode."),
                 ex);
             return false;
         }
@@ -112,7 +114,23 @@ public sealed class TerminalUiHost : IDisposable
 
     private void Run()
     {
+        try
+        {
+            while (!shutdown.IsCancellationRequested && RunScreen()) { }
+        }
+        finally
+        {
+            Volatile.Write(ref running, 0);
+            initialized.Set();
+            Stopped?.Invoke(!shutdown.IsCancellationRequested);
+        }
+    }
+
+    private bool RunScreen()
+    {
         var stopping = shutdown.Token;
+        bool rebuild = false;
+        using var language = UseDisplayLanguage(layout.Language);
         TerminalApp? app = null;
         OperationsDashboardView? dashboard = null;
         Task? sampler = null;
@@ -120,9 +138,10 @@ public sealed class TerminalUiHost : IDisposable
         try
         {
             dashboard = new OperationsDashboardView(layout);
-            var startup = new TextBlock("VEGA\nLoading Terraria world");
+            dashboard.CommandLine.Text = commandDraft;
+            var startup = new TextBlock(GetText("VEGA\nLoading Terraria world"));
             var status = new TextBlock();
-            var warning = new TextBlock("Terminal too small for dashboard. Resize to at least 72x22.");
+            var warning = new TextBlock(GetText("Terminal too small for dashboard. Resize to at least 72x22."));
             var menu = new MenuBar();
             var progressBar = new ProgressBar { MaxWidth = 58, IsVisible = false };
             var startupScreen = new VStack(startup, progressBar);
@@ -155,13 +174,13 @@ public sealed class TerminalUiHost : IDisposable
                 ShowLogs();
                 app.Focus(dashboard.CommandLine);
             }
-            void Follow() => dashboard.Feedback.Text = viewModel.ToggleFollowing() ? "Log following enabled." : "Log following paused.";
-            void SaveLayout() => dashboard.Feedback.Text = layoutStore.TrySave(dashboard.Desktop.Layout) ? "Window layout saved." : "Window layout could not be saved.";
-            void Help() => OperatorWindow.Message("Vega keyboard",
-                "F1 Help\nF2 Logs   F3 Filter   F5 Follow / pause\nCtrl+P Command palette   Tab Complete\nF10 Main menu   Ctrl+F5 Arrange window: arrows swap, Shift+arrows resize, Enter accepts, Esc cancels\nDouble-click title to maximize. Drag titles to swap windows or borders to resize.\nRight-click players, worlds and modules for actions.");
+            void Follow() => dashboard.Feedback.Text = viewModel.ToggleFollowing() ? GetText("Log following enabled.") : GetText("Log following paused.");
+            void SaveLayout() => dashboard.Feedback.Text = layoutStore.TrySave(dashboard.Desktop.Layout with { Language = layout.Language }) ? GetText("Window layout saved.") : GetText("Window layout could not be saved.");
+            void Help() => OperatorWindow.Message(GetText("Vega keyboard"),
+                GetText("F1 Help\nF2 Logs   F3 Filter   F5 Follow / pause\nCtrl+P Command palette   Tab Complete\nF10 Main menu   Ctrl+F5 Arrange window: arrows swap, Shift+arrows resize, Enter accepts, Esc cancels\nDouble-click title to maximize. Drag titles to swap windows or borders to resize.\nRight-click players, worlds and modules for actions."));
             void Settings()
             {
-                var dialog = new RuntimeSettingsWindow(commands, operators?.SaveListenerDefaults, stopping);
+                var dialog = new RuntimeSettingsWindow(commands, operators?.SaveListenerDefaults, operators?.ChangeListenerPort, stopping);
                 Open(dialog);
                 dialog.LoadSettings();
             }
@@ -181,7 +200,7 @@ public sealed class TerminalUiHost : IDisposable
                     string result;
                     try { result = await action().ConfigureAwait(false); }
                     catch (Exception ex) { result = ex.Message; }
-                    if (!stopping.IsCancellationRequested) app.Post(() =>
+                    if (!lifetime.IsCancellationRequested) app.Post(() =>
                     {
                         if (output is null) dashboard.ShowCommandResult(result);
                         else output.Text = result;
@@ -198,24 +217,40 @@ public sealed class TerminalUiHost : IDisposable
                     .Where(m => m.IsHotReloadable || m.Name.StartsWith("Vega.Modules.", StringComparison.Ordinal))
                     .Select(m => m.Name)).Show();
 
+            void SelectLanguage(string? next)
+            {
+                if (next == layout.Language) return;
+                var updated = dashboard.Desktop.Layout with { Language = next };
+                if (!layoutStore.TrySave(updated))
+                {
+                    dashboard.Feedback.Text = GetText("Could not save the interface language.");
+                    return;
+                }
+                layout = updated;
+                commandDraft = dashboard.CommandLine.Text ?? string.Empty;
+                rebuild = true;
+                lifetime.Cancel();
+            }
+
             menu.Items.AddRange(
-                new MenuItem("Actions").Items(new MenuItem("Command palette", CommandFocus),
-                    new MenuItem("Save world checkpoint", () => Execute("save")),
-                    new MenuItem("Create sandbox…", CreateSandbox) { IsEnabled = operators?.Sandboxes is not null }),
+                new MenuItem(GetText("Actions")).Items(new MenuItem(GetText("Command palette"), CommandFocus),
+                    new MenuItem(GetText("Save world checkpoint"), () => Execute("save")),
+                    new MenuItem(GetText("Create sandbox…"), CreateSandbox) { IsEnabled = operators?.Sandboxes is not null }),
                 workspace.Menu,
-                new MenuItem("Settings").Items(new MenuItem("Runtime settings…", Settings)),
-                new MenuItem("View").Items(TerminalUiLayoutOptions.WindowNames.Select(name =>
+                new MenuItem(GetText("Settings")).Items(new MenuItem(GetText("Runtime settings…"), Settings)),
+                new MenuItem(GetText("View")).Items(TerminalUiLayoutOptions.WindowNames.Select(name =>
                     new MenuItem(WindowTitle(name), () => { workspace.Close(); dashboard.Desktop.SetVisible(name, !dashboard.Desktop.Layout.GetWindow(name).Visible); }))
-                    .Concat([MenuItem.Separator(), new MenuItem("Save layout", SaveLayout), new MenuItem("Reset layout", () => { dashboard.Desktop.Reset(); SaveLayout(); })]).ToArray()),
-                new MenuItem("Help").Items(new MenuItem("Keyboard", Help), new MenuItem("About", () =>
-                    OperatorWindow.Message("Vega Operations", "Terminal operations dashboard for Vega. Target server tick rate: 60 TPS."))),
-                new MenuItem("Configs").Items(new MenuItem("Edit configurations…", EditConfigs)));
+                    .Concat([MenuItem.Separator(), new MenuItem(GetText("Save layout"), SaveLayout), new MenuItem(GetText("Reset layout"), () => { dashboard.Desktop.Reset(); SaveLayout(); })]).ToArray()),
+                new MenuItem(GetText("Help")).Items(new MenuItem(GetText("Keyboard"), Help), new MenuItem(GetText("About"), () =>
+                    OperatorWindow.Message("Vega", GetText("Vega is a Terraria server with plugins and isolated worlds.")))),
+                new MenuItem(GetText("Configs")).Items(new MenuItem(GetText("Edit configurations…"), EditConfigs)),
+                TerminalUiLanguages.Menu(layout.Language, SelectLanguage));
 
             OperatorMenuKeys.Bind(app, menu);
-            shortcuts.Children.AddRange(new Button("F1 Help").Click(Help),
-                new Button("F2 Logs").Click(ShowLogs),
-                new Button("F3 Filter").Click(() => Open(new LogFilterWindow(viewModel))),
-                new Button("F5 Follow").Click(Follow), new Button("Ctrl+P").Click(CommandFocus));
+            shortcuts.Children.AddRange(new Button(GetText("F1 Help")).Click(Help),
+                new Button(GetText("F2 Logs")).Click(ShowLogs),
+                new Button(GetText("F3 Filter")).Click(() => Open(new LogFilterWindow(viewModel))),
+                new Button(GetText("F5 Follow")).Click(Follow), new Button(GetText("Ctrl+P")).Click(CommandFocus));
             void Shortcut(string name, KeyGesture key, Action action) => screen.AddCommand(new Command
             {
                 Id = "Vega." + name, LabelMarkup = name, Gesture = key,
@@ -249,8 +284,8 @@ public sealed class TerminalUiHost : IDisposable
                 dashboard.PlayerMoveRequested += (player, world) => RunAction(async () =>
                 {
                     var result = await operators.MovePlayer(player, world, stopping);
-                    return result.Status == CommandExecutionStatus.Success ? $"Transferring {player.Name} to {world}."
-                        : result.ErrorCode == "sandbox.transfer.dimensions_required" ? "Player transfer requires a trusted Dimensions connection."
+                    return result.Status == CommandExecutionStatus.Success ? GetText($"Transferring {player.Name} to {world}.")
+                        : result.ErrorCode == "sandbox.transfer.dimensions_required" ? GetText("Player transfer requires a trusted Dimensions connection.")
                         : result.ErrorCode ?? result.Status.ToString();
                 });
             }
@@ -262,7 +297,7 @@ public sealed class TerminalUiHost : IDisposable
                     var progress = startupProgress.Read();
                     progressBar.IsVisible = progress.Fraction.HasValue;
                     progressBar.Value = Math.Clamp(progress.Fraction ?? 0, 0, 1);
-                    startup.Text = $"VEGA\nSERVER RUNTIME · STARTUP\n\nWORLD  {latest.Server.WorldName}\n{progress.Activity} {progress.Fraction:P0}\n{latest.Server.LifecycleStage} · elapsed {latest.Server.Uptime:g}";
+                    startup.Text = GetText($"VEGA\nSERVER RUNTIME · STARTUP\n\nWORLD  {latest.Server.WorldName}\n{progress.Activity} {progress.Fraction:P0}\n{latest.Server.LifecycleStage} · elapsed {latest.Server.Uptime:g}");
                     return;
                 }
                 menu.IsVisible = shortcuts.IsVisible = status.IsVisible = true;
@@ -296,7 +331,7 @@ public sealed class TerminalUiHost : IDisposable
                     long now = Environment.TickCount64;
                     if (now < Interlocked.Read(ref nextWarning)) return;
                     Interlocked.Exchange(ref nextWarning, now + 5000);
-                    logger.Log(OperationsLogLevel.Warning, "terminal-ui", "Dashboard refresh failed.", ex);
+                    logger.Log(OperationsLogLevel.Warning, "terminal-ui", ServerText("Dashboard refresh failed."), ex);
                 }
                 do
                 {
@@ -314,26 +349,24 @@ public sealed class TerminalUiHost : IDisposable
                     catch (Exception ex) { Report(ex); Volatile.Write(ref queued, 0); }
                 } while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false));
             }, token);
-            app.Run(stopping);
+            app.Run(token);
         }
-        catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "terminal-ui", "Terminal UI stopped.", ex); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "terminal-ui", ServerText("Terminal UI stopped."), ex); }
         finally
         {
             lifetime.Cancel();
             try { sampler?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
-            if (dashboard is not null) layoutStore.TrySave(dashboard.Desktop.Layout);
+            if (!rebuild && dashboard is not null) layoutStore.TrySave(dashboard.Desktop.Layout with { Language = layout.Language });
             app?.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            Volatile.Write(ref running, 0);
-            initialized.Set();
-            Stopped?.Invoke(!stopping.IsCancellationRequested);
         }
+        return rebuild;
     }
 
     private static string WindowTitle(string name) => name switch
     {
-        "players" => "Worlds / Players", "performance" => "Performance / TPS", "logs" => "Logs",
-        _ => char.ToUpperInvariant(name[0]) + name[1..]
+        "players" => GetText("Worlds / Players"), "performance" => GetText("Performance / TPS"), "logs" => GetText("Logs"),
+        _ => GetText(char.ToUpperInvariant(name[0]) + name[1..])
     };
 
     internal static bool IsTerminalSizeUsable(int width, int height) => width >= 72 && height >= 22;
@@ -347,11 +380,11 @@ public sealed class TerminalUiHost : IDisposable
         string tps = "—";
         if (snapshot.Server.OnlinePlayers > 0)
         {
-            string warning = current > 0 && current < MinimumHealthyTicksPerSecond ? "LOW " : "";
-            tps = $"{warning}{current:F1}/{TargetTicksPerSecond:F0} · avg {snapshot.Server.TickRate.AverageOneMinute:F1}";
+            string warning = current > 0 && current < MinimumHealthyTicksPerSecond ? GetText("LOW ") : "";
+            tps = GetText($"{warning}{current:F1}/{TargetTicksPerSecond:F0} · avg {snapshot.Server.TickRate.AverageOneMinute:F1}");
         }
-        string level = filter.MinimumLevel?.ToString() ?? "all";
-        return $"TPS {tps} · P {snapshot.Server.OnlinePlayers}/{snapshot.Server.MaximumPlayers} · {(isFollowing ? "FOLLOW" : "PAUSED")} {level}";
+        string level = filter.MinimumLevel is { } minimum ? GetText(minimum.ToString()) : GetText("all");
+        return GetText($"TPS {tps} · P {snapshot.Server.OnlinePlayers}/{snapshot.Server.MaximumPlayers} · {(isFollowing ? GetText("FOLLOW") : GetText("PAUSED"))} {level}");
     }
 
     private sealed class WaitingStartupProgressReader : IStartupProgressReader
@@ -359,7 +392,7 @@ public sealed class TerminalUiHost : IDisposable
         public static WaitingStartupProgressReader Instance { get; } = new();
 
         public StartupProgressSnapshot Read() => new(
-            "Loading Terraria world",
+            GetText("Loading Terraria world"),
             null,
             string.Empty,
             DateTimeOffset.UtcNow);

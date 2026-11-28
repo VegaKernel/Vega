@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Worlds;
 using NativeKillHooks = On.Terraria.GameContent.Bestiary.NPCKillsTracker;
@@ -41,7 +42,7 @@ internal sealed partial class NativeGameplayEventHooks
         try { return tracker.GetKillCount(npc); }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Warning, "world-events", "Could not read native bestiary kill credit.", ex);
+            logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Could not read native bestiary kill credit."), ex);
             return null;
         }
     }

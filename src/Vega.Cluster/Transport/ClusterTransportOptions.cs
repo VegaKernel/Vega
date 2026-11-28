@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Cluster;
 
@@ -18,8 +19,8 @@ public sealed record ClusterTransportOptions(string ServerId, int ListenPort, Cl
     {
         if (!File.Exists(path)) return null;
         using FileStream stream = File.OpenRead(path);
-        if (stream.Length > 64 * 1024) throw new InvalidDataException("Cluster configuration exceeds its size limit.");
+        if (stream.Length > 64 * 1024) throw new InvalidDataException(GetText("Cluster configuration exceeds its size limit."));
         return JsonSerializer.Deserialize<ClusterTransportOptions>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            ?? throw new InvalidDataException("Invalid cluster transport configuration.");
+            ?? throw new InvalidDataException(GetText("Invalid cluster transport configuration."));
     }
 }

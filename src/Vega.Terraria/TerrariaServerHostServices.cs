@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets.Views;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
@@ -117,6 +118,6 @@ public sealed record TerrariaServerHostServices(
 
         ArgumentNullException.ThrowIfNull(Characters);
         if (Characters.Authoritative && (Characters.GameplayReadiness is null || Characters.EarlyJoin is null))
-            throw new InvalidOperationException("Authoritative character mode requires native character lifecycle and readiness.");
+            throw new InvalidOperationException(GetText("Authoritative character mode requires native character lifecycle and readiness."));
     }
 }

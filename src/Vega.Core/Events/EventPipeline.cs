@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Events;
 
 namespace Vega.Core.Events;
@@ -55,6 +56,6 @@ public sealed class EventPipeline<TEvent> : IEventPipeline<TEvent>
         {
             IEventHandler<TEvent> eventHandler => eventHandler.Priority,
             IEventMonitor<TEvent> monitor => monitor.Priority,
-            _ => throw new InvalidOperationException($"Unsupported event registration type {typeof(THandler).FullName}.")
+            _ => throw new InvalidOperationException(GetText($"Unsupported event registration type {typeof(THandler).FullName}."))
         };
 }

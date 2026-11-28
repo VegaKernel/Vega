@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Reflection;
 using System.Text.Json;
 using Vega.Contracts.Modules;
@@ -40,7 +41,7 @@ public sealed class ChestPolicyModule : IVegaModule, IChestInteractionPolicy
     public VegaModuleDescriptor Descriptor { get; } = new(
         "Vega.Modules.Chests",
         typeof(ChestPolicyModule).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown",
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? GetText("unknown"),
         ["Vega.Contracts"]);
 
     public void Start()
@@ -219,7 +220,7 @@ public sealed class ChestPolicyModule : IVegaModule, IChestInteractionPolicy
             logger.Log(
                 OperationsLogLevel.Warning,
                 "chests",
-                $"Chest restore failed for {template.Identity}: {result.ErrorCode}.");
+                ServerText($"Chest restore failed for {template.Identity}: {result.ErrorCode}."));
         }
 
         return result.IsSuccess;

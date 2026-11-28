@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
 
@@ -106,7 +107,7 @@ public sealed class TerrariaOperationsState : IServerRuntimeStateReader, IDispos
         catch (Exception ex)
         {
             // Telemetry is never allowed to tear down Terraria's update loop.
-            Console.Error.WriteLine($"Vega operations sampling failed: {ex}");
+            Console.Error.WriteLine(ServerText($"Vega operations sampling failed: {ex}"));
         }
     }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using TerrariaRuntime;
@@ -82,7 +83,7 @@ internal sealed class NativeChestPolicyHooks(
             logger.Log(
                 OperationsLogLevel.Warning,
                 "chests",
-                $"Chest policy failed for {identity}.",
+                ServerText($"Chest policy failed for {identity}."),
                 ex);
         }
     }

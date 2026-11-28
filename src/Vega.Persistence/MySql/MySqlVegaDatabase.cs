@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Persistence.Relational;
 using MySqlConnector;
 
@@ -33,7 +34,7 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
     {
         EnsureBackupReady();
         var value = new MySqlConnectionStringBuilder(connectionString);
-        if (string.IsNullOrWhiteSpace(value.Database)) throw new InvalidDataException("MySQL database name is required for backup.");
+        if (string.IsNullOrWhiteSpace(value.Database)) throw new InvalidDataException(GetText("MySQL database name is required for backup."));
         await RunDumpAsync(
             "mysqldump",
             [

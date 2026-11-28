@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Vega.Contracts.Cluster.Events;
@@ -59,7 +60,7 @@ internal sealed class SqliteGlobalBanReplica(
         ensureReady();
         foreach (var ban in bans) Validate(ban);
         if (bans.Select(ban => ban.BanId).Distinct().Count() != bans.Count)
-            throw new InvalidDataException("Ban import contains duplicate identifiers.");
+            throw new InvalidDataException(GetText("Ban import contains duplicate identifiers."));
         await writes.WaitAsync(token).ConfigureAwait(false);
         try
         {
@@ -157,7 +158,7 @@ internal sealed class SqliteGlobalBanReplica(
             var kind = (GlobalBanSubjectKind)reader.GetInt32(1);
             if (!Enum.IsDefined(kind))
             {
-                throw new InvalidDataException($"Unknown global ban subject kind '{(int)kind}'.");
+                throw new InvalidDataException(GetText($"Unknown global ban subject kind '{(int)kind}'."));
             }
 
             active.Add(new GlobalBanCreated(
@@ -178,7 +179,7 @@ internal sealed class SqliteGlobalBanReplica(
         ArgumentNullException.ThrowIfNull(created);
         if (created.BanId.Value == Guid.Empty)
         {
-            throw new ArgumentException("Global ban ID must not be empty.", nameof(created));
+            throw new ArgumentException(GetText("Global ban ID must not be empty."), nameof(created));
         }
 
         if (!Enum.IsDefined(created.Subject.Kind) ||
@@ -188,7 +189,7 @@ internal sealed class SqliteGlobalBanReplica(
             created.Revision <= 0 ||
             created.ExpiresAt <= created.CreatedAt)
         {
-            throw new ArgumentException("Global ban data is invalid.", nameof(created));
+            throw new ArgumentException(GetText("Global ban data is invalid."), nameof(created));
         }
     }
 
@@ -199,7 +200,7 @@ internal sealed class SqliteGlobalBanReplica(
             string.IsNullOrWhiteSpace(revoked.RevokedBy) ||
             revoked.Revision <= 0)
         {
-            throw new ArgumentException("Global ban revocation data is invalid.", nameof(revoked));
+            throw new ArgumentException(GetText("Global ban revocation data is invalid."), nameof(revoked));
         }
     }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 using System.Globalization;
 using Vega.Contracts.Moderation;
@@ -128,7 +129,7 @@ internal sealed class RelationalMuteService(
         DateTimeOffset revokedAt,
         CancellationToken cancellationToken = default)
     {
-        if (muteId.Value == Guid.Empty) throw new ArgumentException("A mute identifier is required.", nameof(muteId));
+        if (muteId.Value == Guid.Empty) throw new ArgumentException(GetText("A mute identifier is required."), nameof(muteId));
         if (expectedRevision <= 0) throw new ArgumentOutOfRangeException(nameof(expectedRevision));
         string normalizedActor = Normalize(actor, nameof(actor));
         ensureReady();
@@ -264,16 +265,16 @@ internal sealed class RelationalMuteService(
 
     private static void Validate(MuteSnapshot mute)
     {
-        if (mute.Id.Value == Guid.Empty) throw new ArgumentException("A mute identifier is required.", nameof(mute));
+        if (mute.Id.Value == Guid.Empty) throw new ArgumentException(GetText("A mute identifier is required."), nameof(mute));
         if (!Enum.IsDefined(mute.SubjectKind)) throw new ArgumentOutOfRangeException(nameof(mute));
         _ = Normalize(mute.SubjectValue, nameof(mute.SubjectValue));
         _ = Normalize(mute.Reason, nameof(mute.Reason), 2048);
         _ = Normalize(mute.IssuedBy, nameof(mute.IssuedBy));
-        if (mute.IpAddress is not null && !System.Net.IPAddress.TryParse(mute.IpAddress, out _)) throw new ArgumentException("Invalid mute IP address.");
+        if (mute.IpAddress is not null && !System.Net.IPAddress.TryParse(mute.IpAddress, out _)) throw new ArgumentException(GetText("Invalid mute IP address."));
         if (mute.Uuid is not null) _ = Normalize(mute.Uuid, nameof(mute.Uuid));
         if (mute.Revision <= 0 || mute.ExpiresAt <= mute.IssuedAt)
         {
-            throw new ArgumentException("Mute revision and expiration are invalid.", nameof(mute));
+            throw new ArgumentException(GetText("Mute revision and expiration are invalid."), nameof(mute));
         }
     }
 

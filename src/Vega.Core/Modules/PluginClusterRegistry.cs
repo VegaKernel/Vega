@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Cluster;
 
 namespace Vega.Core.Modules;
@@ -15,7 +16,7 @@ public sealed class PluginClusterRegistry : IClusterEventHandler<PluginClusterNo
         var key = Key(plugin, topic, version);
         var endpoint = new Endpoint(active, invoke);
         lock (sync)
-            if (!endpoints.TryAdd(key, endpoint)) throw new InvalidOperationException("Plugin cluster topic already registered.");
+            if (!endpoints.TryAdd(key, endpoint)) throw new InvalidOperationException(GetText("Plugin cluster topic already registered."));
         return new Lease(() =>
         {
             lock (sync)
@@ -25,18 +26,18 @@ public sealed class PluginClusterRegistry : IClusterEventHandler<PluginClusterNo
 
     public async ValueTask HandleAsync(ClusterEnvelope<PluginClusterNotification> envelope, CancellationToken cancellationToken)
     {
-        if (!envelope.Message.IsValid) throw new ArgumentException("Invalid plugin cluster notification.");
+        if (!envelope.Message.IsValid) throw new ArgumentException(GetText("Invalid plugin cluster notification."));
         var key = Key(envelope.Message.Plugin, envelope.Message.Topic, envelope.Message.Version);
         Endpoint? endpoint;
         lock (sync) endpoints.TryGetValue(key, out endpoint);
         if (endpoint is null || !endpoint.Active() || !await endpoint.Invoke(envelope, cancellationToken).ConfigureAwait(false))
-            throw new InvalidOperationException("Plugin cluster topic is unavailable or handler rejected the notification.");
+            throw new InvalidOperationException(GetText("Plugin cluster topic is unavailable or handler rejected the notification."));
     }
 
     internal static (string Plugin, string Topic, int Version) Key(string plugin, string topic, int version)
     {
         if (!PluginClusterNotification.ValidPluginName(plugin) || !PluginClusterNotification.ValidName(topic, 96) || version <= 0)
-            throw new ArgumentException("Invalid plugin cluster address.");
+            throw new ArgumentException(GetText("Invalid plugin cluster address."));
         return (plugin.ToUpperInvariant(), topic.ToUpperInvariant(), version);
     }
 

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.Contracts.Cluster;
 
 public interface IClusterMessage
@@ -35,28 +36,28 @@ public sealed record ClusterEnvelope<TMessage>
         ArgumentNullException.ThrowIfNull(message);
         if (metadata.MessageId.Value == Guid.Empty)
         {
-            throw new ArgumentException("Cluster message ID must not be empty.", nameof(metadata));
+            throw new ArgumentException(GetText("Cluster message ID must not be empty."), nameof(metadata));
         }
 
         if (metadata.CorrelationId is ClusterCorrelationId correlationId && correlationId.Value == Guid.Empty)
         {
-            throw new ArgumentException("Cluster correlation ID must not be empty.", nameof(metadata));
+            throw new ArgumentException(GetText("Cluster correlation ID must not be empty."), nameof(metadata));
         }
 
         if (string.IsNullOrWhiteSpace(metadata.SenderServerId.Value))
         {
-            throw new ArgumentException("Cluster sender server ID must not be empty.", nameof(metadata));
+            throw new ArgumentException(GetText("Cluster sender server ID must not be empty."), nameof(metadata));
         }
 
         if (string.IsNullOrWhiteSpace(message.Schema) || message.SchemaVersion <= 0)
         {
-            throw new ArgumentException("Cluster message schema and version must be valid.", nameof(message));
+            throw new ArgumentException(GetText("Cluster message schema and version must be valid."), nameof(message));
         }
 
         if (!string.Equals(metadata.Schema, message.Schema, StringComparison.Ordinal) ||
             metadata.MessageVersion != message.SchemaVersion)
         {
-            throw new ArgumentException("Cluster metadata schema/version does not match the typed message.", nameof(metadata));
+            throw new ArgumentException(GetText("Cluster metadata schema/version does not match the typed message."), nameof(metadata));
         }
 
         Metadata = metadata;

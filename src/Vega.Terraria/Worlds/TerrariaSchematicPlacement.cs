@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Terraria.DataStructures;
 using Terraria.ID;
 using TerraRuntime.Schematics;
@@ -18,11 +19,11 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
         dispatcher.AssertGameThread();
         if (worldId == WorldId.Primary || global::Terraria.Main.gameMenu ||
             global::Terraria.Netplay.Clients.Any(static client => client is { IsActive: true }))
-            return new(WorldSchematicPlacementStatus.Unavailable, Error: "Placement requires a ready isolated sandbox with no connected clients.");
+            return new(WorldSchematicPlacementStatus.Unavailable, Error: GetText("Placement requires a ready isolated sandbox with no connected clients."));
         if (!TerrariaWorldTileService.ValidateBounds(bounds, out string? error) ||
             bounds.Width != document.Width || bounds.Height != document.Height || tiles.Width != bounds.Width || tiles.Height != bounds.Height ||
             tiles.Tiles.Any(static tile => !TerrariaWorldTileService.IsValid(tile)))
-            return Invalid(error ?? "Schematic tile bounds or native tile fields are invalid.");
+            return Invalid(error ?? GetText("Schematic tile bounds or native tile fields are invalid."));
 
         bool Overlaps(int x, int y, int width, int height) => x < bounds.Right && y < bounds.Bottom &&
             x + width > bounds.X && y + height > bounds.Y;
@@ -35,13 +36,13 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
             TileEntity.ByPosition.Values.Any(entity => Overlaps(entity.Position.X, entity.Position.Y, 4, 4)) ||
             global::Terraria.Main.npc.Any(npc => npc is { active: true } && OverlapsPixel(npc.position.X, npc.position.Y, npc.width, npc.height)) ||
             global::Terraria.Main.item.Any(item => item is { active: true } && OverlapsPixel(item.position.X, item.position.Y, item.width, item.height)))
-            return Invalid("Destination contains registered native objects or entities; choose an unoccupied area.");
+            return Invalid(GetText("Destination contains registered native objects or entities; choose an unoccupied area."));
 
         int slots = Math.Min(global::Terraria.Main.maxNPCs, global::Terraria.Main.npc.Length);
         bool[] occupied = global::Terraria.Main.npc.Take(slots).Select(static npc => npc is null || npc.active).ToArray();
         if (document.Npcs.Length > occupied.Count(static active => !active) ||
             document.Npcs.Any(npc => npc.NpcType <= 0 || npc.NpcType >= NPCID.Count))
-            return Invalid("Insufficient native NPC slots or unsupported NPC type.");
+            return Invalid(GetText("Insufficient native NPC slots or unsupported NPC type."));
         TerrariaSchematicObjects objects;
         try { objects = TerrariaSchematicObjects.Prepare(document, tiles, bounds); }
         catch (SchematicFormatException ex) { return Invalid(ex.Message); }
@@ -65,7 +66,7 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
             try { ApplyTiles(before, bounds); }
             catch (Exception tileRestoreError) { rollbackError ??= tileRestoreError; }
             return new(WorldSchematicPlacementStatus.Failed, Error: rollbackError is null ? ex.Message :
-                $"{ex.Message} Rollback was incomplete: {rollbackError.Message}");
+                GetText($"{ex.Message} Rollback was incomplete: {rollbackError.Message}"));
         }
     }
 
@@ -77,11 +78,11 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
             float x = bounds.X * 16f + record.X, y = bounds.Y * 16f + record.Y;
             int slot = SpawnNpc((int)x, (int)y, record.NpcType);
             if ((uint)slot >= (uint)slots || occupied[slot] || global::Terraria.Main.npc[slot] is not { active: true } npc)
-                throw new InvalidOperationException("Native NPC allocation failed.");
+                throw new InvalidOperationException(GetText("Native NPC allocation failed."));
             occupied[slot] = true;
             created.Add((slot, npc.generation));
             if (npc.type != record.NpcType || record.LifeOverride is int life && life > npc.lifeMax)
-                throw new InvalidOperationException("Native NPC type or health does not match the schematic.");
+                throw new InvalidOperationException(GetText("Native NPC type or health does not match the schematic."));
             npc.position = new(x, y);
             npc.direction = record.Direction;
             npc.spriteDirection = record.SpriteDirection;

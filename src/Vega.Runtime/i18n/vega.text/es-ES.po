@@ -1,0 +1,5269 @@
+msgid ""
+msgstr ""
+"Language: es-ES\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "  BAN {0} {1}:{2} expires={3} reason={4}"
+msgstr "  BAN {0} {1} : {2} expira= {3} razón= {4}"
+
+msgid "  MUTE {0} {1}:{2} expires={3:u} reason={4}"
+msgstr "  MUTE {0} {1} : {2} expira= {3:u} razón= {4}"
+
+msgid "  RESTART REQUIRED: {0}"
+msgstr "  SE REQUIERE REINICIAR: {0}"
+
+msgid "  [{0,3}] {1,-20} HP {2,4}/{3,-4} MP {4,3}/{5,-3} team={6} pvp={7}"
+msgstr "  [ {0,3}] {1,-20} HP {2,4} / {3,-4} MP {4,3} / {5,-3} team= {6} pvp= {7}"
+
+msgid "  hot reload: {0}"
+msgstr "  recarga caliente: {0}"
+
+msgid "  no active bans or mutes"
+msgstr "  no prohibiciones o mutes activos"
+
+msgid "  no configured regions"
+msgstr "  no regiones configuradas"
+
+msgid "  no connected players"
+msgstr "  no jugadores conectados"
+
+msgid "  {0,-22} {1,-12} {2,-10} {3,7:F1} ms deps=[{4}]{5}{6}"
+msgstr "  {0,-22} {1,-12} {2,-10} {3,7:F1} ms deps=[ {4} ] {5} {6}"
+
+msgid "  {0}/{1} ({2},{3}) {4}x{5} priority={6} owner={7} members={8} groups={9} revision={10}"
+msgstr "  {0} / {1} ( {2}, {3} ) {4} x {5} priority= {6} owner= {7} members= {8} groups= {9} revision= {10}"
+
+msgid " -> Logged-in as: {0}; in group {1}."
+msgstr " -Logged -in como: {0} ; en el grupo {1}."
+
+msgid " A process restart is required."
+msgstr " Se requiere un reinicio de proceso."
+
+msgid " faults={0} last={1}: {2}"
+msgstr " fallos= {0} last= {1} : {2}"
+
+msgid " or "
+msgstr " o "
+
+msgid " · conflicts "
+msgstr " · conflictos "
+
+msgid " · overlays "
+msgstr " · capas "
+
+msgid " · ttl {0}"
+msgstr " · ttl {0}"
+
+msgid " · up "
+msgstr " · tiempo activo "
+
+msgid " · visibility "
+msgstr " · visibilidad "
+
+msgid " · {0} TPS"
+msgstr " · {0} TPS"
+
+msgid " · {0} · :{1} · {2} TPS · {3} MiB"
+msgstr " · {0} · : {1} · {2} TPS · {3} MiB"
+
+msgid "#{0}  {1} ({2})  HP {3}/{4}  tile {5}, {6}"
+msgstr "#{0} {1} ({2}) PV {3}/{4} casilla {5}, {6}"
+
+msgid "'net{0}.{1}'. Rebuild the plugin for the host "
+msgstr "'net {0}. {1} '. Recompild el plugin para el host "
+
+msgid "'{0}' is not a hot-reloadable Vega plugin; restart is required."
+msgstr "' {0} ' no es un plugin -reloadable Vega caliente; reiniciar es necesario."
+
+msgid "(+{0:F1} ms)"
+msgstr "(+ ms {0:F1})"
+
+msgid "(did not exist)"
+msgstr "(no existió)"
+
+msgid "+ Sandbox"
+msgstr "+ Mundo aislado"
+
+msgid "/{0} | syntax: /{1} | aliases: {2} | permissions: {3}"
+msgstr "/{0} | sintaxis: /{1} | alias: {2} | permisos: {3}"
+
+msgid "<From {0}> {1}"
+msgstr "<From {0}> {1}"
+
+msgid "<To {0}> {1}"
+msgstr "<To {0}> {1}"
+
+msgid "=== TPS Statistics ==="
+msgstr "==== TPS Estadísticas ==="
+
+msgid "A .vworld file cannot be selected while --vega-world-image=off is set."
+msgstr "Un archivo .vworld no se puede seleccionar mientras se establece --vega-world-image =off."
+
+msgid "A Terraria tile run crosses a column boundary."
+msgstr "Un eje Terraria cruza un límite de columna."
+
+msgid "A TerrariaServer.exe file was found in the current working directory."
+msgstr "En el directorio de trabajo actual se encontró un archivo TerrariaServer.exe."
+
+msgid "A backend launch context is required."
+msgstr "Se requiere un contexto de lanzamiento de backend."
+
+msgid "A cluster peer cannot be the local server."
+msgstr "Un par de cluster no puede ser el servidor local."
+
+msgid "A dedicated listener cannot connect."
+msgstr "Un oyente dedicado no puede conectarse."
+
+msgid "A dedicated listener cannot receive."
+msgstr "Un oyente dedicado no puede recibir."
+
+msgid "A dedicated listener cannot send."
+msgstr "Un oyente dedicado no puede enviar."
+
+msgid "A deployment backup is already running."
+msgstr "Ya se está ejecutando una copia de seguridad de despliegue."
+
+msgid "A mapped Vega group does not exist. Create and review all target groups before importing."
+msgstr "Un grupo Vega mapeado no existe. Crear y revisar todos los grupos destinatarios antes de importar."
+
+msgid "A meteor has been triggered."
+msgstr "Se ha provocado la caída de un meteorito."
+
+msgid "A module supplied invalid, duplicate or oversized restart state."
+msgstr "Un módulo proporcionó estado de reinicio inválido, duplicado o sobredimensionado."
+
+msgid "A mute identifier is required."
+msgstr "Se requiere un identificador mudo."
+
+msgid "A new temporary group has been added."
+msgstr "Se ha añadido un nuevo grupo temporal."
+
+msgid "A non-hot-reloadable server module was removed."
+msgstr "Se removió un módulo de servidor -hot-reloadable no."
+
+msgid "A persistent world identity is required."
+msgstr "Se requiere una identidad mundial persistente."
+
+msgid "A player must be in the world for Terraria to place a meteor."
+msgstr "Un jugador debe estar en el mundo para Terraria para colocar un meteoro."
+
+msgid "A pre-release primary SSC file exists. Preserve it and export it with its matching development binary before importing TShock characters."
+msgstr "Un archivo -release primario SSC existe. Preservelo y exportarlo con su binario de desarrollo que coincida antes de importar caracteres TShock."
+
+msgid "A pre-release primary-characters.json exists. The release uses only the shared SSC store. Preserve the old file and export it with the matching development version if its data is needed."
+msgstr "Una -release primaria -characters.json existe. La versión utiliza sólo la tienda SSC compartida. Preserve el archivo antiguo y exportarlo con la versión de desarrollo que coincida si sus datos son necesarios."
+
+msgid "A pylon of this type already exists."
+msgstr "Un pilón de este tipo ya existe."
+
+msgid "A region is already being defined from your selection."
+msgstr "Una región ya está siendo definida desde su selección."
+
+msgid "A region refers to an unknown Vega account or group."
+msgstr "Una región se refiere a una cuenta o grupo Vega desconocida."
+
+msgid "A role lease identifier is required."
+msgstr "Se requiere un identificador de arrendamiento de funciones."
+
+msgid "A sandbox operation is in progress. Retry when it finishes."
+msgstr "Una operación de caja de arena está en marcha. Regrese cuando termine."
+
+msgid "A server plugin named '{0}' is already loaded."
+msgstr "Un plugin de servidor llamado ' {0} ' ya está cargado."
+
+msgid "A source world is required."
+msgstr "Se requiere un mundo fuente."
+
+msgid "A valid named native item recipe is required."
+msgstr "Se requiere una receta válida de productos nativos."
+
+msgid "ASN: {0}"
+msgstr "ASN: {0}"
+
+msgid "About"
+msgstr "Acerca de Vega"
+
+msgid "Accepted transferred player slot {0} into world '{1}' with SSC mode {2}."
+msgstr "Aceptada ranura de jugador transferido {0} en el mundo ' {1} ' con SSC modo {2}."
+
+msgid "Account import requires an empty Vega account table; no accounts were overwritten."
+msgstr "La importación de la cuenta requiere un cuadro de cuenta Vega vacío; no se han sobrescrito cuentas."
+
+msgid "Account name is invalid."
+msgstr "Nombre de cuenta no válido."
+
+msgid "Account not found."
+msgstr "No se encontró la cuenta."
+
+msgid "Account observation callback failed."
+msgstr "El callback de observación de la cuenta falló."
+
+msgid "Account operation failed: {0}."
+msgstr "La operación de la cuenta falló: {0}."
+
+msgid "Account {0} callback failed: {1}"
+msgstr "Cuenta {0} callback falló: {1}"
+
+msgid "Account {0} registered and authenticated."
+msgstr "Cuenta {0} registrada y autenticada."
+
+msgid "AccountID: {0} - AccountName: {1} | TempGroup: {2} | Expiration: {3}"
+msgstr "AccountID: {0} - AccountName: {1} TEN TempGroup: {2} ANTE Expiration: {3}"
+
+msgid "AccountID: {0} | TempGroup: {1} | Expiration: {2}"
+msgstr "AccountID: {0} ANTE TempGroup: {1} ANTE Expiration: {2}"
+
+msgid "Actions"
+msgstr "Acciones"
+
+msgid "Active SSC transfers exist. Stop all worlds and wait for the leases to expire before migrating."
+msgstr "Existen transferencias de SSC activas. Detenga todos los mundos y espere a que los arrendamientos caduquen antes de migrar."
+
+msgid "Active ban not found."
+msgstr "La prohibición activa no se encuentra."
+
+msgid "Active configured operator tokens: {0}."
+msgstr "fichas de operador activas configuradas: {0}."
+
+msgid "Active mute not found."
+msgstr "Mute activo no encontrado."
+
+msgid "Active world file does not exist."
+msgstr "El archivo del mundo activo no existe."
+
+msgid "Actor behavior observer failed."
+msgstr "El observador de comportamiento de actor falló."
+
+msgid "Actor dialogue observer failed."
+msgstr "El observador del diálogo Actor falló."
+
+msgid "Actor inventory checkpoint is uncertain (operation {0})."
+msgstr "El punto de control del inventario de Actor es incierto (operación {0} )."
+
+msgid "Actor quest observer failed."
+msgstr "El observador de la misión Actor falló."
+
+msgid "After registering in game, use setup <account> in the server console to grant superadmin."
+msgstr "Después de registrarse en el juego, utilice la configuración <account> en la consola del servidor para otorgar superadmin."
+
+msgid "Aliases: {0}."
+msgstr "Aliases: {0}."
+
+msgid "All"
+msgstr "Todos"
+
+msgid "An accepted TCP socket is required."
+msgstr "Se requiere un socket TCP aceptado."
+
+msgid "An accepted socket cannot listen."
+msgstr "Una toma aceptada no puede escuchar."
+
+msgid "An active shared ban could not be enforced ({0}); will retry."
+msgstr "No se puede aplicar una prohibición compartida activa ( {0}); volverá a entrar."
+
+msgid "An air background is only available for personal overlays."
+msgstr "Un fondo de aire solo está disponible para sobrecapas personales."
+
+msgid "An authorized account session is required."
+msgstr "Se requiere una sesión de la cuenta autorizada."
+
+msgid "An exact player session is required."
+msgstr "Se requiere una sesión de jugador exacta."
+
+msgid "An existing instance directory must be recovered before schematic creation."
+msgstr "Un directorio de instancia existente debe ser recuperado antes de la creación esquemática."
+
+msgid "An explicit MySQL database name is required."
+msgstr "Se requiere un nombre explícito de la base de datos MySQL."
+
+msgid "An imported ban was not inserted."
+msgstr "No se introdujo una prohibición importada."
+
+msgid "An imported region identifier is already used by another world."
+msgstr "Otro mundo ya utiliza un identificador de la región importada."
+
+msgid "An imported row was not inserted."
+msgstr "No se insertó una fila importada."
+
+msgid "An item recipe by this name is already registered in this activation."
+msgstr "Una receta de artículo por este nombre ya está registrada en esta activación."
+
+msgid "An outbound writer has already been started."
+msgstr "Ya se ha iniciado un escritor de salida."
+
+msgid "Another plugin already supplies the world NPC player count."
+msgstr "Otro plugin ya suministra el mundo cuenta de jugador NPC."
+
+msgid "Another schematic operation is active."
+msgstr "Otra operación esquemática es activa."
+
+msgid "Another schematic operation is in progress."
+msgstr "Otra operación esquemática está en marcha."
+
+msgid "Another soft restart is already running."
+msgstr "Otro reinicio suave ya está funcionando."
+
+msgid "Another world event is already active."
+msgstr "Otro evento mundial ya está activo."
+
+msgid "Another world reset is already pending restart."
+msgstr "Otro reinicio mundial ya está pendiente de reinicio."
+
+msgid "Applied pending world reset; previous world: {0}"
+msgstr "Aplicado en espera de restablecimiento mundial; mundo anterior: {0}"
+
+msgid "Applied port {0}."
+msgstr "Puerto aplicado {0}."
+
+msgid "Applied {0} to {1} for {2} seconds."
+msgstr "Aplicado {0} a {1} para segundos {2}."
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "Apply port now"
+msgstr "Cambiar puerto"
+
+msgid "Arrange"
+msgstr "Organizar"
+
+msgid "Assembly '{0}' must export exactly one IHotReloadableVegaModule."
+msgstr "Assembly ' {0} ' debe exportar exactamente un IHotReloadableVegaModule."
+
+msgid "Assembly does not implement IHotReloadableVegaModule."
+msgstr "La Asamblea no implementa IHotReloadableVegaModule."
+
+msgid "Assigned account {0} to group {1}."
+msgstr "Cuenta asignada {0} al grupo {1}."
+
+msgid "Assigned temporary group {1} to {0} until {2}."
+msgstr "Grupo temporal asignado {1} a {0} hasta {2}."
+
+msgid "Async plugin result '{0}' could not be posted to the game thread."
+msgstr "Resultado del plugin Async ' {0} ' no podría ser publicado en el hilo del juego."
+
+msgid "Authenticated as {0}."
+msgstr "Autenticado como {0}."
+
+msgid "Authenticated primary character restored."
+msgstr "Carácter primario autentificado restaurado."
+
+msgid "Authoritative character mode requires native character lifecycle and readiness."
+msgstr "El modo de caracteres autorizado requiere de vitalidad y preparación de carácter nativo."
+
+msgid "AutoWorldCleaner configuration '{0}' is invalid; automatic cleanup remains disabled."
+msgstr "AutoWorldCleaner configuración ' {0} ' es inválido; la limpieza automática permanece desactivada."
+
+msgid "AutoWorldCleaner is disabled in config/auto-world-cleaner.json."
+msgstr "AutoWorldCleaner está deshabilitado en config/auto-world-cleaner.json."
+
+msgid "AutoWorldCleaner: enabled={0}, "
+msgstr "AutoWorldCleaner : habilitado= {0}, "
+
+msgid "AutoWorldCleaner: {0} "
+msgstr "AutoWorldCleaner: {0} "
+
+msgid "Autosave: {0} "
+msgstr "Autosave: {0} "
+
+msgid "Available languages: {0}."
+msgstr "Idiomas disponibles: {0}."
+
+msgid "Average TPS (1 min): {0:F2}"
+msgstr "Promedio TPS (1 min): {0:F2}"
+
+msgid "Avg (1 min): {0:F2}"
+msgstr "Avg (1 min): {0:F2}"
+
+msgid "BACKUP  state={0} completed={1} archive={2}"
+msgstr "Estado de BACKUP= {0} completado= Archivo {1}= {2}"
+
+msgid "BAN · {0} · {1}:{2} · {3} · {4}"
+msgstr "BAN · {0} · {1} : {2} · {3} · {4}"
+
+msgid "BT Sub-Commands: add <player> <reason> [time] | addip <ip> <reason> [time] | addrange <ip/prefix> <reason> <time> | delrange <ip/prefix> | listrange [page] | info <player/IP>"
+msgstr "BT Subcommands: add <player> <reason> [time] | addip <ip> <reason> [time] | addrange <ip/prefix> <reason> <time> | delrange <ip/prefix> | listrange [page] | info <player/IP>"
+
+msgid "Back"
+msgstr "Atrás"
+
+msgid "Backend exceeded its sustained CPU budget."
+msgstr "Backend superó su presupuesto sostenido de CPU."
+
+msgid "Backend exceeded its working-set budget."
+msgstr "Backend superó su presupuesto -set de trabajo."
+
+msgid "Backend exited with code {0} before readiness."
+msgstr "Backend salió con el código {0} antes de la preparación."
+
+msgid "Backend exited; restart budget exhausted."
+msgstr "Retrocede; reiniciar el presupuesto agotado."
+
+msgid "Backend exited; restart scheduled."
+msgstr "Backend salió; reiniciar programado."
+
+msgid "Backend heartbeat is stale."
+msgstr "El latido del corazón de Backend es firme."
+
+msgid "Backup "
+msgstr "Copia de seguridad "
+
+msgid "Backup cancelled before publication."
+msgstr "Respaldo cancelado antes de la publicación."
+
+msgid "Backup completed and passed archive integrity validation."
+msgstr "Respaldo completado y aprobado validación de integridad de archivo."
+
+msgid "Backup configuration '{0}' contains JSON null."
+msgstr "Configuración de respaldo ' {0} ' contiene JSON null."
+
+msgid "Backup configuration '{0}' is invalid: {1}"
+msgstr "Configuración de respaldo ' {0} ' es inválida: {1}"
+
+msgid "Backup destination '{0}' already exists."
+msgstr "Backup destination ' {0} ' ya existe."
+
+msgid "Backup published, but pruning older archives failed."
+msgstr "El respaldo publicado, pero la poda de archivos antiguos falló."
+
+msgid "Backup retention target escaped the backups directory."
+msgstr "El objetivo de retención de respaldo escapó del directorio de respaldos."
+
+msgid "Backup: {0}; archive={1}; bytes={2}; detail={3}"
+msgstr "Copia de seguridad: {0} ; archivo= {1} ; bytes= {2} ; detalle= {3}"
+
+msgid "Ban"
+msgstr "Expulsar de forma permanente"
+
+msgid "Ban import contains duplicate identifiers."
+msgstr "La importación de la prohibición contiene identificadores duplicados."
+
+msgid "Ban subject types: name, account, uuid, ip, cidr."
+msgstr "Tipos de materia de prohibición: nombre, cuenta, uuid, ip, cidr."
+
+msgid "Ban ticket: {0} | {1} | {2}"
+msgstr "Billete de Ban: {0} TEN ANTE {1} TENIDO {2}"
+
+msgid "Ban {0} created for {1}; expires {2}."
+msgstr "Ban {0} creado para {1} ; expira {2}."
+
+msgid "Ban {0} was revoked."
+msgstr "Ban {0} fue revocada."
+
+msgid "Banned {0} for '{1}'."
+msgstr "Banned {0} para ' {1} '."
+
+msgid "Banned: {0}"
+msgstr "Banned: {0}"
+
+msgid "Between 1 and 32 mutations are allowed."
+msgstr "Entre 1 y 32 mutaciones están permitidas."
+
+msgid "Broadcast delivered to {0} players."
+msgstr "Radiodifusión entregada a jugadores de {0}."
+
+msgid "Browse"
+msgstr "Examinar"
+
+msgid "Browse schematic"
+msgstr "Elegir esquema"
+
+msgid "Build protection file is too large."
+msgstr "Construir archivo de protección es demasiado grande."
+
+msgid "Build protection settings are busy."
+msgstr "Construir la configuración de protección está ocupado."
+
+msgid "Build protection settings are empty."
+msgstr "Los ajustes de protección de construcción están vacíos."
+
+msgid "Build protection settings are invalid."
+msgstr "Los ajustes de protección de la construcción son inválidos."
+
+msgid "Building is disabled on this world."
+msgstr "El edificio está desactivado en este mundo."
+
+msgid "Button targets must have unique keys and distinct active tiles within the provider."
+msgstr "Los objetivos de botón deben tener claves únicas y baldosas activas distintas dentro del proveedor."
+
+msgid "CLOCK   {0} time={1:F1}s drift={2:+0.00;-0.00;0.00}s corrections={3} reanchors={4}"
+msgstr "CLOCK {0} time= {1:F1} s drift= {2:+0.00;-0.00;0.00} s corrections= {3} reanchors= {4}"
+
+msgid "CPU %"
+msgstr "CPU %"
+
+msgid "CPU plugin result '{0}' could not be posted to the game thread."
+msgstr "Resultado del plugin CPU ' {0} ' no podría ser publicado en el hilo del juego."
+
+msgid "Cancel edits"
+msgstr "Descartar cambios"
+
+msgid "Cancellation code must not be empty."
+msgstr "El código de cancelación no debe estar vacío."
+
+msgid "Cancelled"
+msgstr "Cancelado"
+
+msgid "Cancelled."
+msgstr "Cancelado."
+
+msgid "Cannot capture completed tile edit."
+msgstr "No se puede capturar la edición completa de azulejos."
+
+msgid "Cannot determine the database directory for '{0}'."
+msgstr "No se puede determinar el directorio de la base de datos para ' {0} '."
+
+msgid "Cannot set home at this position."
+msgstr "No puedo volver a casa en esta posición."
+
+msgid "Cannot snapshot linked gameplay state '{0}'."
+msgstr "No se puede instantáneas enlazado juego estado ' {0} '."
+
+msgid "Change listener port"
+msgstr "Cambiar el puerto de escucha"
+
+msgid "Changed password for account {0}."
+msgstr "Cambio de contraseña para la cuenta {0}."
+
+msgid "Character persistence failed; existing persisted state was preserved."
+msgstr "La persistencia de los caracteres falló; el estado persistido existente fue preservado."
+
+msgid "Character reset could not enter the game-thread queue; gameplay remains gated."
+msgstr "El reajuste de caracteres no podía entrar en la cola del juego -thread; el juego permanece cerrado."
+
+msgid "Chat"
+msgstr "Chat"
+
+msgid "Chat OFF"
+msgstr "Chat desactivado"
+
+msgid "Chat ON"
+msgstr "Chat activado"
+
+msgid "Chat message rejected by server policy."
+msgstr "Mensaje de chat rechazado por la política del servidor."
+
+msgid "Chat message rejected."
+msgstr "Mensaje de charla rechazado."
+
+msgid "Chat rejected for {0}: {1}"
+msgstr "Chat rechazado por {0} : {1}"
+
+msgid "Chat rejected."
+msgstr "Chat rechazado."
+
+msgid "Check the .trschem file, tile coordinates and optional base .wld."
+msgstr "Compruebe el archivo .trschem, coordenadas de baldosas y base opcional .wld."
+
+msgid "Checkpoint backlog exhausted; new tenures cannot be tracked until persistence recovers."
+msgstr "Checkpoint backlog exhaust; new tenures cannot be tracked until persistence recovers."
+
+msgid "Chest anchor lies outside its schematic region."
+msgstr "El anclaje de tórax está fuera de su región esquemática."
+
+msgid "Chest policy failed for {0}."
+msgstr "La política de tórax falló para {0}."
+
+msgid "Chest restore failed for {0}: {1}."
+msgstr "Restauración de pecho fallado para {0} : {1}."
+
+msgid "Chest restored from its template."
+msgstr "El tórax restaurado de su plantilla."
+
+msgid "Chest template captured."
+msgstr "Plantilla de tórax capturado."
+
+msgid "Chest template could not be captured."
+msgstr "La plantilla de tórax no podría ser capturada."
+
+msgid "Chest template could not be restored."
+msgstr "La plantilla de tórax no puede ser restaurada."
+
+msgid "Chest template not found."
+msgstr "Plantilla de tórax no encontrada."
+
+msgid "Chest template removed."
+msgstr "Retirada plantilla de tórax."
+
+msgid "Choose one other online player."
+msgstr "Elija otro jugador en línea."
+
+msgid "Clear"
+msgstr "Despejado"
+
+msgid "Client-reported platforms of {0} online players in this world:"
+msgstr "Plataformas cliente -reported de los jugadores en línea de {0} en este mundo:"
+
+msgid "Clipboard contains unsupported native tile fields."
+msgstr "El tablero contiene campos de azulejos nativos sin soporte."
+
+msgid "Clipboard dimensions exceed the world edit limit."
+msgstr "Las dimensiones del tablero superan el límite de edición mundial."
+
+msgid "Clipboard exceeds the edit limit."
+msgstr "Clipboard supera el límite de edición."
+
+msgid "Clipboard payload exceeds its declared length."
+msgstr "La carga útil del tablero supera su longitud declarada."
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Cluster command handler for {0} is already registered."
+msgstr "El controlador de comandos de Cluster para {0} ya está registrado."
+
+msgid "Cluster configuration exceeds its size limit."
+msgstr "La configuración de la lista supera su límite de tamaño."
+
+msgid "Cluster correlation ID must not be empty."
+msgstr "Correlación de racimo ID no debe estar vacío."
+
+msgid "Cluster message ID must not be empty."
+msgstr "Mensaje de racimo ID no debe estar vacío."
+
+msgid "Cluster message schema and version must be valid."
+msgstr "El esquema de mensaje de la lista y la versión deben ser válidos."
+
+msgid "Cluster metadata schema/version does not match the typed message."
+msgstr "Los metadatos de racimo schema/version no coinciden con el mensaje escrito."
+
+msgid "Cluster notification exceeds 16 KiB."
+msgstr "La notificación de la lista supera los 16 KiB."
+
+msgid "Cluster notifications and presence available as {0}, {1} configured peers."
+msgstr "Notificaciones de racimo y presencia disponibles como {0}, {1} configurado pares."
+
+msgid "Cluster peer credentials must not be shared across peers."
+msgstr "No se deben compartir las credenciales de los pares en racimo entre pares."
+
+msgid "Cluster peer must have an explicit ID and HTTPS (or literal loopback HTTP) notification endpoint."
+msgstr "El par de expertos debe tener un punto final de notificación explícito de ID y HTTPS (o el retroceso literal HTTP )."
+
+msgid "Cluster peer token must be a base64url-style secret of 32–128 characters."
+msgstr "La ficha de par de racimo debe ser un secreto de base64url -style de 32-128 caracteres."
+
+msgid "Cluster request handler for {0} is already registered."
+msgstr "El manipulador de solicitud de racimo para {0} ya está registrado."
+
+msgid "Cluster request timed out."
+msgstr "La solicitud de la lista se ha programado."
+
+msgid "Cluster sender server ID must not be empty."
+msgstr "El servidor de la carpeta de Cluster ID no debe estar vacío."
+
+msgid "Cluster server '{0}' is already connected."
+msgstr "Cluster server ' {0} ' ya está conectado."
+
+msgid "Cluster server '{0}' is unavailable."
+msgstr "El servidor de Cluster ' {0} ' no está disponible."
+
+msgid "Cluster transport disabled; standalone operation remains enabled."
+msgstr "El transporte de racimo discapacitado; la operación independiente sigue estando habilitada."
+
+msgid "Cluster transport is unavailable in this host."
+msgstr "El transporte de racimo no está disponible en este host."
+
+msgid "Cluster transport is unavailable."
+msgstr "El transporte de racimo no está disponible."
+
+msgid "Cluster transport unavailable or busy."
+msgstr "Transporte de racimo no disponible o ocupado."
+
+msgid "Coin rain requires a world with a normal surface."
+msgstr "La lluvia de la moneda requiere un mundo con una superficie normal."
+
+msgid "Command failed ({0})."
+msgstr "El comando falló ( {0} )."
+
+msgid "Command name or alias '{0}' is already registered."
+msgstr "El nombre del comando o alias ' {0} ' ya está registrado."
+
+msgid "Command names and aliases must be single printable ASCII tokens."
+msgstr "Los nombres de comandos y alias deben ser fichas de ASCII imprimibles."
+
+msgid "Command observation callback failed."
+msgstr "La llamada de observación del mando falló."
+
+msgid "Command palette"
+msgstr "Paleta de comandos"
+
+msgid "Command policy callback failed."
+msgstr "La política de mando falló."
+
+msgid "Command rejected by server policy."
+msgstr "Mando rechazado por la política del servidor."
+
+msgid "Command text must not be empty."
+msgstr "El texto del comando no debe estar vacío."
+
+msgid "Commands ({0}/{1}):"
+msgstr "Comandos ({0}/{1}):"
+
+msgid "Committed shop inventory sync failed."
+msgstr "El registro de inventarios de la tienda falló."
+
+msgid "Committed shop purchase observer failed."
+msgstr "El observador de compra de la tienda falló."
+
+msgid "Committed tile observation failed."
+msgstr "La observación de azulejos no se pudo."
+
+msgid "Committed wallet purchase observer failed."
+msgstr "El observador de compra de billetera comprometido falló."
+
+msgid "Completed"
+msgstr "Completado"
+
+msgid "Configs"
+msgstr "Configuración"
+
+msgid "Configuration files"
+msgstr "Archivos de configuración"
+
+msgid "Configuration is valid."
+msgstr "La configuración es válida."
+
+msgid "Configuration is valid. Open Runtime settings to change the listener port."
+msgstr "Configuración es válida. Ajustes de tiempo de funcionamiento abierto para cambiar el puerto de escucha."
+
+msgid "Configuration path is a symbolic link."
+msgstr "La ruta de configuración es un enlace simbólico."
+
+msgid "Configuration property 'defaultCulture' contains unknown culture '{0}'."
+msgstr "La propiedad de configuración 'defaultCulture' contiene cultura desconocida ' {0} '."
+
+msgid "Configuration property '{0}' must be an integer between {1} and {2}; got '{3}'."
+msgstr "Propiedad de configuración ' {0} ' debe ser un entero entre {1} y {2} ; consiguió ' {3} '."
+
+msgid "Configuration property '{0}' must be between {1} and {2}; got {3}."
+msgstr "Propiedad de configuración ' {0} ' debe estar entre {1} y {2} ; consiguió {3}."
+
+msgid "Configuration property '{0}' must be on/off or true/false; got '{1}'."
+msgstr "Propiedad de configuración ' {0} ' debe ser on/off o true/false ; tiene ' {1} '."
+
+msgid "Configured cluster transport could not start. Check cluster.json, local listener and peer token environment variables."
+msgstr "El transporte de cúmulos configurado no puede comenzar. Compruebe cluster.json , escucha local y variables de entorno de token de pares."
+
+msgid "Confirmed management only applies to Vega-owned sandbox instances."
+msgstr "La gestión confirmada sólo se aplica a las instancias de caja de arena Vega -owned."
+
+msgid "Conflicting sessions for one player slot."
+msgstr "Sesiones de conflicto para una ranura de jugador."
+
+msgid "Connection metadata parsing failed for packet {0}, slot {1}; packet rejected."
+msgstr "Los metadatos de conexión que paren fallaron para el paquete {0}, ranura {1} ; paquete rechazado."
+
+msgid "Console"
+msgstr "Consola"
+
+msgid "Contains"
+msgstr "Contains"
+
+msgid "Content restrictions are busy."
+msgstr "Las restricciones de contenido están ocupadas."
+
+msgid "ControlGroupOption.json is empty."
+msgstr "ControlGroupOption.json está vacío."
+
+msgid "ControlGroupOption.json must contain a valid Groups object."
+msgstr "ControlGroupOption.json debe contener un objeto válido de Grupos."
+
+msgid "CopyOnEnter"
+msgstr "Copiar al entrar"
+
+msgid "Could not acquire the MySQL Vega schema initialization lock."
+msgstr "No podía adquirir la cerradura de inicialización de esquema MySQL Vega."
+
+msgid "Could not capture the decoded tile section."
+msgstr "No podía capturar la sección de azulejos descodificados."
+
+msgid "Could not clean up uncommitted generated template: {0}"
+msgstr "No se puede limpiar la plantilla generada sin compromiso: {0}"
+
+msgid "Could not clean up uncommitted instance."
+msgstr "No podía limpiar la instancia no comprometida."
+
+msgid "Could not clear the pending character after logout; gameplay remains gated."
+msgstr "No podía aclarar el personaje pendiente después del logout; el juego sigue cerrado."
+
+msgid "Could not find any player named \"{0}\""
+msgstr "No podía encontrar ningún jugador llamado \"{0}\""
+
+msgid "Could not open the configured GeoIP databases."
+msgstr "No podía abrir las bases de datos GeoIP configuradas."
+
+msgid "Could not read native bestiary kill credit."
+msgstr "No podía leer bestiario nativo matar crédito."
+
+msgid "Could not remove backup staging files in '{0}'."
+msgstr "No podía eliminar los archivos de estadificación de respaldo en ' {0} '."
+
+msgid "Could not restore native placement area."
+msgstr "No podía restaurar el área de colocación nativa."
+
+msgid "Could not retire quarantined server plugin."
+msgstr "No podía retirar el plugin de servidor en cuarentena."
+
+msgid "Could not select UTF-8 for the Windows console."
+msgstr "No podía seleccionar UTF-8 para la consola de Windows."
+
+msgid "Could not set home, check logs for more details."
+msgstr "No se pudo instalar en casa, comprobar los registros para más detalles."
+
+msgid "Could not start configured loopback REST listener."
+msgstr "No se puede comenzar configurado loopback REST listener."
+
+msgid "Could not synchronize pending server character."
+msgstr "No podía sincronizar el carácter del servidor pendiente."
+
+msgid "Could not terminate failed builder: {0}"
+msgstr "No se puede terminar el constructor fallido: {0}"
+
+msgid "Country: {0}"
+msgstr "País: {0}"
+
+msgid "Create"
+msgstr "Crear"
+
+msgid "Create sandbox"
+msgstr "Crear un mundo aislado"
+
+msgid "Create sandbox…"
+msgstr "Crear un mundo aislado…"
+
+msgid "Created account {0} in group {1}."
+msgstr "Cuenta creada {0} en grupo {1}."
+
+msgid "Creating deployment archive."
+msgstr "Creación de archivo de despliegue."
+
+msgid "Critical"
+msgstr "Crítico"
+
+msgid "Critical tick rate: {0:F1} TPS."
+msgstr "Tasa de garrapata crítica: {0:F1} TPS ."
+
+msgid "Ctrl+P"
+msgstr "Ctrl+P"
+
+msgid "Current TPS: {0:F2}"
+msgstr "TPS actual : {0:F2}"
+
+msgid "Current Vega executable path is unavailable."
+msgstr "El camino ejecutable Vega actual no está disponible."
+
+msgid "Current authenticated world session: {0}"
+msgstr "actual sesión mundial autenticada: {0}"
+
+msgid "Current language: {0}. Use /lang list, /lang <culture>, or /lang reset."
+msgstr "Idioma actual: {0}. Usa /lang list, /lang <culture> o /lang reset."
+
+msgid "Current: {0:F2}"
+msgstr "Corriente: {0:F2}"
+
+msgid "DEBUG API configuration '{0}' is invalid; DEBUG API remains disabled."
+msgstr "DEBUG API configuración ' {0} ' es inválida; DEBUG API permanece desactivado."
+
+msgid "DEBUG API is {0}; "
+msgstr "DEBUG API es {0} ; "
+
+msgid "DEBUG path '{0}' resolved to null at '{1}'."
+msgstr "Sendero DEBUG ' {0} ' resolvió anular en ' {1} '."
+
+msgid "DEBUG paths cannot contain empty segments."
+msgstr "Los caminos DEBUG no pueden contener segmentos vacíos."
+
+msgid "DEBUG root '{0}' is null."
+msgstr "La raíz de DEBUG ' {0} ' es nula."
+
+msgid "DEBUG root '{0}' was not found."
+msgstr "La raíz de DEBUG \"{0}\" no fue encontrada."
+
+msgid "Dashboard refresh failed."
+msgstr "No se pudo actualizar el panel del servidor."
+
+msgid "Database configuration '{0}' cannot be read."
+msgstr "Configuración de bases de datos ' {0} ' no se puede leer."
+
+msgid "Database configuration '{0}' is empty."
+msgstr "Configuración de bases de datos ' {0} ' está vacía."
+
+msgid "Database configuration '{0}' is invalid JSON."
+msgstr "Configuración de bases de datos ' {0} ' es inválido JSON ."
+
+msgid "Database dump tool '{0}' did not start."
+msgstr "Base de datos de la herramienta ' {0} ' no comenzó."
+
+msgid "Database dump tool '{0}' failed with exit code {1}: {2}"
+msgstr "Base de datos de la herramienta ' {0} ' falló con el código de salida {1} : {2}"
+
+msgid "Database dump tool '{0}' is not installed or cannot be started."
+msgstr "Base de datos de la herramienta ' {0} ' no está instalado o no puede ser iniciado."
+
+msgid "Database provider '{0}' requires a connection string. "
+msgstr "El proveedor de base de datos ' {0} ' requiere una cadena de conexión. "
+
+msgid "Database provider must not be empty."
+msgstr "El proveedor de bases de datos no debe estar vacío."
+
+msgid "Database provider: {0}; initialization is required before world loading."
+msgstr "Proveedor de bases de datos: {0} ; inicialización se requiere antes de la carga mundial."
+
+msgid "Database schema {0} is newer than supported schema {1}. Its schema and data were not changed."
+msgstr "El esquema de base de datos {0} es más nuevo que el esquema compatible {1}. Su esquema y datos no fueron cambiados."
+
+msgid "Day"
+msgstr "Día"
+
+msgid "Dead players cannot create warps."
+msgstr "Los jugadores muertos no pueden crear warps."
+
+msgid "Debug"
+msgstr "Depuración"
+
+msgid "Defeated {0} NPCs."
+msgstr "{0} NPCs derrotado."
+
+msgid "Deferred module cleanup failed: {0}"
+msgstr "La limpieza del módulo diferido falló: {0}"
+
+msgid "Defining a region requires an authenticated account."
+msgstr "Definir una región requiere una cuenta autenticada."
+
+msgid "Deleted account {0}."
+msgstr "Cuenta suprimida {0}."
+
+msgid "Deleted your home '{0}'."
+msgstr "Borrado su casa ' {0} '."
+
+msgid "Deployment backup completed: '{0}' ({1} bytes)."
+msgstr "Copia de seguridad completada: ' {0} ' ( {1} bytes)."
+
+msgid "Deployment backup failed."
+msgstr "La copia de seguridad del despliegue falló."
+
+msgid "Deployment backup failed: {0}."
+msgstr "La copia de seguridad del despliegue falló: {0}."
+
+msgid "Deployment backup was cancelled."
+msgstr "Se canceló la copia de seguridad del despliegue."
+
+msgid "Destination backup was empty; no import rows were written."
+msgstr "La copia de seguridad del destino estaba vacía; no se redactaron filas de importación."
+
+msgid "Destination contains ambiguous case-insensitive names."
+msgstr "Destino contiene los nombres de -insensitive ambiguos."
+
+msgid "Destination contains registered native objects or entities; choose an unoccupied area."
+msgstr "Destino contiene objetos o entidades nativas registradas; elige una zona no ocupada."
+
+msgid "Destination warp store already exists. Nothing was overwritten."
+msgstr "La tienda de warp ya existe. Nada fue sobrescrito."
+
+msgid "Destination whitelist is not empty and disabled; no existing entries were replaced."
+msgstr "La lista blanca de destino no está vacía y discapacitada; no se sustituyeron las entradas existentes."
+
+msgid "Destination world already contains homes; no existing home was replaced."
+msgstr "El mundo de destino ya contiene hogares; no se reemplazó el hogar existente."
+
+msgid "Destructive reset prepared for two minutes. Run 'wipe confirm {0}'. The server will save and shut down; replacement applies atomically on restart."
+msgstr "Reinicio destructivo preparado para dos minutos. Ejecute 'wipe confirm {0} '. El servidor guardará y cerrará; reemplazo se aplica atómico en reiniciar."
+
+msgid "Details"
+msgstr "Detalles"
+
+msgid "Dialogue references a missing node."
+msgstr "El diálogo hace referencia a un nodo desaparecido."
+
+msgid "Dimensions transfer endpoint is invalid."
+msgstr "El punto final de transferencia Dimensions es inválido."
+
+msgid "Dimensions trust configuration is invalid."
+msgstr "La configuración de confianza Dimensions es inválida."
+
+msgid "Dimensions trusted proxy '{0}' is not a valid IP address."
+msgstr "Dimensions confiable proxy ' {0} ' no es una dirección IP válida."
+
+msgid "Directory"
+msgstr "Directorio"
+
+msgid "Dirty-region queue capacity was exceeded."
+msgstr "Se superó la capacidad de cola de la suciedad -region."
+
+msgid "Disabled"
+msgstr "Desactivado"
+
+msgid "Display name"
+msgstr "Nombre visible"
+
+msgid "Document exceeds 48 KiB."
+msgstr "El documento supera los 48 KiB."
+
+msgid "Document names use ASCII letters, digits, '.', '_', '-' and ':'."
+msgstr "Los nombres de documentos usan letras ASCII, dígitos, '.', '_', '-' y ':'."
+
+msgid "Draining active module callbacks."
+msgstr "Dibujando callbacks de módulos activos."
+
+msgid "Draining module callbacks."
+msgstr "Dibujando los callbacks del módulo."
+
+msgid "Dropped items"
+msgstr "Artículos desechados"
+
+msgid "Dropped world item cannot be represented within the native world."
+msgstr "El objeto mundial abandonado no puede ser representado dentro del mundo nativo."
+
+msgid "Duplicate SSC account {0}."
+msgstr "Duplicar cuenta SSC {0}."
+
+msgid "Duplicate Vega module '{0}'."
+msgstr "Duplicar el módulo Vega ' {0} '."
+
+msgid "Duplicate catalog for {0} in {1}."
+msgstr "Duplicar catálogo para {0} en {1}."
+
+msgid "Duplicate cluster peer ID."
+msgstr "Duplicar grupo de par ID ."
+
+msgid "Economy finalization is uncertain (operation {0})."
+msgstr "La finalización económica es incierta (operación {0} )."
+
+msgid "Economy reservation outcome is uncertain (operation {0})."
+msgstr "El resultado de la reserva económica es incierto (operación {0} )."
+
+msgid "Edit configurations…"
+msgstr "Editar la configuración…"
+
+msgid "Edits cancelled."
+msgstr "Cambios descartados."
+
+msgid "Enabled"
+msgstr "Activado"
+
+msgid "Enter a capacity from 1 to 255."
+msgstr "Introduce un límite de entre 1 y 255 jugadores."
+
+msgid "Enter a command or palette action."
+msgstr "Ingrese una acción de comando o paleta."
+
+msgid "Enter a command."
+msgstr "Ingrese un comando."
+
+msgid "Enter a port from 1 to 65535."
+msgstr "Introduce un puerto entre 1 y 65535."
+
+msgid "Enter a world ID, display name and a .wld or .trschem file."
+msgstr "Introduce el ID del mundo, el nombre visible y un archivo .wld o .trschem."
+
+msgid "Enter the port and maximum players."
+msgstr "Introduce el puerto y el límite de jugadores."
+
+msgid "Enter the world and log in to view play time."
+msgstr "Entra en el mundo y accede a la hora de jugar."
+
+msgid "Enter two non-negative tile coordinates (X Y)."
+msgstr "Introduce dos coordenadas de bloque no negativas (X Y)."
+
+msgid "Envelope sender does not match the publishing endpoint."
+msgstr "Envelope sender no coincide con el endpoint de publicación."
+
+msgid "Envelope sender does not match the requesting endpoint."
+msgstr "Envelope sender no coincide con el endpoint que solicita."
+
+msgid "Envelope sender does not match the sending endpoint."
+msgstr "El remitente de Envelope no coincide con el punto final de envío."
+
+msgid "Error"
+msgstr "Error"
+
+msgid "Existing ServerPlugins could not be enumerated; startup continues without dynamic plugin activation."
+msgstr "ServerPlugins existente no se puede enumerar; la startup continúa sin la activación del plugin dinámico."
+
+msgid "Expanded schematic chests require native placement; virtual preview supports forty slots only."
+msgstr "Los pechos esquemáticos ampliados requieren colocación nativa; la vista previa virtual soporta sólo cuarenta ranuras."
+
+msgid "Expected SSC revision {0}, current revision is {1}."
+msgstr "Revisión SSC esperada {0}, la revisión actual es {1}."
+
+msgid "Expected WorldEdit 3.0 or 4.0."
+msgstr "Se espera WorldEdit 3.0 o 4.0."
+
+msgid "Experimental ordered TCP transport selected; native packet processing remains unchanged."
+msgstr "Seleccion de transporte TCP experimental; el procesamiento de paquetes nativos permanece sin cambios."
+
+msgid "Explicit MySQL connection settings and a database name are required."
+msgstr "Explicit MySQL configuración de conexión y un nombre de la base de datos son necesarios."
+
+msgid "Explicit SSC join import failed."
+msgstr "Explicit SSC se unió a la importación falló."
+
+msgid "Exported {0} IDs to {1}."
+msgstr "Identificación {0} exportada a {1}."
+
+msgid "Extension state scope '{0}' already exists."
+msgstr "Extensión de alcance estatal ' {0} ' ya existe."
+
+msgid "External"
+msgstr "Externo"
+
+msgid "Externally managed worlds cannot be reset by Vega."
+msgstr "Los mundos gestionados externamente no pueden ser reasentados por Vega ."
+
+msgid "F1 Help"
+msgstr "F1 Ayuda"
+
+msgid "F1 Help\nF2 Logs   F3 Filter   F5 Follow / pause\nCtrl+P Command palette   Tab Complete\nF10 Main menu   Ctrl+F5 Arrange window: arrows swap, Shift+arrows resize, Enter accepts, Esc cancels\nDouble-click title to maximize. Drag titles to swap windows or borders to resize.\nRight-click players, worlds and modules for actions."
+msgstr "F1 Ayuda\nF2 Registro   F3 Filtro   F5 Seguimiento / pausa\nCtrl+P Paleta de comandos   Tab Completar\nF10 Menú principal   Ctrl+F5 Organizar ventanas: las flechas intercambian ventanas, Shift+flechas cambia su tamaño, Enter confirma y Esc cancela.\nHaz doble clic en un título para maximizar la ventana. Arrastra un título para mover la ventana o un borde para cambiar su tamaño.\nHaz clic derecho en jugadores, mundos o módulos para ver las acciones disponibles."
+
+msgid "F2 Logs"
+msgstr "F2 Registro"
+
+msgid "F3 Filter"
+msgstr "F3 Filtrar"
+
+msgid "F5 Follow"
+msgstr "F5 Seguimiento"
+
+msgid "FOLLOW"
+msgstr "SEGUIR"
+
+msgid "Failed"
+msgstr "Fallido"
+
+msgid "Failed to send disconnect packet to rejected pre-login slot {0}; connection marked for termination."
+msgstr "Failed to send disconnect packet to rejected pre -login slot {0} ; conexión marcada para la terminación."
+
+msgid "FakeProvider module is restarting or unavailable."
+msgstr "El módulo FakeProvider es inquietante o no está disponible."
+
+msgid "Falling block landing observation failed."
+msgstr "La observación de aterrizaje de bloques falló."
+
+msgid "Falling block source observation failed."
+msgstr "La observación de la fuente de bloques fallidos falló."
+
+msgid "Faulted"
+msgstr "Con errores"
+
+msgid "Faulted plugin retirement failed."
+msgstr "La jubilación predeterminada del plugin falló."
+
+msgid "Field '{0}' is read-only."
+msgstr "Campo ' {0}' se lee -only."
+
+msgid "File changed on disk. Cancel edits to reload."
+msgstr "El archivo ha cambiado en el disco. Descarta tus cambios para volver a cargarlo."
+
+msgid "File is outside the configuration directory."
+msgstr "El archivo está fuera del directorio de configuración."
+
+msgid "Fill must be air or stone."
+msgstr "Llenar debe ser aire o piedra."
+
+msgid "Filter "
+msgstr "Filtro "
+
+msgid "Final gameplay time checkpoint did not complete before shutdown."
+msgstr "El punto de control final del tiempo del juego no se completó antes de apagarse."
+
+msgid "Forcing sandbox '{0}' to stop."
+msgstr "Forcing sandbox ' {0} ' parar."
+
+msgid "GAME CPU {0:F1}% of one logical core"
+msgstr "Usted está aquí:JUEGO CPU {0:F1} % de un núcleo lógico"
+
+msgid "GC      gen0={0} gen1={1} gen2={2} fragmented={3}"
+msgstr "GC gen0= {0} gen1= {1} gen2= {2} fragmentado= {3}"
+
+msgid "GC heap MiB"
+msgstr "Memoria del GC (MiB)"
+
+msgid "Game CPU "
+msgstr "CPU del juego "
+
+msgid "Game thread is unavailable."
+msgstr "El hilo del juego no está disponible."
+
+msgid "Game thread unavailable."
+msgstr "Juego de hilo no disponible."
+
+msgid "Game-thread queue capacity was exceeded."
+msgstr "La capacidad de cola del juego -thread fue excedida."
+
+msgid "Game-thread transfer queue unavailable."
+msgstr "Juego -thread la cola de transferencia no disponible."
+
+msgid "Gameplay enforcement configuration '{0}' is invalid; optional rules remain disabled."
+msgstr "Configuración de ejecución de juegos ' {0} ' es inválida; reglas opcionales permanecen deshabilitadas."
+
+msgid "Gameplay intent decision failed."
+msgstr "La decisión de la intención del juego falló."
+
+msgid "Gameplay intent observation failed."
+msgstr "La observación del juego falló."
+
+msgid "Gameplay readiness check failed; direct gameplay remains blocked."
+msgstr "El juego de prueba de preparación falló; el juego directo sigue bloqueado."
+
+msgid "Gameplay time checkpoint failed; retained for retry."
+msgstr "El punto de control del tiempo de juego falló; retenido para volver a entrar."
+
+msgid "Garbage collection control is disabled."
+msgstr "El control de la colección de basura está deshabilitado."
+
+msgid "Gave {0} {1} {2}{3}."
+msgstr "Gave {0} {1} {2} {3}."
+
+msgid "Gave {0} {1}{2}."
+msgstr "Gave {0} {1} {2}."
+
+msgid "Generated Vega world image failed validation: {0}."
+msgstr "Generado Vega la imagen del mundo falló validación: {0}."
+
+msgid "Gesture targets must be uniquely keyed, nonoverlapping rectangles within the provider."
+msgstr "Los objetivos de la Gestura deben ser rectángulos no superpuestos de clave única dentro del proveedor."
+
+msgid "Global ban ID must not be empty."
+msgstr "La prohibición global ID no debe estar vacía."
+
+msgid "Global ban data is invalid."
+msgstr "Los datos de prohibición global son inválidos."
+
+msgid "Global ban revocation data is invalid."
+msgstr "Los datos de revocación de la prohibición mundial son inválidos."
+
+msgid "Global build protection: {0}."
+msgstr "Protección global de construcción: {0}."
+
+msgid "Globally banned: {0}"
+msgstr "Prohibido globalmente: {0}"
+
+msgid "Go"
+msgstr "Ir"
+
+msgid "God mode"
+msgstr "Modo dios"
+
+msgid "God mode {0}."
+msgstr "Modo de Dios {0}."
+
+msgid "Godmode contact text failed: {0}"
+msgstr "Texto de contacto de Godmode falló: {0}"
+
+msgid "Godmode projectile text failed: {0}"
+msgstr "El texto de proyecto de Godmode falló: {0}"
+
+msgid "Granted superadmin to {0}."
+msgstr "Superadmin concedido a {0}."
+
+msgid "Group Sub-Commands ({1}/{2}):"
+msgstr "Group Sub -Commands ( {1} / {2} ):"
+
+msgid "Group mapping contains an invalid or duplicate entry."
+msgstr "El mapeo del grupo contiene una entrada inválida o duplicada."
+
+msgid "Group mapping is too large."
+msgstr "El mapeo de grupo es demasiado grande."
+
+msgid "Group mapping must be a JSON object."
+msgstr "El mapeo del grupo debe ser un objeto JSON."
+
+msgid "Group not found."
+msgstr "Grupo no encontrado."
+
+msgid "Group operation failed: {0}."
+msgstr "La operación del grupo falló: {0}."
+
+msgid "Group snapshot reload failed: {0}"
+msgstr "Recarga de instantánea del grupo falló: {0}"
+
+msgid "Group {0} has been added successfully."
+msgstr "Group {0} se ha añadido con éxito."
+
+msgid "Group {0} has been deleted successfully."
+msgstr "Group {0} ha sido eliminado con éxito."
+
+msgid "Group {0} has been modified successfully."
+msgstr "Group {0} ha sido modificado con éxito."
+
+msgid "Group {0} has been renamed to {1}."
+msgstr "Group {0} ha sido renombrado a {1}."
+
+msgid "Group {0}: direct allowance {1} enabled={2}."
+msgstr "Grupo {0} : asignación directa {1} habilitado= {2}."
+
+msgid "Groups ({1}/{2}):"
+msgstr "Grupos ( {1} / {2} ):"
+
+msgid "HH:mm:ss 'UTC'"
+msgstr "HH:mm:ss ' UTC '"
+
+msgid "HP: {0}/{1}   MP: {2}/{3}   Team: {4}"
+msgstr "PV: {0}/{1} Maná: {2}/{3} Equipo: {4}"
+
+msgid "Hardmode started; vanilla world transformation runs in the background."
+msgstr "Hardmode comenzó; la transformación mundial de vainilla funciona en el fondo."
+
+msgid "Hardmode: {0}."
+msgstr "Hardmode: {0}."
+
+msgid "Healed {0}."
+msgstr "Curado {0}."
+
+msgid "Help"
+msgstr "Ayuda"
+
+msgid "Hit a block or place wire to inspect regions at that tile."
+msgstr "Golpear un cable de bloque o lugar para inspeccionar regiones en esa baldosa."
+
+msgid "Hit a block or place wire to set region point {0}."
+msgstr "Golpear un bloque o un cable de lugar para establecer punto de región {0}."
+
+msgid "Home '{0}' not found!"
+msgstr "Home ' {0} ' no se encuentra!"
+
+msgid "Home storage is unavailable."
+msgstr "El almacenamiento en casa no está disponible."
+
+msgid "Homes import contains invalid or duplicate entries."
+msgstr "La importación de viviendas contiene entradas inválidas o duplicadas."
+
+msgid "Homes reference missing accounts. Import accounts first."
+msgstr "Inicios referencia cuentas desaparecidas. Importar cuentas primero."
+
+msgid "Homes source contains invalid data or exceeds the import limit."
+msgstr "La fuente de los hogares contiene datos inválidos o excede el límite de importación."
+
+msgid "Hot module '{0}' requires a public parameterless constructor."
+msgstr "El módulo caliente ' {0}' requiere un constructor público sin parámetros."
+
+msgid "Hot-loadable server plugin '{0}' failed during startup."
+msgstr "Hot -loadable plugin del servidor ' {0} ' falló durante la puesta en marcha."
+
+msgid "Hot-loadable server plugin '{0}' is not loaded."
+msgstr "Hot -loadable plugin del servidor ' {0} ' no está cargado."
+
+msgid "IN"
+msgstr "Entrada"
+
+msgid "IN {0:F0} p/s"
+msgstr "Entrada {0:F0} paq/s"
+
+msgid "IP Address: {0}."
+msgstr "IP Dirección: {0}."
+
+msgid "IP range has been removed."
+msgstr "El rango IP ha sido eliminado."
+
+msgid "IP: {0}   Platform: {1}"
+msgstr "IP: {0} Plataforma: {1}"
+
+msgid "Idempotent wallet credit failed (operation {0})."
+msgstr "El crédito de la cartera de Idempotent falló (operación {0} )."
+
+msgid "Identity observation callback failed."
+msgstr "El callback de observación de identidad falló."
+
+msgid "Identity query is unavailable in this host."
+msgstr "La consulta de identidad no está disponible en este host."
+
+msgid "Idle"
+msgstr "En espera"
+
+msgid "Import accounts into a separate Vega database first."
+msgstr "Importar cuentas en una base de datos Vega separada primero."
+
+msgid "Imported account rows contain invalid or duplicate account identities or unsupported password encodings."
+msgstr "Las filas de cuentas importadas contienen identidades de cuenta inválidas o duplicadas o codificación de contraseñas no compatibles."
+
+msgid "Imported and applied initial join character data for {0}."
+msgstr "Importado y aplicado datos de caracteres de ensamblaje inicial para {0}."
+
+msgid "Imported character does not match the native SSC schema."
+msgstr "El personaje importado no coincide con el esquema SSC nativo."
+
+msgid "Imported regions have invalid or duplicate identities or bounds."
+msgstr "Las regiones importadas tienen identidades o límites inválidos o duplicados."
+
+msgid "Imported warps contain invalid or duplicate points, or exceed the store limit."
+msgstr "Las verrugas importadas contienen puntos inválidos o duplicados, o exceden el límite de la tienda."
+
+msgid "Imported {0} personal homes for {1} / {2:D}."
+msgstr "Se han importado {0} hogares personales para {1} / {2:D}."
+
+msgid "Imported {0} regions into the primary world."
+msgstr "Regiones {0} importadas en el mundo primario."
+
+msgid "Imported {0} shared whitelist IPs/networks; enabled={1}."
+msgstr "Importado {0} lista blanca compartida IPs/networks ; habilitado= {1}."
+
+msgid "Imported {0} warps for world {1:D}."
+msgstr "Warps importados {0} para el mundo {1:D}."
+
+msgid "Inbound packet accounting is unavailable in this host."
+msgstr "En este host no se dispone de una contabilidad de paquetes de entrada."
+
+msgid "Inbound packet security failed for packet {0}, slot {1}, state {2}; vanilla processing continues."
+msgstr "La seguridad de paquete de entrada falló para el paquete {0}, ranura {1}, estado {2} ; el procesamiento de vainilla continúa."
+
+msgid "Inbound packet {0} from slot {1}: {2} ({3})."
+msgstr "Paquete de entrada {0} de la ranura {1} : {2} ( {3} )."
+
+msgid "Incoming teleportation is allowed."
+msgstr "Se permite la entrada de teletransportación."
+
+msgid "Incoming teleportation is blocked."
+msgstr "La teletransportación entrante está bloqueada."
+
+msgid "Incoming teleports disabled."
+msgstr "Entrando telepuertos desactivados."
+
+msgid "Incoming teleports enabled."
+msgstr "Los telepuertos entrantes están habilitados."
+
+msgid "Incomplete authenticated Vega sandbox backend launch context."
+msgstr "Incompleto autenticado Vega sandbox contexto de lanzamiento de backend."
+
+msgid "Incomplete clipboard image after installation."
+msgstr "Imagen de portapapeles incompleta después de la instalación."
+
+msgid "Information"
+msgstr "Información"
+
+msgid "Information about region {0} ({1}/{2}):"
+msgstr "Información sobre la región {0} ( {1} / {2} ):"
+
+msgid "Inherit"
+msgstr "Heredar"
+
+msgid "Initial character synchronization could not be validated."
+msgstr "No se puede validar la sincronización de caracteres iniciales."
+
+msgid "Instance ID cannot be empty."
+msgstr "La instalación ID no puede estar vacía."
+
+msgid "Insufficient free space to stage sandbox world; {0} bytes are required."
+msgstr "Espacio libre insuficiente para escenario mundo de sandbox; se requieren bytes {0}."
+
+msgid "Insufficient native NPC slots or unsupported NPC type."
+msgstr "Tragaperras NPC nativas insuficientes o tipo NPC no compatible."
+
+msgid "Insufficient native chest or sign slots."
+msgstr "Insuficiente torácico nativo o ranuras de señal."
+
+msgid "Insufficient space for an isolated native template and save backup."
+msgstr "Espacio insuficiente para una plantilla nativa aislada y guardar respaldo."
+
+msgid "Insufficient vacant native world item slots."
+msgstr "Tragamonedas de productos nativos vacantes insuficientes."
+
+msgid "Interval p50/95/99 "
+msgstr "Interval p50/95/99 "
+
+msgid "Invalid JSON at line {0}, byte {1}."
+msgstr "JSON no válido en la línea {0}, byte {1}."
+
+msgid "Invalid REST port."
+msgstr "Puerto REST inválido."
+
+msgid "Invalid Vega lifecycle transition {0} -> {1}."
+msgstr "Transición inválida de Vega {0} - usuario {1}."
+
+msgid "Invalid Vega world-image manifest magic."
+msgstr "Inválido Vega mundo -image manifiesta magia."
+
+msgid "Invalid WorldEdit clipboard length."
+msgstr "Longitud del portapapeles WorldEdit inválido."
+
+msgid "Invalid WorldEdit record count."
+msgstr "Cuenta de registro inválido WorldEdit."
+
+msgid "Invalid WorldEdit sign length."
+msgstr "Longitud de señal WorldEdit inválida."
+
+msgid "Invalid account name or password."
+msgstr "Nombre de cuenta o contraseña inválida."
+
+msgid "Invalid account."
+msgstr "Cuenta inválida."
+
+msgid "Invalid administration value."
+msgstr "Valor de administración inválido."
+
+msgid "Invalid ban"
+msgstr "Prohibición inválida"
+
+msgid "Invalid base world, schematic or template destination."
+msgstr "Mundo base inválido, destino esquemático o plantilla."
+
+msgid "Invalid bounds (width/height 1–255)."
+msgstr "Límites inválidos ( width/height 1–255)."
+
+msgid "Invalid built-in NPC account scope."
+msgstr "Alcance de cuenta -in NPC inválido."
+
+msgid "Invalid catalog resource name '{0}'."
+msgstr "Nombre del catálogo inválido ' {0} '."
+
+msgid "Invalid chest item type."
+msgstr "Tipo de tórax inválido."
+
+msgid "Invalid chest item."
+msgstr "Ítem de pecho inválido."
+
+msgid "Invalid chest registration."
+msgstr "Inválido registro de pecho."
+
+msgid "Invalid clipboard length."
+msgstr "Longitud del portapapeles inválido."
+
+msgid "Invalid clipboard payload length."
+msgstr "Longitud de carga de portapapeles inválidos."
+
+msgid "Invalid cluster display name."
+msgstr "Nombre de la pantalla del cluster inválido."
+
+msgid "Invalid cluster server ID, listen port or peer count."
+msgstr "Servidor de racimo inválido ID , puerto de escucha o cuenta de pares."
+
+msgid "Invalid cluster token environment-variable name."
+msgstr "Inválido grupo de token entorno -variable nombre."
+
+msgid "Invalid cluster transport configuration."
+msgstr "Configuración inválida de transporte de racimo."
+
+msgid "Invalid command syntax."
+msgstr "Sintaxis de comando incorrecta."
+
+msgid "Invalid connection handshake."
+msgstr "Un apretón de manos de conexión inválido."
+
+msgid "Invalid content restriction configuration; refusing to start."
+msgstr "Configuración de restricción de contenido inválida; negándose a comenzar."
+
+msgid "Invalid dialogue graph."
+msgstr "Gráfico de diálogo inválido."
+
+msgid "Invalid dialogue node."
+msgstr "Nodo de diálogo inválido."
+
+msgid "Invalid duration."
+msgstr "Duración inválida."
+
+msgid "Invalid economy provider address."
+msgstr "Dirección del proveedor de economía inválida."
+
+msgid "Invalid gameplay checkpoint."
+msgstr "Punto de control inválido de juego."
+
+msgid "Invalid home limit or coordinates."
+msgstr "Límite o coordenadas inválidas."
+
+msgid "Invalid home name."
+msgstr "Nombre inválido."
+
+msgid "Invalid home scope."
+msgstr "Alcance inválido."
+
+msgid "Invalid imported whitelist IP or network."
+msgstr "Inválido importado blancolista IP o red."
+
+msgid "Invalid item type!"
+msgstr "Tipo de artículo inválido!"
+
+msgid "Invalid migration request or database operation failed. Verify the provider, schema, connection and source values."
+msgstr "Inválido solicitud de migración o operación de base de datos falló. Verifique el proveedor, esquema, conexión y valores fuente."
+
+msgid "Invalid mute IP address."
+msgstr "Dirección de mudo inválido IP."
+
+msgid "Invalid native TCP transport limits."
+msgstr "Límites de transporte TCP nativos inválidos."
+
+msgid "Invalid network configuration; using default budgets."
+msgstr "Configuración de red inválida; usando presupuestos predeterminados."
+
+msgid "Invalid notification family or payload."
+msgstr "Familia de notificación inválida o carga útil."
+
+msgid "Invalid notification."
+msgstr "Notificación inválida."
+
+msgid "Invalid object data."
+msgstr "Datos de objetos inválidos."
+
+msgid "Invalid or duplicate dialogue choice/node."
+msgstr "Diálogo inválido o duplicado choice/node."
+
+msgid "Invalid or duplicate native pylon type in this world."
+msgstr "Tipo de pilón nativo inválido o duplicado en este mundo."
+
+msgid "Invalid or duplicate quest definition."
+msgstr "Definición de búsqueda inválida o duplicada."
+
+msgid "Invalid or overlapping clipboard object."
+msgstr "Objeto de portapapeles inválidos o superpuestos."
+
+msgid "Invalid or repeated document mutation."
+msgstr "Inválido o repetido mutación de documentos."
+
+msgid "Invalid or transient entity binding."
+msgstr "Encuadernación de entidad inválida o transitoria"
+
+msgid "Invalid page."
+msgstr "Página inválida."
+
+msgid "Invalid persistent custom item instance; ownership was not changed."
+msgstr "Inválido instancia de artículo personalizado persistente; la propiedad no se cambió."
+
+msgid "Invalid player."
+msgstr "Jugador inválido."
+
+msgid "Invalid playtime scope."
+msgstr "Alcance inválido de tiempo de juego."
+
+msgid "Invalid plugin REST reply status."
+msgstr "Inválido plugin REST estado de respuesta."
+
+msgid "Invalid plugin REST route."
+msgstr "Inválido plugin REST ruta."
+
+msgid "Invalid plugin cluster address."
+msgstr "Direccion inválida del grupo de plugins."
+
+msgid "Invalid plugin cluster notification."
+msgstr "Inválido de la notificación del grupo de plugins."
+
+msgid "Invalid plugin service address."
+msgstr "Dirección de servicio de plugin inválido."
+
+msgid "Invalid primary listener port."
+msgstr "Puerto de oyente primario inválido."
+
+msgid "Invalid primary server port."
+msgstr "Puerto de servidor primario inválido."
+
+msgid "Invalid revision."
+msgstr "Revisión inválida."
+
+msgid "Invalid schematic bounds."
+msgstr "Inválidos límites esquemáticos."
+
+msgid "Invalid schematic template build arguments."
+msgstr "Inválido plantilla esquemática construye argumentos."
+
+msgid "Invalid schematic: {0}"
+msgstr "Esquemática inválida: {0}"
+
+msgid "Invalid server configuration."
+msgstr "Configuración del servidor inválido."
+
+msgid "Invalid server password."
+msgstr "contraseña de servidor inválido."
+
+msgid "Invalid server presence values."
+msgstr "Valores de presencia del servidor inválido."
+
+msgid "Invalid stable NPC account key."
+msgstr "Llave de cuenta NPC estable inválida."
+
+msgid "Invalid syntax! Proper syntax: {0}"
+msgstr "Sintaxis inválida! Sintaxis adecuada: {0}"
+
+msgid "Invalid syntax. Proper syntax: /userinfo <player>."
+msgstr "Sintaxis inválida. Sintaxis adecuada: /userinfo <player>."
+
+msgid "Invalid syntax. Use /bt help."
+msgstr "Sintaxis inválida. Use /bt help ."
+
+msgid "Invalid tile entity anchor."
+msgstr "Ancla de entidad de baldosas inválidas."
+
+msgid "Invalid user."
+msgstr "Usuario inválido."
+
+msgid "Invalid whitelist address count."
+msgstr "Cuenta de la dirección de la lista blanca inválida."
+
+msgid "Invalid whitelist address or network."
+msgstr "Dirección o red de lista blanca inválida."
+
+msgid "Invalid whitelist configuration; refusing to start."
+msgstr "Configuración de lista blanca inválida; negándose a empezar."
+
+msgid "Invalid {0}: {1}"
+msgstr "{0} inválido: {1}"
+
+msgid "Inventory update failed."
+msgstr "La actualización del inventario falló."
+
+msgid "Invocation of '{0}' is ambiguous across {1} overloads."
+msgstr "La invocación de ' {0}' es ambiguo a través de las sobrecargas {1}."
+
+msgid "Isolated"
+msgstr "Aislado"
+
+msgid "Item delivery failed ({0})."
+msgstr "La entrega de artículos falló ( {0} )."
+
+msgid "Item delivery is unavailable in this host."
+msgstr "La entrega de artículos no está disponible en este host."
+
+msgid "Item type is invalid for this native leash anchor."
+msgstr "El tipo de artículo es inválido para este anclaje nativo de correa."
+
+msgid "Keyboard"
+msgstr "Teclado"
+
+msgid "Kick"
+msgstr "Expulsar"
+
+msgid "Kicked {0} for '{1}'."
+msgstr "Kicked {0} para '{1}'."
+
+msgid "Kicked: {0}"
+msgstr "Kicked: {0}"
+
+msgid "LOGS {0} level={1} source={2} text={3}"
+msgstr "LOGS {0} level= {1} source= {2} text= {3}"
+
+msgid "LOW "
+msgstr "LOW "
+
+msgid "Language '{0}' is unavailable. Available languages: {1}."
+msgstr "Idioma ' {0} ' no está disponible. Idiomas disponibles: {1}."
+
+msgid "Language changed to {0}."
+msgstr "Idioma cambiado a {0}."
+
+msgid "Language reset to the server default: {0}."
+msgstr "Reiniciar el idioma al predeterminado del servidor: {0}."
+
+msgid "Language selection is available to players; the console uses the configured server culture."
+msgstr "La selección de idiomas está disponible para los jugadores; la consola utiliza la cultura del servidor configurada."
+
+msgid "Launched a {0} firework near {1}."
+msgstr "Lanzó un fuegos artificiales {0} cerca de {1}."
+
+msgid "Layout changed on disk; keeping the edited configuration."
+msgstr "El diseño cambió en el disco; manteniendo la configuración editada."
+
+msgid "Liquids are already settling."
+msgstr "Los líquidos ya se están adaptando."
+
+msgid "List of homes: {0}"
+msgstr "Lista de hogares: {0}"
+
+msgid "Live gameplay intent session unavailable."
+msgstr "Juego de juego en vivo sesión de intención no disponible."
+
+msgid "Live port: {0}. Existing connections remain open."
+msgstr "Puerto en vivo: {0}. Las conexiones existentes permanecen abiertas."
+
+msgid "Loading Terraria world"
+msgstr "Cargando el mundo de Terraria"
+
+msgid "Localization keys and templates must not be empty."
+msgstr "Las claves de localización y las plantillas no deben estar vacías."
+
+msgid "Log filter"
+msgstr "Filtro de registros"
+
+msgid "Log filters cleared."
+msgstr "Filtros de registro eliminados."
+
+msgid "Log following enabled."
+msgstr "Desplazamiento automático activado."
+
+msgid "Log following paused."
+msgstr "Desplazamiento automático en pausa."
+
+msgid "Log source filter: {0}."
+msgstr "Filtro fuente de registro: {0}."
+
+msgid "Log text filter: {0}."
+msgstr "Filtro de texto de registro: {0}."
+
+msgid "Logged out."
+msgstr "Me arreglé."
+
+msgid "Logic sensor record and native frame state disagree."
+msgstr "Registro de sensores lógicos y estado de marco nativo discrepan."
+
+msgid "Logs"
+msgstr "Registro"
+
+msgid "Logs ALL"
+msgstr "Todo el registro"
+
+msgid "Logs CRITICAL+"
+msgstr "Registro: críticos"
+
+msgid "Logs DEBUG+"
+msgstr "Registro: depuración+"
+
+msgid "Logs ERROR+"
+msgstr "Registro: errores+"
+
+msgid "Logs INFO+"
+msgstr "Registro: información+"
+
+msgid "Logs OFF"
+msgstr "Registro desactivado"
+
+msgid "Logs TRACE+"
+msgstr "Registro: traza+"
+
+msgid "Logs WARN+"
+msgstr "Registro: avisos+"
+
+msgid "Loopback REST listening={0}; port={1}; active tokens={2}."
+msgstr "Loopback REST listen= {0} ; port= {1} ; active tokens= {2}."
+
+msgid "MEMORY  working={0} managed={1} heap={2}"
+msgstr "MEMORY working= {0} managed= {1} heap= {2}"
+
+msgid "MISS"
+msgstr "FALLO"
+
+msgid "MMDB database '{0}' has type '{1}', expected a database ending in '{2}'."
+msgstr "Base de datos MMDB ' {0} ' tiene tipo ' {1} ', esperaba una base de datos que termina en ' {2} '."
+
+msgid "MODERATION"
+msgstr "MODERATION"
+
+msgid "MODULES"
+msgstr "MODULOS"
+
+msgid "MUTE · {0} · {1}:{2} · {3:u} · {4}"
+msgstr "MUTE · {0} · {1}:{2} · {3:u} · {4}"
+
+msgid "Machine name: {0}"
+msgstr "Nombre de la máquina: {0}"
+
+msgid "Maintenance world={0} action={1} status={2}"
+msgstr "Mundo de mantenimiento= {0} acción= estado {1}= {2}"
+
+msgid "Managed display refresh failed."
+msgstr "El refrigerio de pantalla gestionado falló."
+
+msgid "Managed virtual chest reconciliation failed."
+msgstr "La reconciliación virtual en el pecho falló."
+
+msgid "Max players"
+msgstr "Máximo de jugadores"
+
+msgid "Max: {0:F2} at {1}"
+msgstr "Max: {0:F2} en {1}"
+
+msgid "Memory"
+msgstr "Memoria"
+
+msgid "Menu"
+msgstr "Menú"
+
+msgid "Method invocation is disabled."
+msgstr "El método de invocación es deshabilitado."
+
+msgid "Min: {0:F2} at {1}"
+msgstr "Min: {0:F2} en {1}"
+
+msgid "Minimum level"
+msgstr "Nivel mínimo"
+
+msgid "Minimum log level: {0}."
+msgstr "Nivel mínimo de registro: {0}."
+
+msgid "Missing administration body."
+msgstr "Cuerpo de administración perdido."
+
+msgid "Moderation"
+msgstr "Moderación"
+
+msgid "Module generation {0} replaced by {1}."
+msgstr "Generación de módulos {0} sustituido por {1}."
+
+msgid "Module host requires a process restart."
+msgstr "El host del módulo requiere un reinicio del proceso."
+
+msgid "Module restart is in progress; retry the command."
+msgstr "El reinicio del módulo está en marcha; reiniciar el comando."
+
+msgid "Module startup is still running. A process restart is required."
+msgstr "La puesta en marcha del módulo sigue funcionando."
+
+msgid "Modules"
+msgstr "Módulos"
+
+msgid "Monotonic primary-world clock synchronization is enabled."
+msgstr "La sincronización de relojes primarios monotónicos -world está habilitada."
+
+msgid "Moving actors and dropped items requires sandbox placement."
+msgstr "Mover actores y objetos caídos requiere colocación de caja de arena."
+
+msgid "Multiple players match: {0}."
+msgstr "Múltiples jugadores coinciden: {0}."
+
+msgid "Multiple players matched."
+msgstr "Múltiples jugadores coinciden."
+
+msgid "Multiple players matched: {0}."
+msgstr "Múltiples jugadores coincidieron: {0}."
+
+msgid "Mute revision and expiration are invalid."
+msgstr "La revisión y el vencimiento de la muta son inválidos."
+
+msgid "Mute {0} created for {1}; expires {2:u}; reason: {3}."
+msgstr "Mute {0} creado para {1}; expira {2:u}; razón: {3}."
+
+msgid "Mute {0} was revoked."
+msgstr "Mute {0} fue revocado."
+
+msgid "Muted by an operator."
+msgstr "Mutado por un operador."
+
+msgid "MySQL connection settings are invalid."
+msgstr "Los ajustes de conexión MySQL son inválidos."
+
+msgid "MySQL database name is required for backup."
+msgstr "El nombre de la base de datos MySQL es necesario para la copia de seguridad."
+
+msgid "NETWORK in={0:N0}/{1} out={2:N0}/{3}"
+msgstr "NETWORK in= {0:N0} / {1} out= {2:N0} / {3}"
+
+msgid "NICE TRY"
+msgstr "CASI"
+
+msgid "NOPE"
+msgstr "NO"
+
+msgid "NOT TODAY"
+msgstr "HOY NO"
+
+msgid "NPC account ledger exceeds its size limit."
+msgstr "El libro mayor de la cuenta NPC supera su límite de tamaño."
+
+msgid "NPC account ledger is empty."
+msgstr "El libro mayor de cuenta NPC está vacío."
+
+msgid "NPC account ledger is inconsistent; it was not overwritten."
+msgstr "El libro mayor de la cuenta NPC es inconsistente; no fue sobrescrito."
+
+msgid "NPC interaction observation failed."
+msgstr "La observación de interacción NPC falló."
+
+msgid "NPC not found or ambiguous; use a unique name or slot:number."
+msgstr "NPC no encontrado o ambiguo; use un nombre único o ranura: número."
+
+msgid "NPC spawn rate {0}, maximum spawns {1}."
+msgstr "NPC velocidad de desgastado {0}, máximos despachados {1}."
+
+msgid "NPC type not found or ambiguous. Matches: {0}."
+msgstr "Tipo NPC no encontrado o ambiguo. Partidos: {0}."
+
+msgid "NPCs"
+msgstr "PNJ"
+
+msgid "NPCs={0}, world items={1}, markers={2}."
+msgstr "NPCs = {0}, artículos del mundo= {1}, marcadores= {2}."
+
+msgid "Named NPC economy provider outcome is uncertain: {0}."
+msgstr "El resultado del proveedor de economía NPC es incierto: {0}."
+
+msgid "Named NPC economy providers are unavailable in this host."
+msgstr "Los proveedores de economía NPC no están disponibles en este host."
+
+msgid "Native NPC allocation failed."
+msgstr "La asignación Native NPC falló."
+
+msgid "Native NPC type or health does not match the schematic."
+msgstr "El tipo de NPC nativo o la salud no coinciden con el esquema."
+
+msgid "Native actor synchronization failed."
+msgstr "La sincronización de actores nativos falló."
+
+msgid "Native canonical tile collection was requested twice."
+msgstr "Se solicitó dos veces la colección de azulejos canónicos nativos."
+
+msgid "Native chest capacity could not be restored."
+msgstr "No se puede restaurar la capacidad de pecho nativa."
+
+msgid "Native chest registration failed."
+msgstr "El registro de pechos nativos falló."
+
+msgid "Native chest slot changed during placement."
+msgstr "Tragamonedas de pecho nativos cambiaron durante la colocación."
+
+msgid "Native committed tile observation is unavailable."
+msgstr "La observación de azulejos comprometidos nativos no está disponible."
+
+msgid "Native falling block observation unavailable."
+msgstr "Bloque de observación de caída nativa no disponible."
+
+msgid "Native godmode for {0}: {1}."
+msgstr "Godmode nativo para {0} : {1}."
+
+msgid "Native growth on compatible existing ground: {0}. Console: grow <type> <tile-x> <tile-y>."
+msgstr "Crecimiento nativo en terreno existente compatible: {0}. Consola: crecer <type> <tile-x> <tile-y> ."
+
+msgid "Native hurt victim unavailable."
+msgstr "La víctima dañada nativa no está disponible."
+
+msgid "Native liquid settling started."
+msgstr "Empezó el asentamiento de líquidos nativos."
+
+msgid "Native melee context unavailable."
+msgstr "Contexto de melee nativo no disponible."
+
+msgid "Native object registration changed during rollback."
+msgstr "El registro de objetos nativos cambió durante la devolución."
+
+msgid "Native object rollback failed."
+msgstr "El retroceso de objetos nativos falló."
+
+msgid "Native placement is available only in an isolated sandbox."
+msgstr "La colocación nativa está disponible sólo en una caja de arena aislada."
+
+msgid "Native placement is restricted to the isolated sandbox console."
+msgstr "La colocación nativa está restringida a la consola de caja de arena aislada."
+
+msgid "Native placement of {0} is not supported."
+msgstr "No se admite la colocación nativa de {0}."
+
+msgid "Native player hurt observation failed."
+msgstr "El jugador nativo herido de observación falló."
+
+msgid "Native player hurt observation is unavailable; native combat remains unchanged."
+msgstr "El jugador nativo herido de observación no está disponible; el combate nativo permanece sin cambios."
+
+msgid "Native projectile context unavailable."
+msgstr "Contexto de proyector nativo indisponible."
+
+msgid "Native quest outcome is uncertain (operation {0})."
+msgstr "El resultado de la búsqueda nativa es incierto (operación {0} )."
+
+msgid "Native registration or tiles differ after replay."
+msgstr "El registro nativo o los azulejos difieren después de la repetición."
+
+msgid "Native schematic placement/save failed: {0}"
+msgstr "placement/save esquemático nativo falló: {0}"
+
+msgid "Native schematic template build failed: {0}"
+msgstr "La plantilla esquemática nativa de construcción falló: {0}"
+
+msgid "Native schematic template build or save failed; see schematic builder diagnostics."
+msgstr "Plantilla esquemática nativa construye o ahorra fallado; vea diagnóstico de constructor esquemático."
+
+msgid "Native schematic template build timed out."
+msgstr "Plantilla esquemática nativa construye tiempo fuera."
+
+msgid "Native schematic template builder could not be started."
+msgstr "No se puede iniciar el diseño de plantillas esquemáticas nativas."
+
+msgid "Native schematic template builder did not start."
+msgstr "No se ha iniciado el generador de plantillas de esquemas."
+
+msgid "Native schematic template saved with {0} NPCs."
+msgstr "Plantilla esquemática nativa guardada con {0} NPCs ."
+
+msgid "Native sensor type changed while placing."
+msgstr "El tipo de sensor nativo cambió mientras se colocaba."
+
+msgid "Native server-side character mode enabled."
+msgstr "Servidor nativo -side modo de caracteres activado."
+
+msgid "Native sign registration failed."
+msgstr "El registro de signos nativos falló."
+
+msgid "Native styled tile placement failed: {0}"
+msgstr "La colocación de azulejos estilo nativo falló: {0}"
+
+msgid "Native template mutation must stay on the owning thread."
+msgstr "La mutación de la plantilla nativa debe permanecer en el propio hilo."
+
+msgid "Native tile entity registration failed."
+msgstr "El registro de la entidad de azulejos nativos falló."
+
+msgid "Native tile entity type does not match the schematic."
+msgstr "El tipo de entidad de azulejos nativos no coincide con el esquema."
+
+msgid "Native tile provider did not restore the original tile snapshot."
+msgstr "El proveedor de azulejos nativos no restauró la instantánea original de azulejos."
+
+msgid "Native wallet purchase outcome is uncertain (operation {0})."
+msgstr "El resultado de la compra de la cartera nativa es incierto (operación {0} )."
+
+msgid "Native world item allocation changed the requested item or slot."
+msgstr "La asignación de los elementos del mundo nativo cambió el elemento o la ranura solicitada."
+
+msgid "Native world item capacity changed."
+msgstr "Cambio de la capacidad de los artículos del mundo nativo."
+
+msgid "Native world-item stats are unavailable in this host."
+msgstr "Las estadísticas del mundo nativo -item no están disponibles en este anfitrión."
+
+msgid "Native {0} growth succeeded at ({1}, {2})."
+msgstr "El crecimiento nativo {0} tuvo éxito en ( {1}, {2} )."
+
+msgid "Native {0} tile entity cannot register on the applied footprint."
+msgstr "La entidad nativa {0} no puede registrarse en la huella aplicada."
+
+msgid "Network"
+msgstr "Red"
+
+msgid "Night"
+msgstr "Noche"
+
+msgid "No TShock accounts to import."
+msgstr "No hay cuentas TShock para importar."
+
+msgid "No TShock characters to import."
+msgstr "No hay caracteres TShock para importar."
+
+msgid "No active TShock bans to import."
+msgstr "No existe ninguna prohibición activa de importar TShock."
+
+msgid "No active scenes."
+msgstr "No hay escenas activas."
+
+msgid "No active {0}."
+msgstr "No activo {0}."
+
+msgid "No available commands."
+msgstr "No hay comandos disponibles."
+
+msgid "No available sign slot."
+msgstr "No hay señal disponible."
+
+msgid "No banned IP ranges."
+msgstr "No hay rangos IP prohibidos."
+
+msgid "No chest templates configured."
+msgstr "No hay plantillas de pecho configuradas."
+
+msgid "No cluster transport is configured."
+msgstr "No se configura ningún transporte de racimo."
+
+msgid "No entries."
+msgstr "No hay entradas."
+
+msgid "No handler registered."
+msgstr "No se registró ningún manejador."
+
+msgid "No homes matched the selected legacy world."
+msgstr "No hay hogares que coincidan con el mundo hereditario seleccionado."
+
+msgid "No invokable overload '{0}' matched the supplied arguments."
+msgstr "No hay sobrecarga invocable ' {0} ' coincidió con los argumentos suministrados."
+
+msgid "No matching current player session in this world."
+msgstr "No coincide con la sesión actual de jugadores en este mundo."
+
+msgid "No matching log entries."
+msgstr "No hay entradas de registro coincidentes."
+
+msgid "No matching sandbox transfer admission exists."
+msgstr "No existe la admisión de transferencia de sandbox coincidente."
+
+msgid "No player overlays found."
+msgstr "No se encontraron superposiciones de jugador."
+
+msgid "No reason supplied."
+msgstr "No hay ninguna razón."
+
+msgid "No recent boss damage data found."
+msgstr "No se han encontrado datos recientes sobre daños al jefe."
+
+msgid "No region at this point."
+msgstr "No hay región en este punto."
+
+msgid "No regions matched the selected legacy WorldID. No regions were changed."
+msgstr "Ninguna región coincidió con el legado seleccionado WorldID. No se cambiaron regiones."
+
+msgid "No running sandbox requires an update."
+msgstr "No correr sandbox requiere una actualización."
+
+msgid "No sandbox listener port remains in the configured range."
+msgstr "No hay puerto de escucha de sandbox permanece en el rango configurado."
+
+msgid "No sandboxes are defined."
+msgstr "No se definen cajas de arena."
+
+msgid "No warps matched the selected legacy WorldID. Nothing was changed."
+msgstr "No hay warps que coincidan con el legado seleccionado WorldID. Nada fue cambiado."
+
+msgid "No world reset is pending."
+msgstr "No hay restablecimiento mundial pendiente."
+
+msgid "No {0} text has been configured."
+msgstr "No se ha configurado ningún texto {0}."
+
+msgid "Notification exceeds wire limit."
+msgstr "La notificación supera el límite de alambre."
+
+msgid "OUT"
+msgstr "Salida"
+
+msgid "OUT {0:F0} p/s"
+msgstr "Salida {0:F0} paq/s"
+
+msgid "Object format or Terraria version differs."
+msgstr "El formato de objetos o la versión Terraria difiere."
+
+msgid "Offensive behavior"
+msgstr "Comportamiento ofensivo"
+
+msgid "One or more plugin-owned operations failed to detach."
+msgstr "Una o más operaciones de plugin -owned no se desprendió."
+
+msgid "Online player not found."
+msgstr "Jugador en línea no encontrado."
+
+msgid "Online players ({0}):"
+msgstr "Jugadores en línea ( {0} ):"
+
+msgid "Only one native read may be pending."
+msgstr "Sólo una lectura nativa puede estar pendiente."
+
+msgid "Only the primary server controls its public listener."
+msgstr "Sólo el servidor primario controla su oyente público."
+
+msgid "Open"
+msgstr "Abierto"
+
+msgid "Operating system: {0}"
+msgstr "Sistema operativo: {0}"
+
+msgid "Operation ID must be non-empty."
+msgstr "La operación ID debe ser no -empty."
+
+msgid "Operations mode: {0}; bounded log capacity: {1}."
+msgstr "Modo de operaciones: {0} ; Capacidad de registro atada: {1}."
+
+msgid "Operator action"
+msgstr "Medida del operador"
+
+msgid "Operator windows are unavailable."
+msgstr "Las ventanas de operador no están disponibles."
+
+msgid "Ordered TCP connection {0} closed: outbound queue rejected a send ({1})."
+msgstr "Conexión TCP ordenada {0} cerrada: la cola de salida rechazó un envío ( {1} )."
+
+msgid "Ordered TCP transport shutdown exceeded its deadline."
+msgstr "El cierre de transporte de TCP fue superior a su fecha límite."
+
+msgid "Ordered TCP transport shutdown reported an error."
+msgstr "El cierre de transporte de TCP ordenado reportó un error."
+
+msgid "Ordered producer-owned packet batching enabled with deferred wake."
+msgstr "El productor ordenado -owned batidor de paquete habilitado con vela diferida."
+
+msgid "Origin SSC revision changed from {0} to {1} while transfer was being prepared."
+msgstr "La revisión de Origin SSC cambió de {0} a {1} mientras se estaba preparando la transferencia."
+
+msgid "Origin character changed while transfer was in flight."
+msgstr "El carácter de origen cambió mientras la transferencia estaba en vuelo."
+
+msgid "Original section could not be restored."
+msgstr "La sección original no puede ser restaurada."
+
+msgid "Orphaned sandbox instance directory detected and preserved: '{0}'."
+msgstr "Se detectó y se conserva el directorio de instancias de sandbox orfanato: ' {0} '."
+
+msgid "Overlay '{0}' already exists."
+msgstr "Superpuesto ' {0} ' ya existe."
+
+msgid "Overlay name, bounds and tile dimensions must be valid."
+msgstr "El nombre de superposición, los límites y las dimensiones de los azulejos deben ser válidos."
+
+msgid "Overlay ordering is unavailable."
+msgstr "El pedido de superposición no está disponible."
+
+msgid "Overlay redraw is unavailable."
+msgstr "El rocío superpuesto no está disponible."
+
+msgid "Overview"
+msgstr "Sinopsis"
+
+msgid "PAUSED"
+msgstr "PAUSA"
+
+msgid "PLAYERS"
+msgstr "PLAYERS"
+
+msgid "PLAYERS {0}/{1}  TPS={2}"
+msgstr "PLAYERS {0} / {1} TPS = {2}"
+
+msgid "PRIMARY"
+msgstr "PRINCIPAL"
+
+msgid "Page must be between 1 and {0}."
+msgstr "La página debe ser entre 1 y {0}."
+
+msgid "Paged tile storage could not be installed before native Main.tile initialization."
+msgstr "El almacenamiento de azulejos Paged no se puede instalar antes de la inicialización nativa Main.tile."
+
+msgid "Paged tile storage initialization failed: {0}"
+msgstr "Iniciación de almacenamiento de azulejos Paged falló: {0}"
+
+msgid "Palette actions: :pause, :follow, :level <level|all>, :source <text>, :find <text>, :clear."
+msgstr "Acciones de paleta: :pause, :follow, :level <level|all>, :source <text>, :find <text>, :clear."
+
+msgid "Participant name is required."
+msgstr "Se requiere el nombre del participante."
+
+msgid "Password changed."
+msgstr "La contraseña cambió."
+
+msgid "Password length must be between 8 and 1024 characters."
+msgstr "La longitud de la contraseña debe ser de 8 a 1024 caracteres."
+
+msgid "Peer connection unavailable."
+msgstr "Conexión de pares indisponible."
+
+msgid "Peer notification failed."
+msgstr "La notificación de los pares falló."
+
+msgid "Peer notification service is busy or unavailable."
+msgstr "El servicio de notificación de los cabellos está ocupado o no está disponible."
+
+msgid "Peer notification timed out."
+msgstr "La notificación de la orina se dio a conocer."
+
+msgid "Peer rejected the notification."
+msgstr "Peer rechazó la notificación."
+
+msgid "Pending server character initialization failed; connection is closing."
+msgstr "La inicialización del personaje del servidor no se ha registrado; la conexión se está cerrando."
+
+msgid "Pending world reset could not be applied: {0}"
+msgstr "No se puede aplicar el restablecimiento del mundo pendiente: {0}"
+
+msgid "Performance"
+msgstr "Rendimiento"
+
+msgid "Performance / TPS"
+msgstr "Rendimiento / TPS"
+
+msgid "Permission denied."
+msgstr "Permiso denegado."
+
+msgid "Permission snapshot reload failed: {0}"
+msgstr "Error de descarga de instantáneas de permiso: {0}"
+
+msgid "Permissions for {0} ({1}/{2}):"
+msgstr "Permissions for {0} ( {1} / {2} ):"
+
+msgid "Persistence"
+msgstr "Persistencia"
+
+msgid "Persistent"
+msgstr "Persistente"
+
+msgid "Persistent custom item ownership is unavailable in this activation."
+msgstr "La propiedad de artículos personalizados persistentes no está disponible en esta activación."
+
+msgid "Persistent quest acceptance failed."
+msgstr "La aceptación de la búsqueda persistente falló."
+
+msgid "Persistent quest notification could not be dispatched."
+msgstr "No se puede enviar notificación de búsqueda persistente."
+
+msgid "Persistent quest observer failed."
+msgstr "Persistente observador de búsqueda falló."
+
+msgid "Persistent quest read failed."
+msgstr "La búsqueda persistente leyó falló."
+
+msgid "Personal region border shown."
+msgstr "Se muestra la frontera de la región personal."
+
+msgid "Placement exceeds the largest native world."
+msgstr "La colocación supera el mundo nativo más grande."
+
+msgid "Placement must be non-negative."
+msgstr "La colocación debe ser no -negative."
+
+msgid "Placement requires a ready isolated sandbox with no connected clients."
+msgstr "La colocación requiere una caja de arena aislada lista sin clientes conectados."
+
+msgid "Platform: Unknown"
+msgstr "Plataforma: Desconocida"
+
+msgid "Platform: Unrecognized"
+msgstr "Plataforma: no reconocida"
+
+msgid "Platform: {0}"
+msgstr "Plataforma: {0}"
+
+msgid "Player #{0} · {1}"
+msgstr "Jugador # {0} · {1}"
+
+msgid "Player action failed."
+msgstr "La acción del jugador falló."
+
+msgid "Player capacity"
+msgstr "Límite de jugadores"
+
+msgid "Player does not have free slots!"
+msgstr "¡El jugador no tiene ranuras gratuitas!"
+
+msgid "Player is no longer available."
+msgstr "El jugador ya no está disponible."
+
+msgid "Player is no longer online."
+msgstr "El jugador ya no está en línea."
+
+msgid "Player message failed."
+msgstr "El mensaje del jugador falló."
+
+msgid "Player message was not applied: {0}."
+msgstr "El mensaje del reproductor no se ha aplicado: {0}."
+
+msgid "Player not found in this world."
+msgstr "Jugador no encontrado en este mundo."
+
+msgid "Player not found."
+msgstr "Jugador no encontrado."
+
+msgid "Player not found. Unable to ban the player."
+msgstr "Jugador no encontrado. Incapaz de prohibir el jugador."
+
+msgid "Player not found. Unable to kick the player."
+msgstr "Jugador no encontrado. Incapaz de patear al jugador."
+
+msgid "Player scene overlays cleared."
+msgstr "La escena del jugador se despejó."
+
+msgid "Player session ended."
+msgstr "Sesión de jugador terminada."
+
+msgid "Player slot {0} has no active PvP session scope."
+msgstr "ranura de jugador {0} no tiene un alcance de sesión PvP activo."
+
+msgid "Player state observation failed."
+msgstr "La observación del estado del jugador falló."
+
+msgid "Player statistics are unavailable in this host."
+msgstr "Las estadísticas de los jugadores no están disponibles en este host."
+
+msgid "Player transfer remains disabled until presence, ban, authorization, and chat semantics are validated in production."
+msgstr "La transferencia de jugadores sigue desactivada hasta que la presencia, prohibición, autorización y semántica de chat se validen en producción."
+
+msgid "Player transfer requires a trusted Dimensions connection."
+msgstr "La transferencia de reproductor requiere una conexión Dimensions confiable."
+
+msgid "Player was not found; use an exact online name."
+msgstr "El jugador no fue encontrado; use un nombre en línea exacto."
+
+msgid "Player {0}"
+msgstr "Jugador {0}"
+
+msgid "Player {0} is banned by ticket's: {1}"
+msgstr "Jugador {0} está prohibido por el ticket: {1}"
+
+msgid "Players"
+msgstr "Jugadores"
+
+msgid "Please authenticate and wait for your character to be ready before using gameplay commands."
+msgstr "Inicia sesión y espera a que se cargue tu personaje antes de usar comandos de juego."
+
+msgid "Plugin JSON '{0}' contains null."
+msgstr "Plugin JSON ' {0} ' contiene null."
+
+msgid "Plugin JSON '{0}' is invalid: {1}"
+msgstr "Plugin JSON ' {0} ' es inválido: {1}"
+
+msgid "Plugin REST operation already registered."
+msgstr "La operación Plugin REST ya está registrada."
+
+msgid "Plugin REST operations are unavailable in this host."
+msgstr "Las operaciones de Plugin REST no están disponibles en este host."
+
+msgid "Plugin REST response exceeds 64 KiB."
+msgstr "La respuesta de Plugin REST supera 64 KiB."
+
+msgid "Plugin activation is retiring."
+msgstr "La activación de plugin se retira."
+
+msgid "Plugin callback '{0}' failed and was isolated from the host. fault={1}."
+msgstr "Llamada de plugin ' {0} ' falló y fue aislado del host. fault= {1}."
+
+msgid "Plugin callback breaker tripped."
+msgstr "El interruptor de llamada de plugin tropezó."
+
+msgid "Plugin callback breaker tripped; new callbacks are quarantined."
+msgstr "Interrumpidor de llamada Plugin; nuevos callbacks están en cuarentena."
+
+msgid "Plugin callbacks or lifetime tasks did not drain within the unload timeout."
+msgstr "Los callbacks Plugin o las tareas de la vida no drenaron dentro del tiempo de descarga."
+
+msgid "Plugin cluster topic already registered."
+msgstr "Tema de cúmulo de enchufe ya registrado."
+
+msgid "Plugin cluster topic is unavailable or handler rejected the notification."
+msgstr "El tema del grupo de enchufe no está disponible o el manipulador rechazó la notificación."
+
+msgid "Plugin configuration '{0}' contains null."
+msgstr "Configuración de plugin ' {0} ' contiene null."
+
+msgid "Plugin configuration '{0}' is already registered with another value type."
+msgstr "Configuración de plugin ' {0} ' ya está registrado con otro tipo de valor."
+
+msgid "Plugin configuration '{0}' is invalid: {1}"
+msgstr "Configuración de plugin ' {0} ' es inválida: {1}"
+
+msgid "Plugin configuration callback failed or is quarantined."
+msgstr "El callback de configuración Plugin falló o está en cuarentena."
+
+msgid "Plugin configuration paths cannot leave the plugin configuration directory."
+msgstr "Las rutas de configuración de plugins no pueden dejar el directorio de configuración de plugins."
+
+msgid "Plugin configuration paths must be relative."
+msgstr "Los caminos de configuración de plugins deben ser relativos."
+
+msgid "Plugin database storage is unavailable in this host."
+msgstr "El almacenamiento de base de datos de plugin no está disponible en este host."
+
+msgid "Plugin hot reload is {0}: "
+msgstr "Recarga caliente de enchufe es {0} : "
+
+msgid "Plugin hot reload is {0}; no hot-loadable plugins are registered."
+msgstr "Plugin hot reload es {0} ; no se registran plugins -loadable calientes."
+
+msgid "Plugin hot-reload configuration '{0}' is invalid; hot reload remains disabled."
+msgstr "Configuración -reload ' {0} ' es inválida; la recarga caliente permanece desactivada."
+
+msgid "Plugin localization is unavailable."
+msgstr "La localización de enchufes no está disponible."
+
+msgid "Plugin service request exceeds 64 KiB."
+msgstr "La solicitud de servicio de enchufe supera 64 KiB."
+
+msgid "Plugin service response exceeds 64 KiB."
+msgstr "La respuesta del servicio de enchufe supera los 64 KiB."
+
+msgid "Plugin service {0}/{1} v{2} is already registered."
+msgstr "Servicio de enchufe {0} / {1} v {2} ya está registrado."
+
+msgid "Plugin service/database work queue is full."
+msgstr "La cola de trabajo de Plugin service/database está llena."
+
+msgid "Plugin stop or disposal did not complete within the unload timeout."
+msgstr "La parada de enchufe o la eliminación no se completaron dentro del tiempo de descarga."
+
+msgid "Plugin storage paths cannot leave the plugin data directory."
+msgstr "Las rutas de almacenamiento Plugin no pueden dejar el directorio de datos plugin."
+
+msgid "Plugin storage paths must be relative."
+msgstr "Los caminos de almacenamiento de enchufe deben ser relativos."
+
+msgid "Plugins"
+msgstr "Plugins"
+
+msgid "Port"
+msgstr "Puerto"
+
+msgid "Port (optional)"
+msgstr "Puerto (opcional)"
+
+msgid "Port must be 1–65535 and maximum players 1–255."
+msgstr "Puerto debe ser 1–65535 y jugadores máximos 1–255."
+
+msgid "Port {0} is assigned to a sandbox."
+msgstr "Port {0} es asignado a una caja de arena."
+
+msgid "Port: {0}   Players: {1}/{2}"
+msgstr "Puerto: {0} Jugadores: {1}/{2}"
+
+msgid "Position: {0:F1}, {1:F1}"
+msgstr "Posición: {0:F1}, {1:F1}"
+
+msgid "PostgreSQL database name is required for backup."
+msgstr "El nombre de la base de datos PostgreSQL es necesario para la copia de seguridad."
+
+msgid "Prefix: {0} | suffix: {1} | color: {2}"
+msgstr "Prefijo: {0} TENIDO sufijo: {1} TENIDO Color: {2}"
+
+msgid "Preparing"
+msgstr "Preparación"
+
+msgid "Preparing Terraria world"
+msgstr "Preparación del mundo Terraria"
+
+msgid "Preparing replacement for module generation {0}."
+msgstr "Preparación de reemplazo para la generación de módulos {0}."
+
+msgid "Presence directory capacity reached."
+msgstr "Capacidad de directorio de presencia alcanzada."
+
+msgid "Presence lifetime lies outside its allowed window."
+msgstr "La vida de la presencia está fuera de su ventana permitida."
+
+msgid "Presence sampling/publication failed; old observations will expire."
+msgstr "Presencia sampling/publication falló; viejas observaciones expirarán."
+
+msgid "Presence sender is not an allowed server identity."
+msgstr "El remitente de presencia no es una identidad de servidor permitida."
+
+msgid "Presence timestamp lies outside its allowed window."
+msgstr "El tempo de presencia se encuentra fuera de su ventana permitida."
+
+msgid "Previous Vega database: {0}"
+msgstr "Base de datos Vega anterior: {0}"
+
+msgid "Primary SSC stores contain conflicting character data. Neither store was modified."
+msgstr "Las tiendas primarias SSC contienen datos de carácter conflictivo."
+
+msgid "Primary character persistence settings are empty."
+msgstr "Los ajustes de persistencia de caracteres primarios están vacíos."
+
+msgid "Primary character persistence settings are invalid."
+msgstr "Los ajustes de persistencia de caracteres primarios son inválidos."
+
+msgid "Primary character persistence settings file is too large."
+msgstr "El archivo de persistencia de caracteres primarios es demasiado grande."
+
+msgid "Primary world"
+msgstr "Mundo primario"
+
+msgid "Processor count: {0}"
+msgstr "Conteo de procesadores: {0}"
+
+msgid "Processor time: {0}"
+msgstr "Tiempo de procesamiento: {0}"
+
+msgid "Projectiles"
+msgstr "Proyectiles"
+
+msgid "Protected: {0}."
+msgstr "Protegido: {0}."
+
+msgid "Provider '{0}' created."
+msgstr "Proveedor ' {0} ' creado."
+
+msgid "Provider '{0}' {1}: ok."
+msgstr "Proveedor ' {0} ' {1} : ok."
+
+msgid "Provider bounds exceed the supported coordinate range."
+msgstr "Los límites del proveedor exceden el rango de coordenadas soportado."
+
+msgid "Provider name already exists in this world."
+msgstr "El nombre del proveedor ya existe en este mundo."
+
+msgid "Provider not found."
+msgstr "El proveedor no se encuentra."
+
+msgid "Providers ({0}/{1}): {2}"
+msgstr "Proveedores ( {0} / {1} ): {2}"
+
+msgid "Public chat observation callback failed."
+msgstr "El callback de observación de chat público falló."
+
+msgid "Public chat policy callback failed."
+msgstr "La política de chat público falló."
+
+msgid "Public chat replacement must be ordinary non-empty text of at most 1024 characters, without control characters."
+msgstr "El reemplazo de chat público debe ser el texto ordinario no -empty de la mayoría de 1024 caracteres, sin caracteres de control."
+
+msgid "Quest finalization is uncertain (operation {0})."
+msgstr "La finalización de búsqueda es incierta (operación {0} )."
+
+msgid "Quest ledger capacity reached."
+msgstr "Capacidad del libro mayor de búsqueda alcanzada."
+
+msgid "Quest reservation outcome is uncertain (operation {0})."
+msgstr "El resultado de la reserva de búsqueda es incierto (operación {0} )."
+
+msgid "REGIONS"
+msgstr "REGIONES"
+
+msgid "REST administration requires its own distinct token and available administration services."
+msgstr "La administración de REST requiere sus propios servicios de administración de token y disponibles."
+
+msgid "REST listener already started."
+msgstr "El oyente REST ya empezó."
+
+msgid "REST maintenance requires a distinct token and an available maintenance service."
+msgstr "El mantenimiento de REST requiere un token distinto y un servicio de mantenimiento disponible."
+
+msgid "REST operator tokens revoked until process restart."
+msgstr "Las fichas del operador REST revocaron hasta que se reiniciara el proceso."
+
+msgid "REST requires a valid port and SHA-256 token fingerprint."
+msgstr "REST requiere un puerto válido y la huella dactilar SHA-256 token."
+
+msgid "REST token fingerprint must be hexadecimal."
+msgstr "La huella dactilar token REST debe ser hexadecimal."
+
+msgid "REST token fingerprint must contain 64 hexadecimal characters."
+msgstr "La huella de token REST debe contener 64 caracteres hexadecimales."
+
+msgid "Rain"
+msgstr "Lluvia"
+
+msgid "Read failed."
+msgstr "No se pudieron leer los datos."
+
+msgid "Readiness handshake timed out."
+msgstr "El apretón de manos de la lentitud se dio un tiempo."
+
+msgid "Ready. F1 shows keyboard help."
+msgstr "Listo. Pulsa F1 para ver los atajos."
+
+msgid "Recent encounter damage (historical character names), page {0}/{1}:"
+msgstr "Daño del encuentro reciente (nombres históricos de carácter), página {0} / {1} :"
+
+msgid "Reconciled running sandbox '{0}' (PID {1})."
+msgstr "Mojado de arena de ejecución reconfortado ' {0} ' (PID {1} )."
+
+msgid "Region '{0}' changed while world reset {1} was being prepared."
+msgstr "Región ' {0} ' cambió mientras se estaba preparando el restablecimiento del mundo {1}."
+
+msgid "Region '{0}' could not be removed for world reset: {1}."
+msgstr "Región ' {0} ' no se puede eliminar para el restablecimiento del mundo: {1}."
+
+msgid "Region '{0}' could not be restored after world reset rollback: {1}."
+msgstr "Región ' {0} ' no podría ser restaurado después de la devolución del reinicio mundial: {1}."
+
+msgid "Region '{0}' reappeared while world reset rollback was restoring persistence."
+msgstr "Región ' {0} ' reapareció mientras el mundo reajuste revolvió la persistencia."
+
+msgid "Region bounds are invalid."
+msgstr "Los límites de la región son inválidos."
+
+msgid "Region bounds must be positive and inside the current world."
+msgstr "Los límites de la región deben ser positivos y dentro del mundo actual."
+
+msgid "Region change observation dropped: game-thread queue unavailable."
+msgstr "observación de cambio de región cayó: juego -thread cola no disponible."
+
+msgid "Region change observer failed."
+msgstr "El observador de cambio regional falló."
+
+msgid "Region import requires an empty primary-world region set; no regions were overwritten."
+msgstr "La importación de la región requiere un conjunto vacío de la región primaria -world; ninguna región fue sobrescrito."
+
+msgid "Region not found."
+msgstr "Región no encontrada."
+
+msgid "Region operation failed: {0}."
+msgstr "El funcionamiento de la región falló: {0}."
+
+msgid "Region owner: {0}."
+msgstr "Propietario de la región: {0}."
+
+msgid "Region page is out of range."
+msgstr "La página de la región está fuera de rango."
+
+msgid "Region point {0} set to ({1},{2})."
+msgstr "Punto de región {0} fijado a ( {1}, {2} )."
+
+msgid "Region teleport failed."
+msgstr "El telepuerto de la región falló."
+
+msgid "Region {0} (priority {1}) at ({2},{3})."
+msgstr "Región {0} (prioridad {1} ) en ( {2}, {3} )."
+
+msgid "Region {0} has an unmapped group."
+msgstr "Región {0} tiene un grupo sin explotar."
+
+msgid "Region {0} has an unresolved member account."
+msgstr "Region {0} tiene una cuenta miembro sin resolver."
+
+msgid "Region {0} has an unresolved owner account."
+msgstr "Region {0} tiene una cuenta de propietario sin resolver."
+
+msgid "Region {0} has invalid bounds, name or identity."
+msgstr "Región {0} tiene límites inválidos, nombre o identidad."
+
+msgid "Region {0}: {1}."
+msgstr "Región {0} : {1}."
+
+msgid "Regions"
+msgstr "Regiones"
+
+msgid "Regions ({0}/{1}):"
+msgstr "Regiones ( {0} / {1} ):"
+
+msgid "Regions at this point: {0}."
+msgstr "Regiones en este punto: {0}."
+
+msgid "Registered object anchor is not a supported native frame."
+msgstr "El anclaje de objeto registrado no es un marco nativo compatible."
+
+msgid "Registered object footprint exceeds its schematic region."
+msgstr "La huella de objeto registrada supera su región esquemática."
+
+msgid "Registered object has overlapping, missing or mismatched native tiles."
+msgstr "El objeto registrado ha superado, perdido o desajustado los azulejos nativos."
+
+msgid "Registration does not match the replacement tiles."
+msgstr "El registro no coincide con los azulejos de reemplazo."
+
+msgid "Registration kind and tile type differ."
+msgstr "El tipo de registro y el tipo de baldosas difieren."
+
+msgid "Rejected connection handshake"
+msgstr "Handhake de conexión desactivada"
+
+msgid "Rejected pre-login connection from slot {0} ({1})."
+msgstr "Rechazado pre -login de la ranura {0} ( {1} )."
+
+msgid "Reload"
+msgstr "Recargar"
+
+msgid "Reload already in progress."
+msgstr "Recarga ya en curso."
+
+msgid "Removed {0} {1}."
+msgstr "{0} {1} eliminado."
+
+msgid "Renamed {0} town NPCs to {1}."
+msgstr "Renombrado {0} ciudad NPCs a {1}."
+
+msgid "Replacement and rollback failed."
+msgstr "El reemplazo y la revuelta fracasaron."
+
+msgid "Replacement failed and was rolled back: {0}"
+msgstr "Reemplazo falló y fue rodado de nuevo: {0}"
+
+msgid "Replacement failed; a fresh previous graph was restored."
+msgstr "Falló el reemplazo; se restauró un gráfico anterior."
+
+msgid "Replacement image for '{0}' could not be staged; the active revision was preserved."
+msgstr "La imagen de reemplazo para ' {0} ' no podría ser escenificada; la revisión activa fue preservada."
+
+msgid "Replacement source must differ from the active world."
+msgstr "La fuente de sustitución debe diferir del mundo activo."
+
+msgid "Replacement staged. Server shutdown requested; the next start applies it atomically."
+msgstr "Reemplazo escenificado. Cierre del servidor solicitado; el próximo comienzo lo aplica atómico."
+
+msgid "Replacement world file does not exist."
+msgstr "El archivo del mundo de sustitución no existe."
+
+msgid "Requested a cosmetic sound effect for {0} for {1} seconds."
+msgstr "Pidió un efecto de sonido cosmético para {0} para segundos {1}."
+
+msgid "Requested a native velocity launch for {0}."
+msgstr "Pidió un lanzamiento de velocidad nativa para {0}."
+
+msgid "Requested death of {0}."
+msgstr "Solicito la muerte de {0}."
+
+msgid "Requested respawn of {0}."
+msgstr "Reembolso solicitado de {0}."
+
+msgid "Requested {0} damage to {1}."
+msgstr "Solicito daño {0} a {1}."
+
+msgid "RequireCharacterReady and Authoritative require primary character persistence to be enabled."
+msgstr "RequireCharacterReady y Autoritative requieren la persistencia de carácter primario para ser habilitado."
+
+msgid "Required Vega world-image sections are missing."
+msgstr "Las secciones Vega requeridas -image están desaparecidas."
+
+msgid "Reset"
+msgstr "Reset"
+
+msgid "Reset confirmation is invalid or expired."
+msgstr "La confirmación de reinicio es nula o caducada."
+
+msgid "Reset layout"
+msgstr "Restablecer disposición"
+
+msgid "Restart"
+msgstr "Restart"
+
+msgid "Restart stopped before the active generation changed: {0}"
+msgstr "El reinicio se detuvo antes de que la generación activa cambiara: {0}"
+
+msgid "Restartable module graph replaced; Terraria, world, players, persistence and Operations were preserved."
+msgstr "Se reemplazó el gráfico de módulos reestables; Terraria , mundo, jugadores, persistencia y operaciones se conservaron."
+
+msgid "Restriction file contains an invalid content ID."
+msgstr "El archivo de restricción contiene un contenido inválido ID ."
+
+msgid "Restriction file is empty."
+msgstr "El archivo de restricción está vacío."
+
+msgid "Restriction file is too large."
+msgstr "El archivo de restricción es demasiado grande."
+
+msgid "Restriction storage unavailable."
+msgstr "Almacenamiento de restricción no disponible."
+
+msgid "Revoked temporary group {1} from {0}."
+msgstr "Grupo temporal revocado {1} de {0}."
+
+msgid "Rocket requires native server-side characters; character checkpoint persistence alone is not enough."
+msgstr "Rocket requiere caracteres nativos de servidor -side; la persistencia del control de caracteres por sí sola no es suficiente."
+
+msgid "Role lease observation callback failed."
+msgstr "El callback de observación del arrendamiento de roles falló."
+
+msgid "Running"
+msgstr "En ejecución"
+
+msgid "Runtime password changes are unavailable."
+msgstr "Los cambios de contraseña de tiempo de ejecución no están disponibles."
+
+msgid "Runtime settings"
+msgstr "Ajustes del servidor"
+
+msgid "Runtime settings…"
+msgstr "Ajustes del servidor…"
+
+msgid "Runtime snapshot dimensions do not match the canonical world."
+msgstr "Las dimensiones de instantáneas de tiempo de ejecución no coinciden con el mundo canónico."
+
+msgid "SANDBOX"
+msgstr "MUNDO AISLADO"
+
+msgid "SERVER  {0} {1}  {2}  uptime {3}"
+msgstr "SERVER {0} {1} {2} Tiempo de inactividad {3}"
+
+msgid "SQLite busy timeout must be greater than zero and no more than one minute."
+msgstr "El tiempo ocupado de SQLite debe ser mayor que cero y no más de un minuto."
+
+msgid "SQLite persistence has not completed runtime initialization."
+msgstr "La persistencia de SQLite no ha completado la inicialización del tiempo de ejecución."
+
+msgid "SSC account {0} does not match an imported Vega account. Import accounts first."
+msgstr "Cuenta SSC {0} no coincide con una cuenta Vega importada. Cuentas de importación primero."
+
+msgid "SSC account {0} has invalid character statistics."
+msgstr "Cuenta SSC {0} tiene estadísticas de carácter inválidas."
+
+msgid "SSC account {0} has invalid item data at slot {1}."
+msgstr "Cuenta SSC {0} tiene datos de elementos inválidos en la ranura {1}."
+
+msgid "SSC account {0} inventory exceeds the supported size."
+msgstr "Cuenta SSC El inventario {0} supera el tamaño soportado."
+
+msgid "SSC account {0} uses an unsupported inventory layout ({1} slots; expected {2}). Explicitly upgrade the source layout first."
+msgstr "La cuenta SSC {0} utiliza un diseño de inventario sin soporte ( {1} ranuras; {2} esperado). Actualizar explícitamente el diseño de la fuente primero."
+
+msgid "SSC character save failed."
+msgstr "El personaje SSC ahorra falló."
+
+msgid "SSC checkpoint failed for slot {0}: {1}."
+msgstr "SSC punto de control falló para la ranura {0} : {1}."
+
+msgid "SSC disconnect checkpoint conflicted for slot {0}; newer persisted state was preserved."
+msgstr "SSC desconexión puesto de control conflictivo para la ranura {0} ; nuevo estado persistido se preserva."
+
+msgid "SSC disconnect checkpoint failed for slot {0}."
+msgstr "SSC desconexión de puntos de control falló para la ranura {0}."
+
+msgid "SSC import count exceeds the supported limit."
+msgstr "El recuento de importación SSC supera el límite soportado."
+
+msgid "SSC is disabled for this world."
+msgstr "SSC está deshabilitado para este mundo."
+
+msgid "SSC native join snapshot unavailable."
+msgstr "SSC nativo unirse instantánea sin disponibilidad."
+
+msgid "SSC payload exceeds {0} bytes."
+msgstr "La carga útil SSC supera los bytes {0}."
+
+msgid "SSC persistence is unavailable on the receiving process."
+msgstr "La persistencia de SSC no está disponible en el proceso de recepción."
+
+msgid "SSC persistence is unavailable."
+msgstr "La persistencia de SSC no está disponible."
+
+msgid "SSC policy is not supported."
+msgstr "La política de SSC no está respaldada."
+
+msgid "SSC store '{0}' is empty."
+msgstr "SSC tienda ' {0} ' está vacía."
+
+msgid "SSC store contains invalid or duplicate character entries."
+msgstr "La tienda SSC contiene entradas de caracteres inválidas o duplicadas."
+
+msgid "SSC store does not exist."
+msgstr "La tienda SSC no existe."
+
+msgid "SSC store metadata is invalid."
+msgstr "Los metadatos de la tienda SSC son inválidos."
+
+msgid "SSC transfer commit failed."
+msgstr "SSC transfer commit falló."
+
+msgid "SSC transfer lease does not match this target world."
+msgstr "SSC arrendamiento de transferencia no coincide con este mundo objetivo."
+
+msgid "SSC transfer lease was not found or expired."
+msgstr "El contrato de arrendamiento de transferencia SSC no fue encontrado o expirado."
+
+msgid "SSC transfer preparation failed."
+msgstr "La preparación de transferencia SSC falló."
+
+msgid "Sandbox '{0}' already exists with a different descriptor."
+msgstr "Sandbox ' {0} ' ya existe con un descriptor diferente."
+
+msgid "Sandbox '{0}' already exists with the requested descriptor."
+msgstr "Sandbox ' {0} ' ya existe con el descriptor solicitado."
+
+msgid "Sandbox '{0}' created."
+msgstr "Sandbox ' {0} ' creado."
+
+msgid "Sandbox '{0}' destroyed."
+msgstr "Sandbox ' {0} ' destruido."
+
+msgid "Sandbox '{0}' did not stop cleanly."
+msgstr "Sandbox ' {0} ' no paró limpiamente."
+
+msgid "Sandbox '{0}' is already ready."
+msgstr "Sandbox ' {0} ' ya está listo."
+
+msgid "Sandbox '{0}' is already stopped."
+msgstr "Sandbox ' {0} ' ya está detenido."
+
+msgid "Sandbox '{0}' is ready on port {1}."
+msgstr "Sandbox ' {0} ' está listo en el puerto {1}."
+
+msgid "Sandbox '{0}' is stopped. Right-click its world row and choose Start."
+msgstr "Sandbox ' {0} ' es detenido. Derecha -click su fila mundial y elegir Inicio."
+
+msgid "Sandbox '{0}' reset."
+msgstr "Sandbox ' {0} ' resetea."
+
+msgid "Sandbox '{0}' stopped."
+msgstr "Sandbox ' {0} ' paró."
+
+msgid "Sandbox '{0}' transition: {1}; state={2}; revision={3}."
+msgstr "Sandbox ' {0} ' transición: {1} ; estado= {2} ; revisión= {3}."
+
+msgid "Sandbox '{0}' was not found."
+msgstr "Sandbox ' {0} ' no fue encontrado."
+
+msgid "Sandbox SSC store '{0}' is invalid: {1}"
+msgstr "Sandbox SSC store ' {0} ' es inválido: {1}"
+
+msgid "Sandbox SSC store is busy."
+msgstr "La tienda de Sandbox SSC está ocupada."
+
+msgid "Sandbox WorldId must contain 1-64 ASCII letters, digits, '-' or '_' and cannot be 'primary'."
+msgstr "Sandbox WorldId debe contener 1-64 letras ASCII, dígitos, '-' o '_' y no puede ser 'primario'."
+
+msgid "Sandbox backend process did not start."
+msgstr "El proceso de backend de Sandbox no comenzó."
+
+msgid "Sandbox catalog '{0}' is invalid: {1}"
+msgstr "Sandbox catalog ' {0} ' es inválido: {1}"
+
+msgid "Sandbox character state changed concurrently; reconnect to avoid overwriting it."
+msgstr "El estado de carácter de Sandbox cambió simultáneamente; volver a conectarse para evitar sobrescribirlo."
+
+msgid "Sandbox character state could not be applied."
+msgstr "El estado de carácter de Sandbox no se podía aplicar."
+
+msgid "Sandbox character state is unavailable for this transfer."
+msgstr "Sandbox carácter estado no está disponible para esta transferencia."
+
+msgid "Sandbox configuration '{0}' contains JSON null."
+msgstr "Configuración de sandbox ' {0} ' contiene JSON null."
+
+msgid "Sandbox configuration '{0}' is invalid: {1}"
+msgstr "Configuración de sandbox ' {0} ' es inválida: {1}"
+
+msgid "Sandbox configuration contains a value outside its supported safety bounds."
+msgstr "La configuración de Sandbox contiene un valor fuera de sus límites de seguridad soportados."
+
+msgid "Sandbox control is unavailable in this Vega process."
+msgstr "El control de la caja de arena no está disponible en este proceso Vega."
+
+msgid "Sandbox creation failed."
+msgstr "La creación de sandbox falló."
+
+msgid "Sandbox descriptor contains an invalid display name, capacity, port, TTL or access policy."
+msgstr "El descriptor de Sandbox contiene un nombre de pantalla inválido, capacidad, puerto, TTL o política de acceso."
+
+msgid "Sandbox destroy '{0}' failed."
+msgstr "Sandbox destruye ' {0} ' falló."
+
+msgid "Sandbox did not reach readiness."
+msgstr "Sandbox no llegó a la preparación."
+
+msgid "Sandbox instance path escapes the managed instance root."
+msgstr "El camino de instancia de Sandbox escapa a la raíz de instancia administrada."
+
+msgid "Sandbox management is disabled."
+msgstr "La gestión de sandbox está deshabilitada."
+
+msgid "Sandbox operation completed."
+msgstr "La operación de la caja de arena terminó."
+
+msgid "Sandbox operation failed."
+msgstr "La operación de Sandbox falló."
+
+msgid "Sandbox port {0} is already assigned."
+msgstr "El puerto de Sandbox {0} ya está asignado."
+
+msgid "Sandbox reset '{0}' failed."
+msgstr "Sandbox reset ' {0} ' falló."
+
+msgid "Sandbox routing key must contain at least 256 bits."
+msgstr "La llave de enrutamiento de la caja de arena debe contener al menos 256 bits."
+
+msgid "Sandbox session for slot {0} failed: {1}."
+msgstr "Sandbox session for slot {0} falló: {1}."
+
+msgid "Sandbox source must be an existing .wld file."
+msgstr "La fuente de Sandbox debe ser un archivo .wld existente."
+
+msgid "Sandbox transfer admission store '{0}' is invalid: {1}"
+msgstr "La tienda de admisión de transferencia de sandbox ' {0} ' es inválida: {1}"
+
+msgid "Sandbox transfer admission store is busy."
+msgstr "La tienda de admisión de transferencia de Sandbox está ocupada."
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Save failed."
+msgstr "No se pudo guardar."
+
+msgid "Save for restart"
+msgstr "Guardar para el reinicio"
+
+msgid "Save layout"
+msgstr "Guardar disposición"
+
+msgid "Save or cancel the current edits first."
+msgstr "Primero guarda o descarta los cambios actuales."
+
+msgid "Save world checkpoint"
+msgstr "Guardar el mundo"
+
+msgid "Saved current authenticated character state of {0}."
+msgstr "Estado de caracteres autenticados actuales de {0}."
+
+msgid "Saved for restart. Effective port {0}, maximum players {1}."
+msgstr "Guardado para reiniciar. Puerto efectivo {0}, jugadores máximos {1}."
+
+msgid "Saved time across worlds: {0} ({1} sessions; includes the latest saved checkpoint of this session)"
+msgstr "Tiempo ahorrado a través de mundos: {0} (sesiones {1}; incluye el último puesto de control guardado de este período de sesiones)"
+
+msgid "Saved time in this world: {0} ({1} sessions)"
+msgstr "Tiempo ahorrado en este mundo: {0} (sesiones {1})"
+
+msgid "Saved {0} authenticated characters."
+msgstr "Guardado {0} caracteres autenticados."
+
+msgid "Saved {0} authenticated characters; {1} could not be saved."
+msgstr "Guardado {0} caracteres autenticados; {1} no se podía guardar."
+
+msgid "Saved."
+msgstr "Guardado."
+
+msgid "Saving the authoritative world."
+msgstr "Salvando el mundo autorizado."
+
+msgid "Scene belongs to another world."
+msgstr "Escena pertenece a otro mundo."
+
+msgid "Scene dirty-region queue is full; redraw rejected."
+msgstr "Escena sucia cola -region está llena; rojiza rechazada."
+
+msgid "Scene name and owner are required."
+msgstr "Se requiere el nombre y el dueño de la escena."
+
+msgid "Scene redraw could not enter the game-thread queue."
+msgstr "Escena redraw no podía entrar en el juego -thread cola."
+
+msgid "Scene redraw failed."
+msgstr "La rodaja de escena falló."
+
+msgid "Scene renderer is already attached."
+msgstr "El renderizador de escena ya está apegado."
+
+msgid "Scene tile-square packet exceeds protocol length."
+msgstr "El paquete -square de tilo de escena excede la longitud del protocolo."
+
+msgid "Scene {0}"
+msgstr "Scene {0}"
+
+msgid "Scenes "
+msgstr "Escenas "
+
+msgid "Scheduled plugin action '{0}' could not be posted to the game thread."
+msgstr "Acción de plugin programada ' {0} ' no podría ser publicado en el hilo del juego."
+
+msgid "Scheduled plugin action '{0}' failed."
+msgstr "Acción de plugin programada ' {0} ' falló."
+
+msgid "Schematic"
+msgstr "Esquema"
+
+msgid "Schematic '{0}' loaded as provider '{1}'. {2}"
+msgstr "Schematic ' {0} ' cargado como proveedor ' {1} '. {2}"
+
+msgid "Schematic already exists; choose a new filename."
+msgstr "Schematic ya existe; elegir un nuevo nombre de archivo."
+
+msgid "Schematic could not be loaded: {0}"
+msgstr "El esquema no se puede cargar: {0}"
+
+msgid "Schematic creation requires a newly managed sandbox, not an external world."
+msgstr "La creación esquemática requiere una caja de arena recién gestionada, no un mundo externo."
+
+msgid "Schematic creation requires an unused sandbox ID; '{0}' already exists."
+msgstr "La creación esquemática requiere una caja de arena no utilizada ID ; ' {0} ' ya existe."
+
+msgid "Schematic dimensions exceed the supported range."
+msgstr "Las dimensiones esquemáticas superan el rango soportado."
+
+msgid "Schematic exceeds its file-size limit."
+msgstr "Schematic supera su límite de archivo -size."
+
+msgid "Schematic exceeds the native placement limit or contains dropped world items, which native .wld saves do not persist."
+msgstr "Esquemática excede el límite de colocación nativa o contiene artículos caídos del mundo, que los ahorros nativos .wld no persisten."
+
+msgid "Schematic exceeds the native region operation limit."
+msgstr "El esquema supera el límite de operación de la región nativa."
+
+msgid "Schematic file is inaccessible."
+msgstr "El archivo esquemático es inaccesible."
+
+msgid "Schematic has a native object tile without its complete registration record."
+msgstr "Schematic tiene una ficha de objeto nativa sin su registro completo."
+
+msgid "Schematic inventory exceeds native slot capacity."
+msgstr "El inventario esquemático excede la capacidad de ranura nativa."
+
+msgid "Schematic item cannot be represented by native defaults."
+msgstr "El elemento esquemático no puede ser representado por defectos nativos."
+
+msgid "Schematic placed with {0} NPCs."
+msgstr "Esquemático colocado con {0} NPCs ."
+
+msgid "Schematic tile bounds or native tile fields are invalid."
+msgstr "Los límites de los azulejos esquemáticos o los campos de azulejos nativos son inválidos."
+
+msgid "Scoped REST available on loopback port {0}."
+msgstr "REST escocido disponible en el puerto de vuelta {0}."
+
+msgid "Seed: {0}; mode: {1}; hardmode: {2}"
+msgstr "Semilla: {0} ; modo: {1} ; duro: {2}"
+
+msgid "Select Persistent or Temporary for a schematic."
+msgstr "Para un esquema, elige el modo persistente o temporal."
+
+msgid "Select a JSON file"
+msgstr "Seleccione un archivo JSON"
+
+msgid "Select schematic (.trschem)"
+msgstr "Seleccione esquema (.trschem)"
+
+msgid "Select source world (.wld)"
+msgstr "Seleccionar el mundo fuente (.wld)"
+
+msgid "Selection changed while preparing the region."
+msgstr "La selección cambió al preparar la región."
+
+msgid "Select…"
+msgstr "Seleccionar…"
+
+msgid "Sent local tile state to {0}."
+msgstr "Envió el estado de baldosas locales a {0}."
+
+msgid "Server"
+msgstr "Servidor"
+
+msgid "Server character initialization failed."
+msgstr "La inicialización de caracteres del servidor falló."
+
+msgid "Server configuration '{0}' contains JSON null."
+msgstr "Configuración del servidor ' {0} ' contiene JSON null."
+
+msgid "Server configuration '{0}' is invalid JSON: {1}"
+msgstr "Configuración del servidor ' {0} ' es inválido JSON : {1}"
+
+msgid "Server configuration is invalid; no policy was reloaded."
+msgstr "La configuración del servidor es inválida; ninguna política fue recargada."
+
+msgid "Server password changed for new connections."
+msgstr "La contraseña del servidor cambió para nuevas conexiones."
+
+msgid "Server password changed."
+msgstr "Cambio de contraseña del servidor."
+
+msgid "Server password cleared for new connections."
+msgstr "contraseña del servidor para nuevas conexiones."
+
+msgid "Server password cleared."
+msgstr "contraseña de servidor despejado."
+
+msgid "Server plugin '{0}' declares SDK API generation {1}, "
+msgstr "plugin de servidor ' {0} ' declara SDK API generación {1}, "
+
+msgid "Server plugin '{0}' declares invalid target framework '{1}'."
+msgstr "plugin de servidor ' {0} ' declara el marco de destino inválido ' {1} '."
+
+msgid "Server plugin '{0}' detached incompletely; restart is required."
+msgstr "plugin de servidor ' {0} ' desprendido incompletamente; reiniciar es necesario."
+
+msgid "Server plugin '{0}' does not declare a target framework that Vega can validate."
+msgstr "plugin de servidor ' {0} ' no declara un marco de destino que Vega puede validar."
+
+msgid "Server plugin '{0}' failed to start."
+msgstr "plugin de servidor ' {0} ' no comenzó."
+
+msgid "Server plugin '{0}' failed to stop during shutdown."
+msgstr "plugin de servidor ' {0} ' no se detuvo durante el cierre."
+
+msgid "Server plugin '{0}' has an invalid SDK API generation declaration."
+msgstr "El plugin de servidor ' {0} ' tiene una declaración de generación SDK API inválida."
+
+msgid "Server plugin '{0}' has an invalid or duplicate SDK API generation declaration."
+msgstr "El plugin de servidor ' {0} ' tiene una declaración de generación SDK API inválida o duplicada."
+
+msgid "Server plugin '{0}' is loaded."
+msgstr "plugin de servidor ' {0} ' está cargado."
+
+msgid "Server plugin '{0}' is quarantined; {1}"
+msgstr "plugin de servidor ' {0} ' está en cuarentena; {1}"
+
+msgid "Server plugin '{0}' is unloaded."
+msgstr "plugin de servidor ' {0} ' está descargado."
+
+msgid "Server plugin '{0}' targets '{1}', but this Vega host targets "
+msgstr "plugin de servidor ' {0} ' objetivos ' {1} ', pero este host Vega objetivos "
+
+msgid "Server plugin '{0}' was hot-replaced from '{1}'."
+msgstr "plugin de servidor ' {0} ' era -replaced caliente de ' {1} '."
+
+msgid "Server plugin '{0}' was not found."
+msgstr "El plugin de servidor ' {0} ' no fue encontrado."
+
+msgid "Server plugin '{0}' was stopped, detached and unloaded."
+msgstr "plugin de servidor ' {0} ' fue detenido, desprendido y descargado."
+
+msgid "Server plugin hot reload is disabled in config/modules.json."
+msgstr "Recarga caliente del plugin del servidor está deshabilitado en config/modules.json."
+
+msgid "Server plugin hot reload is {0}; "
+msgstr "El plugin de servidor de recarga caliente es {0} ; "
+
+msgid "Server shutdown started: {0}"
+msgstr "Desactivación del servidor comenzó: {0}"
+
+msgid "Server shutdown without world save started: {0}"
+msgstr "Desactivación del servidor sin el mundo de ahorro iniciado: {0}"
+
+msgid "Server shutting down."
+msgstr "Servidor apagado."
+
+msgid "Server text exceeds 16 KiB characters."
+msgstr "El texto del servidor supera 16 caracteres KiB."
+
+msgid "ServerPlugins change could not be hot-applied; restart required."
+msgstr "ServerPlugins cambio no puede ser caliente -applied ; reiniciar requerido."
+
+msgid "ServerPlugins change processing failed for '{0}'."
+msgstr "No se pudo procesar el cambio en «{0}»."
+
+msgid "ServerPlugins changed ({0}); hot reload is disabled and restart is required."
+msgstr "Se han modificado plugins ({0}). Reinicia el servidor para aplicar los cambios, ya que la recarga en caliente está desactivada."
+
+msgid "ServerPlugins contains a change or cleanup failure that requires a process restart."
+msgstr "ServerPlugins contiene un fallo de cambio o limpieza que requiere un reinicio de proceso."
+
+msgid "ServerPlugins directory is unavailable; plugin monitoring and hot reload are disabled for this process."
+msgstr "El directorio ServerPlugins no está disponible. Se han desactivado la supervisión y la recarga en caliente de plugins."
+
+msgid "ServerPlugins hot-reload issue: {0}"
+msgstr "ServerPlugins hot -reload issue: {0}"
+
+msgid "ServerPlugins monitoring is unavailable; hot replacement cannot be trusted."
+msgstr "La supervisión de ServerPlugins no está disponible. No se puede garantizar la sustitución de plugins en caliente."
+
+msgid "ServerPlugins watcher failed; restart is required and further changes may not be detected."
+msgstr "Ha fallado la supervisión de ServerPlugins. Reinicia el servidor para que se detecten los cambios posteriores."
+
+msgid "Session ended or unavailable"
+msgstr "Sesión terminada o no disponible"
+
+msgid "Session-bound visibility is unavailable."
+msgstr "La visibilidad de la sesión -bound no está disponible."
+
+msgid "Session: unknown"
+msgstr "Sesión: desconocida"
+
+msgid "Session: {0:g}"
+msgstr "Sesión: {0:g}"
+
+msgid "Set both region points first."
+msgstr "Establece los puntos de ambas regiones primero."
+
+msgid "Set environment variable '{0}' "
+msgstr "Configurar la variable entorno ' {0} ' "
+
+msgid "Set your home '{0}'."
+msgstr "Pon tu casa ' {0} '."
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Shared whitelist could not be read or updated."
+msgstr "No se puede leer ni actualizar la lista blanca compartida."
+
+msgid "Shared with groups: {0}."
+msgstr "Compartido con grupos: {0}."
+
+msgid "Shared with users: {0}."
+msgstr "Compartir con usuarios: {0}."
+
+msgid "Shop presentation could not be sent."
+msgstr "La presentación de la tienda no pudo ser enviada."
+
+msgid "Shop requires unique, valid offers and at most forty slots."
+msgstr "Tienda requiere ofertas únicas, válidas y en la mayoría de cuarenta ranuras."
+
+msgid "Short UUID: {0}"
+msgstr "Short UUID : {0}"
+
+msgid "Show"
+msgstr "Mostrar"
+
+msgid "Shutdown without save is unavailable."
+msgstr "El cierre sin guardar no está disponible."
+
+msgid "Sign anchor lies outside its schematic region."
+msgstr "El anclaje de firmas está fuera de su región esquemática."
+
+msgid "Sign record requires a native sign tile."
+msgstr "El registro requiere una ficha de signos nativos."
+
+msgid "Size: {0}x{1}; spawn: ({2}, {3})"
+msgstr "Tamaño: {0} x {1} ; despachado: ( {2}, {3} )"
+
+msgid "Slime rain cannot be activated during normal rain. Stop the normal rainstorm and try again."
+msgstr "No se puede activar la lluvia deslizante durante la lluvia normal. Detenga la tormenta normal y vuelva a intentarlo."
+
+msgid "Socket writer returned an invalid byte count."
+msgstr "El escritor de sábanas devolvió un recuento de byte inválido."
+
+msgid "Soft restart is disabled in config/soft-restart.json."
+msgstr "Soft reinicio está desactivado en config/soft-restart.json."
+
+msgid "Soft restart requested by {0} completed with {1}: {2}"
+msgstr "Soft reinicio solicitado por {0} completado con {1} : {2}"
+
+msgid "Soft restart requested by {0}; target={1}."
+msgstr "Reinicial suave solicitado por {0} ; target= {1}."
+
+msgid "Soft restart stopped before the active module graph changed."
+msgstr "El reinicio suave se detuvo antes de que cambiara el gráfico del módulo activo."
+
+msgid "Soft-restart configuration contains JSON null."
+msgstr "Configuración soft -restart contiene null JSON."
+
+msgid "Soft-restart timeouts are outside supported safety bounds."
+msgstr "Los plazos de -restart suaves están fuera de los límites de seguridad soportados."
+
+msgid "Source"
+msgstr "Fuente"
+
+msgid "Source .wld"
+msgstr "Archivo de origen (.wld)"
+
+msgid "Source character state was not staged before transfer."
+msgstr "El estado de carácter fuente no fue escenificado antes de la transferencia."
+
+msgid "Spawn is protected."
+msgstr "El escurrido está protegido."
+
+msgid "Spawn protection radius must be 1–500 tiles."
+msgstr "El radio de protección de la cosecha debe ser de 1–500 azulejos."
+
+msgid "Spawn protection: {0}, radius {1} tiles."
+msgstr "Protección antideslizante: {0}, azulejos {1} radio."
+
+msgid "Spawn {0}, {1}\n{2} · {3}"
+msgstr "Spawn {0}, {1}\n{2} · {3}"
+
+msgid "Spawned {0}/{1} {2}."
+msgstr "Se han invocado {0} de {1}: {2}."
+
+msgid "Start"
+msgstr "Comienzo"
+
+msgid "Start sandbox '{0}' before transferring a player."
+msgstr "Inicia el mundo aislado «{0}» antes de trasladar a un jugador."
+
+msgid "Started {0}."
+msgstr "Comenzó {0}."
+
+msgid "Starting"
+msgstr "Iniciando"
+
+msgid "Startup settings take effect after restart. Use Runtime settings to change the listener port."
+msgstr "Los ajustes de inicio tienen efecto después de reiniciar. Use Ajustes de tiempo de ejecución para cambiar el puerto de oyente."
+
+msgid "State mutation is disabled."
+msgstr "La mutación del Estado está desactivada."
+
+msgid "Status"
+msgstr "Situación"
+
+msgid "Steam / PC"
+msgstr "Steam / PC"
+
+msgid "Stop"
+msgstr "Para."
+
+msgid "Stop the rain first."
+msgstr "Para la lluvia primero."
+
+msgid "Stopped"
+msgstr "Detenido"
+
+msgid "Stopped the current invasion."
+msgstr "Detuvo la invasión actual."
+
+msgid "Stopped {0}."
+msgstr "Detuvo a {0}."
+
+msgid "Stopping"
+msgstr "Deteniéndose"
+
+msgid "Submitted to the Terraria server console."
+msgstr "Presentado a la consola de servidor Terraria."
+
+msgid "Succeeded"
+msgstr "Correcto"
+
+msgid "TCP listener active on port {0}."
+msgstr "El servidor acepta conexiones en el puerto {0}."
+
+msgid "TICKMS  p50={0:F1} p95={1:F1} p99={2:F1}"
+msgstr "TICKMS p50= {0:F1} p95= {1:F1} p99= {2:F1}"
+
+msgid "TPS / CPU"
+msgstr "TPS / CPU"
+
+msgid "TPS alerts are now {0}."
+msgstr "Las alertas TPS son ahora {0}."
+
+msgid "TPS current {0:F2}, average 1m {1:F2}, min {2:F2} at {3}, max {4:F2} at {5}."
+msgstr "TPS actual {0:F2}, promedio 1m {1:F2}, min {2:F2} en {3}, max {4:F2} en {5}."
+
+msgid "TPS statistics have been reset."
+msgstr "Las estadísticas de TPS se han reajustado."
+
+msgid "TPS {0} · P {1}/{2} · {3} {4}"
+msgstr "TPS {0} · P {1}/{2} · {3} {4}"
+
+msgid "TShock SSC: imported {0}, already present {1}. Previous shared store: {2}"
+msgstr "TShock SSC : importado {0}, ya presente {1}. anterior tienda compartida: {2}"
+
+msgid "TShock account {0} has a group without an explicit Vega mapping."
+msgstr "Cuenta TShock {0} tiene un grupo sin un mapeo Vega explícito."
+
+msgid "TShock account {0} has an unsupported LastAccessed timestamp."
+msgstr "Cuenta TShock {0} tiene un tiempo sin soporte de LastAccessed."
+
+msgid "TShock account {0} has an unsupported identity or the import limit was exceeded."
+msgstr "La cuenta TShock {0} tiene una identidad sin soporte o el límite de importación fue superado."
+
+msgid "TShock account {0} has an unsupported password encoding or work factor; reset that credential in TShock first."
+msgstr "TShock cuenta {0} tiene un factor de codificación o trabajo de contraseña sin soporte; resetea esa credencial en TShock primero."
+
+msgid "TShock accounts: imported {0}, with original IDs and explicit target groups."
+msgstr "Cuentas TShock: {0} importado, con ID original y grupos de destino explícitos."
+
+msgid "TShock and Vega MySQL database names must differ for offline migration."
+msgstr "Los nombres de las bases de datos TShock y Vega MySQL deben diferir para la migración offline."
+
+msgid "TShock ban ticket or import count is invalid."
+msgstr "El billete de prohibición TShock o el recuento de importación es inválido."
+
+msgid "TShock ban ticket {0} has an invalid date."
+msgstr "El ticket TShock ban {0} tiene una fecha inválida."
+
+msgid "TShock ban ticket {0} has an invalid identifier."
+msgstr "TShock Ban ticket {0} tiene un identificador inválido."
+
+msgid "TShock ban ticket {0} has an unsupported identifier type."
+msgstr "TShock Ban ticket {0} tiene un tipo de identificador no compatible."
+
+msgid "TShock bans: imported {0}, already present {1}. Existing IDs were preserved."
+msgstr "TShock prohibiciones: {0} importado, ya presente {1}. Se conservaron los IDs existentes."
+
+msgid "TShock source and Vega destination must differ."
+msgstr "La fuente TShock y el destino Vega deben diferir."
+
+msgid "TShock warp coordinates or count exceed import bounds."
+msgstr "Las coordenadas de TShock warp o cuentan exceden los límites de importación."
+
+msgid "Target SSC mode is not supported."
+msgstr "El modo de destino SSC no es compatible."
+
+msgid "Target SSC revision changed from {0} to {1} while transfer was in flight."
+msgstr "La revisión de Target SSC cambió de {0} a {1} mientras que la transferencia estaba en vuelo."
+
+msgid "Target backend is no longer ready."
+msgstr "El backend objetivo ya no está listo."
+
+msgid "Target world access policy rejected the account."
+msgstr "La política de acceso mundial a la meta rechazó la cuenta."
+
+msgid "Target world is full."
+msgstr "El mundo objetivo está lleno."
+
+msgid "Target world is not ready."
+msgstr "El mundo objetivo no está listo."
+
+msgid "Target world was not found."
+msgstr "El mundo objetivo no fue encontrado."
+
+msgid "Teleport failed: player or destination unavailable."
+msgstr "Teleport falló: el jugador o el destino no disponible."
+
+msgid "Teleportation failed."
+msgstr "La teletransportación falló."
+
+msgid "Teleported to region {0}."
+msgstr "Teletransportado a la región {0}."
+
+msgid "Teleported to the world spawn."
+msgstr "Teletransportado al mundo se despertó."
+
+msgid "Teleported to tile ({0}, {1})."
+msgstr "Teleportado a la baldosa ( {0}, {1} )."
+
+msgid "Teleported to your spawn point."
+msgstr "Teletransportado a tu punto de deslumbramiento."
+
+msgid "Teleported to {0}."
+msgstr "Teletransportado a {0}."
+
+msgid "Teleported you to your home '{0}'."
+msgstr "Te teletransportó a tu casa \"{0}\"."
+
+msgid "Teleported {0} to warp '{1}'."
+msgstr "Teleportado {0} para warp ' {1} '."
+
+msgid "Teleported {0} to yourself."
+msgstr "Teletransportado {0} para ti mismo."
+
+msgid "Teleported {0} to {1}."
+msgstr "Teleported {0} to {1}."
+
+msgid "Teleported {0}/{1} players to {2}."
+msgstr "Jugadores teletransportados {0} / {1} a {2}."
+
+msgid "TempGroup: {0} | Expiration: {1}"
+msgstr "TempGroup: {0} ANTE Expiration: {1}"
+
+msgid "Tempered group list ({0}/{1})"
+msgstr "Lista de grupos templados ( {0} / {1} )"
+
+msgid "Temporary"
+msgstr "Temporal"
+
+msgid "Temporary group operation failed: {0}."
+msgstr "La operación temporal del grupo falló: {0}."
+
+msgid "Temporary region points cleared."
+msgstr "Puntos de la región temporal despejados."
+
+msgid "Terminal UI could not be started; the server will continue in plain mode."
+msgstr "Terminal UI no se pudo iniciar; el servidor continuará en modo simple."
+
+msgid "Terminal UI layout '{0}' could not be saved."
+msgstr "Terminal UI diseño ' {0} ' no se puede guardar."
+
+msgid "Terminal UI layout '{0}' is invalid; using the default layout."
+msgstr "Terminal UI diseño ' {0} ' es inválido; utilizando el diseño predeterminado."
+
+msgid "Terminal UI stopped."
+msgstr "Terminal UI paró."
+
+msgid "Terminal too small for dashboard. Resize to at least 72x22."
+msgstr "El panel necesita un terminal de al menos 72 × 22 caracteres."
+
+msgid "Terraria could not place a meteor in this world."
+msgstr "Terraria no pudo colocar un meteoro en este mundo."
+
+msgid "Terraria could not start this invasion in the current world."
+msgstr "Terraria no pudo iniciar esta invasión en el mundo actual."
+
+msgid "Terraria liquid initialization sequence changed; expected two WaterCheck calls, observed {0}."
+msgstr "Secuencia de inicialización líquida Terraria cambió; espera dos llamadas WaterCheck, observó {0}."
+
+msgid "Terraria liquid queue contains out-of-world coordinates."
+msgstr "La cola líquida Terraria contiene coordenadas -of-world."
+
+msgid "Terraria liquid queues are inconsistent."
+msgstr "Las colas líquidas Terraria son inconsistentes."
+
+msgid "Terraria runtime snapshot is stale."
+msgstr "La instantánea de tiempo de ejecución Terraria es difícil."
+
+msgid "Terraria state must be accessed on game thread {0}; current thread is {1}."
+msgstr "El estado Terraria debe ser accedido en el hilo de juego {0} ; el hilo actual es {1}."
+
+msgid "Terraria tile decoder did not end at the declared section boundary."
+msgstr "El decodificador de azulejos Terraria no terminó en el límite declarado de la sección."
+
+msgid "Terraria tile run length is negative."
+msgstr "Terraria longitud de ejecución de baldosas es negativa."
+
+msgid "Terraria world dimensions are unavailable for a runtime snapshot."
+msgstr "Las dimensiones del mundo Terraria no están disponibles para una instantánea de tiempo de ejecución."
+
+msgid "Terraria world dimensions or tile section pointers are invalid."
+msgstr "Las dimensiones del mundo Terraria o los punteros de sección de azulejos son inválidos."
+
+msgid "Terraria world does not contain the required section pointers."
+msgstr "El mundo Terraria no contiene los punteros de sección requeridos."
+
+msgid "Terraria world version {0} is not supported by world-image schema {1} for this capture mode."
+msgstr "Terraria versión mundial {0} no es apoyado por el mundo-image schema {1} para este modo de captura."
+
+msgid "TerrariaWorldEntityMaintenance currently owns only '{0}'."
+msgstr "TerrariaWorldEntityMaintenance actualmente posee sólo ' {0}'."
+
+msgid "That account already exists."
+msgstr "Esa cuenta ya existe."
+
+msgid "The IP ban subject is not a valid IPv4 or IPv6 address."
+msgstr "El sujeto de prohibición IP no es una dirección IPv4 o IPv6 válida."
+
+msgid "The PvP module has not been started."
+msgstr "No se ha iniciado el módulo PvP."
+
+msgid "The TCP listener is not running."
+msgstr "El oyente TCP no está funcionando."
+
+msgid "The TShock MySQL source must explicitly identify a server, user and database."
+msgstr "La fuente TShock MySQL debe identificar explícitamente un servidor, usuario y base de datos."
+
+msgid "The Terraria game thread has not been identified yet."
+msgstr "El hilo de juego Terraria no ha sido identificado todavía."
+
+msgid "The Terraria game-thread queue is full."
+msgstr "La cola Terraria juego -thread está llena."
+
+msgid "The UUID ban subject must be a non-empty Terraria client token of at most 128 characters."
+msgstr "El sujeto de prohibición UUID debe ser un cliente no -empty Terraria token de la mayoría de 128 caracteres."
+
+msgid "The Vega release response did not contain a tag name."
+msgstr "La respuesta de lanzamiento de Vega no contenía un nombre de etiqueta."
+
+msgid "The Vega world image does not contain runtime liquid state."
+msgstr "La imagen del mundo Vega no contiene estado líquido de tiempo de ejecución."
+
+msgid "The Vega world-image liquid queue contains invalid coordinates."
+msgstr "La cola líquida Vega del mundo -image contiene coordenadas inválidas."
+
+msgid "The Vega world-image liquid state counters are invalid."
+msgstr "Los contadores de estado líquido Vega del mundo -image son inválidos."
+
+msgid "The Vega world-image liquid state header is invalid."
+msgstr "El encabezado de estado líquido Vega del mundo -image es inválido."
+
+msgid "The Vega world-image liquid state length is invalid."
+msgstr "La longitud del estado líquido Vega del mundo -image es inválida."
+
+msgid "The account language could not be saved; please try again."
+msgstr "El lenguaje de la cuenta no se puede guardar; por favor intente de nuevo."
+
+msgid "The active .wld file does not exist."
+msgstr "El archivo activo .wld no existe."
+
+msgid "The active module graph failed to release its resources."
+msgstr "El gráfico del módulo activo no dio a conocer sus recursos."
+
+msgid "The active world path is unavailable."
+msgstr "El camino del mundo activo no está disponible."
+
+msgid "The ban subject is empty."
+msgstr "El sujeto de prohibición está vacío."
+
+msgid "The ban was saved, but {0} could not be disconnected immediately."
+msgstr "La prohibición fue salvada, pero {0} no pudo ser desconectada inmediatamente."
+
+msgid "The canonical world changed after its runtime snapshot was captured."
+msgstr "El mundo canónico cambió después de su instantánea de tiempo de ejecución fue capturado."
+
+msgid "The character was saved. Reconnect to load the saved character."
+msgstr "El personaje fue salvado. Reconectar para cargar el personaje guardado."
+
+msgid "The client could not be transferred."
+msgstr "El cliente no podía ser transferido."
+
+msgid "The collectible AssemblyLoadContext is still referenced after cleanup."
+msgstr "El Montaje ColeccionableLoadContext sigue siendo referenciado después de la limpieza."
+
+msgid "The configured Vega database does not support offline import."
+msgstr "La base de datos Vega configurada no admite la importación sin conexión."
+
+msgid "The current game session is unavailable."
+msgstr "La sesión actual del juego es indisponible."
+
+msgid "The dedicated TCP listener is not available."
+msgstr "El dedicado oyente TCP no está disponible."
+
+msgid "The global active-sandbox budget is full."
+msgstr "El presupuesto global activo -sandbox está completo."
+
+msgid "The import was persisted, but live application did not complete. Reconnect to load the saved character."
+msgstr "La importación se persistió, pero la aplicación en vivo no se completó. Reconectarse para cargar el carácter guardado."
+
+msgid "The interval must be positive."
+msgstr "El intervalo debe ser positivo."
+
+msgid "The local ban replica rejected the duplicate creation."
+msgstr "La réplica de la prohibición local rechazó la creación duplicada."
+
+msgid "The local ban replica rejected the stale or duplicate revocation."
+msgstr "La réplica de prohibición local rechazó la revocación definitiva o duplicada."
+
+msgid "The module command is unavailable in this generation."
+msgstr "El comando del módulo no está disponible en esta generación."
+
+msgid "The native save did not complete within the template budget."
+msgstr "El ahorro nativo no se completó dentro del presupuesto de plantilla."
+
+msgid "The native server did not load the fresh staged world."
+msgstr "El servidor nativo no cargó el mundo de la nueva etapa."
+
+msgid "The network ban subject is not valid CIDR notation."
+msgstr "El sujeto de prohibición de red no es una notación CIDR válida."
+
+msgid "The observed sandbox descriptor has changed."
+msgstr "El descriptor de caja de arena observado ha cambiado."
+
+msgid "The player has disabled incoming teleports."
+msgstr "El jugador ha desactivado los teleports entrantes."
+
+msgid "The player has no active session."
+msgstr "El jugador no tiene sesión activa."
+
+msgid "The player is not muted."
+msgstr "El jugador no es mudo."
+
+msgid "The player needs to disable the stone."
+msgstr "El jugador necesita desactivar la piedra."
+
+msgid "The player session has ended."
+msgstr "La sesión del jugador ha terminado."
+
+msgid "The previous plugin activation was not reclaimed; restart is required."
+msgstr "La activación del plugin anterior no fue reclamada; reiniciar es necesario."
+
+msgid "The reconciled backend has no control stream."
+msgstr "El backend reconciliado no tiene corriente de control."
+
+msgid "The region boundary could not be displayed."
+msgstr "El límite de la región no se podía mostrar."
+
+msgid "The replacement module graph failed to release its resources."
+msgstr "El gráfico del módulo de sustitución no dio a conocer sus recursos."
+
+msgid "The selected player session ended."
+msgstr "La sesión de jugador seleccionada terminó."
+
+msgid "The shared primary character baseline is missing; refusing to leak sandbox state into primary."
+msgstr "Falta la base de referencia de caracteres primarios compartidos; negándose a filtrar el estado de sandbox en la primaria."
+
+msgid "The shared whitelist is temporarily unavailable. Contact the server operator."
+msgstr "La lista blanca compartida no está disponible temporalmente. Contacte con el operador del servidor."
+
+msgid "The source and target players must be different."
+msgstr "Los jugadores de origen y destino deben ser diferentes."
+
+msgid "The temporary group has been deleted."
+msgstr "Se ha eliminado el grupo temporal."
+
+msgid "The world has no persistent identity yet."
+msgstr "El mundo todavía no tiene identidad persistente."
+
+msgid "There are currently no players online."
+msgstr "Actualmente no hay jugadores en línea."
+
+msgid "There are currently no tempgroup accounts."
+msgstr "Actualmente no hay cuentas de tempgroup."
+
+msgid "There are no accounts."
+msgstr "No hay cuentas."
+
+msgid "There are no active bans."
+msgstr "No hay prohibiciones activas."
+
+msgid "There are no active mutes."
+msgstr "No hay mudos activos."
+
+msgid "There are no active temporary groups."
+msgstr "No hay grupos temporales activos."
+
+msgid "There are no regions in this world."
+msgstr "No hay regiones en este mundo."
+
+msgid "There are only {0} pages."
+msgstr "Sólo hay páginas {0}."
+
+msgid "There is no ongoing invasion. Specify an invasion type to start."
+msgstr "No hay invasión continua. Especifique un tipo de invasión para empezar."
+
+msgid "This account has no active temporary group."
+msgstr "Esta cuenta no tiene un grupo temporal activo."
+
+msgid "This account is already in use on the server."
+msgstr "Esta cuenta ya está en uso en el servidor."
+
+msgid "This account is banned."
+msgstr "Esta cuenta está prohibida."
+
+msgid "This activity observation is unavailable in the current host."
+msgstr "Esta observación de actividad no está disponible en el host actual."
+
+msgid "This area is protected from building."
+msgstr "Esta zona está protegida contra la construcción."
+
+msgid "This collection is reserved for typed custom item ownership."
+msgstr "Esta colección está reservada para la propiedad de artículos personalizados tipo."
+
+msgid "This command cannot be executed from the server console."
+msgstr "Este comando no se puede ejecutar desde la consola del servidor."
+
+msgid "This command requires the current connected player session."
+msgstr "Este comando requiere la sesión de reproductor conectado actual."
+
+msgid "This command requires the server console."
+msgstr "Este comando requiere la consola del servidor."
+
+msgid "This database uses a pre-release or unsupported Vega schema. Its schema and data were not changed. Create a fresh release database or retain the matching development binary to export its data."
+msgstr "Esta base de datos utiliza un esquema -release pre o Vega sin soporte. Su esquema y datos no fueron cambiados. Cree una base de datos de lanzamiento fresco o mantenga el binario de desarrollo de combinación para exportar sus datos."
+
+msgid "This economy provider is already registered."
+msgstr "Este proveedor de economía ya está registrado."
+
+msgid "This region is protected from building."
+msgstr "Esta región está protegida contra la construcción."
+
+msgid "This region is protected from use."
+msgstr "Esta región está protegida contra el uso."
+
+msgid "This server requires a whitelisted IP address."
+msgstr "Este servidor requiere una dirección IP lista blanca."
+
+msgid "This socket is already accepted."
+msgstr "Esta toma ya está aceptada."
+
+msgid "This tile shape cannot be represented losslessly by .trschem v1."
+msgstr "Esta forma de azulejos no puede ser representada sin pérdida por .trschem v1."
+
+msgid "Tick interval: p50 {0:F2} ms, p95 {1:F2} ms, p99 {2:F2} ms."
+msgstr "Intervalo de nivel: p50 {0:F2} ms, p95 {1:F2} ms, p99 {2:F2} ms."
+
+msgid "Tick-rate statistics are waiting for the first complete sample."
+msgstr "Las estadísticas de Tick -rate están esperando la primera muestra completa."
+
+msgid "Tile area dimensions must be positive."
+msgstr "Las dimensiones del área del azulejo deben ser positivas."
+
+msgid "Tile area dimensions must match its tile count."
+msgstr "Las dimensiones de la zona del azulejo deben coincidir con su cuenta de azulejos."
+
+msgid "Tile edit rollback failed."
+msgstr "La edición de azulejos no pudo."
+
+msgid "Tile entity anchor lies outside its schematic region."
+msgstr "El anclaje de la entidad azulada está fuera de su región esquemática."
+
+msgid "Tile entity outside clipboard."
+msgstr "Entidad de azulejos fuera del portapapeles."
+
+msgid "Tile entity type and footprint disagree."
+msgstr "Tipo de entidad de baldosas y la huella discrepan."
+
+msgid "Tile entity {0} is not represented by .trschem v1."
+msgstr "La entidad de azulejos {0} no está representada por .trschem v1."
+
+msgid "Tile origin (X Y)"
+msgstr "Bloque de origen (X Y)"
+
+msgid "Tile type {0} exceeds the importance table."
+msgstr "Tipo de azulejo {0} supera la tabla de importancia."
+
+msgid "Today's angler completion has been cleared for {0}."
+msgstr "La finalización del pescador de hoy ha sido limpiada para {0}."
+
+msgid "Today's angler completion list has been cleared."
+msgstr "La lista de finalización del pescador de hoy ha sido aclarada."
+
+msgid "Too many active region selections."
+msgstr "Demasiadas selecciones de regiones activas."
+
+msgid "Too many virtual chest items."
+msgstr "Demasiados artículos de pecho virtual."
+
+msgid "Too many virtual objects in one provider."
+msgstr "Demasiados objetos virtuales en un proveedor."
+
+msgid "Too many virtual objects or invalid provider bounds."
+msgstr "Demasiados objetos virtuales o límites de proveedores inválidos."
+
+msgid "Trace"
+msgstr "Traza"
+
+msgid "Transfer admission ticket was rejected: {0}."
+msgstr "El billete de admisión de transferencia fue rechazado: {0}."
+
+msgid "Transfer failed."
+msgstr "La transferencia falló."
+
+msgid "Transfer identity is incomplete or invalid."
+msgstr "La identidad de transferencia es incompleta o inválida."
+
+msgid "Transfer rejected."
+msgstr "Transferencia rechazada."
+
+msgid "Transfer requires a connected player using a trusted forwarder."
+msgstr "Transferencia requiere un reproductor conectado usando un reenvío de confianza."
+
+msgid "Transfer ticket is already expired."
+msgstr "El billete de transferencia ya está vencido."
+
+msgid "Transfer ticket was rejected: {0}."
+msgstr "El billete de transferencia fue rechazado: {0}."
+
+msgid "Transferred account identity could not be restored."
+msgstr "No se puede restablecer la identidad de las cuentas transferidas."
+
+msgid "Transferring {0} to {1}."
+msgstr "Transferir {0} a {1}."
+
+msgid "Turn off the stone."
+msgstr "Apaga la piedra."
+
+msgid "Type /help {0} for more."
+msgstr "Escribe /help {0} para ver más comandos."
+
+msgid "Type /tg list {0} for more."
+msgstr "Tipo /tg list {0} para más."
+
+msgid "Type /who {0}{1} for more."
+msgstr "Tipo /who {0} {1} para más."
+
+msgid "Type {0} {1} for more."
+msgstr "Tipo {0} {1} para más."
+
+msgid "Unable to access world time."
+msgstr "Incapaz de acceder al tiempo mundial."
+
+msgid "Unable to allocate a stable account identifier."
+msgstr "No se puede asignar un identificador de cuenta estable."
+
+msgid "Unable to allocate a stable region identifier."
+msgstr "Incapaz de asignar un identificador de región estable."
+
+msgid "Unable to back up the Vega destination. Verify the configured database, dump tool and backup permissions; no import rows were written."
+msgstr "Incapaz de respaldar el destino Vega. Verificar la base de datos configurada, la herramienta de dumping y los permisos de copia de seguridad; no se han escrito filas de importación."
+
+msgid "Unable to capture bounded tile interaction."
+msgstr "Incapaz de capturar la interacción de los azulejos atados."
+
+msgid "Unable to capture falling block landing."
+msgstr "Incapaz de capturar el aterrizaje de bloques caídos."
+
+msgid "Unable to check for updates."
+msgstr "Incapaz de comprobar las actualizaciones."
+
+msgid "Unable to deliver transformed chat."
+msgstr "Incapaz de ofrecer chat transformado."
+
+msgid "Unable to detach committed tile observation."
+msgstr "Incapaz de desvincular la observación de azulejos comprometidos."
+
+msgid "Unable to detach native gameplay hook."
+msgstr "Incapaz de desmontar el gancho de juego nativo."
+
+msgid "Unable to kick {0}."
+msgstr "Incapaz de patear {0}."
+
+msgid "Unable to observe accepted tile interaction."
+msgstr "Incapaz de observar la interacción de los azulejos aceptados."
+
+msgid "Unable to persist ban."
+msgstr "Incapaz de persistir la prohibición."
+
+msgid "Unable to persist mute: {0}."
+msgstr "Incapaz de persistir mudo: {0}."
+
+msgid "Unable to persist the ban for {0}."
+msgstr "Incapaz de persistir la prohibición de {0}."
+
+msgid "Unable to persist the ban."
+msgstr "Incapaz de persistir la prohibición."
+
+msgid "Unable to provision character."
+msgstr "Incapacidad de proporcionar carácter."
+
+msgid "Unable to refresh shared persistent bans."
+msgstr "Incapaz de refrescar las prohibiciones persistentes compartidas."
+
+msgid "Unable to restore character."
+msgstr "Incapaz de restaurar el carácter."
+
+msgid "Unable to revoke ban {0}."
+msgstr "Incapaz de revocar la prohibición {0}."
+
+msgid "Unable to revoke mute: {0}."
+msgstr "Incapaz de revocar la muda: {0}."
+
+msgid "Unable to revoke range ban."
+msgstr "Incapaz de revocar la prohibición del rango."
+
+msgid "Unable to set world wind."
+msgstr "Incapaz de poner el viento mundial."
+
+msgid "Unexpected Vega world-image section count."
+msgstr "Unexpected Vega world -image section count."
+
+msgid "Unexpected data after the Vega world-image manifest."
+msgstr "Datos inesperados después del manifiesto Vega mundial -image."
+
+msgid "Unexpected trailing WorldEdit records."
+msgstr "Registros de WorldEdit no esperados."
+
+msgid "Unhandled Vega Terraria runtime exception."
+msgstr "Excepción de tiempo de ejecución Vega Terraria."
+
+msgid "Unknown Vega database provider '{0}'. Expected sqlite, postgresql or mysql."
+msgstr "Unknown Vega database provider ' {0} '. Se espera sqlite, postgresql o mysql."
+
+msgid "Unknown clipboard tile type."
+msgstr "Tipo de baldosa de cartón desconocido."
+
+msgid "Unknown cluster peer."
+msgstr "Un conocido par de cúmulos."
+
+msgid "Unknown command."
+msgstr "Comando desconocido."
+
+msgid "Unknown error."
+msgstr "Error desconocido."
+
+msgid "Unknown global ban subject kind '{0}'."
+msgstr "Unknown global ban subject kind ' {0} '."
+
+msgid "Unknown log level '{0}'."
+msgstr "Nivel de registro desconocido ' {0} '."
+
+msgid "Unknown or unavailable command: {0}."
+msgstr "Comando desconocido o no disponible: {0}."
+
+msgid "Unknown restartable module(s): {0}."
+msgstr "Módulos de mesa de descanso desconocidos: {0}."
+
+msgid "Unknown window '{0}'. Use :windows."
+msgstr "Ventana desconocida ' {0} '. Uso : ventana."
+
+msgid "Unknown {0} mode '{1}'."
+msgstr "Desconocido modo {0} ' {1} '."
+
+msgid "Unknown: {0}"
+msgstr "Desconocido: {0}"
+
+msgid "Unload"
+msgstr "Descarga"
+
+msgid "Unrecognized: {0}"
+msgstr "No reconocido: {0}"
+
+msgid "Unsupported Vega database provider '{0}'."
+msgstr "Proveedor de base de datos Vega ' {0} '."
+
+msgid "Unsupported ban subject kind '{0}'."
+msgstr "Asunto de prohibición sin apoyo ' {0} '."
+
+msgid "Unsupported event registration type {0}."
+msgstr "Tipo de registro de eventos sin soporte {0}."
+
+msgid "Unsupported native chest type, name, capacity or existing registration."
+msgstr "Tipo de pecho nativo, nombre, capacidad o registro existente."
+
+msgid "Unsupported native schematic item type or prefix."
+msgstr "Tipo de artículo esquemático nativo sin soporte o prefijo."
+
+msgid "Unsupported or inconsistent native chest capacity."
+msgstr "Capacidad torácica nativa no compatible o inconsistente."
+
+msgid "Unsupported schematic tile shape."
+msgstr "Forma de azulejos esquemáticos sin soporte."
+
+msgid "Unsupported world-item stat override."
+msgstr "Mundo sin apoyo -item se anula."
+
+msgid "Update check completed."
+msgstr "Comprobación de actualización completada."
+
+msgid "Updated permissions on {0} groups."
+msgstr "Permisos actualizados en grupos {0}."
+
+msgid "Usage: "
+msgstr "Sintaxis: "
+
+msgid "Usage: --vega-import-tshock-accounts {0} <explicit group mapping JSON>. Stop all worlds first."
+msgstr "Sintaxis: --vega-import-tshock-accounts {0} <explicit group mapping JSON>. Stop all worlds first."
+
+msgid "Usage: --vega-import-tshock-bans {0}. Stop all worlds first."
+msgstr "Sintaxis: --vega-import-tshock-bans {0}. Stop all worlds first."
+
+msgid "Usage: --vega-import-tshock-homes {0} <legacy numeric WorldID> <world file GUID> [Vega world ID]. Import accounts and stop all worlds first."
+msgstr "Sintaxis: --vega-import-tshock-homes {0} <legacy numeric WorldID> <world file GUID> [Vega world ID]. Import accounts and stop all worlds first."
+
+msgid "Usage: --vega-import-tshock-regions {0} <legacy numeric WorldID> <group mapping JSON>. Stop all worlds first."
+msgstr "Sintaxis: --vega-import-tshock-regions {0} <legacy numeric WorldID> <group mapping JSON>. Stop all worlds first."
+
+msgid "Usage: --vega-import-tshock-ssc {0} <classic|journey>. Import accounts and stop all worlds first."
+msgstr "Sintaxis: --vega-import-tshock-ssc {0} <classic|journey>. Import accounts and stop all worlds first."
+
+msgid "Usage: --vega-import-tshock-warps {0} <legacy numeric WorldID> <Vega world file GUID>. Stop all worlds first."
+msgstr "Sintaxis: --vega-import-tshock-warps {0} <legacy numeric WorldID> <Vega world file GUID>. Stop all worlds first."
+
+msgid "Usage: --vega-import-tshock-whitelist <TShock whitelist.txt> <on|off>. Stop all worlds first."
+msgstr "Sintaxis: --vega-import-tshock-whitelist <TShock whitelist.txt> <on|off>. Stop all worlds first."
+
+msgid "Usage: /help [command or page]."
+msgstr "Sintaxis: /help [command or page]."
+
+msgid "Usage: /su."
+msgstr "Sintaxis: /su."
+
+msgid "Usage: /sudo /command [arguments]."
+msgstr "Sintaxis: /sudo /command [arguments]."
+
+msgid "Usage: /uploadssc [player]"
+msgstr "Sintaxis: /uploadssc [player]"
+
+msgid "Usage: /{0}."
+msgstr "Sintaxis: /{0}."
+
+msgid "Usage: account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration: 30m|2h|7d> | temp-clear <name> | temp-list | help."
+msgstr "Sintaxis: account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration: 30m|2h|7d> | temp-clear <name> | temp-list | help."
+
+msgid "Usage: aliases."
+msgstr "Sintaxis: aliases."
+
+msgid "Usage: backup | backup status"
+msgstr "Sintaxis: backup | backup status"
+
+msgid "Usage: ban <player> [reason] | ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason] | ban list | ban show <id> | unban <id>."
+msgstr "Sintaxis: ban <player> [reason] | ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason] | ban list | ban show <id> | unban <id>."
+
+msgid "Usage: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Duration examples: 30m, 12h, 7d."
+msgstr "Sintaxis: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Duration examples: 30m, 12h, 7d."
+
+msgid "Usage: ban show <id>."
+msgstr "Sintaxis: ban show <id>."
+
+msgid "Usage: bt listrange [page number]."
+msgstr "Sintaxis: bt listrange [page number]."
+
+msgid "Usage: chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"
+msgstr "Sintaxis: chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"
+
+msgid "Usage: invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
+msgstr "Sintaxis: invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
+
+msgid "Usage: kick <player> [reason]."
+msgstr "Sintaxis: kick <player> [reason]."
+
+msgid "Usage: lang | lang list | lang <culture> | lang reset."
+msgstr "Sintaxis: lang | lang list | lang <culture> | lang reset."
+
+msgid "Usage: modules restart confirm | modules restart <module> [module...]"
+msgstr "Sintaxis: modules restart confirm | modules restart <module> [module...]"
+
+msgid "Usage: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <id>."
+msgstr "Sintaxis: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <id>."
+
+msgid "Usage: playing [-i] [page]. Aliases: online, who."
+msgstr "Sintaxis: playing [-i] [page]. Aliases: online, who."
+
+msgid "Usage: plugin [list] | plugin reload <name-or-dll> | plugin unload <name-or-dll>"
+msgstr "Sintaxis: plugin [list] | plugin reload <name-or-dll> | plugin unload <name-or-dll>"
+
+msgid "Usage: reload"
+msgstr "Sintaxis: reload"
+
+msgid "Usage: rest status | listusers | destroytokens"
+msgstr "Sintaxis: rest status | listusers | destroytokens"
+
+msgid "Usage: sandbox list | status/create/start/stop/restart/reset/destroy/transfer ..."
+msgstr "Sintaxis: sandbox list | status/create/start/stop/restart/reset/destroy/transfer ..."
+
+msgid "Usage: save."
+msgstr "Sintaxis: save."
+
+msgid "Usage: scene list | scene border <player> <x> <y> <width> <height> [tile] | scene clear <player>"
+msgstr "Sintaxis: scene list | scene border <player> <x> <y> <width> <height> [tile] | scene clear <player>"
+
+msgid "Usage: time [day|noon|night|midnight|HH:mm]."
+msgstr "Sintaxis: time [day|noon|night|midnight|HH:mm]."
+
+msgid "Usage: tps | tpsstats | tpsalerts | tpsreset | tpsmetrics."
+msgstr "Sintaxis: tps | tpsstats | tpsalerts | tpsreset | tpsmetrics."
+
+msgid "Usage: unban <id>."
+msgstr "Sintaxis: unban <id>."
+
+msgid "Usage: whitelist list [page] | on | off | add <ip|cidr> | del <ip|cidr>."
+msgstr "Sintaxis: whitelist list [page] | on | off | add <ip|cidr> | del <ip|cidr>."
+
+msgid "Usage: wind <speed between -40 and 40 mph>."
+msgstr "Sintaxis: wind <speed between -40 and 40 mph>."
+
+msgid "Usage: wipe prepare <replacement.wld> | wipe confirm <token> | wipe cancel | wipe status"
+msgstr "Sintaxis: wipe prepare <replacement.wld> | wipe confirm <token> | wipe cancel | wipe status"
+
+msgid "Usage: worldclean [run|status]"
+msgstr "Sintaxis: worldclean [run|status]"
+
+msgid "Usage: {0}"
+msgstr "Sintaxis: {0}"
+
+msgid "Usage: {0}."
+msgstr "Sintaxis: {0}."
+
+msgid "Use 'softrestart confirm' for all modules, or name one or more modules explicitly."
+msgstr "Use 'softrestart confirm' para todos los módulos, o nombre uno o más módulos explícitamente."
+
+msgid "Use a curated template file name, not a path."
+msgstr "Utilice un nombre de archivo de plantilla curado, no una ruta."
+
+msgid "Use a schematic filename (letters, digits, underscore or hyphen) from the schematics directory."
+msgstr "Utilice un nombre de archivo esquemático (cartas, dígitos, subrayado o hifeno) del directorio de esquemas."
+
+msgid "Use: sandbox destroy <id> confirm."
+msgstr "Sintaxis: sandbox destroy <id> confirm."
+
+msgid "Use: sandbox reset <id> [source.wld] confirm."
+msgstr "Sintaxis: sandbox reset <id> [source.wld] confirm."
+
+msgid "Use: sandbox rolling-update confirm."
+msgstr "Sintaxis: sandbox rolling-update confirm."
+
+msgid "User with account id {0} does not exist."
+msgstr "El usuario con cuenta id {0} no existe."
+
+msgid "User {0} does not exist."
+msgstr "El usuario {0} no existe."
+
+msgid "VEGA\nLoading Terraria world"
+msgstr "VEGA\nCargando el mundo de Terraria"
+
+msgid "VEGA\nSERVER RUNTIME · STARTUP\n\nWORLD  {0}\n{1} {2:P0}\n{3} · elapsed {4:g}"
+msgstr "VEGA\nINICIO DEL SERVIDOR\n\nMUNDO  {0}\n{1} {2:P0}\n{3} · tiempo transcurrido {4:g}"
+
+msgid "Validate"
+msgstr "Validar"
+
+msgid "Validating replacement graph."
+msgstr "Validando el gráfico de reemplazo."
+
+msgid "Value must not exceed 255 characters."
+msgstr "El valor no debe exceder 255 caracteres."
+
+msgid "ValueTask.AsTask returned null."
+msgstr "ValueTask.AsTask regresó nulo."
+
+msgid "Vega Terraria runtime failed."
+msgstr "Vega Terraria falló el tiempo de ejecución."
+
+msgid "Vega command failed: {0}"
+msgstr "El comando Vega falló: {0}"
+
+msgid "Vega console command '{0}' failed: {1}"
+msgstr "Vega comando consola ' {0} ' falló: {1}"
+
+msgid "Vega database configuration is invalid."
+msgstr "La configuración de la base de datos Vega es inválida."
+
+msgid "Vega file logging did not finish within 5 seconds; queued records may not be saved."
+msgstr "El registro de archivos Vega no terminó en 5 segundos; los registros solicitados pueden no ser guardados."
+
+msgid "Vega file logging disabled after a write failure: {0}"
+msgstr "El archivo Vega ha sido deshabilitado después de un fallo de escritura: {0}"
+
+msgid "Vega file logging failed to close: {0}"
+msgstr "El registro de archivos Vega no se pudo cerrar: {0}"
+
+msgid "Vega file logging is unavailable; startup continues: {0}"
+msgstr "El registro de archivos Vega no está disponible; la puesta en marcha continúa: {0}"
+
+msgid "Vega file logging queue overflowed; incoming file log records were dropped."
+msgstr "La cola de registro de archivos Vega se desbordó; los registros de registro de archivos entrantes fueron retirados."
+
+msgid "Vega file logging: {0} records dropped or not confirmed written."
+msgstr "Registro de archivos Vega: Los registros {0} cayeron o no se confirmaron por escrito."
+
+msgid "Vega game-thread queue is full. dropped={0}, capacity={1}."
+msgstr "Vega juego -thread cola está llena. drop= {0}, la capacidad= {1}."
+
+msgid "Vega game-thread work '{0}' failed: {1}"
+msgstr "Vega juego -thread trabajo ' {0} ' falló: {1}"
+
+msgid "Vega godmode cleanup failed: {0}"
+msgstr "Vega Godmode cleanup falló: {0}"
+
+msgid "Vega ignored a Terraria update on unexpected thread {0}; game thread is {1}."
+msgstr "Vega ignoró una actualización de Terraria sobre el hilo inesperado {0} ; el hilo del juego es {1}."
+
+msgid "Vega is a Terraria server with plugins and isolated worlds."
+msgstr "Vega es un servidor de Terraria con plugins y mundos aislados."
+
+msgid "Vega keyboard"
+msgstr "Atajos de teclado de Vega"
+
+msgid "Vega module '{0}' failed to start."
+msgstr "El módulo Vega ' {0} ' no comenzó."
+
+msgid "Vega module dependency cycle: {0}."
+msgstr "Ciclo de dependencia del módulo Vega: {0}."
+
+msgid "Vega module startup failed."
+msgstr "El inicio del módulo Vega falló."
+
+msgid "Vega must run from its own server directory, not from a Terraria client or legacy server installation."
+msgstr "Vega debe funcionar desde su propio directorio de servidor, no desde un cliente Terraria o instalación de servidor heredada."
+
+msgid "Vega operations sampling failed: {0}"
+msgstr "El muestreo de operaciones Vega falló: {0}"
+
+msgid "Vega paged native tile storage: {0}x{1}."
+msgstr "Vega página de almacenamiento de azulejos nativos: {0} x {1}."
+
+msgid "Vega player command '{0}' failed for slot {1}: {2}"
+msgstr "Vega jugador comando ' {0} ' falló para la ranura {1} : {2}"
+
+msgid "Vega player operation '{0}' failed: {1}"
+msgstr "Vega de funcionamiento del jugador ' {0} ' falló: {1}"
+
+msgid "Vega player snapshot refresh failed: {0}"
+msgstr "Vega player snapshot refrescante falló: {0}"
+
+msgid "Vega pre-reset session capture failed: {0}"
+msgstr "Vega pre -reset sesión de captura falló: {0}"
+
+msgid "Vega sandbox backend SSC mode is invalid."
+msgstr "El modo Vega sandbox backend SSC es inválido."
+
+msgid "Vega shutdown session capture failed: {0}"
+msgstr "Vega sesión de apagado de captura falló: {0}"
+
+msgid "Vega startup budget warning: bootstrap took {0:F1} ms (> 100 ms)."
+msgstr "Alerta presupuestaria de arranque Vega: bootstrap tomó {0:F1} ms (Conferencia 100 ms)."
+
+msgid "Vega world-entry snapshot failed: {0}"
+msgstr "Vega mundo -entry instantánea falló: {0}"
+
+msgid "Vega world-image dimensions do not match the loaded Terraria header."
+msgstr "Vega world -image Dimensiones no coinciden con el encabezado Terraria cargado."
+
+msgid "Vega world-image tile chunk count is invalid."
+msgstr "Vega mundo -image recuento de torta de azulejos es inválido."
+
+msgid "Vega world-image tile chunk exceeds its manifest section."
+msgstr "Vega mundo -image rebote de azulejos excede su sección de manifiesto."
+
+msgid "Vega world-image tile chunk header is invalid."
+msgstr "Vega world -image tile chunk header is invalid."
+
+msgid "Vega world-image tile chunk header is truncated."
+msgstr "Vega mundo -image cabeza de torta de azulejos es truncado."
+
+msgid "Vega world-image tile chunk is incomplete."
+msgstr "Vega world -image tile chunk es incompleto."
+
+msgid "Vega world-image tile run crosses a chunk boundary."
+msgstr "Vega world -image tile run cruza un límite torcido."
+
+msgid "Vega world-image tile section is too large to decode."
+msgstr "Vega mundo -image sección de azulejos es demasiado grande para decodificar."
+
+msgid "Vega world-image tile section is truncated."
+msgstr "Vega mundo -image sección de azulejos es truncado."
+
+msgid "Vega world-image tile section length does not match its manifest."
+msgstr "Vega mundo -image longitud de sección de azulejos no coincide con su manifiesto."
+
+msgid "Vega {0,-18} {1,8:F1} ms "
+msgstr "Vega {0,-18} {1,8:F1} ms "
+
+msgid "Vega {0} | patched Terraria {1}."
+msgstr "Vega {0} tención parcheada Terraria {1}."
+
+msgid "View"
+msgstr "Vista"
+
+msgid "Virtual chest identity must be unique."
+msgstr "La identidad torácica virtual debe ser única."
+
+msgid "Virtual chest identity, local position and revision must be valid."
+msgstr "La identidad torácica virtual, la posición local y la revisión deben ser válidas."
+
+msgid "Virtual chest items must have unique valid slots and consistent stacks."
+msgstr "Los elementos del pecho virtual deben tener ranuras únicas válidas y pilas consistentes."
+
+msgid "Virtual chest name or item count exceeds its limit."
+msgstr "El nombre o el recuento del tórax virtual excede su límite."
+
+msgid "Virtual display identity must be unique."
+msgstr "La identidad de visualización virtual debe ser única."
+
+msgid "Virtual display identity, shape or revision is invalid."
+msgstr "La identidad, la forma o la revisión de la pantalla virtual es inválida."
+
+msgid "Virtual display items must contain valid stacks."
+msgstr "Los elementos de pantalla virtual deben contener pilas válidas."
+
+msgid "Virtual display slot count exceeds native capacity."
+msgstr "El conteo de la ranura de visualización virtual supera la capacidad nativa."
+
+msgid "Virtual displays require a complete native furniture footprint."
+msgstr "Las pantallas virtuales requieren una huella completa de muebles nativos."
+
+msgid "Virtual gesture input failed."
+msgstr "La entrada de gesto virtual falló."
+
+msgid "Virtual gesture reconciliation failed."
+msgstr "La reconciliación del gesto virtual falló."
+
+msgid "Virtual item frame identity must be unique."
+msgstr "La identidad del marco de elemento virtual debe ser única."
+
+msgid "Virtual item frame identity, position, revision or item is invalid."
+msgstr "La identidad, posición, revisión o tema del marco de elementos virtuales es inválida."
+
+msgid "Virtual item frames require a complete native item-frame tile footprint."
+msgstr "Los marcos de elementos virtuales requieren una huella completa de los elementos nativos -frame."
+
+msgid "Virtual memory: {0:N0} bytes"
+msgstr "Memoria virtual: bytes {0:N0}"
+
+msgid "Virtual object footprint must fit inside its provider."
+msgstr "La huella de objeto virtual debe encajar dentro de su proveedor."
+
+msgid "Virtual object footprints cannot overlap."
+msgstr "Las huellas de objetos virtuales no pueden superponerse."
+
+msgid "Virtual sign identity must be unique."
+msgstr "La identidad de signos virtuales debe ser única."
+
+msgid "Virtual sign identity, position, revision or text is invalid."
+msgstr "La identidad, posición, revisión o texto virtual de los signos es inválida."
+
+msgid "Virtual sign presentation failed."
+msgstr "La presentación virtual de signos falló."
+
+msgid "Visibility layer name and owner are required."
+msgstr "El nombre de la capa de visibilidad y el propietario son necesarios."
+
+msgid "Visibility layer {0}"
+msgstr "Capa de visibilidad {0}"
+
+msgid "WARNINGS "
+msgstr "ADVERTENCIAS "
+
+msgid "WORLD   {0}  ready={1}  network={2}  port={3}"
+msgstr "WORLD {0} ready= {1} network= {2} port= {3}"
+
+msgid "Waiting for startup."
+msgstr "Esperando para empezar."
+
+msgid "Waiting for the game thread…"
+msgstr "Esperando el hilo del juego..."
+
+msgid "Wallet balance read failed."
+msgstr "El balance de Wallet leía fracasado."
+
+msgid "Wallet purchase notification could not be dispatched."
+msgstr "No se puede enviar notificación de compra de cartera."
+
+msgid "Wallet refund exceeds its recorded capacity."
+msgstr "El reembolso de la cartera supera su capacidad registrada."
+
+msgid "Warning"
+msgstr "Advertencia"
+
+msgid "Warp '{0}' could not be changed (missing, duplicate or storage limit)."
+msgstr "Warp ' {0} ' no se puede cambiar (miso, duplicado o límite de almacenamiento)."
+
+msgid "Warp '{0}' updated."
+msgstr "Warp ' {0} ' actualizado."
+
+msgid "Warp '{0}' was not found."
+msgstr "Warp ' {0} ' no fue encontrado."
+
+msgid "Warp file contains invalid or duplicate points."
+msgstr "El archivo Warp contiene puntos inválidos o duplicados."
+
+msgid "Warp file exceeds its size limit."
+msgstr "El archivo Warp supera su límite de tamaño."
+
+msgid "Warp file is empty."
+msgstr "El archivo Warp está vacío."
+
+msgid "Warp queries are unavailable in this host."
+msgstr "Las consultas de Warp no están disponibles en este host."
+
+msgid "Warp storage is busy."
+msgstr "El almacén de Warp está ocupado."
+
+msgid "Warp storage is unavailable; no changes were applied."
+msgstr "El almacenamiento warp no está disponible; no se aplicaron cambios."
+
+msgid "Warps ({0}/{1}): {2}"
+msgstr "Warps ( {0} / {1} ): {2}"
+
+msgid "Whisper Syntax: /whisper <player> <message>"
+msgstr "Mensaje privado: /whisper <player> <message>"
+
+msgid "Whitelist enabled={0}; page {1}/{2}: {3}"
+msgstr "Lista blanca habilitada= {0} ; página {1} / {2} : {3}"
+
+msgid "Whitelist file is empty."
+msgstr "El archivo de la lista blanca está vacío."
+
+msgid "Whitelist file is too large."
+msgstr "El archivo de la lista blanca es demasiado grande."
+
+msgid "Whitelist import exceeds the entry limit."
+msgstr "La importación de la lista blanca supera el límite de entrada."
+
+msgid "Whitelist import failed: {0}"
+msgstr "La importación de lista blanca falló: {0}"
+
+msgid "Whitelist source contains an invalid IP or network."
+msgstr "La fuente de la lista blanca contiene un IP inválido o una red."
+
+msgid "Whitelist source is too large."
+msgstr "La fuente de la lista blanca es demasiado grande."
+
+msgid "Whitelist store is busy or inaccessible."
+msgstr "La tienda blanca está ocupada o inaccesible."
+
+msgid "Whitelist updated: {0}."
+msgstr "Lista blanca actualizada: {0}."
+
+msgid "Wind speed set to {0} mph."
+msgstr "Velocidad de viento fijada a mph {0}."
+
+msgid "Window '{0}' is already registered by {1}."
+msgstr "Ventana ' {0} ' ya está registrada por {1}."
+
+msgid "Window buttons require a label and command."
+msgstr "Los botones de ventana requieren una etiqueta y un comando."
+
+msgid "Window layout could not be saved."
+msgstr "No se pudo guardar la disposición de las ventanas."
+
+msgid "Window layout saved."
+msgstr "Disposición de ventanas guardada."
+
+msgid "Window {0}: {1}."
+msgstr "Ventana {0} : {1}."
+
+msgid "Without world save: "
+msgstr "Sin salvar el mundo: "
+
+msgid "Working set MiB"
+msgstr "Memoria residente (MiB)"
+
+msgid "Working set: {0:N0} bytes"
+msgstr "Conjunto de trabajo: bytes {0:N0}"
+
+msgid "Working…"
+msgstr "Procesando…"
+
+msgid "World"
+msgstr "Mundo"
+
+msgid "World ID"
+msgstr "ID del mundo"
+
+msgid "World changed or tile provider rejected the requested tile edit."
+msgstr "El mundo ha cambiado o el proveedor de bloques ha rechazado la modificación."
+
+msgid "World cleanup completed ({0}): items={1}, "
+msgstr "Limpieza mundial completada ( {0}): items= {1}, "
+
+msgid "World cleanup completed: items={0}, projectiles={1}."
+msgstr "Limpieza mundial completada: items= {0}, projectiles= {1}."
+
+msgid "World cleanup could not run ({0}): {1}."
+msgstr "La limpieza mundial no podría funcionar ( {0}): {1}."
+
+msgid "World cleanup failed for '{0}'."
+msgstr "La limpieza mundial falló por '{0}'."
+
+msgid "World cleanup failed."
+msgstr "La limpieza mundial falló."
+
+msgid "World cleanup is already running."
+msgstr "La limpieza mundial ya está funcionando."
+
+msgid "World cleanup skipped because no players are online."
+msgstr "Limpieza mundial saltada porque no hay jugadores en línea."
+
+msgid "World cleanup skipped because the world is not ready."
+msgstr "La limpieza mundial saltó porque el mundo no está listo."
+
+msgid "World cleanup was cancelled."
+msgstr "La limpieza mundial fue cancelada."
+
+msgid "World event failed ({0})."
+msgstr "El evento mundial falló ( {0} )."
+
+msgid "World event publication failed."
+msgstr "La publicación del evento mundial falló."
+
+msgid "World evil is now {0}. Existing tiles are unchanged."
+msgstr "El mal del mundo es ahora {0}. Las baldosas existentes no cambian."
+
+msgid "World gameplay events are unavailable in this host."
+msgstr "Los eventos de juego del mundo no están disponibles en este host."
+
+msgid "World identity is invalid."
+msgstr "La identidad mundial es inválida."
+
+msgid "World image is {0} bytes and exceeds the {1}-byte sandbox limit."
+msgstr "La imagen mundial es de los bytes {0} y supera el límite de la caja de arena {1} -byte."
+
+msgid "World image mode: {0}; "
+msgstr "Modo de imagen mundial: {0} ; "
+
+msgid "World interaction {0} could not be validated."
+msgstr "La interacción mundial {0} no podía ser validada."
+
+msgid "World is not owned by this process."
+msgstr "El mundo no es propiedad de este proceso."
+
+msgid "World mode: {0}."
+msgstr "Modo mundial: {0}."
+
+msgid "World object exceeds journal capacity."
+msgstr "El objeto mundial supera la capacidad de la revista."
+
+msgid "World policy evaluation failed."
+msgstr "La evaluación de la política mundial falló."
+
+msgid "World reset accepts only .wld files."
+msgstr "World reset acepta sólo archivos .wld."
+
+msgid "World reset cancelled."
+msgstr "Reiniciar el mundo cancelado."
+
+msgid "World reset failed."
+msgstr "El reinicio mundial falló."
+
+msgid "World reset participant '{0}' is already bound."
+msgstr "El participante del reset del mundo ' {0} ' ya está atado."
+
+msgid "World reset participant '{0}' is not bound."
+msgstr "El participante del reset del mundo ' {0} ' no está atado."
+
+msgid "World reset plan is incomplete."
+msgstr "El plan de reajuste mundial es incompleto."
+
+msgid "World reset requires an explicit -world/config worldPath."
+msgstr "El restablecimiento mundial requiere un -world/config worldPath explícito."
+
+msgid "World reset rollback failed."
+msgstr "El retorno del mundo falló."
+
+msgid "World reset {0} committed for {1} by {2}."
+msgstr "{2} ha confirmado el reinicio del mundo {0} para {1}."
+
+msgid "World reset {0} failed for {1}."
+msgstr "El reinicio mundial {0} falló para {1}."
+
+msgid "World reset {0} prepared; restart applies replacement."
+msgstr "World reset {0} preparado; reiniciar aplica sustitución."
+
+msgid "World reset: {0}; operation={1}; {2}"
+msgstr "World reset: {0} ; operation= {1} ; {2}"
+
+msgid "World save completed."
+msgstr "Mundo guardado."
+
+msgid "World save notification dispatch failed."
+msgstr "El envío de notificación de ahorro mundial falló."
+
+msgid "World save notification dropped: game-thread queue unavailable."
+msgstr "Notificación de ahorro mundial: juego -thread cola no disponible."
+
+msgid "World section rollback failed."
+msgstr "La reversión de la sección mundial falló."
+
+msgid "World time must be between 0 and {0} ticks."
+msgstr "El tiempo mundial debe ser entre 0 y {0}."
+
+msgid "World time set to {0}."
+msgstr "Hora mundial fijada en {0}."
+
+msgid "World time: {0}."
+msgstr "Hora mundial: {0}."
+
+msgid "World-clock configuration '{0}' is invalid; synchronization remains disabled."
+msgstr "La configuración mundial -clock ' {0} ' es inválida; la sincronización permanece desactivada."
+
+msgid "World-maintenance configuration '{0}' is invalid; stock-compatible autosave remains enabled."
+msgstr "Configuración mundial -maintenance ' {0} ' es inválido; stock -compatible autosave permanece habilitado."
+
+msgid "World: {0}   Slot: {1}"
+msgstr "Mundo: {0} Ranura: {1}"
+
+msgid "World: {0} | context: {1} | file identity: {2}"
+msgstr "Mundo: {0} TEN contexto: {1} ANTE identidad de archivo: {2}"
+
+msgid "Worlds"
+msgstr "Mundos"
+
+msgid "Worlds / Players"
+msgstr "Mundos / Jugadores"
+
+msgid "Writable member '{0}' was not found."
+msgstr "No se encontró a un miembro de la lista '{0}'."
+
+msgid "X: {0}, Y: {1}, W: {2}, H: {3}, Z: {4}"
+msgstr "X: {0}, Y: {1}, W: {2}, H: {3}, Z: {4}"
+
+msgid "X: {0}; Y: {1}; W: {2}; H: {3}; protected: {4}"
+msgstr "X: {0} ; Y: {1} ; W: {2} ; H: {3} ; protegido: {4}"
+
+msgid "You are already authenticated. Use /logout first."
+msgstr "Ya estás autenticado. Usa /logout primero."
+
+msgid "You are muted until {0:u}. Reason: {1}"
+msgstr "Usted es mudo hasta {0:u}. Razón: {1}"
+
+msgid "You are not authenticated."
+msgstr "No estás autenticado."
+
+msgid "You are not in a party!"
+msgstr "¡No estás en una fiesta!"
+
+msgid "You can use /w to whisper to other players."
+msgstr "Puedes usar /w para susurrar a otros jugadores."
+
+msgid "You can use /wa to toggle this setting."
+msgstr "Puede utilizar /wa para cambiar este ajuste."
+
+msgid "You can't mute {0}!"
+msgstr "¡No puedes murmurar {0}!"
+
+msgid "You cannot assign group '{0}' because it grants authority you do not hold."
+msgstr "Usted no puede asignar el grupo ' {0} ' porque otorga autoridad que no tiene."
+
+msgid "You cannot assign or replace a group above your authority."
+msgstr "Usted no puede asignar o reemplazar un grupo por encima de su autoridad."
+
+msgid "You cannot assign temporary group '{0}' because it grants authority you do not hold."
+msgstr "No puede asignar el grupo temporal ' {0} ' porque otorga autoridad que no tiene."
+
+msgid "You cannot change this account's password."
+msgstr "No puede cambiar la contraseña de esta cuenta."
+
+msgid "You cannot delegate authority that you do not hold."
+msgstr "No puedes delegar autoridad que no tienes."
+
+msgid "You cannot delete an account above your authority."
+msgstr "No puede borrar una cuenta por encima de su autoridad."
+
+msgid "You cannot kick a player with kick immunity."
+msgstr "No puedes patear a un jugador con inmunidad de patada."
+
+msgid "You cannot revoke this temporary group."
+msgstr "No puede revocar este grupo temporal."
+
+msgid "You cannot spawn banned items."
+msgstr "No se pueden desperdiciar objetos prohibidos."
+
+msgid "You cannot whisper to yourself."
+msgstr "No puedes susurrarte a ti mismo."
+
+msgid "You do not have permission to build."
+msgstr "No tienes permiso para construir."
+
+msgid "You do not have permission to inspect other players' platforms."
+msgstr "No tienes permiso para inspeccionar las plataformas de otros jugadores."
+
+msgid "You do not have permission to manage warps."
+msgstr "No tienes permiso para manejar warps."
+
+msgid "You do not have permission to see player IDs."
+msgstr "No tienes permiso para ver identificaciones de jugadores."
+
+msgid "You do not have permission to teleport other players."
+msgstr "No tienes permiso para teletransportar a otros jugadores."
+
+msgid "You do not have permission to use this command."
+msgstr "No tienes permiso para usar este comando."
+
+msgid "You don't have a temp group."
+msgstr "No tienes un grupo temporal."
+
+msgid "You have no homes set."
+msgstr "No tienes casas establecidas."
+
+msgid "You have reached your home limit!"
+msgstr "¡Ha llegado a su límite de casa!"
+
+msgid "You haven't previously received any whispers."
+msgstr "No has recibido ningún susurro."
+
+msgid "You may now receive whispers from other players."
+msgstr "Ahora puede recibir susurros de otros jugadores."
+
+msgid "You were teleported to {0}."
+msgstr "Fuiste teletransportado a {0}."
+
+msgid "You will no longer receive whispers from other players."
+msgstr "Ya no recibirás susurros de otros jugadores."
+
+msgid "You're not logged in."
+msgstr "No estás conectado."
+
+msgid "Your account has been elevated to superadmin for 10 minutes."
+msgstr "Su cuenta ha sido elevada a superadmin durante 10 minutos."
+
+msgid "Your inventory seems full."
+msgstr "Su inventario parece completo."
+
+msgid "Your previous permission set has been restored."
+msgstr "Su anterior sistema de permisos ha sido restaurado."
+
+msgid "[Server] {0}"
+msgstr "[Servidor] {0}"
+
+msgid "[WARNING] Low TPS detected: {0:F2}"
+msgstr "Detectado bajo TPS: {0:F2}"
+
+msgid "all"
+msgstr "Todos todos"
+
+msgid "backup interval must be between 00:05:00 and 30.00:00:00."
+msgstr "intervalo de respaldo debe ser entre las 00:05:00 y las 30.00:00."
+
+msgid "busyTimeoutMilliseconds must be between 100 and 60000."
+msgstr "ocupadoTimeoutMilliseconds debe estar entre 100 y 60000."
+
+msgid "but this Vega host supports generation {0}. Rebuild and qualify the plugin against the deployed Vega PluginSdk."
+msgstr "pero este host Vega admite la generación {0}. Recopilar y clasificar el plugin contra el Vega PluginSdk desplegado."
+
+msgid "canonical .wld remains authoritative"
+msgstr "canónica .wld remains authoritative"
+
+msgid "configuration"
+msgstr "configuración"
+
+msgid "configuration: config/modules.json."
+msgstr "configuración: config/modules.json."
+
+msgid "connectionStringEnvironmentVariable must not be empty."
+msgstr "ConexiónStringEnvironmentVariable no debe estar vacío."
+
+msgid "day"
+msgstr "día"
+
+msgid "defaultSpawnRate must be 0..60000 and defaultMaximumSpawns must be 0..200."
+msgstr "defaultSpawnRate debe ser 0.60000 y predeterminadoMaximumSpawns debe ser 0.200."
+
+msgid "disabled"
+msgstr "desactivado"
+
+msgid "empty"
+msgstr "vacío"
+
+msgid "enabled"
+msgstr "activado"
+
+msgid "every {0} min."
+msgstr "cada {0} min."
+
+msgid "every {0} min; "
+msgstr "cada {0} min; "
+
+msgid "framework or an earlier compatible .NETCoreApp target."
+msgstr "marco o un objetivo .NETCoreApp compatible anteriormente."
+
+msgid "hidden"
+msgstr "oculto"
+
+msgid "invalid balance receipt"
+msgstr "saldo no válido"
+
+msgid "never"
+msgstr "nunca"
+
+msgid "night"
+msgstr "noche"
+
+msgid "no details"
+msgstr "no hay detalles"
+
+msgid "none"
+msgstr "ninguno"
+
+msgid "not loaded"
+msgstr "sin cargar"
+
+msgid "null cannot be assigned to {0}."
+msgstr "null no se puede asignar a {0}."
+
+msgid "or the connectionString configuration value."
+msgstr "o el valor de configuración de conexiónString."
+
+msgid "projectiles={0}."
+msgstr "proyectiles={0}."
+
+msgid "queue entries={0} bytes={1} oldest_send_ms={2:F2} send_slot={3} oldest_completion_ms={4:F2}"
+msgstr "queue entries= {0} bytes= {1} older_send_ms= {2:F2} send_slot= {3} older_completion_ms= {4:F2}"
+
+msgid "rebuilding a file-derived cache with stock liquid initialization"
+msgstr "reconstrucción de un archivo -derived caché con inicialización de líquidos de acciones"
+
+msgid "reserve returned an invalid receipt"
+msgstr "la reserva devolvió un recibo inválido"
+
+msgid "retainedBackups must be between 1 and 365."
+msgstr "RetenidosLos fondos deben estar entre 1 y 365."
+
+msgid "retrying canonical .wld"
+msgstr "retrying canonical .wld"
+
+msgid "sqlitePath must not be empty."
+msgstr "sqlitePath no debe estar vacío."
+
+msgid "state={0}, last={1}, items={2}, "
+msgstr "estado={0}, última acción={1}, objetos={2}, "
+
+msgid "trusted plugins: {0}."
+msgstr "plugins de confianza: {0}."
+
+msgid "unknown"
+msgstr "desconocido"
+
+msgid "visible"
+msgstr "visible"
+
+msgid "{0,4} × {1} ({2})  owner {3}"
+msgstr "{0,4} × {1} ( {2} ) propietario {3}"
+
+msgid "{0,6} × {1} ({2})  stacks {3}"
+msgstr "{0,6} × {1} ( {2} ) pilas {3}"
+
+msgid "{0:F1} avg1m={1:F1} min={2:F1} max={3:F1}"
+msgstr "{0:F1} avg1m= {1:F1} min= {2:F1} max= {3:F1}"
+
+msgid "{0:F1} · avg {1:F1}"
+msgstr "{0:F1} · prom. {1:F1}"
+
+msgid "{0}"
+msgstr "{0}"
+
+msgid "{0}  ID {1}\nSize {2} × {3} tiles\n"
+msgstr "{0} ID {1} \n Tamaño {2} × {3} azulejos\n"
+
+msgid "{0} (Index: {1})"
+msgstr "{0} (Index: {1} )"
+
+msgid "{0} ({1} ticks):"
+msgstr "{0} ( {1} ticks):"
+
+msgid "{0} - Reason: {1}, Expiration: {2}, Banned by {3}"
+msgstr "{0} - Razón: {1}, Expiración: {2}, Banned by {3}"
+
+msgid "{0} Rollback was incomplete: {1}"
+msgstr "{0} Rollback fue incompleto: {1}"
+
+msgid "{0} deaths of online players ({1}/{2}):"
+msgstr "{0} muertes de jugadores en línea ( {1} / {2} ):"
+
+msgid "{0} forced override: {1}."
+msgstr "{0} forzó la anulación: {1}."
+
+msgid "{0} gave you {1} {2}{3}."
+msgstr "{0} te dio {1} {2} {3}."
+
+msgid "{0} has never logged in."
+msgstr "{0} nunca ha iniciado sesión."
+
+msgid "{0} has not completed runtime initialization."
+msgstr "{0} no ha completado la inicialización de tiempo de ejecución."
+
+msgid "{0} import failed: "
+msgstr "La importación {0} falló: "
+
+msgid "{0} inventory revision={1}: "
+msgstr "Revisión del inventario de {0}= {1} : "
+
+msgid "{0} inventory slot {1} updated; revision={2}."
+msgstr "{0} inventario ranura {1} actualizado; revisión= {2}."
+
+msgid "{0} is at tile ({1}, {2})."
+msgstr "{0} está en la baldosa ( {1}, {2} )."
+
+msgid "{0} is not accepting whispers."
+msgstr "{0} no acepta susurros."
+
+msgid "{0} is offline and cannot receive your reply."
+msgstr "{0} está fuera de línea y no puede recibir su respuesta."
+
+msgid "{0} mode={1} delay={2}s items={3}."
+msgstr "{0} mode= {1} delay= {2} s items= {3}."
+
+msgid "{0} read-only virtual display entities; {1} NPCs, {2} world items, {3} other tile entities remain in the source file and were not spawned."
+msgstr "{0} leer las entidades de visualización virtual -only; {1} NPCs , {2} elementos del mundo, otras entidades de baldosas {3} permanecen en el archivo fuente y no fueron despachadas."
+
+msgid "{0} ready in {1:F1} ms."
+msgstr "{0} listo en {1:F1} ms."
+
+msgid "{0} registered on {1}."
+msgstr "{0} registrado en {1}."
+
+msgid "{0} requires auto, tui, plain, or headless."
+msgstr "Para {0}, usa auto, tui, plain o headless."
+
+msgid "{0} restriction {1} updated={2}."
+msgstr "{0} restricción {1} actualizado= {2}."
+
+msgid "{0} restrictions ({1}/{2}): {3}"
+msgstr "Restricciones {0} ( {1} / {2} ): {3}"
+
+msgid "{0} sent you to warp '{1}'."
+msgstr "{0} te envió a Warp ' {1} '."
+
+msgid "{0} set to ({1}, {2})."
+msgstr "{0} establecido en ({1}, {2})."
+
+msgid "{0} teleported to you."
+msgstr "{0} te teletransportó."
+
+msgid "{0} teleported you to {1}."
+msgstr "{0} te teletransportó a {1}."
+
+msgid "{0} teleported {1} to you."
+msgstr "{0} te teletransportó {1}."
+
+msgid "{0} unmuted {1}."
+msgstr "{0} sinmuted {1}."
+
+msgid "{0} was teleported to you."
+msgstr "{0} fue teletransportado a usted."
+
+msgid "{0} world save completed."
+msgstr "El mundo {0} ahorra completado."
+
+msgid "{0} world save failed."
+msgstr "El mundo de {0} ha fallado."
+
+msgid "{0} world snapshot failed; save was not queued."
+msgstr "La instantánea del mundo {0} falló; salvar no fue apagado."
+
+msgid "{0} {1:F1} KiB/s  {2} {3:F1} KiB/s"
+msgstr "{0} {1:F1} KiB/s {2} {3:F1} KiB/s"
+
+msgid "{0} {1}: {2}"
+msgstr "{0} {1}: {2}"
+
+msgid "{0} | group {1} | expires {2} | issued by {3}"
+msgstr "{0} Silencio grupo {1} Silencio expira {2} Silencio emitido por {3}"
+
+msgid "{0} | parent {1} | grants {2} | denies {3} | revision {4}"
+msgstr "{0} Silencioso padre {1} Silencio subvenciones {2} Silencio niega {3} Silencio revisión {4}"
+
+msgid "{0} | world {1} | owner {2} | priority {3} | members {4} | groups {5} | flags {6} | revision {7}"
+msgstr "{0} Silencioso mundo {1} Silencio propietario {2} TEN prioridad {3} Silencio miembros {4} Silencio grupos {5} Silencio banderas {6} ANTE revisión {7}"
+
+msgid "{0} | {1} | ({2},{3}) {4}x{5} | priority {6} | revision {7}"
+msgstr "{0} Silencio {1} Silencio ( {2}, {3} ) {4} x {5} Silencio prioridad {6} Silencio revisión {7}"
+
+msgid "{0} | {1} | by {2} at {3:u} | expires {4} | reason: {5} | revision {6}"
+msgstr "{0} Silencio {1} Silencio por {2} en {3:u} Silencio expira {4} Silencio para detener: {5} Silencio para revisar {6}"
+
+msgid "{0} | {1} | expires {2:u} | by {3} | {4} | revision {5}"
+msgstr "{0} Silencio {1} ANTE vence {2:u} Silencio por {3} Silencio {4} Silencio revisión {5}"
+
+msgid "{0} | {1} | expires {2} | {3}"
+msgstr "{0} TENIDO {1} ANTEVADO {2} TENIDO {3}"
+
+msgid "{0} | {1} | group {2} | culture {3} | last seen {4} | revision {5}"
+msgstr "{0} Silencio {1} Silencio grupo {2} Silencio cultura {3} Silencio visto por última vez {4} Silencio revisión {5}"
+
+msgid "{0} | {1} | group {2} | culture {3} | revision {4}"
+msgstr "{0} Silencio {1} Silencio grupo {2} Silencio cultura {3} Silencio revisión {4}"
+
+msgid "{0}'s ID is {1}."
+msgstr "{0} 's ID es {1}."
+
+msgid "{0}'s Short UUID is {1}."
+msgstr "{0} 's Short UUID es {1}."
+
+msgid "{0}'s group is {1}."
+msgstr "Grupo de {0}: {1}."
+
+msgid "{0}'s last known IP is {1}."
+msgstr "{0} 's último conocido IP es {1}."
+
+msgid "{0}'s last login occurred {1}."
+msgstr "{0} 's último login ocurrió {1}."
+
+msgid "{0}: client platform is unknown."
+msgstr "{0} : plataforma cliente es desconocida."
+
+msgid "{0}: client reported an unrecognized platform."
+msgstr "{0} : cliente reportó una plataforma no reconocida."
+
+msgid "{0}: client-reported platform: {1}."
+msgstr "{0} : cliente -reported plataforma: {1}."
+
+msgid "{0}: file absent; current policy retained."
+msgstr "{0} : expediente ausente; política actual retenida."
+
+msgid "{0}: invalid, unreadable or busy; last valid state was not overwritten."
+msgstr "{0} : inválido, no legible o ocupado; el último estado válido no fue sobrescrito."
+
+msgid "{0}: owner={1}, overlays={2}, conflicts={3}, dirty={4}."
+msgstr "{0}: propietario={1}, capas={2}, conflictos={3}, modificados={4}."
+
+msgid "{0}: reloaded."
+msgstr "{0} : recargado."
+
+msgid "{0}: {1}"
+msgstr "{0}: {1}"
+
+msgid "{0}: {1} damage, {2} hits, {3}%."
+msgstr "{0} : Daño {1}, {2}, {3} %."
+
+msgid "{0}: {1} deaths = {2}."
+msgstr "{0} : {1} muertes = {2}."
+
+msgid "{0}{1:F1}/{2:F0} · avg {3:F1}"
+msgstr "{0}{1:F1}/{2:F0} · prom. {3:F1}"
+
+msgid "◆ {0} [UNKNOWN] · {1}p"
+msgstr "◆ {0} [UNKNOWN] · {1} p"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Use server language"
+msgstr "Usar el idioma del servidor"
+
+msgid "Could not save the interface language."
+msgstr "No se pudo guardar el idioma de la interfaz."

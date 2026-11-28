@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using HookMain = HookEvents.Terraria.Main;
 using Vega.Contracts.Operations;
@@ -86,7 +87,7 @@ public sealed class TerrariaWorldMaintenanceService : IDisposable
                 else scheduled.TrySetResult(QueueSave("Manual"));
             }))
             {
-                throw new InvalidOperationException("The Terraria game-thread queue is full.");
+                throw new InvalidOperationException(GetText("The Terraria game-thread queue is full."));
             }
 
             save = await scheduled.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -138,7 +139,7 @@ public sealed class TerrariaWorldMaintenanceService : IDisposable
                 logger.Log(
                     OperationsLogLevel.Error,
                     "world-maintenance",
-                    $"{origin} world snapshot failed; save was not queued.",
+                    ServerText($"{origin} world snapshot failed; save was not queued."),
                     ex);
                 return Task.FromException(ex);
             }
@@ -164,14 +165,14 @@ public sealed class TerrariaWorldMaintenanceService : IDisposable
             logger.Log(
                 OperationsLogLevel.Information,
                 "world-maintenance",
-                $"{origin} world save completed.");
+                ServerText($"{origin} world save completed."));
         }
         catch (Exception ex)
         {
             logger.Log(
                 OperationsLogLevel.Error,
                 "world-maintenance",
-                $"{origin} world save failed.",
+                ServerText($"{origin} world save failed."),
                 ex);
             throw;
         }

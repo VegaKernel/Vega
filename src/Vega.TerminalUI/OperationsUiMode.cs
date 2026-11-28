@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.TerminalUI;
 
 public enum OperationsUiMode
@@ -37,7 +38,7 @@ public static class OperationsUiModeParser
             {
                 if (++index >= source.Length)
                 {
-                    throw new ArgumentException($"{OptionName} requires auto, tui, plain, or headless.");
+                    throw new ArgumentException(GetText($"{OptionName} requires auto, tui, plain, or headless."));
                 }
 
                 value = source[index];
@@ -67,7 +68,7 @@ public static class OperationsUiModeParser
         "tui" or "terminal" => OperationsUiMode.Terminal,
         "plain" or "console" => OperationsUiMode.Plain,
         "headless" => OperationsUiMode.Headless,
-        _ => throw new ArgumentException($"Unknown {OptionName} mode '{value}'.")
+        _ => throw new ArgumentException(GetText($"Unknown {OptionName} mode '{value}'."))
     };
 
     private static OperationsUiMode SelectAutomaticMode() =>

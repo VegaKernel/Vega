@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Cluster.Dispatching;
 using Vega.Contracts.Cluster;
 
@@ -14,7 +15,7 @@ public sealed class InMemoryClusterBus
         {
             if (endpoints.ContainsKey(serverId))
             {
-                throw new InvalidOperationException($"Cluster server '{serverId}' is already connected.");
+                throw new InvalidOperationException(GetText($"Cluster server '{serverId}' is already connected."));
             }
 
             var endpoint = new InMemoryClusterEndpoint(this, serverId, dispatcher);
@@ -83,7 +84,7 @@ public sealed class InMemoryClusterEndpoint :
         {
             return new ClusterDeliveryResult(
                 ClusterDeliveryStatus.Rejected,
-                "Envelope sender does not match the publishing endpoint.");
+                GetText("Envelope sender does not match the publishing endpoint."));
         }
 
         ClusterDeliveryResult? failure = null;
@@ -126,12 +127,12 @@ public sealed class InMemoryClusterEndpoint :
         {
             return ValueTask.FromResult(new ClusterDeliveryResult(
                 ClusterDeliveryStatus.Rejected,
-                "Envelope sender does not match the sending endpoint."));
+                GetText("Envelope sender does not match the sending endpoint.")));
         }
 
         return bus.TryGet(target, out InMemoryClusterEndpoint? endpoint) && endpoint is not null
             ? endpoint.dispatcher.DispatchCommandAsync(envelope, cancellationToken)
-            : ValueTask.FromResult(ClusterDeliveryResult.Unavailable($"Cluster server '{target}' is unavailable."));
+            : ValueTask.FromResult(ClusterDeliveryResult.Unavailable(GetText($"Cluster server '{target}' is unavailable.")));
     }
 
     public async ValueTask<ClusterRequestResult<TResponse>> RequestAsync<TRequest, TResponse>(
@@ -148,14 +149,14 @@ public sealed class InMemoryClusterEndpoint :
             return new ClusterRequestResult<TResponse>(
                 new ClusterDeliveryResult(
                     ClusterDeliveryStatus.Rejected,
-                    "Envelope sender does not match the requesting endpoint."),
+                    GetText("Envelope sender does not match the requesting endpoint.")),
                 null);
         }
 
         if (!bus.TryGet(target, out InMemoryClusterEndpoint? endpoint) || endpoint is null)
         {
             return new ClusterRequestResult<TResponse>(
-                ClusterDeliveryResult.Unavailable($"Cluster server '{target}' is unavailable."),
+                ClusterDeliveryResult.Unavailable(GetText($"Cluster server '{target}' is unavailable.")),
                 default);
         }
 
@@ -179,7 +180,7 @@ public sealed class InMemoryClusterEndpoint :
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return new ClusterRequestResult<TResponse>(
-                new ClusterDeliveryResult(ClusterDeliveryStatus.TimedOut, "Cluster request timed out."),
+                new ClusterDeliveryResult(ClusterDeliveryStatus.TimedOut, GetText("Cluster request timed out.")),
                 default);
         }
     }

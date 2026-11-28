@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Bans;
@@ -70,7 +71,7 @@ public sealed class PersistentBanEnforcer : IDisposable
             {
                 try { await ScanOnceAsync(token).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                catch (Exception ex) { LogFailure("Unable to refresh shared persistent bans.", ex); }
+                catch (Exception ex) { LogFailure(GetText("Unable to refresh shared persistent bans."), ex); }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -111,7 +112,7 @@ public sealed class PersistentBanEnforcer : IDisposable
             if (result is not { } applied) continue; // Session/identity changed while this scan was queued.
             if (applied.IsSuccess) attempts[session] = (matched.Id, now);
             else if (applied.Status is not (PlayerOperationStatus.PlayerNotFound or PlayerOperationStatus.Cancelled))
-                LogFailure($"An active shared ban could not be enforced ({applied.ErrorCode ?? "unknown"}); will retry.");
+                LogFailure(GetText($"An active shared ban could not be enforced ({applied.ErrorCode ?? GetText("unknown")}); will retry."));
         }
     }
 
@@ -147,7 +148,7 @@ public sealed class PersistentBanEnforcer : IDisposable
             // matches here, where the account tenure cannot be checked at the actual mutation.
             if (!TryCurrent(observed, out PlayerSnapshot? current) || ban.Subject.Kind == GlobalBanSubjectKind.Account ||
                 !StillMatches(ban, current!, null)) return null;
-            return await playerOperations.KickAsync(current!, $"Banned: {ban.Reason}", token).AsTask().WaitAsync(token).ConfigureAwait(false);
+            return await playerOperations.KickAsync(current!, GetText($"Banned: {ban.Reason}"), token).AsTask().WaitAsync(token).ConfigureAwait(false);
         }
 
         if (!dispatcher.IsGameThreadKnown) return PlayerOperationResult.DispatcherUnavailable();
@@ -187,7 +188,7 @@ public sealed class PersistentBanEnforcer : IDisposable
         // The native player boundary completes synchronously when already on its authoritative game thread.
         // If a different adapter tries to defer the operation, cancel rather than holding an auth lock over I/O.
         using var guard = CancellationTokenSource.CreateLinkedTokenSource(token);
-        ValueTask<PlayerOperationResult> operation = playerOperations.KickAsync(current, $"Banned: {ban.Reason}", guard.Token);
+        ValueTask<PlayerOperationResult> operation = playerOperations.KickAsync(current, GetText($"Banned: {ban.Reason}"), guard.Token);
         if (operation.IsCompleted) return operation.GetAwaiter().GetResult();
         guard.Cancel();
         // Keep at most one deferred operation outstanding, even if an incompatible adapter ignores cancellation.

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.Terraria.Worlds;
 
 /// <summary>Installs a paged grid at construction, never replaces a live or already initialized world.</summary>
@@ -18,7 +19,7 @@ public sealed class NativeTileStorageScope : IDisposable
             // another owner, do not replace its collection or silently report success.
             var canonical = global::Terraria.Main.tile;
             if (created is null || !ReferenceEquals(created, canonical))
-                throw new InvalidOperationException("Paged tile storage could not be installed before native Main.tile initialization.");
+                throw new InvalidOperationException(GetText("Paged tile storage could not be installed before native Main.tile initialization."));
             return created;
         }
         finally { Dispose(); }
@@ -34,7 +35,7 @@ public sealed class NativeTileStorageScope : IDisposable
     private global::TerrariaRuntime.ICollection<global::Terraria.ITile> OnCreate(int width, int height, string source)
     {
         if (!string.Equals(source, CanonicalSource, StringComparison.Ordinal)) return null!;
-        if (created is not null) throw new InvalidOperationException("Native canonical tile collection was requested twice.");
+        if (created is not null) throw new InvalidOperationException(GetText("Native canonical tile collection was requested twice."));
         created = new PagedNativeTileCollection(width, height);
         return created;
     }

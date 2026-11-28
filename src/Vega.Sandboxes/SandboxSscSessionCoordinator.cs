@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Networking;
@@ -201,7 +202,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 catch (Exception ex)
                 {
                     session.Failed = true;
-                    logger.Log(OperationsLogLevel.Error, "sandboxes", "Character persistence failed; existing persisted state was preserved.", ex,
+                    logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText("Character persistence failed; existing persisted state was preserved."), ex,
                         correlationId: session.SessionId.ToString());
                 }
             }
@@ -255,7 +256,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 await FailAsync(
                     session,
                     "sandbox.transfer.account_restore_failed",
-                    "Transferred account identity could not be restored.",
+                    GetText("Transferred account identity could not be restored."),
                     cancellationToken).ConfigureAwait(false);
                 return;
             }
@@ -272,7 +273,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 await FailAsync(
                     session,
                     "sandbox.ssc.state_missing",
-                    "Sandbox character state is unavailable for this transfer.",
+                    GetText("Sandbox character state is unavailable for this transfer."),
                     cancellationToken).ConfigureAwait(false);
                 return;
             }
@@ -286,7 +287,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 await FailAsync(
                     session,
                     applied.ErrorCode ?? "sandbox.ssc.apply_failed",
-                    "Sandbox character state could not be applied.",
+                    GetText("Sandbox character state could not be applied."),
                     cancellationToken).ConfigureAwait(false);
                 return;
             }
@@ -300,7 +301,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         logger.Log(
             OperationsLogLevel.Information,
             "sandboxes",
-            $"Accepted transferred player slot {session.PlayerId.Slot} into world '{worldId}' with SSC mode {mode}.",
+            ServerText($"Accepted transferred player slot {session.PlayerId.Slot} into world '{worldId}' with SSC mode {mode}."),
             correlationId: session.SessionId.ToString());
     }
 
@@ -315,7 +316,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             if (!IsCurrent(session)) return;
             if (!initial.Succeeded || initial.Payload is null)
             {
-                await FailAsync(session, initial.ErrorCode ?? "ssc.initial_failed", "Unable to provision character.", cancellationToken).ConfigureAwait(false);
+                await FailAsync(session, initial.ErrorCode ?? "ssc.initial_failed", GetText("Unable to provision character."), cancellationToken).ConfigureAwait(false);
                 return;
             }
             var saved = persistence.Save(session.AccountId, worldId, SandboxSscMode.Inherit, initial.Payload, 0, timeProvider.GetUtcNow());
@@ -323,7 +324,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 ? persistence.Read(session.AccountId, worldId, SandboxSscMode.Inherit) : null;
             if (state is null)
             {
-                await FailAsync(session, saved.ErrorCode ?? "ssc.initial_save_failed", "Unable to provision character.", cancellationToken).ConfigureAwait(false);
+                await FailAsync(session, saved.ErrorCode ?? "ssc.initial_save_failed", GetText("Unable to provision character."), cancellationToken).ConfigureAwait(false);
                 return;
             }
         }
@@ -332,13 +333,13 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         if (!IsCurrent(session)) return;
         if (!applied.Succeeded)
         {
-            await FailAsync(session, applied.ErrorCode ?? "ssc.apply_failed", "Unable to restore character.", cancellationToken).ConfigureAwait(false);
+            await FailAsync(session, applied.ErrorCode ?? "ssc.apply_failed", GetText("Unable to restore character."), cancellationToken).ConfigureAwait(false);
             return;
         }
         session.Revision = state.Revision;
         session.LastCheckpoint = timeProvider.GetUtcNow();
         session.Initialized = true;
-        logger.Log(OperationsLogLevel.Information, "sandboxes", "Authenticated primary character restored.", correlationId: session.SessionId.ToString());
+        logger.Log(OperationsLogLevel.Information, "sandboxes", ServerText("Authenticated primary character restored."), correlationId: session.SessionId.ToString());
     }
 
     internal Func<bool>? AuthorizeCommand(CommandInvocation invocation, CommandDescriptor command, IReadOnlyList<string>? additional = null)
@@ -430,7 +431,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         catch (Exception ex)
         {
             if (persisted) session.Failed = true;
-            logger.Log(OperationsLogLevel.Error, "sandboxes", "Explicit SSC join import failed.", ex, correlationId: session.SessionId.ToString());
+            logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText("Explicit SSC join import failed."), ex, correlationId: session.SessionId.ToString());
             return SscManagementResult.Failure(persisted ? "ssc.import_saved_apply_failed" : "ssc.import_failed");
         }
         finally { session.Importing = false; session.OperationGate.Release(); }
@@ -511,7 +512,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     {
         var result = await SaveCurrentAsync(session, null, cancellationToken, checkpoint: true).ConfigureAwait(false);
         if (!result.Succeeded && result.ErrorCode is not ("ssc.operation_busy" or "ssc.authenticated_session_not_ready" or "sandbox.ssc.revision_conflict"))
-            logger.Log(OperationsLogLevel.Warning, "sandboxes", $"SSC checkpoint failed for slot {session.PlayerId.Slot}: {result.ErrorCode}.",
+            logger.Log(OperationsLogLevel.Warning, "sandboxes", ServerText($"SSC checkpoint failed for slot {session.PlayerId.Slot}: {result.ErrorCode}."),
                 correlationId: session.SessionId.ToString());
     }
 
@@ -531,7 +532,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Error, "sandboxes", "SSC character save failed.", ex, correlationId: session.SessionId.ToString());
+            logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText("SSC character save failed."), ex, correlationId: session.SessionId.ToString());
             return SscManagementResult.Failure("ssc.save_failed");
         }
         finally { session.OperationGate.Release(); }
@@ -561,7 +562,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         }, cancellationToken).ConfigureAwait(false);
         if (saved is null) return SscManagementResult.Failure("ssc.command_identity_changed");
         if (saved.Status == SandboxSscWriteStatus.Conflict)
-            await FailAsync(session, "sandbox.ssc.revision_conflict", "Sandbox character state changed concurrently; reconnect to avoid overwriting it.", cancellationToken).ConfigureAwait(false);
+            await FailAsync(session, "sandbox.ssc.revision_conflict", GetText("Sandbox character state changed concurrently; reconnect to avoid overwriting it."), cancellationToken).ConfigureAwait(false);
         return saved.IsSuccess && saved.State is not null ? SscManagementResult.Success : SscManagementResult.Failure(saved.ErrorCode ?? "ssc.save_failed");
     }
 
@@ -584,7 +585,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Warning, "sandboxes", "SSC native join snapshot unavailable.", ex, correlationId: sessionId.ToString());
+            logger.Log(OperationsLogLevel.Warning, "sandboxes", ServerText("SSC native join snapshot unavailable."), ex, correlationId: sessionId.ToString());
         }
     }
 
@@ -675,7 +676,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 logger.Log(
                     OperationsLogLevel.Error,
                     "sandboxes",
-                    $"SSC disconnect checkpoint conflicted for slot {session.PlayerId.Slot}; newer persisted state was preserved.",
+                    ServerText($"SSC disconnect checkpoint conflicted for slot {session.PlayerId.Slot}; newer persisted state was preserved."),
                     correlationId: session.SessionId.ToString());
             }
         }
@@ -684,7 +685,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             logger.Log(
                 OperationsLogLevel.Warning,
                 "sandboxes",
-                $"SSC disconnect checkpoint failed for slot {session.PlayerId.Slot}.",
+                ServerText($"SSC disconnect checkpoint failed for slot {session.PlayerId.Slot}."),
                 ex,
                 correlationId: session.SessionId.ToString());
         }
@@ -700,7 +701,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         logger.Log(
             OperationsLogLevel.Error,
             "sandboxes",
-            $"Sandbox session for slot {session.PlayerId.Slot} failed: {code}.",
+            ServerText($"Sandbox session for slot {session.PlayerId.Slot} failed: {code}."),
             correlationId: session.SessionId.ToString());
         // Primary persistence is a foundation, not full character authority. Never
         // kick a newly authenticated tenure for a stale persistence failure.

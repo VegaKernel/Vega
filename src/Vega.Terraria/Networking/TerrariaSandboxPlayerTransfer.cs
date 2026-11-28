@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Accounts;
 using Multiplicity.Packets;
 using Vega.Contracts.Networking;
@@ -109,7 +110,7 @@ public sealed class TerrariaSandboxPlayerTransfer(
             if (Interlocked.Exchange(ref claimed, 1) != 0) return;
             try { completion.TrySetResult(operation()); }
             catch (Exception ex) { completion.TrySetException(ex); }
-        })) throw new IOException("Game-thread transfer queue unavailable.");
+        })) throw new IOException(GetText("Game-thread transfer queue unavailable."));
         return await completion.Task.ConfigureAwait(false);
     }
 }
@@ -121,7 +122,7 @@ public static class DimensionsTransferPacket
         ArgumentNullException.ThrowIfNull(endpoint);
         if (string.IsNullOrWhiteSpace(endpoint.Host) || endpoint.Port is < 1 or > 65535)
         {
-            throw new ArgumentException("Dimensions transfer endpoint is invalid.", nameof(endpoint));
+            throw new ArgumentException(GetText("Dimensions transfer endpoint is invalid."), nameof(endpoint));
         }
 
         using (var stream = new MemoryStream())

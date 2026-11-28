@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Reflection;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -20,7 +21,7 @@ public sealed class WipeModule(
     public VegaModuleDescriptor Descriptor { get; } = new(
         "Vega.Modules.Wipe",
         typeof(WipeModule).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown",
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? GetText("unknown"),
         ["Vega.Contracts"]);
 
     public void Start()
@@ -75,7 +76,7 @@ public sealed class WipeModule(
         if (result.Succeeded)
         {
             await server.ShutdownAsync(
-                $"World reset {selected.Plan.OperationId} prepared; restart applies replacement.",
+                GetText($"World reset {selected.Plan.OperationId} prepared; restart applies replacement."),
                 cancellationToken).ConfigureAwait(false);
         }
 
@@ -128,7 +129,7 @@ public sealed class WipeCommand(WipeModule module) : ICommandHandler
                 ? Failure("world-reset.no-active-path", "World reset requires an explicit -world/config worldPath.")
                 : CommandExecutionResult.WithMessages(
                     MessageDescriptor.Warning("command.wipe.prepared").WithDefaultText(
-                        $"Destructive reset prepared for two minutes. Run 'wipe confirm {token}'. The server will save and shut down; replacement applies atomically on restart."));
+                        GetText($"Destructive reset prepared for two minutes. Run 'wipe confirm {token}'. The server will save and shut down; replacement applies atomically on restart.")));
         }
 
         if (invocation.Arguments.Count == 2 &&
@@ -143,22 +144,22 @@ public sealed class WipeCommand(WipeModule module) : ICommandHandler
                     ? CommandExecutionResult.WithMessages(
                         MessageDescriptor.Warning("command.wipe.committed").WithDefaultText(
                             "Replacement staged. Server shutdown requested; the next start applies it atomically."))
-                    : Failure(result.ErrorCode ?? "world-reset.failed", result.Status.Detail ?? "World reset failed.");
+                    : Failure(result.ErrorCode ?? "world-reset.failed", result.Status.Detail ?? GetText("World reset failed."));
         }
 
         if (invocation.Arguments.Count == 1 &&
             string.Equals(invocation.Arguments[0], "cancel", StringComparison.OrdinalIgnoreCase))
         {
             return module.Cancel()
-                ? Info("World reset cancelled.")
-                : Info("No world reset is pending.");
+                ? Info(GetText("World reset cancelled."))
+                : Info(GetText("No world reset is pending."));
         }
 
         if (invocation.Arguments.Count == 1 &&
             string.Equals(invocation.Arguments[0], "status", StringComparison.OrdinalIgnoreCase))
         {
             WorldResetStatus status = module.Status;
-            return Info($"World reset: {status.State}; operation={status.OperationId}; {status.Detail}");
+            return Info(GetText($"World reset: {status.State}; operation={status.OperationId}; {status.Detail}"));
         }
 
         return Failure(

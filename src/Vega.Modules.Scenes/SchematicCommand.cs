@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using TerraRuntime.Schematics;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -31,11 +32,11 @@ public sealed class SchematicCommand(SchematicSnapshotService snapshots) : IComm
         if (args.Count < 2 || SchematicOperations.ResolveFile(args[1]) is not { } path) return Failure(Descriptor.Syntax);
         if (args[0].Equals("place", StringComparison.OrdinalIgnoreCase))
         {
-            if (!invocation.Principal.IsServer) return Failure("Native placement is restricted to the isolated sandbox console.");
+            if (!invocation.Principal.IsServer) return Failure(GetText("Native placement is restricted to the isolated sandbox console."));
             if (args.Count != 4 || !int.TryParse(args[2], out int placementX) || !int.TryParse(args[3], out int placementY)) return Failure(Descriptor.Syntax);
             var result = await snapshots.PlaceFileAsync(path, placementX, placementY, cancellationToken).ConfigureAwait(false);
             return result.Status == Vega.Contracts.Worlds.WorldSchematicPlacementStatus.Applied
-                ? Info($"Schematic placed with {result.NpcsPlaced} NPCs.") : Failure(result.Error ?? result.Status.ToString());
+                ? Info(GetText($"Schematic placed with {result.NpcsPlaced} NPCs.")) : Failure(result.Error ?? result.Status.ToString());
         }
         bool inspect = args.Count == 2 && args[0].Equals("inspect", StringComparison.OrdinalIgnoreCase);
         SchematicBounds bounds = default;
@@ -46,7 +47,7 @@ public sealed class SchematicCommand(SchematicSnapshotService snapshots) : IComm
                 !int.TryParse(args[4], out int w) || !int.TryParse(args[5], out int h)) return Failure(Descriptor.Syntax);
             bounds = new(x, y, w, h);
         }
-        if (!SchematicOperations.Gate.Wait(0)) return Failure("Another schematic operation is in progress.");
+        if (!SchematicOperations.Gate.Wait(0)) return Failure(GetText("Another schematic operation is in progress."));
         try
         {
             SchematicDocument document;
@@ -54,9 +55,9 @@ public sealed class SchematicCommand(SchematicSnapshotService snapshots) : IComm
             else
             {
                 bounds.Validate();
-                if (File.Exists(path)) return Failure("Schematic already exists; choose a new filename.");
+                if (File.Exists(path)) return Failure(GetText("Schematic already exists; choose a new filename."));
                 if (await snapshots.CaptureDocumentAsync(bounds, cancellationToken).ConfigureAwait(false) is not { } captured)
-                    return Failure("Game thread is unavailable.");
+                    return Failure(GetText("Game thread is unavailable."));
                 document = captured;
                 await Task.Run(() =>
                 {
@@ -72,13 +73,13 @@ public sealed class SchematicCommand(SchematicSnapshotService snapshots) : IComm
             }
             return Info($"{Path.GetFileName(path)}: {document.Width}x{document.Height}, content={document.ContentVersion}, " +
                 $"chests={document.Chests.Length}, signs={document.Signs.Length}, entities={document.TileEntities.Length}, " +
-                $"NPCs={document.Npcs.Length}, world items={document.WorldItems.Length}, markers={document.Markers.Length}.");
+                GetText($"NPCs={document.Npcs.Length}, world items={document.WorldItems.Length}, markers={document.Markers.Length}."));
         }
         catch (SchematicFormatException ex) { return Failure(ex.Message); }
         catch (IOException ex) { return Failure(ex.Message); }
-        catch (UnauthorizedAccessException) { return Failure("Schematic file is inaccessible."); }
+        catch (UnauthorizedAccessException) { return Failure(GetText("Schematic file is inaccessible.")); }
         catch (ArgumentException ex) { return Failure(ex.Message); }
-        catch (OverflowException) { return Failure("Schematic dimensions exceed the supported range."); }
+        catch (OverflowException) { return Failure(GetText("Schematic dimensions exceed the supported range.")); }
         finally { SchematicOperations.Gate.Release(); }
     }
 

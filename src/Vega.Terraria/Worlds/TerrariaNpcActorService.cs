@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using Terraria.DataStructures;
@@ -187,7 +188,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         {
             actor.AiVisits = 0;
             if (events.HasSubscribers<NpcActorThinkEvent>())
-                PublishSafe(new NpcActorThinkEvent(actor.Id, Snapshot(actor), actor.Intent.Kind), "Actor behavior observer failed.");
+                PublishSafe(new NpcActorThinkEvent(actor.Id, Snapshot(actor), actor.Intent.Kind), GetText("Actor behavior observer failed."));
             if (!IsCurrent(actor)) { args.ContinueExecution = false; return; }
         }
         if (actor.Intent.Kind == NpcActorIntentKind.Vanilla) return;
@@ -254,7 +255,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
                 }
             });
         }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "npc-actors", "NPC interaction observation failed.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "npc-actors", ServerText("NPC interaction observation failed."), ex); }
     }
 
     private NpcShopPresentationStatus PresentShop(Actor actor, PlayerSnapshot expected)
@@ -279,7 +280,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Warning, "npc-actors", "Shop presentation could not be sent.", ex);
+            logger.Log(OperationsLogLevel.Warning, "npc-actors", ServerText("Shop presentation could not be sent."), ex);
             return NpcShopPresentationStatus.Unavailable;
         }
     }
@@ -317,7 +318,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         if (!TryConversation(actor, expected, out _)) return new(NpcDialogueStatus.NotInteracting);
         var result = actor.Interactions.Choose(expected, viewRevision, choiceId, out var selection);
         if (selection is { } selected)
-            PublishSafe(new NpcActorDialogueChoiceEvent(actor.Id, expected, selected.NodeId, selected.Choice.Id, selected.Choice.NextNode), "Actor dialogue observer failed.");
+            PublishSafe(new NpcActorDialogueChoiceEvent(actor.Id, expected, selected.NodeId, selected.Choice.Id, selected.Choice.NextNode), GetText("Actor dialogue observer failed."));
         return result;
     }
 
@@ -328,7 +329,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         if (!TryConversation(actor, expected, out _)) return new(NpcQuestStatus.NotInteracting, state.QuestRevision);
         var result = state.Accept(expected, questId, revision);
         if (result.Status == NpcQuestStatus.Applied)
-            PublishSafe(new NpcActorQuestEvent(actor.Id, expected, questId, NpcQuestState.Accepted), "Actor quest observer failed.");
+            PublishSafe(new NpcActorQuestEvent(actor.Id, expected, questId, NpcQuestState.Accepted), GetText("Actor quest observer failed."));
         return result;
     }
 
@@ -351,7 +352,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         if (status != NpcShopPurchaseStatus.Committed)
             return new(NpcQuestStatus.InventoryRejected, state.QuestRevision, new(quest, previous), status);
         var result = new NpcQuestResult(NpcQuestStatus.Applied, state.QuestRevision, new(quest, NpcQuestState.Completed));
-        PublishSafe(new NpcActorQuestEvent(actor.Id, expected, questId, NpcQuestState.Completed), "Actor quest observer failed.");
+        PublishSafe(new NpcActorQuestEvent(actor.Id, expected, questId, NpcQuestState.Completed), GetText("Actor quest observer failed."));
         return result;
     }
 
@@ -371,7 +372,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         if (status != NpcShopPurchaseStatus.Committed) return Failure(status);
         var committed = new NpcShopPurchaseResult(status, actor.ShopRevision, offer.CoinPrice ?? 0, offer.ItemType, offer.Stack)
             { ItemPaid = offer.ItemPrice };
-        PublishSafe(new NpcActorPurchasedEvent(actor.Id, expected, offer.Id, committed), "Committed shop purchase observer failed.");
+        PublishSafe(new NpcActorPurchasedEvent(actor.Id, expected, offer.Id, committed), GetText("Committed shop purchase observer failed."));
         return committed;
     }
 
@@ -431,7 +432,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
                     global::Terraria.NetMessage.SendData(MessageID.SyncEquipment, -1, expected.Id.Slot, null, expected.Id.Slot, slot, item.prefix);
                 }
             }
-            catch (Exception ex) { LogSafe("Committed shop inventory sync failed.", ex); }
+            catch (Exception ex) { LogSafe(GetText("Committed shop inventory sync failed."), ex); }
         }
         return NpcShopPurchaseStatus.Committed;
     }
@@ -469,7 +470,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
             if (name && npc.townNPC) global::Terraria.NetMessage.SendData((int)PacketTypes.UpdateNPCName, -1, -1,
                 NetworkText.FromLiteral(npc.GivenName), slot);
         }
-        catch (Exception ex) { LogSafe("Native actor synchronization failed.", ex); }
+        catch (Exception ex) { LogSafe(GetText("Native actor synchronization failed."), ex); }
     }
 
     private void LogSafe(string message, Exception error)

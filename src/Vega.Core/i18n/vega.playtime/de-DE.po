@@ -1,0 +1,19 @@
+msgid ""
+msgstr ""
+"Language: de-DE\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "playtime.current"
+msgstr "Aktuelle authentifizierte Weltsitzung: {0}"
+
+msgid "playtime.not-authenticated-in-world"
+msgstr "Betreten Sie die Welt und melden Sie sich an, um die Spielzeit anzuzeigen."
+
+msgid "playtime.session-unavailable"
+msgstr "Die aktuelle Spielsitzung ist nicht verfügbar."
+
+msgid "playtime.total"
+msgstr "Gesparte Zeit über Welten hinweg: {0} ({1}-Sitzungen; enthält den neuesten gespeicherten Checkpoint dieser Sitzung)"
+
+msgid "playtime.world"
+msgstr "Gesparte Zeit in dieser Welt: {0} ({1}-Sitzungen)"

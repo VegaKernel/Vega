@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
@@ -27,13 +28,13 @@ public sealed partial class SceneRuntime : IVirtualChestTransferAuthority
                 ReferenceEquals(frames, Array.Empty<SceneVirtualItemFrameDefinition>()) && ReferenceEquals(displays, Array.Empty<SceneVirtualDisplayDefinition>())
                 ? definition : definition with { VirtualChests = Array.Empty<SceneVirtualChestDefinition>(), VirtualSigns = Array.Empty<SceneVirtualSignDefinition>(), VirtualItemFrames = Array.Empty<SceneVirtualItemFrameDefinition>(), VirtualDisplays = Array.Empty<SceneVirtualDisplayDefinition>() };
         if ((long)chests.Count + signs.Count + frames.Count + displays.Count > MaximumVirtualObjectsPerOverlay)
-            throw new ArgumentException("Too many virtual objects or invalid provider bounds.", nameof(definition));
+            throw new ArgumentException(GetText("Too many virtual objects or invalid provider bounds."), nameof(definition));
         var frozenChests = chests.ToArray();
         var frozenSigns = signs.ToArray();
         var frozenFrames = frames.ToArray();
         var frozenDisplays = displays.ToArray();
         if ((long)frozenChests.Length + frozenSigns.Length + frozenFrames.Length + frozenDisplays.Length > MaximumVirtualObjectsPerOverlay)
-            throw new ArgumentException("Too many virtual objects in one provider.", nameof(definition));
+            throw new ArgumentException(GetText("Too many virtual objects in one provider."), nameof(definition));
         var chestIds = new HashSet<VirtualChestId>();
         var signIds = new HashSet<VirtualSignId>();
         HashSet<VirtualItemFrameId>? frameIds = null;
@@ -41,27 +42,27 @@ public sealed partial class SceneRuntime : IVirtualChestTransferAuthority
         var occupied = new HashSet<(int X, int Y)>();
         foreach (var chest in frozenChests)
         {
-            if (chest is null || !chestIds.Add(chest.Id)) throw new ArgumentException("Virtual chest identity must be unique.", nameof(definition));
+            if (chest is null || !chestIds.Add(chest.Id)) throw new ArgumentException(GetText("Virtual chest identity must be unique."), nameof(definition));
             ValidateFootprint(definition.Bounds, chest.LocalX, chest.LocalY, occupied);
         }
         foreach (var sign in frozenSigns)
         {
-            if (sign is null || !signIds.Add(sign.Id)) throw new ArgumentException("Virtual sign identity must be unique.", nameof(definition));
+            if (sign is null || !signIds.Add(sign.Id)) throw new ArgumentException(GetText("Virtual sign identity must be unique."), nameof(definition));
             ValidateFootprint(definition.Bounds, sign.LocalX, sign.LocalY, occupied);
         }
         foreach (var frame in frozenFrames)
         {
-            if (frame is null || !(frameIds ??= []).Add(frame.Id)) throw new ArgumentException("Virtual item frame identity must be unique.", nameof(definition));
+            if (frame is null || !(frameIds ??= []).Add(frame.Id)) throw new ArgumentException(GetText("Virtual item frame identity must be unique."), nameof(definition));
             ValidateFootprint(definition.Bounds, frame.LocalX, frame.LocalY, occupied);
             if (!ValidItemFrameTiles(definition.Tiles, frame.LocalX, frame.LocalY))
-                throw new ArgumentException("Virtual item frames require a complete native item-frame tile footprint.", nameof(definition));
+                throw new ArgumentException(GetText("Virtual item frames require a complete native item-frame tile footprint."), nameof(definition));
         }
         foreach (var display in frozenDisplays)
         {
-            if (display is null || !(displayIds ??= []).Add(display.Id)) throw new ArgumentException("Virtual display identity must be unique.", nameof(definition));
+            if (display is null || !(displayIds ??= []).Add(display.Id)) throw new ArgumentException(GetText("Virtual display identity must be unique."), nameof(definition));
             ValidateFootprint(definition.Bounds, display.LocalX, display.LocalY, occupied, display.Width, display.Height);
             if (!ValidDisplayTiles(definition.Tiles, display.LocalX, display.LocalY, display.TileType, display.Width, display.Height))
-                throw new ArgumentException("Virtual displays require a complete native furniture footprint.", nameof(definition));
+                throw new ArgumentException(GetText("Virtual displays require a complete native furniture footprint."), nameof(definition));
         }
         return definition with
         {
@@ -75,10 +76,10 @@ public sealed partial class SceneRuntime : IVirtualChestTransferAuthority
     private static void ValidateFootprint(SceneBounds bounds, int localX, int localY, HashSet<(int X, int Y)> occupied, int width = 2, int height = 2)
     {
         if (localX > bounds.Width - width || localY > bounds.Height - height)
-            throw new ArgumentException("Virtual object footprint must fit inside its provider.");
+            throw new ArgumentException(GetText("Virtual object footprint must fit inside its provider."));
         for (int x = localX; x < localX + width; x++)
         for (int y = localY; y < localY + height; y++)
-            if (!occupied.Add((x, y))) throw new ArgumentException("Virtual object footprints cannot overlap.");
+            if (!occupied.Add((x, y))) throw new ArgumentException(GetText("Virtual object footprints cannot overlap."));
     }
 
     private static bool SameVisualProvider(SceneOverlayDefinition a, SceneOverlayDefinition b) =>

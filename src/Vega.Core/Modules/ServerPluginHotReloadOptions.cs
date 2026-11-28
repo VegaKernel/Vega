@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Operations;
 
@@ -55,7 +56,7 @@ public static class ServerPluginHotReloadOptionsStore
             logger.Log(
                 OperationsLogLevel.Warning,
                 "plugin-loader",
-                $"Plugin hot-reload configuration '{Path.GetFullPath(path)}' is invalid; hot reload remains disabled.",
+                ServerText($"Plugin hot-reload configuration '{Path.GetFullPath(path)}' is invalid; hot reload remains disabled."),
                 ex);
             return ServerPluginHotReloadOptions.Default;
         }

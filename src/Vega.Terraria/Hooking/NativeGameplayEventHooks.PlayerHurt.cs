@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Microsoft.Xna.Framework;
 using Terraria.DataStructures;
 using Vega.Contracts.Operations;
@@ -33,7 +34,7 @@ internal sealed partial class NativeGameplayEventHooks
         catch (Exception ex)
         {
             DetachPlayerHurtHooks();
-            logger.Log(OperationsLogLevel.Warning, "world-events", "Native player hurt observation is unavailable; native combat remains unchanged.", ex);
+            logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Native player hurt observation is unavailable; native combat remains unchanged."), ex);
         }
     }
 
@@ -48,7 +49,7 @@ internal sealed partial class NativeGameplayEventHooks
     private void RemoveNativeHook(Action remove, ref bool installed)
     {
         try { remove(); installed = false; }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Unable to detach native gameplay hook.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Unable to detach native gameplay hook."), ex); }
     }
 
     private bool IsHurtObserved() => Volatile.Read(ref attached) && Observed<PlayerHurtCompletedEvent>();
@@ -67,7 +68,7 @@ internal sealed partial class NativeGameplayEventHooks
         {
             hurtOrigin = default;
             try { hurtOrigin = new(ExactPlayer(player), null); }
-            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Native melee context unavailable.", ex); }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Native melee context unavailable."), ex); }
             orig(player, item, hitbox, damage, knockback);
         }
         finally { hurtOrigin = prior; }
@@ -88,7 +89,7 @@ internal sealed partial class NativeGameplayEventHooks
                     ReferenceEquals(global::Terraria.Main.projectile[slot], projectile)
                     ? new(null, Snapshot(projectile)) : default;
             }
-            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Native projectile context unavailable.", ex); }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Native projectile context unavailable."), ex); }
             orig(projectile, hitbox, knockback);
         }
         finally { hurtOrigin = prior; }
@@ -102,7 +103,7 @@ internal sealed partial class NativeGameplayEventHooks
         if (!observeHurt && !observeMiss) return orig(victim, reason, damage, direction, pvp, quiet, critical, cooldown, dodgeable);
         PlayerSnapshot? before = null;
         try { before = ExactPlayer(victim); }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Native hurt victim unavailable.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Native hurt victim unavailable."), ex); }
         HurtOrigin origin = hurtOrigin;
         int life = victim.statLife;
         double result = orig(victim, reason, damage, direction, pvp, quiet, critical, cooldown, dodgeable);
@@ -141,7 +142,7 @@ internal sealed partial class NativeGameplayEventHooks
             }
             finally { hurtOrigin = prior; }
         }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", "Native player hurt observation failed.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", ServerText("Native player hurt observation failed."), ex); }
         return result;
     }
 }

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Terraria.DataStructures;
 using Terraria.GameContent.Tile_Entities;
 using Terraria.ID;
@@ -73,16 +74,16 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
             writer.Write(entity!.type);
             entity.WriteExtraData(writer, false);
         }
-        if (stream.Length > MaxPayloadLength * 3 / 4) throw new InvalidDataException("World object exceeds journal capacity.");
+        if (stream.Length > MaxPayloadLength * 3 / 4) throw new InvalidDataException(GetText("World object exceeds journal capacity."));
         return Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
     internal static TerrariaObjectRegistration Decode(string encoded, SceneBounds bounds, ushort tileType, TerrariaObjectRegistration? previous)
     {
-        if (encoded.Length > MaxPayloadLength) throw new InvalidDataException("World object exceeds journal capacity.");
+        if (encoded.Length > MaxPayloadLength) throw new InvalidDataException(GetText("World object exceeds journal capacity."));
         using var stream = new MemoryStream(Convert.FromBase64String(encoded));
         using var reader = new BinaryReader(stream);
-        if (reader.ReadByte() != 1 || reader.ReadInt32() != Main.curRelease) throw new InvalidDataException("Object format or Terraria version differs.");
+        if (reader.ReadByte() != 1 || reader.ReadInt32() != Main.curRelease) throw new InvalidDataException(GetText("Object format or Terraria version differs."));
         TerrariaObjectRegistration result;
         switch (reader.ReadByte())
         {
@@ -91,19 +92,19 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
                 string name = reader.ReadString();
                 int capacity = reader.ReadInt32();
                 if (chestSlot < 0 || capacity < Chest.DefaultMaxItems || capacity > Chest.AbsoluteMaxItemsWeCanEverReachInAChestForNow ||
-                    name.Length > Chest.MaxNameLength) throw new InvalidDataException("Invalid chest registration.");
+                    name.Length > Chest.MaxNameLength) throw new InvalidDataException(GetText("Invalid chest registration."));
                 var chest = new Chest(chestSlot, bounds.X, bounds.Y, false, capacity) { name = name };
                 for (int i = 0; i < capacity; i++)
                 {
                     int type = reader.ReadInt32();
                     var item = chest.item[i] = new Item();
                     if (type == 0) continue;
-                    if (type < 0 || type >= ItemID.Count) throw new InvalidDataException("Invalid chest item type.");
+                    if (type < 0 || type >= ItemID.Count) throw new InvalidDataException(GetText("Invalid chest item type."));
                     item.SetDefaults(type);
                     int stack = reader.ReadInt32();
                     byte prefix = reader.ReadByte();
                     if (stack <= 0 || stack > item.maxStack || prefix >= PrefixID.Count || (prefix != 0 && !item.Prefix(prefix)))
-                        throw new InvalidDataException("Invalid chest item.");
+                        throw new InvalidDataException(GetText("Invalid chest item."));
                     item.stack = stack;
                     item.favorited = reader.ReadBoolean();
                 }
@@ -111,7 +112,7 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
                 break;
             case 2 when Main.tileSign[tileType]:
                 int signSlot = previous?.HasSign == true ? previous.Slot : Array.FindIndex(Main.sign, s => s is null);
-                if (signSlot < 0) throw new InvalidDataException("No available sign slot.");
+                if (signSlot < 0) throw new InvalidDataException(GetText("No available sign slot."));
                 result = new(signSlot, sign: new Sign { x = bounds.X, y = bounds.Y, text = reader.ReadString() });
                 break;
             case 3:
@@ -127,19 +128,19 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
                     (TileID.CritterAnchor, TECritterAnchor) => true,
                     _ => false
                 };
-                if (!matches) throw new InvalidDataException("Tile entity type and footprint disagree.");
+                if (!matches) throw new InvalidDataException(GetText("Tile entity type and footprint disagree."));
                 te.type = entityType;
                 te.Position = new(bounds.X, bounds.Y);
                 te.ReadExtraData(reader, Main.curRelease, false);
                 if (te is TETrainingDummy { npc: >= 0 } ||
                     te is TELeashedEntityAnchorWithItem anchor && (anchor.itemType < 0 || anchor.itemType >= ItemID.Count ||
                         anchor.itemType != 0 && !anchor.FitsItem(anchor.itemType)))
-                    throw new InvalidDataException("Invalid or transient entity binding.");
+                    throw new InvalidDataException(GetText("Invalid or transient entity binding."));
                 result = new(-1, entity: te);
                 break;
-            default: throw new InvalidDataException("Registration kind and tile type differ.");
+            default: throw new InvalidDataException(GetText("Registration kind and tile type differ."));
         }
-        if (stream.Position != stream.Length || result.Encode() != encoded) throw new InvalidDataException("Invalid object data.");
+        if (stream.Position != stream.Length || result.Encode() != encoded) throw new InvalidDataException(GetText("Invalid object data."));
         return result;
     }
 
@@ -173,12 +174,12 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
         else
         {
             var te = entity!;
-            if (!te.IsTileValidForEntity(te.Position.X, te.Position.Y)) throw new InvalidDataException("Invalid tile entity anchor.");
+            if (!te.IsTileValidForEntity(te.Position.X, te.Position.Y)) throw new InvalidDataException(GetText("Invalid tile entity anchor."));
             if (!restoreOriginal)
             {
                 if (te is TETeleportationPylon pylon && pylon.TryGetPylonType(out var type) &&
                     TileEntity.ByPosition.Values.OfType<TETeleportationPylon>().Any(p => p.TryGetPylonType(out var other) && other == type))
-                    throw new InvalidDataException("A pylon of this type already exists.");
+                    throw new InvalidDataException(GetText("A pylon of this type already exists."));
                 te.ID = TileEntity.AssignNewID();
             }
             TileEntity.Add(te);

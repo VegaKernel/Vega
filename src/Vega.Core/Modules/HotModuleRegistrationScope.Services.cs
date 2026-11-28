@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Vega.Contracts.Modules;
@@ -17,7 +18,7 @@ internal sealed partial class HotModuleRegistrationScope
 
     private sealed class PluginData(HotModuleRegistrationScope owner, string pluginName, IPluginDocumentStore? store) : IPluginData
     {
-        private IPluginDocumentStore Store => store ?? throw new NotSupportedException("Plugin database storage is unavailable in this host.");
+        private IPluginDocumentStore Store => store ?? throw new NotSupportedException(GetText("Plugin database storage is unavailable in this host."));
         public ValueTask<PluginDocument?> ReadAsync(string collection, string key, CancellationToken cancellationToken)
         {
             CheckCollection(collection);
@@ -44,7 +45,7 @@ internal sealed partial class HotModuleRegistrationScope
         private static void CheckCollection(string collection)
         {
             if (string.Equals(collection, ItemInstanceCollection, StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("This collection is reserved for typed custom item ownership.", nameof(collection));
+                throw new ArgumentException(GetText("This collection is reserved for typed custom item ownership."), nameof(collection));
         }
     }
 
@@ -78,7 +79,7 @@ internal sealed partial class HotModuleRegistrationScope
                         {
                             TResponse response = await handler(request!, ct).ConfigureAwait(false);
                             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(response, responseType);
-                            if (bytes.Length > MaximumPayload) throw new InvalidOperationException("Plugin service response exceeds 64 KiB.");
+                            if (bytes.Length > MaximumPayload) throw new InvalidOperationException(GetText("Plugin service response exceeds 64 KiB."));
                             return bytes;
                         }, token).ConfigureAwait(false);
                         return result.Accepted ? new(PluginServiceStatus.Success, result.Value) : new(PluginServiceStatus.Failed);
@@ -98,7 +99,7 @@ internal sealed partial class HotModuleRegistrationScope
             return owner.RunScopedAsync(async token =>
             {
                 byte[] payload = JsonSerializer.SerializeToUtf8Bytes(request, requestType);
-                if (payload.Length > MaximumPayload) throw new ArgumentException("Plugin service request exceeds 64 KiB.", nameof(request));
+                if (payload.Length > MaximumPayload) throw new ArgumentException(GetText("Plugin service request exceeds 64 KiB."), nameof(request));
                 PluginServiceRegistry.Response response = await registry.InvokeAsync(address, payload, token).ConfigureAwait(false);
                 if (response.Status != PluginServiceStatus.Success || response.Payload is null) return new PluginServiceResult<TResponse>(response.Status, default);
                 try { return new(PluginServiceStatus.Success, JsonSerializer.Deserialize(response.Payload, responseType)); }

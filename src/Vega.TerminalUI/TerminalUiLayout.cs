@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Operations;
 
@@ -17,6 +18,8 @@ public sealed record TerminalUiLayoutOptions(
     int HistorySamples,
     IReadOnlyDictionary<string, TerminalUiPanelLayout> Windows)
 {
+    public string? Language { get; init; }
+
     public const string Overview = "overview";
     public const string Performance = "performance";
     public const string Memory = "memory";
@@ -82,7 +85,7 @@ public sealed record TerminalUiLayoutOptions(
                 source.HeightRows is { } h ? Math.Max(1, h) : null);
         }
 
-        return new TerminalUiLayoutOptions(refresh, history, windows);
+        return new TerminalUiLayoutOptions(refresh, history, windows) { Language = TerminalUiLanguages.Normalize(candidate?.Language) };
     }
 
     private static TerminalUiPanelLayout? Find(
@@ -133,7 +136,7 @@ public sealed class TerminalUiLayoutStore(string path, IOperationsLogger logger)
             logger.Log(
                 OperationsLogLevel.Warning,
                 "terminal-ui",
-                $"Terminal UI layout '{Path}' is invalid; using the default layout.",
+                ServerText($"Terminal UI layout '{Path}' is invalid; using the default layout."),
                 ex);
             return TerminalUiLayoutOptions.Default;
         }
@@ -147,7 +150,7 @@ public sealed class TerminalUiLayoutStore(string path, IOperationsLogger logger)
         {
             if (loaded && (File.Exists(Path) ? File.ReadAllText(Path) : null) != loadedText)
             {
-                logger.Log(OperationsLogLevel.Warning, "terminal-ui", "Layout changed on disk; keeping the edited configuration.");
+                logger.Log(OperationsLogLevel.Warning, "terminal-ui", ServerText("Layout changed on disk; keeping the edited configuration."));
                 return false;
             }
             if (!string.IsNullOrEmpty(directory))
@@ -167,7 +170,7 @@ public sealed class TerminalUiLayoutStore(string path, IOperationsLogger logger)
             logger.Log(
                 OperationsLogLevel.Warning,
                 "terminal-ui",
-                $"Terminal UI layout '{Path}' could not be saved.",
+                ServerText($"Terminal UI layout '{Path}' could not be saved."),
                 ex);
             return false;
         }

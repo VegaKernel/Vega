@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
@@ -14,7 +15,7 @@ internal sealed partial class HotModuleRegistrationScope
         public void AllowInbound(Func<InboundPacketRate, bool> allow)
         {
             ArgumentNullException.ThrowIfNull(allow);
-            if (rates is null || events is null) throw new NotSupportedException("Inbound packet accounting is unavailable in this host.");
+            if (rates is null || events is null) throw new NotSupportedException(GetText("Inbound packet accounting is unavailable in this host."));
             owner.RegisterOwned(() => events.SubscribePolicy<InboundPacketRate>(packet =>
                 owner.lifetime.IsCancellationRequested || owner.executionGuard.Allows("network.packet.inbound", allow, packet)));
         }

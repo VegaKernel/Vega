@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using TerrariaRuntime;
@@ -93,13 +94,13 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
         var captured = Volatile.Read(ref gameThreadId);
         if (captured == 0)
         {
-            throw new InvalidOperationException("The Terraria game thread has not been identified yet.");
+            throw new InvalidOperationException(GetText("The Terraria game thread has not been identified yet."));
         }
 
         if (captured != Environment.CurrentManagedThreadId)
         {
             throw new InvalidOperationException(
-                $"Terraria state must be accessed on game thread {captured}; current thread is {Environment.CurrentManagedThreadId}.");
+                GetText($"Terraria state must be accessed on game thread {captured}; current thread is {Environment.CurrentManagedThreadId}."));
         }
     }
 
@@ -129,7 +130,7 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
         if ((dropped & 0xFF) == 1)
         {
             Console.Error.WriteLine(
-                $"Vega game-thread queue is full. dropped={dropped}, capacity={queueCapacity}.");
+                ServerText($"Vega game-thread queue is full. dropped={dropped}, capacity={queueCapacity}."));
         }
 
         return false;
@@ -184,7 +185,7 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
         if (Interlocked.Exchange(ref threadMismatchReported, 1) == 0)
         {
             Console.Error.WriteLine(
-                $"Vega ignored a Terraria update on unexpected thread {current}; game thread is {captured}.");
+                ServerText($"Vega ignored a Terraria update on unexpected thread {current}; game thread is {captured}."));
         }
 
         return false;
@@ -215,7 +216,7 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"Vega game-thread work '{item.Name}' failed: {ex}");
+                Console.Error.WriteLine(ServerText($"Vega game-thread work '{item.Name}' failed: {ex}"));
             }
 
             processed++;

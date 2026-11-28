@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -33,7 +34,7 @@ public sealed class FileNpcAccountStore(string directory) : INpcQuestProgressSto
             if (previous.State == NpcQuestState.CompletionPending) return (new NpcQuestProgressUpdate(NpcQuestStatus.RecoveryRequired, previous), false);
             if (previous.State == NpcQuestState.Accepted) return (new NpcQuestProgressUpdate(NpcQuestStatus.AlreadyAccepted, previous), false);
             if (previous.State == NpcQuestState.Completed && !repeatable) return (new NpcQuestProgressUpdate(NpcQuestStatus.AlreadyCompleted, previous), false);
-            if (!state.Quests.ContainsKey(questId) && state.Quests.Count >= MaximumQuests) throw new InvalidDataException("Quest ledger capacity reached.");
+            if (!state.Quests.ContainsKey(questId) && state.Quests.Count >= MaximumQuests) throw new InvalidDataException(GetText("Quest ledger capacity reached."));
             var next = new NpcQuestProgress(NpcQuestState.Accepted);
             state.Quests[questId] = next;
             return (new NpcQuestProgressUpdate(NpcQuestStatus.Applied, next), true);
@@ -135,7 +136,7 @@ public sealed class FileNpcAccountStore(string directory) : INpcQuestProgressSto
             if (!committed)
             {
                 long available = state.Balances.GetValueOrDefault(previous.CurrencyId);
-                if (previous.Amount > NpcEconomyPrice.MaximumBalance - available) throw new InvalidDataException("Wallet refund exceeds its recorded capacity.");
+                if (previous.Amount > NpcEconomyPrice.MaximumBalance - available) throw new InvalidDataException(GetText("Wallet refund exceeds its recorded capacity."));
                 state.Balances[previous.CurrencyId] = available + previous.Amount;
             }
             state.Operations[operationId] = previous with { State = next };
@@ -154,12 +155,12 @@ public sealed class FileNpcAccountStore(string directory) : INpcQuestProgressSto
         var pending = Pending(state);
         return new(pending is null ? NpcEconomyStatus.Applied : NpcEconomyStatus.RecoveryRequired, state.Balances.GetValueOrDefault(currencyId), pending);
     }
-    private static void ValidateName(string name) { if (!NpcAccountScope.IsValidName(name)) throw new ArgumentException("Invalid stable NPC account key."); }
-    private static void ValidateOperation(Guid operationId) { if (operationId == Guid.Empty) throw new ArgumentException("Operation ID must be non-empty."); }
+    private static void ValidateName(string name) { if (!NpcAccountScope.IsValidName(name)) throw new ArgumentException(GetText("Invalid stable NPC account key.")); }
+    private static void ValidateOperation(Guid operationId) { if (operationId == Guid.Empty) throw new ArgumentException(GetText("Operation ID must be non-empty.")); }
 
     private ValueTask<T> Access<T>(NpcAccountScope scope, Func<AccountState, (T Result, bool Save)> action, CancellationToken token)
     {
-        if (!scope.IsValid || scope.EconomyProvider is not null) throw new ArgumentException("Invalid built-in NPC account scope.", nameof(scope));
+        if (!scope.IsValid || scope.EconomyProvider is not null) throw new ArgumentException(GetText("Invalid built-in NPC account scope."), nameof(scope));
         // Never perform directory, lock or durability work on Terraria's game thread.
         return new(Task.Run(async () =>
         {
@@ -192,9 +193,9 @@ public sealed class FileNpcAccountStore(string directory) : INpcQuestProgressSto
     private static AccountState Load(string path, NpcAccountScope scope)
     {
         if (!File.Exists(path)) return new() { Scope = scope };
-        if (new FileInfo(path).Length > MaximumFileBytes) throw new InvalidDataException("NPC account ledger exceeds its size limit.");
+        if (new FileInfo(path).Length > MaximumFileBytes) throw new InvalidDataException(GetText("NPC account ledger exceeds its size limit."));
         using var stream = File.OpenRead(path);
-        AccountState state = JsonSerializer.Deserialize<AccountState>(stream, JsonOptions) ?? throw new InvalidDataException("NPC account ledger is empty.");
+        AccountState state = JsonSerializer.Deserialize<AccountState>(stream, JsonOptions) ?? throw new InvalidDataException(GetText("NPC account ledger is empty."));
         if (state.Scope != scope || state.Quests is null || state.Balances is null || state.Operations is null ||
             state.Quests.Count > MaximumQuests || state.Balances.Count > MaximumCurrencies || state.Operations.Count > MaximumOperations ||
             state.Quests.Any(pair => !NpcAccountScope.IsValidName(pair.Key) || pair.Value is null || !Enum.IsDefined(pair.Value.State) ||
@@ -203,7 +204,7 @@ public sealed class FileNpcAccountStore(string directory) : INpcQuestProgressSto
             state.Operations.Any(pair => pair.Key == Guid.Empty || pair.Value is null || !new NpcEconomyPrice(pair.Value.CurrencyId, pair.Value.Amount).IsValid ||
                 !Enum.IsDefined(pair.Value.Kind) || !Enum.IsDefined(pair.Value.State) || pair.Value.Kind == WalletKind.Credit && pair.Value.State != WalletState.Committed) ||
             state.Operations.Count(pair => pair.Value.State == WalletState.Pending) > 1)
-            throw new InvalidDataException("NPC account ledger is inconsistent; it was not overwritten.");
+            throw new InvalidDataException(GetText("NPC account ledger is inconsistent; it was not overwritten."));
         return state;
     }
 
@@ -215,7 +216,7 @@ public sealed class FileNpcAccountStore(string directory) : INpcQuestProgressSto
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 JsonSerializer.Serialize(stream, state, JsonOptions);
-                if (stream.Length > MaximumFileBytes) throw new InvalidDataException("NPC account ledger exceeds its size limit.");
+                if (stream.Length > MaximumFileBytes) throw new InvalidDataException(GetText("NPC account ledger exceeds its size limit."));
                 stream.Flush(flushToDisk: true);
             }
             File.Move(temporary, path, true);

@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
 
@@ -16,7 +17,7 @@ internal sealed partial class HotModuleRegistrationScope
         public void Register(string name, int version, INpcEconomyProvider provider)
         {
             ArgumentNullException.ThrowIfNull(provider);
-            if (registry is null) throw new NotSupportedException("Named NPC economy providers are unavailable in this host.");
+            if (registry is null) throw new NotSupportedException(GetText("Named NPC economy providers are unavailable in this host."));
             var address = new NpcEconomyProviderAddress(pluginName, name, version);
             owner.RegisterOwned(() => registry.Register(address, new GuardedProvider(owner, provider, name), () => owner.executionGuard.AcceptsCallbacks));
         }
@@ -36,7 +37,7 @@ internal sealed partial class HotModuleRegistrationScope
                 new NpcEconomyReservationResult(NpcEconomyStatus.Unavailable, operationId), cancellationToken).ConfigureAwait(false);
             if (result is null || !Enum.IsDefined(result.Status) || result.RemainingBalance is < 0 or > NpcEconomyPrice.MaximumBalance ||
                 result.OperationId == Guid.Empty || (result.Status is NpcEconomyStatus.Applied or NpcEconomyStatus.AlreadyApplied && result.OperationId != operationId))
-                throw Uncertain("reserve returned an invalid receipt");
+                throw Uncertain(GetText("reserve returned an invalid receipt"));
             return result;
         }
 
@@ -70,10 +71,10 @@ internal sealed partial class HotModuleRegistrationScope
         private static NpcEconomyBalanceResult Validate(NpcEconomyBalanceResult result)
         {
             if (result is null || !Enum.IsDefined(result.Status) || result.Balance is < 0 or > NpcEconomyPrice.MaximumBalance || result.PendingOperationId == Guid.Empty)
-                throw Uncertain("invalid balance receipt");
+                throw Uncertain(GetText("invalid balance receipt"));
             return result;
         }
 
-        private static InvalidOperationException Uncertain(string operation) => new($"Named NPC economy provider outcome is uncertain: {operation}.");
+        private static InvalidOperationException Uncertain(string operation) => new(GetText($"Named NPC economy provider outcome is uncertain: {operation}."));
     }
 }

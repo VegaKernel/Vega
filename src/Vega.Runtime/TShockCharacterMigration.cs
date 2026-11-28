@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Accounts;
 using Vega.Terraria.Networking;
@@ -28,11 +29,11 @@ internal static class TShockCharacterMigration
             int usernameColumn = reader.GetOrdinal("SourceUsername");
             if (!accounts.TryGetValue(accountId, out var account) || reader.IsDBNull(usernameColumn) ||
                 !string.Equals(account.Name, reader.GetString(usernameColumn), StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"SSC account {accountId} does not match an imported Vega account. Import accounts first.");
-            if (payloads.Count == 100_000) throw new InvalidDataException("SSC import count exceeds the supported limit.");
+                throw new InvalidDataException(GetText($"SSC account {accountId} does not match an imported Vega account. Import accounts first."));
+            if (payloads.Count == 100_000) throw new InvalidDataException(GetText("SSC import count exceeds the supported limit."));
 
             string inventory = reader.GetString(reader.GetOrdinal("Inventory"));
-            if (inventory.Length > 65_536) throw new InvalidDataException($"SSC account {accountId} inventory exceeds the supported size.");
+            if (inventory.Length > 65_536) throw new InvalidDataException(GetText($"SSC account {accountId} inventory exceeds the supported size."));
             ItemState[] slots = ParseInventory(inventory, accountId);
             int life = Int("Health"), maxLife = Int("MaxHealth"), mana = Int("Mana"), maxMana = Int("MaxMana");
             int loadout = Int("currentLoadoutIndex"), team = Int("team");
@@ -41,7 +42,7 @@ internal static class TShockCharacterMigration
             float voice = reader.IsDBNull(voiceColumn) ? 0 : reader.GetFloat(voiceColumn);
             if (life < 0 || maxLife <= 0 || life > maxLife || mana < 0 || mana > maxMana || maxMana < 0 ||
                 loadout is < 0 or > 2 || team is < 0 or > 5 || !float.IsFinite(voice))
-                throw new InvalidDataException($"SSC account {accountId} has invalid character statistics.");
+                throw new InvalidDataException(GetText($"SSC account {accountId} has invalid character statistics."));
 
             var state = new CharacterState
             {
@@ -67,7 +68,7 @@ internal static class TShockCharacterMigration
                     new() { Armor = slots[290..310], Dye = slots[310..320] }, new() { Armor = slots[320..340], Dye = slots[340..350] }]
             };
             if (!payloads.TryAdd(accountId.ToString(CultureInfo.InvariantCulture), SerializeImportedCharacter(state)))
-                throw new InvalidDataException($"Duplicate SSC account {accountId}.");
+                throw new InvalidDataException(GetText($"Duplicate SSC account {accountId}."));
 
             int Int(string name, int fallback = 0)
             {
@@ -90,7 +91,7 @@ internal static class TShockCharacterMigration
     {
         string[] records = inventory.Split('~');
         if (records.Length != SlotCount)
-            throw new InvalidDataException($"SSC account {accountId} uses an unsupported inventory layout ({records.Length} slots; expected {SlotCount}). Explicitly upgrade the source layout first.");
+            throw new InvalidDataException(GetText($"SSC account {accountId} uses an unsupported inventory layout ({records.Length} slots; expected {SlotCount}). Explicitly upgrade the source layout first."));
         var result = new ItemState[SlotCount];
         for (int index = 0; index < result.Length; index++)
         {
@@ -101,7 +102,7 @@ internal static class TShockCharacterMigration
                 item < 0 || item >= global::Terraria.ID.ItemID.Count || stack < 0 || stack > global::Terraria.Item.CommonMaxStack ||
                 prefix >= TerrariaPacketSecurityLimits.PrefixCount || (item != 0 && stack == 0) || (item == 0 && (stack != 0 || prefix != 0)) ||
                 (values.Length == 4 && values[3] is not ("0" or "1")))
-                throw new InvalidDataException($"SSC account {accountId} has invalid item data at slot {index}.");
+                throw new InvalidDataException(GetText($"SSC account {accountId} has invalid item data at slot {index}."));
             result[index] = new(item, stack, prefix, values.Length == 4 && values[3] == "1");
         }
         return result;

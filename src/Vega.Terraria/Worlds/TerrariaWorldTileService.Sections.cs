@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Vega.Contracts.Players;
@@ -114,7 +115,7 @@ public sealed partial class TerrariaWorldTileService
             {
                 var location = Offset(bounds, obj.Bounds);
                 if (!TerrariaObjectHistory.ValidFootprint(location, true) || TerrariaObjectRegistration.Find(location.X, location.Y) is not null)
-                    throw new InvalidDataException("Invalid or overlapping clipboard object.");
+                    throw new InvalidDataException(GetText("Invalid or overlapping clipboard object."));
                 var registration = TerrariaObjectRegistration.Decode(obj.Registration, location, next.Tiles[obj.Bounds.X,obj.Bounds.Y].TileType, null);
                 installed.Add(registration);
                 registration.Install();
@@ -122,7 +123,7 @@ public sealed partial class TerrariaWorldTileService
             // Verify before publishing the revision so a rolled-back edit preserves valid receipts.
             var (applied, fingerprint) = CaptureArea(Main.tile, bounds);
             var verified = ReadSectionImage(bounds, applied);
-            if (verified is null || !Matches(verified, next)) throw new InvalidDataException("Incomplete clipboard image after installation.");
+            if (verified is null || !Matches(verified, next)) throw new InvalidDataException(GetText("Incomplete clipboard image after installation."));
             after = new(worldId, before.InstanceId, TrackRevision(bounds, fingerprint), bounds, verified);
         }
         catch (Exception applyError)
@@ -133,9 +134,9 @@ public sealed partial class TerrariaWorldTileService
                 ApplyArea(Main.tile, bounds, before.Image.Tiles);
                 foreach (var old in removed) if (!old.Object.Installed) old.Object.Install(restoreOriginal: true);
                 if (CaptureSection(worldId, bounds) is not { } restored || !Matches(restored.Image, before.Image))
-                    throw new InvalidOperationException("Original section could not be restored.");
+                    throw new InvalidOperationException(GetText("Original section could not be restored."));
             }
-            catch (Exception restoreError) { throw new InvalidOperationException("World section rollback failed.", new AggregateException(applyError, restoreError)); }
+            catch (Exception restoreError) { throw new InvalidOperationException(GetText("World section rollback failed."), new AggregateException(applyError, restoreError)); }
             return new(WorldTileMutationStatus.Failed, before, ErrorCode: "world.sections.apply_failed");
         }
         try

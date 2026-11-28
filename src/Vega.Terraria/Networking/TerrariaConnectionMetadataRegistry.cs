@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using Vega.Contracts.Networking;
@@ -26,7 +27,7 @@ public sealed class TerrariaConnectionMetadataRegistry
         {
             if (!IPAddress.TryParse(value, out IPAddress? address) || address.IsIPv6Multicast)
             {
-                throw new InvalidDataException($"Dimensions trusted proxy '{value}' is not a valid IP address.");
+                throw new InvalidDataException(GetText($"Dimensions trusted proxy '{value}' is not a valid IP address."));
             }
 
             parsed.Add(address.MapToIPv6());

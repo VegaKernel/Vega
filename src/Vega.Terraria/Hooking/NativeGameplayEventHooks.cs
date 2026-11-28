@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
@@ -71,7 +72,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
     {
         if (!Volatile.Read(ref attached) || !dispatcher.IsGameThread) return;
         try { SamplePlayerStates(world, events, players); }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", "Player state observation failed.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", ServerText("Player state observation failed."), ex); }
         if (events.HasSubscribers<WorldHardmodeChangedEvent>())
         {
             Guid? file = global::Terraria.Main.ActiveWorldFileData?.UniqueId;
@@ -106,11 +107,11 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
                     dispatcher.IsGameThread && events.HasSubscribers<WorldSaveCompletedEvent>())
                     Publish(value);
             }))
-                logger.Log(OperationsLogLevel.Warning, "world-events", "World save notification dropped: game-thread queue unavailable.");
+                logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("World save notification dropped: game-thread queue unavailable."));
         }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Error, "world-events", "World save notification dispatch failed.", ex);
+            logger.Log(OperationsLogLevel.Error, "world-events", ServerText("World save notification dispatch failed."), ex);
         }
     }
 
@@ -202,7 +203,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
     private void Publish<T>(T value) where T : struct
     {
         try { events.Publish(value); }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", "World event publication failed.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", ServerText("World event publication failed."), ex); }
     }
 
     private bool Allows<T>(T value) where T : struct
@@ -210,7 +211,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         try { return events.Allows(value); }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Error, "world-events", "World policy evaluation failed.", ex);
+            logger.Log(OperationsLogLevel.Error, "world-events", ServerText("World policy evaluation failed."), ex);
             return true;
         }
     }

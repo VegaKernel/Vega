@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Core.Operations;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Operations;
@@ -45,7 +46,7 @@ internal static partial class RuntimeHost
         try { whitelist = new ConnectionWhitelist(Path.Combine(AppContext.BaseDirectory, "data", "whitelist.json")); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
-            logger.Log(OperationsLogLevel.Critical, "admission", "Invalid whitelist configuration; refusing to start.", ex);
+            logger.Log(OperationsLogLevel.Critical, "admission", ServerText("Invalid whitelist configuration; refusing to start."), ex);
             return null;
         }
         resources.Own(foundation.CommandDispatcher.Register(new WhitelistCommand(whitelist)));
@@ -54,7 +55,7 @@ internal static partial class RuntimeHost
             TerrariaPacketSecurityLimits.ItemTypeCount, TerrariaPacketSecurityLimits.ProjectileTypeCount, TerrariaPacketSecurityLimits.TileTypeCount); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
-            logger.Log(OperationsLogLevel.Critical, "restrictions", "Invalid content restriction configuration; refusing to start.", ex);
+            logger.Log(OperationsLogLevel.Critical, "restrictions", ServerText("Invalid content restriction configuration; refusing to start."), ex);
             return null;
         }
         var restrictionPolicy = new ContentRestrictionPolicy(restrictions, foundation.PlayerAuthorization, playerBoundary);
@@ -154,7 +155,7 @@ internal static partial class RuntimeHost
         try { buildProtection = new WorldBuildProtection(Path.Combine(runtimeDataRoot, "build-protection.json"), runtimeWorldId, foundation.PlayerAuthorization, worldEnvironment.GetSpawnPosition); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
         {
-            logger.Log(OperationsLogLevel.Critical, "build-protection", "Build protection settings are invalid.", ex);
+            logger.Log(OperationsLogLevel.Critical, "build-protection", ServerText("Build protection settings are invalid."), ex);
             return null;
         }
         resources.Own(commandDispatcher.Register(new WorldBuildProtectionCommand(buildProtection, spawn: false)));
@@ -162,8 +163,7 @@ internal static partial class RuntimeHost
         var reloadConfiguration = new ReloadConfigurationCommand(launch.ServerConfiguration, runtimeWorldId,
             [("shared admission.Whitelist", admission.Whitelist.ReloadAsync), ("admission.Restrictions", admission.Restrictions.ReloadAsync), ("build-protection", buildProtection.ReloadAsync)], worldEnvironment);
         resources.Own(commandDispatcher.Register(reloadConfiguration));
-        resources.Own(commandDispatcher.Register(new ConfigurationCommand(launch.ServerConfiguration, reloadConfiguration,
-            admission.SandboxControl is { } supervisor ? port => supervisor.ChangePrimaryPort(port, TerrariaServerHost.ChangeListenerPort) : null)));
+        resources.Own(commandDispatcher.Register(new ConfigurationCommand(launch.ServerConfiguration, reloadConfiguration)));
         var warpStore = new WarpStore(Path.Combine(runtimeDataRoot, "warps"));
         var navigationModule = resources.Own(new NavigationModule(commandDispatcher, playerBoundary, playerBoundary, playerBoundary,
             worldEnvironment, warpStore, worldNpcs, playerBoundary));
@@ -252,7 +252,7 @@ internal static partial class RuntimeHost
         }
         catch (Exception ex)
         {
-            logger.Log(OperationsLogLevel.Critical, "modules", "Vega module startup failed.", ex);
+            logger.Log(OperationsLogLevel.Critical, "modules", ServerText("Vega module startup failed."), ex);
             return null;
         }
 

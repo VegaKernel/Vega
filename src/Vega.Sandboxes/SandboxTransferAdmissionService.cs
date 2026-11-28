@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net;
 using System.Text.Json;
 using Vega.Contracts.Networking;
@@ -39,13 +40,13 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
     {
         if (ticket.ExpiresAt <= now)
         {
-            return Reject("sandbox.transfer.expired", "Transfer ticket is already expired.");
+            return Reject("sandbox.transfer.expired", GetText("Transfer ticket is already expired."));
         }
 
         if (!TryNormalizeEndpoint(effectiveEndpoint, out string endpoint) ||
             !ClientUuidToken.IsValid(clientUuid))
         {
-            return Reject("sandbox.transfer.identity_invalid", "Transfer identity is incomplete or invalid.");
+            return Reject("sandbox.transfer.identity_invalid", GetText("Transfer identity is incomplete or invalid."));
         }
 
         return WithLockedState(state =>
@@ -76,7 +77,7 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
         if (!TryNormalizeEndpoint(effectiveEndpoint, out string endpoint) ||
             !ClientUuidToken.IsValid(clientUuid))
         {
-            return Reject("sandbox.transfer.identity_invalid", "Transfer identity is incomplete or invalid.");
+            return Reject("sandbox.transfer.identity_invalid", GetText("Transfer identity is incomplete or invalid."));
         }
 
         PersistedAdmission? admission = null;
@@ -89,7 +90,7 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
                 string.Equals(candidate.ClientUuid, clientUuid, StringComparison.Ordinal));
             if (index < 0)
             {
-                return Reject("sandbox.transfer.admission_required", "No matching sandbox transfer admission exists.");
+                return Reject("sandbox.transfer.admission_required", GetText("No matching sandbox transfer admission exists."));
             }
 
             admission = state.Admissions[index];
@@ -110,14 +111,14 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
         {
             return Reject(
                 $"sandbox.transfer.{validation.ToString().ToLowerInvariant()}",
-                $"Transfer admission ticket was rejected: {validation}.");
+                GetText($"Transfer admission ticket was rejected: {validation}."));
         }
 
         if (admission.Ticket.SscLeaseId is Guid leaseId)
         {
             if (sscStore is null)
             {
-                return Reject("sandbox.ssc.store_unavailable", "SSC persistence is unavailable on the receiving process.");
+                return Reject("sandbox.ssc.store_unavailable", GetText("SSC persistence is unavailable on the receiving process."));
             }
 
             SandboxSscTransferPreparation committed = sscStore.CommitTransfer(
@@ -129,7 +130,7 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             {
                 return Reject(
                     committed.ErrorCode ?? "sandbox.ssc.commit_failed",
-                    committed.Message ?? "SSC transfer commit failed.");
+                    committed.Message ?? GetText("SSC transfer commit failed."));
             }
         }
 
@@ -165,7 +166,7 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             }
         }
 
-        throw new IOException("Sandbox transfer admission store is busy.", last);
+        throw new IOException(GetText("Sandbox transfer admission store is busy."), last);
     }
 
     private PersistedState Load()
@@ -182,7 +183,7 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException($"Sandbox transfer admission store '{path}' is invalid: {ex.Message}", ex);
+            throw new InvalidDataException(GetText($"Sandbox transfer admission store '{path}' is invalid: {ex.Message}"), ex);
         }
     }
 

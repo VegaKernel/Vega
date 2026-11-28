@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Runtime;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
@@ -222,9 +223,9 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
         try
         {
             ApplyArea(native, bounds, replacement, before.Tiles);
-            after = Capture(before.WorldId, bounds) ?? throw new InvalidOperationException("Cannot capture completed tile edit.");
+            after = Capture(before.WorldId, bounds) ?? throw new InvalidOperationException(GetText("Cannot capture completed tile edit."));
             if (after.WorldInstanceId != before.WorldInstanceId || !TileContentsEqual(replacement, after.Tiles))
-                throw new InvalidOperationException("World changed or tile provider rejected the requested tile edit.");
+                throw new InvalidOperationException(GetText("World changed or tile provider rejected the requested tile edit."));
         }
         catch (Exception mutationError)
         {
@@ -234,9 +235,9 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
             {
                 ApplyArea(native, bounds, before.Tiles);
                 if (!TileContentsEqual(CaptureArea(native, bounds).Area, before.Tiles))
-                    throw new InvalidOperationException("Native tile provider did not restore the original tile snapshot.");
+                    throw new InvalidOperationException(GetText("Native tile provider did not restore the original tile snapshot."));
             }
-            catch (Exception rollbackError) { throw new InvalidOperationException("Tile edit rollback failed.", new AggregateException(mutationError, rollbackError)); }
+            catch (Exception rollbackError) { throw new InvalidOperationException(GetText("Tile edit rollback failed."), new AggregateException(mutationError, rollbackError)); }
             return new(WorldTileMutationStatus.Failed, before, ErrorCode: "world.tiles.apply_failed");
         }
 

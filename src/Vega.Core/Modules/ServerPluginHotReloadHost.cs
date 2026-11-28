@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -77,7 +78,7 @@ public sealed class ServerPluginHotReloadHost :
             logger.Log(
                 OperationsLogLevel.Warning,
                 "plugin-loader",
-                "ServerPlugins directory is unavailable; plugin monitoring and hot reload are disabled for this process.",
+                ServerText("ServerPlugins directory is unavailable; plugin monitoring and hot reload are disabled for this process."),
                 ex);
             return;
         }
@@ -96,7 +97,7 @@ public sealed class ServerPluginHotReloadHost :
                 logger.Log(
                     OperationsLogLevel.Warning,
                     "plugin-loader",
-                    "Existing ServerPlugins could not be enumerated; startup continues without dynamic plugin activation.",
+                    ServerText("Existing ServerPlugins could not be enumerated; startup continues without dynamic plugin activation."),
                     ex);
             }
 
@@ -112,7 +113,7 @@ public sealed class ServerPluginHotReloadHost :
                     logger.Log(
                         OperationsLogLevel.Error,
                         "plugin-loader",
-                        $"Hot-loadable server plugin '{Path.GetFileName(path)}' failed during startup.",
+                        ServerText($"Hot-loadable server plugin '{Path.GetFileName(path)}' failed during startup."),
                         ex);
                 }
             }
@@ -143,15 +144,15 @@ public sealed class ServerPluginHotReloadHost :
             logger.Log(
                 OperationsLogLevel.Warning,
                 "plugin-loader",
-                "ServerPlugins monitoring is unavailable; hot replacement cannot be trusted.",
+                ServerText("ServerPlugins monitoring is unavailable; hot replacement cannot be trusted."),
                 ex);
         }
 
         logger.Log(
             OperationsLogLevel.Information,
             "plugin-loader",
-            $"Server plugin hot reload is {(options.Enabled ? "enabled" : "disabled")}; " +
-            $"configuration: config/modules.json.");
+            ServerText($"Server plugin hot reload is {(options.Enabled ? "enabled" : "disabled")}; ") +
+            ServerText($"configuration: config/modules.json."));
     }
 
     public IReadOnlyList<ModuleOperationsSnapshot> SnapshotModules()
@@ -196,7 +197,7 @@ public sealed class ServerPluginHotReloadHost :
         string? path = ResolvePluginPath(plugin);
         if (path is null || !File.Exists(path))
         {
-            return new ServerPluginOperationResult(false, false, $"Server plugin '{plugin}' was not found.");
+            return new ServerPluginOperationResult(false, false, GetText($"Server plugin '{plugin}' was not found."));
         }
 
         await mutation.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -225,7 +226,7 @@ public sealed class ServerPluginHotReloadHost :
             LoadedPlugin? current = FindLoaded(plugin);
             if (current is null)
             {
-                return new ServerPluginOperationResult(false, false, $"Hot-loadable server plugin '{plugin}' is not loaded.");
+                return new ServerPluginOperationResult(false, false, GetText($"Hot-loadable server plugin '{plugin}' is not loaded."));
             }
 
             return await UnloadCoreAsync(current, cancellationToken).ConfigureAwait(false);
@@ -271,7 +272,7 @@ public sealed class ServerPluginHotReloadHost :
                     logger.Log(
                         OperationsLogLevel.Error,
                         "plugin-loader",
-                        $"Server plugin '{plugin.Name}' failed to stop during shutdown.",
+                        ServerText($"Server plugin '{plugin.Name}' failed to stop during shutdown."),
                         ex);
                 }
             }
@@ -311,18 +312,18 @@ public sealed class ServerPluginHotReloadHost :
             logger.Log(
                 OperationsLogLevel.Error,
                 "plugin-loader",
-                $"Replacement image for '{Path.GetFileName(path)}' could not be staged; the active revision was preserved.",
+                ServerText($"Replacement image for '{Path.GetFileName(path)}' could not be staged; the active revision was preserved."),
                 ex);
             return new ServerPluginOperationResult(false, false, ex.Message);
         }
 
         if (staged is null)
         {
-            MarkRestartRequired(path, "Assembly does not implement IHotReloadableVegaModule.");
+            MarkRestartRequired(path, GetText("Assembly does not implement IHotReloadableVegaModule."));
             return new ServerPluginOperationResult(
                 false,
                 true,
-                $"'{Path.GetFileName(path)}' is not a hot-reloadable Vega plugin; restart is required.");
+                GetText($"'{Path.GetFileName(path)}' is not a hot-reloadable Vega plugin; restart is required."));
         }
 
         LoadedPlugin? previous;
@@ -340,7 +341,7 @@ public sealed class ServerPluginHotReloadHost :
         if (unreclaimed)
         {
             await DiscardAsync(staged).ConfigureAwait(false);
-            return new ServerPluginOperationResult(false, true, "The previous plugin activation was not reclaimed; restart is required.");
+            return new ServerPluginOperationResult(false, true, GetText("The previous plugin activation was not reclaimed; restart is required."));
         }
 
         if (previous is not null)
@@ -371,7 +372,7 @@ public sealed class ServerPluginHotReloadHost :
         logger.Log(
             OperationsLogLevel.Information,
             "plugin-loader",
-            $"Server plugin '{staged.Name}' was hot-replaced from '{Path.GetFileName(path)}'.");
+            ServerText($"Server plugin '{staged.Name}' was hot-replaced from '{Path.GetFileName(path)}'."));
         return activated;
     }
 
@@ -392,7 +393,7 @@ public sealed class ServerPluginHotReloadHost :
             return new ServerPluginOperationResult(
                 false,
                 false,
-                $"A server plugin named '{staged.Name}' is already loaded.");
+                GetText($"A server plugin named '{staged.Name}' is already loaded."));
         }
 
         Guid activationId = Guid.NewGuid();
@@ -415,7 +416,7 @@ public sealed class ServerPluginHotReloadHost :
 
             staged.Detach();
             if (scope.Faults.Quarantined) QueueFaultRetirement(activationPath, activationId);
-            return new ServerPluginOperationResult(true, false, $"Server plugin '{active.Name}' is loaded.");
+            return new ServerPluginOperationResult(true, false, GetText($"Server plugin '{active.Name}' is loaded."));
         }
         catch (Exception ex)
         {
@@ -423,7 +424,7 @@ public sealed class ServerPluginHotReloadHost :
             logger.Log(
                 OperationsLogLevel.Error,
                 "plugin-loader",
-                $"Server plugin '{staged.Name}' failed to start.",
+                ServerText($"Server plugin '{staged.Name}' failed to start."),
                 ex);
         }
 
@@ -471,8 +472,8 @@ public sealed class ServerPluginHotReloadHost :
         catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            MarkRestartRequired(path, "Faulted plugin retirement failed.");
-            logger.Log(OperationsLogLevel.Error, "plugin-loader", "Could not retire quarantined server plugin.", ex);
+            MarkRestartRequired(path, GetText("Faulted plugin retirement failed."));
+            logger.Log(OperationsLogLevel.Error, "plugin-loader", ServerText("Could not retire quarantined server plugin."), ex);
         }
     }
 
@@ -481,7 +482,7 @@ public sealed class ServerPluginHotReloadHost :
         {
             State = faults.Quarantined && snapshot.State == ModuleLoadState.Loaded ? ModuleLoadState.Degraded : snapshot.State,
             FaultCount = faults.Count, LastFaultOperation = faults.Operation, LastFaultSummary = faults.Summary,
-            Failure = faults.Quarantined ? snapshot.Failure ?? "Plugin callback breaker tripped." : snapshot.Failure
+            Failure = faults.Quarantined ? snapshot.Failure ?? GetText("Plugin callback breaker tripped.") : snapshot.Failure
         };
 
     private async Task<ServerPluginOperationResult> UnloadCoreAsync(
@@ -498,7 +499,7 @@ public sealed class ServerPluginHotReloadHost :
             try { await plugin.Scope.DrainForRetirementAsync(deadline.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (deadline.IsCancellationRequested)
             {
-                return RetirementTimeout(plugin, "Plugin callbacks or lifetime tasks did not drain within the unload timeout.");
+                return RetirementTimeout(plugin, GetText("Plugin callbacks or lifetime tasks did not drain within the unload timeout."));
             }
         }
 
@@ -522,7 +523,7 @@ public sealed class ServerPluginHotReloadHost :
         try { release = await plugin.ReleaseTask.WaitAsync(deadline.Token).ConfigureAwait(false); }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            return RetirementTimeout(plugin, "Plugin stop or disposal did not complete within the unload timeout.");
+            return RetirementTimeout(plugin, GetText("Plugin stop or disposal did not complete within the unload timeout."));
         }
         var (contextReference, cleanupFailure) = release;
         lock (sync) loaded.Remove(plugin.Path);
@@ -531,7 +532,7 @@ public sealed class ServerPluginHotReloadHost :
         string? error = cleanupFailure?.Message;
         if (!collected)
         {
-            error = "The collectible AssemblyLoadContext is still referenced after cleanup.";
+            error = GetText("The collectible AssemblyLoadContext is still referenced after cleanup.");
         }
 
         lock (sync)
@@ -551,7 +552,7 @@ public sealed class ServerPluginHotReloadHost :
             logger.Log(
                 OperationsLogLevel.Error,
                 "plugin-loader",
-                $"Server plugin '{plugin.Name}' detached incompletely; restart is required.",
+                ServerText($"Server plugin '{plugin.Name}' detached incompletely; restart is required."),
                 cleanupFailure);
             return new ServerPluginOperationResult(false, true, error!);
         }
@@ -559,8 +560,8 @@ public sealed class ServerPluginHotReloadHost :
         logger.Log(
             OperationsLogLevel.Information,
             "plugin-loader",
-            $"Server plugin '{plugin.Name}' was stopped, detached and unloaded.");
-        return new ServerPluginOperationResult(true, false, $"Server plugin '{plugin.Name}' is unloaded.");
+            ServerText($"Server plugin '{plugin.Name}' was stopped, detached and unloaded."));
+        return new ServerPluginOperationResult(true, false, GetText($"Server plugin '{plugin.Name}' is unloaded."));
     }
 
     private ServerPluginOperationResult RetirementTimeout(LoadedPlugin plugin, string message)
@@ -575,7 +576,7 @@ public sealed class ServerPluginHotReloadHost :
         }
         MarkRestartRequired(plugin.Path, message);
         logger.Log(OperationsLogLevel.Error, "plugin-loader",
-            $"Server plugin '{plugin.Name}' is quarantined; {message}");
+            ServerText($"Server plugin '{plugin.Name}' is quarantined; {message}"));
         return new ServerPluginOperationResult(false, true, message);
     }
 
@@ -724,13 +725,13 @@ public sealed class ServerPluginHotReloadHost :
             if (moduleTypes.Length != 1)
             {
                 throw new InvalidOperationException(
-                    $"Assembly '{Path.GetFileName(path)}' must export exactly one IHotReloadableVegaModule.");
+                    GetText($"Assembly '{Path.GetFileName(path)}' must export exactly one IHotReloadableVegaModule."));
             }
 
             if (Activator.CreateInstance(moduleTypes[0]) is not IHotReloadableVegaModule module)
             {
                 throw new InvalidOperationException(
-                    $"Hot module '{moduleTypes[0].FullName}' requires a public parameterless constructor.");
+                    GetText($"Hot module '{moduleTypes[0].FullName}' requires a public parameterless constructor."));
             }
 
             return new StagedPlugin(path, context, module);
@@ -783,7 +784,7 @@ public sealed class ServerPluginHotReloadHost :
                 logger.Log(
                     OperationsLogLevel.Error,
                     "plugin-loader",
-                    $"ServerPlugins change processing failed for '{Path.GetFileName(fullPath)}'.",
+                    ServerText($"ServerPlugins change processing failed for '{Path.GetFileName(fullPath)}'."),
                     ex);
             }
         });
@@ -798,7 +799,7 @@ public sealed class ServerPluginHotReloadHost :
             logger.Log(
                 OperationsLogLevel.Warning,
                 "plugin-loader",
-                $"ServerPlugins changed ({Path.GetFileName(path)}); hot reload is disabled and restart is required.");
+                ServerText($"ServerPlugins changed ({Path.GetFileName(path)}); hot reload is disabled and restart is required."));
             return;
         }
 
@@ -827,7 +828,7 @@ public sealed class ServerPluginHotReloadHost :
                     }
                     if (!knownHotPlugin)
                     {
-                        MarkRestartRequired(path, "A non-hot-reloadable server module was removed.");
+                        MarkRestartRequired(path, GetText("A non-hot-reloadable server module was removed."));
                     }
                     return;
                 }
@@ -941,7 +942,7 @@ public sealed class ServerPluginHotReloadHost :
         logger.Log(
             OperationsLogLevel.Error,
             "plugin-loader",
-            "ServerPlugins watcher failed; restart is required and further changes may not be detected.",
+            ServerText("ServerPlugins watcher failed; restart is required and further changes may not be detected."),
             exception);
     }
 
@@ -995,10 +996,10 @@ public sealed class ServerPluginHotReloadHost :
             {
                 BlobReader sdk = metadata.GetBlobReader(attribute.Value);
                 if (declaredGeneration.HasValue || sdk.RemainingBytes != 8 || sdk.ReadUInt16() != 1)
-                    throw new InvalidOperationException($"Server plugin '{Path.GetFileName(path)}' has an invalid or duplicate SDK API generation declaration.");
+                    throw new InvalidOperationException(GetText($"Server plugin '{Path.GetFileName(path)}' has an invalid or duplicate SDK API generation declaration."));
                 declaredGeneration = sdk.ReadInt32();
                 if (declaredGeneration <= 0 || sdk.ReadUInt16() != 0)
-                    throw new InvalidOperationException($"Server plugin '{Path.GetFileName(path)}' has an invalid SDK API generation declaration.");
+                    throw new InvalidOperationException(GetText($"Server plugin '{Path.GetFileName(path)}' has an invalid SDK API generation declaration."));
                 continue;
             }
 
@@ -1014,8 +1015,8 @@ public sealed class ServerPluginHotReloadHost :
         }
 
         if (declaredGeneration is { } generation && generation != VegaPluginApiGenerationAttribute.Current)
-            throw new InvalidOperationException($"Server plugin '{Path.GetFileName(path)}' declares SDK API generation {generation}, " +
-                $"but this Vega host supports generation {VegaPluginApiGenerationAttribute.Current}. Rebuild and qualify the plugin against the deployed Vega PluginSdk.");
+            throw new InvalidOperationException(GetText($"Server plugin '{Path.GetFileName(path)}' declares SDK API generation {generation}, ") +
+                GetText($"but this Vega host supports generation {VegaPluginApiGenerationAttribute.Current}. Rebuild and qualify the plugin against the deployed Vega PluginSdk."));
 
         string? hostTargetFramework = typeof(ServerPluginHotReloadHost).Assembly
             .GetCustomAttribute<TargetFrameworkAttribute>()?
@@ -1023,7 +1024,7 @@ public sealed class ServerPluginHotReloadHost :
         if (string.IsNullOrWhiteSpace(targetFramework) || string.IsNullOrWhiteSpace(hostTargetFramework))
         {
             throw new InvalidOperationException(
-                $"Server plugin '{Path.GetFileName(path)}' does not declare a target framework that Vega can validate.");
+                GetText($"Server plugin '{Path.GetFileName(path)}' does not declare a target framework that Vega can validate."));
         }
 
         FrameworkName pluginFramework;
@@ -1036,7 +1037,7 @@ public sealed class ServerPluginHotReloadHost :
         catch (ArgumentException ex)
         {
             throw new InvalidOperationException(
-                $"Server plugin '{Path.GetFileName(path)}' declares invalid target framework '{targetFramework}'.",
+                GetText($"Server plugin '{Path.GetFileName(path)}' declares invalid target framework '{targetFramework}'."),
                 ex);
         }
 
@@ -1044,9 +1045,9 @@ public sealed class ServerPluginHotReloadHost :
             pluginFramework.Version > hostFramework.Version)
         {
             throw new InvalidOperationException(
-                $"Server plugin '{Path.GetFileName(path)}' targets '{targetFramework}', but this Vega host targets " +
-                $"'net{hostFramework.Version.Major}.{hostFramework.Version.Minor}'. Rebuild the plugin for the host " +
-                "framework or an earlier compatible .NETCoreApp target.");
+                GetText($"Server plugin '{Path.GetFileName(path)}' targets '{targetFramework}', but this Vega host targets ") +
+                GetText($"'net{hostFramework.Version.Major}.{hostFramework.Version.Minor}'. Rebuild the plugin for the host ") +
+                GetText("framework or an earlier compatible .NETCoreApp target."));
         }
     }
 
@@ -1076,7 +1077,7 @@ public sealed class ServerPluginHotReloadHost :
     private static ServerPluginOperationResult DisabledResult() => new(
         false,
         false,
-        "Server plugin hot reload is disabled in config/modules.json.");
+        GetText("Server plugin hot reload is disabled in config/modules.json."));
 
     private sealed class StagedPlugin
     {

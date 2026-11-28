@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Reflection;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Operations;
@@ -70,7 +71,7 @@ public sealed class AutoWorldCleanerModule : IVegaModule, IWorldCleanupStatusRea
     public VegaModuleDescriptor Descriptor { get; } = new(
         "Vega.Modules.AutoWorldCleaner",
         typeof(AutoWorldCleanerModule).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown",
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? GetText("unknown"),
         ["Vega.Contracts"]);
 
     public AutoWorldCleanerOptions Options => options;
@@ -283,7 +284,7 @@ public sealed class AutoWorldCleanerModule : IVegaModule, IWorldCleanupStatusRea
             logger.Log(
                 OperationsLogLevel.Error,
                 "auto-world-cleaner",
-                $"World cleanup failed for '{worldId}'.",
+                ServerText($"World cleanup failed for '{worldId}'."),
                 ex);
             return new AutoWorldCleanerRunResult(
                 AutoWorldCleanerRunStatus.Failed,
@@ -335,7 +336,7 @@ public sealed class AutoWorldCleanerModule : IVegaModule, IWorldCleanupStatusRea
                 logger.Log(
                     OperationsLogLevel.Information,
                     "auto-world-cleaner",
-                    $"World cleanup completed ({trigger}): items={result.RemovedItems}, " +
+                    ServerText($"World cleanup completed ({trigger}): items={result.RemovedItems}, ") +
                     $"projectiles={result.RemovedProjectiles}, skipped_items={result.SkippedItems}, " +
                     $"skipped_projectiles={result.SkippedProjectiles}.");
                 break;
@@ -347,7 +348,7 @@ public sealed class AutoWorldCleanerModule : IVegaModule, IWorldCleanupStatusRea
                 logger.Log(
                     OperationsLogLevel.Warning,
                     "auto-world-cleaner",
-                    $"World cleanup could not run ({trigger}): {result.ErrorCode ?? "unknown"}.");
+                    ServerText($"World cleanup could not run ({trigger}): {result.ErrorCode ?? GetText("unknown")}."));
                 break;
         }
     }

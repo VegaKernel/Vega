@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Items;
@@ -52,10 +53,10 @@ public sealed class ItemCommand(IPlayerDirectory players, IPlayerItemDelivery de
         {
             string? message = result.ErrorCode switch
             {
-                "item.pickups_disabled" => giveOthers ? "The player needs to disable the stone." : "Turn off the stone.",
-                "item.inventory_full" => giveOthers ? "Player does not have free slots!" : "Your inventory seems full.",
-                "restriction.item_give" => "You cannot spawn banned items.",
-                "item.invalid_type" => "Invalid item type!",
+                "item.pickups_disabled" => giveOthers ? GetText("The player needs to disable the stone.") : GetText("Turn off the stone."),
+                "item.inventory_full" => giveOthers ? GetText("Player does not have free slots!") : GetText("Your inventory seems full."),
+                "restriction.item_give" => GetText("You cannot spawn banned items."),
+                "item.invalid_type" => GetText("Invalid item type!"),
                 _ => null
             };
             return CommandExecutionResult.Failed(result.ErrorCode ?? "item.failed", MessageDescriptor.Error("item.failed", result.ErrorCode).WithDefaultText(message ?? "Item delivery failed ({0})."));
@@ -63,7 +64,7 @@ public sealed class ItemCommand(IPlayerDirectory players, IPlayerItemDelivery de
         if (!giveOthers)
             return CommandExecutionResult.WithMessages(MessageDescriptor.Success("item.given", delivered, label, delivered > 1 ? "s" : "").WithDefaultText("Gave {0} {1}{2}."));
         if (delivery is IPlayerMessenger { SupportsSessionBoundMessages: true } messenger)
-            await messenger.SendMessageAsync(target, $"{invocation.Principal.Name} gave you {delivered} {label}{(delivered > 1 ? "s" : "")}.", token).ConfigureAwait(false);
+            await messenger.SendMessageAsync(target, ForPlayer(target.Id, $"{invocation.Principal.Name} gave you {delivered} {label}{(delivered > 1 ? "s" : "")}."), token).ConfigureAwait(false);
         return CommandExecutionResult.WithMessages(MessageDescriptor.Success("item.given", delivered, target.Name, label, delivered > 1 ? "s" : "").WithDefaultText("Gave {0} {1} {2}{3}."));
     }
 }

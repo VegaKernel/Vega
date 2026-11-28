@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
 using System.Globalization;
 using Vega.Contracts.Accounts;
@@ -52,7 +53,7 @@ internal sealed class RelationalHomeStore(Func<CancellationToken, ValueTask<DbCo
         ValidateScope(home.AccountId, home.WorldId, home.WorldFileId);
         ValidateName(home.Name);
         if (limit < 0 || !float.IsFinite(home.Position.X) || !float.IsFinite(home.Position.Y) || home.Position.X < 0 || home.Position.Y < 0)
-            throw new ArgumentException("Invalid home limit or coordinates.", nameof(home));
+            throw new ArgumentException(GetText("Invalid home limit or coordinates."), nameof(home));
         if (limit == 0) return HomeWriteResult.LimitReached;
         ensureReady();
         await using var connection = await open(token).ConfigureAwait(false);
@@ -103,7 +104,7 @@ internal sealed class RelationalHomeStore(Func<CancellationToken, ValueTask<DbCo
         if (homes.Count > 100_000 || homes.Any(home => home.WorldId != world || home.WorldFileId != worldFile ||
             home.AccountId.Value <= 0 || !PlayerHome.IsValidName(home.Name) || !float.IsFinite(home.Position.X) || !float.IsFinite(home.Position.Y) ||
             home.Position.X < 0 || home.Position.Y < 0) || homes.Select(home => (home.AccountId, home.Name.ToLowerInvariant())).Distinct().Count() != homes.Count)
-            throw new InvalidDataException("Homes import contains invalid or duplicate entries.");
+            throw new InvalidDataException(GetText("Homes import contains invalid or duplicate entries."));
         ValidateScope(new AccountId(1), world, worldFile);
         ensureReady();
         await using var connection = await open(token).ConfigureAwait(false);
@@ -115,11 +116,11 @@ internal sealed class RelationalHomeStore(Func<CancellationToken, ValueTask<DbCo
             count.AddParameter("@world", world.Value);
             count.AddParameter("@file", worldFile.ToString("N"));
             if (Convert.ToInt64(await count.ExecuteScalarAsync(token).ConfigureAwait(false), CultureInfo.InvariantCulture) != 0)
-                throw new InvalidDataException("Destination world already contains homes; no existing home was replaced.");
+                throw new InvalidDataException(GetText("Destination world already contains homes; no existing home was replaced."));
         }
         foreach (AccountId account in homes.Select(home => home.AccountId).Distinct().OrderBy(account => account.Value))
             if (!await LockAccountAsync(connection, transaction, account, token).ConfigureAwait(false))
-                throw new InvalidDataException("Homes reference missing accounts. Import accounts first.");
+                throw new InvalidDataException(GetText("Homes reference missing accounts. Import accounts first."));
         foreach (var home in homes)
         {
             await using var command = Command(connection, transaction, "INSERT INTO vega_homes (account_id, world_id, world_file_id, name_key, home_name, x, y) VALUES (@account,@world,@file,@key,@name,@x,@y);",
@@ -158,12 +159,12 @@ internal sealed class RelationalHomeStore(Func<CancellationToken, ValueTask<DbCo
 
     private static void ValidateName(string name)
     {
-        if (!PlayerHome.IsValidName(name)) throw new ArgumentException("Invalid home name.", nameof(name));
+        if (!PlayerHome.IsValidName(name)) throw new ArgumentException(GetText("Invalid home name."), nameof(name));
     }
 
     private static void ValidateScope(AccountId account, WorldId world, Guid file)
     {
         if (account.Value <= 0 || string.IsNullOrWhiteSpace(world.Value) || world.Value.Length > 255 || file == Guid.Empty)
-            throw new ArgumentException("Invalid home scope.");
+            throw new ArgumentException(GetText("Invalid home scope."));
     }
 }

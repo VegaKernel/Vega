@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 
 namespace Vega.Persistence;
@@ -27,7 +28,7 @@ public sealed record VegaDatabaseOptions(
     {
         if (string.IsNullOrWhiteSpace(Provider))
         {
-            throw new InvalidDataException("Database provider must not be empty.");
+            throw new InvalidDataException(GetText("Database provider must not be empty."));
         }
 
         return Provider.Trim().ToLowerInvariant() switch
@@ -36,7 +37,7 @@ public sealed record VegaDatabaseOptions(
             "postgres" or "postgresql" => VegaDatabaseProvider.PostgreSql,
             "mysql" or "mariadb" => VegaDatabaseProvider.MySql,
             _ => throw new InvalidDataException(
-                $"Unknown Vega database provider '{Provider}'. Expected sqlite, postgresql or mysql.")
+                GetText($"Unknown Vega database provider '{Provider}'. Expected sqlite, postgresql or mysql."))
         };
     }
 
@@ -45,7 +46,7 @@ public sealed record VegaDatabaseOptions(
         if (string.IsNullOrWhiteSpace(ConnectionStringEnvironmentVariable))
         {
             throw new InvalidDataException(
-                "connectionStringEnvironmentVariable must not be empty.");
+                GetText("connectionStringEnvironmentVariable must not be empty."));
         }
 
         string? fromEnvironment = Environment.GetEnvironmentVariable(
@@ -56,9 +57,9 @@ public sealed record VegaDatabaseOptions(
         if (string.IsNullOrWhiteSpace(resolved))
         {
             throw new InvalidDataException(
-                $"Database provider '{Provider}' requires a connection string. " +
-                $"Set environment variable '{ConnectionStringEnvironmentVariable}' " +
-                "or the connectionString configuration value.");
+                GetText($"Database provider '{Provider}' requires a connection string. ") +
+                GetText($"Set environment variable '{ConnectionStringEnvironmentVariable}' ") +
+                GetText("or the connectionString configuration value."));
         }
 
         return resolved;
@@ -85,20 +86,20 @@ public static class VegaDatabaseOptionsStore
             VegaDatabaseOptions options = JsonSerializer.Deserialize<VegaDatabaseOptions>(
                 File.ReadAllText(path),
                 SerializerOptions) ?? throw new InvalidDataException(
-                    $"Database configuration '{Path.GetFullPath(path)}' is empty.");
+                    GetText($"Database configuration '{Path.GetFullPath(path)}' is empty."));
             Validate(options);
             return options;
         }
         catch (JsonException ex)
         {
             throw new InvalidDataException(
-                $"Database configuration '{Path.GetFullPath(path)}' is invalid JSON.",
+                GetText($"Database configuration '{Path.GetFullPath(path)}' is invalid JSON."),
                 ex);
         }
         catch (IOException ex)
         {
             throw new InvalidDataException(
-                $"Database configuration '{Path.GetFullPath(path)}' cannot be read.",
+                GetText($"Database configuration '{Path.GetFullPath(path)}' cannot be read."),
                 ex);
         }
     }
@@ -108,19 +109,19 @@ public static class VegaDatabaseOptionsStore
         _ = options.ParseProvider();
         if (string.IsNullOrWhiteSpace(options.SqlitePath))
         {
-            throw new InvalidDataException("sqlitePath must not be empty.");
+            throw new InvalidDataException(GetText("sqlitePath must not be empty."));
         }
 
         if (options.BusyTimeoutMilliseconds is < 100 or > 60_000)
         {
             throw new InvalidDataException(
-                "busyTimeoutMilliseconds must be between 100 and 60000.");
+                GetText("busyTimeoutMilliseconds must be between 100 and 60000."));
         }
 
         if (string.IsNullOrWhiteSpace(options.ConnectionStringEnvironmentVariable))
         {
             throw new InvalidDataException(
-                "connectionStringEnvironmentVariable must not be empty.");
+                GetText("connectionStringEnvironmentVariable must not be empty."));
         }
     }
 }

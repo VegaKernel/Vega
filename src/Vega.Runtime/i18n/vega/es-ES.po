@@ -1,0 +1,262 @@
+msgid ""
+msgstr ""
+"Language: es-ES\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "chat.no_reply"
+msgstr "No has recibido ningún susurro."
+
+msgid "chat.no_team"
+msgstr "¡No estás en una fiesta!"
+
+msgid "chat.reply_hint"
+msgstr "Puedes usar /w para susurrar a otros jugadores."
+
+msgid "chat.whisper_blocked"
+msgstr "{0} no acepta susurros."
+
+msgid "chat.whisper_not_found"
+msgstr "No podía encontrar ningún jugador llamado \"{0}\""
+
+msgid "chat.whisper_offline"
+msgstr "{0} está fuera de línea y no puede recibir su respuesta."
+
+msgid "chat.whisper_self"
+msgstr "No puedes susurrarte a ti mismo."
+
+msgid "chat.whisper_usage"
+msgstr "Mensaje privado: /whisper <player> <message>"
+
+msgid "chat.whispers_hint"
+msgstr "Puede utilizar /wa para cambiar este ajuste."
+
+msgid "chat.whispers_off"
+msgstr "Ya no recibirás susurros de otros jugadores."
+
+msgid "chat.whispers_on"
+msgstr "Ahora puede recibir susurros de otros jugadores."
+
+msgid "command.group.batch"
+msgstr "Permisos actualizados en grupos {0}."
+
+msgid "command.group.created"
+msgstr "Group {0} se ha añadido con éxito."
+
+msgid "command.group.deleted"
+msgstr "Group {0} ha sido eliminado con éxito."
+
+msgid "command.group.empty"
+msgstr "No hay entradas."
+
+msgid "command.group.help-page"
+msgstr "Group Sub -Commands ( {1} / {2} ):"
+
+msgid "command.group.line"
+msgstr "{0}"
+
+msgid "command.group.list-page"
+msgstr "Grupos ( {1} / {2} ):"
+
+msgid "command.group.modified"
+msgstr "Group {0} ha sido modificado con éxito."
+
+msgid "command.group.more"
+msgstr "Tipo {0} {1} para más."
+
+msgid "command.group.permission-page"
+msgstr "Permissions for {0} ( {1} / {2} ):"
+
+msgid "command.group.property"
+msgstr "{0} {1}: {2}"
+
+msgid "command.group.renamed"
+msgstr "Group {0} ha sido renombrado a {1}."
+
+msgid "command.help.empty"
+msgstr "No hay comandos disponibles."
+
+msgid "command.help.header"
+msgstr "Comandos ({0}/{1}):"
+
+msgid "command.help.more"
+msgstr "Escribe /help {0} para ver más comandos."
+
+msgid "command.help.not_found"
+msgstr "Comando desconocido o no disponible: {0}."
+
+msgid "command.help.usage"
+msgstr "Sintaxis: /help [command or page]."
+
+msgid "command.lang.changed"
+msgstr "Idioma cambiado a {0}."
+
+msgid "command.lang.current"
+msgstr "Idioma actual: {0}. Usa /lang list, /lang <culture> o /lang reset."
+
+msgid "command.lang.list"
+msgstr "Idiomas disponibles: {0}."
+
+msgid "command.lang.persistence-failed"
+msgstr "El lenguaje de la cuenta no se puede guardar; por favor intente de nuevo."
+
+msgid "command.lang.player-only"
+msgstr "La selección de idiomas está disponible para los jugadores; la consola utiliza la cultura del servidor configurada."
+
+msgid "command.lang.reset"
+msgstr "Reiniciar el idioma al predeterminado del servidor: {0}."
+
+msgid "command.lang.unavailable"
+msgstr "Idioma ' {0} ' no está disponible. Idiomas disponibles: {1}."
+
+msgid "command.lang.usage"
+msgstr "Sintaxis: lang | lang list | lang <culture> | lang reset."
+
+msgid "command.not_found"
+msgstr "Comando desconocido."
+
+msgid "command.permission_denied"
+msgstr "No tienes permiso para teletransportar a otros jugadores."
+
+msgid "command.region.awaiting-name"
+msgstr "Golpear un cable de bloque o lugar para inspeccionar regiones en esa baldosa."
+
+msgid "command.region.awaiting-point"
+msgstr "Golpear un bloque o un cable de lugar para establecer punto de región {0}."
+
+msgid "command.region.box"
+msgstr "X: {0}, Y: {1}, W: {2}, H: {3}, Z: {4}"
+
+msgid "command.region.groups"
+msgstr "Compartido con grupos: {0}."
+
+msgid "command.region.info-page"
+msgstr "Información sobre la región {0} ( {1} / {2} ):"
+
+msgid "command.region.members"
+msgstr "Compartir con usuarios: {0}."
+
+msgid "command.region.names-at-point"
+msgstr "Regiones en este punto: {0}."
+
+msgid "command.region.none-at-point"
+msgstr "No hay región en este punto."
+
+msgid "command.region.owner"
+msgstr "Propietario de la región: {0}."
+
+msgid "command.region.point-set"
+msgstr "Punto de región {0} fijado a ( {1}, {2} )."
+
+msgid "command.region.preview-unavailable"
+msgstr "El límite de la región no se podía mostrar."
+
+msgid "command.region.protected"
+msgstr "Protegido: {0}."
+
+msgid "command.time.applied"
+msgstr "Hora mundial fijada en {0}."
+
+msgid "command.time.current"
+msgstr "Hora mundial: {0}."
+
+msgid "command.time.unavailable"
+msgstr "Incapaz de acceder al tiempo mundial."
+
+msgid "command.time.usage"
+msgstr "Sintaxis: time [day|noon|night|midnight|HH:mm]."
+
+msgid "command.wind.applied"
+msgstr "Velocidad de viento fijada a mph {0}."
+
+msgid "command.wind.unavailable"
+msgstr "Incapaz de poner el viento mundial."
+
+msgid "command.wind.usage"
+msgstr "Sintaxis: wind <speed between -40 and 40 mph>."
+
+msgid "navigation.ambiguous"
+msgstr "Múltiples jugadores coinciden: {0}."
+
+msgid "navigation.failed"
+msgstr "La teletransportación falló."
+
+msgid "navigation.player_not_found"
+msgstr "Jugador no encontrado en este mundo."
+
+msgid "navigation.position"
+msgstr "{0} está en la baldosa ( {1}, {2} )."
+
+msgid "navigation.same_player"
+msgstr "Los jugadores de origen y destino deben ser diferentes."
+
+msgid "navigation.spawn"
+msgstr "Teletransportado al mundo se despertó."
+
+msgid "navigation.teleport_disabled"
+msgstr "El jugador ha desactivado los teleports entrantes."
+
+msgid "navigation.teleported"
+msgstr "Teleported {0} to {1}."
+
+msgid "navigation.teleported_all"
+msgstr "Jugadores teletransportados {0} / {1} a {2}."
+
+msgid "navigation.teleported_here"
+msgstr "Teletransportado {0} para ti mismo."
+
+msgid "navigation.teleported_position"
+msgstr "Teleportado a la baldosa ( {0}, {1} )."
+
+msgid "navigation.teleported_to"
+msgstr "Teletransportado a {0}."
+
+msgid "navigation.teleports_allowed"
+msgstr "Se permite la entrada de teletransportación."
+
+msgid "navigation.teleports_blocked"
+msgstr "La teletransportación entrante está bloqueada."
+
+msgid "navigation.usage"
+msgstr "Sintaxis: {0}."
+
+msgid "packet.build.disabled"
+msgstr "El edificio está desactivado en este mundo."
+
+msgid "packet.build.permission"
+msgstr "No tienes permiso para construir."
+
+msgid "packet.build.spawn_protected"
+msgstr "El escurrido está protegido."
+
+msgid "packet.region.build_denied"
+msgstr "Esta región está protegida contra la construcción."
+
+msgid "packet.region.use_denied"
+msgstr "Esta región está protegida contra el uso."
+
+msgid "ssc.import_saved_apply_failed"
+msgstr "El personaje fue salvado. Reconectar para cargar el personaje guardado."
+
+msgid "ssc.override_current"
+msgstr "Estado de caracteres autenticados actuales de {0}."
+
+msgid "ssc.partial_save"
+msgstr "Guardado {0} caracteres autenticados; {1} no se podía guardar."
+
+msgid "ssc.saved_all"
+msgstr "Guardado {0} caracteres autenticados."
+
+msgid "ssc.upload_applied"
+msgstr "Importado y aplicado datos de caracteres de ensamblaje inicial para {0}."
+
+msgid "ssc.upload_usage"
+msgstr "Sintaxis: /uploadssc [player]"
+
+msgid "world.event.coin_rain_unavailable"
+msgstr "La lluvia de la moneda requiere un mundo con una superficie normal."
+
+msgid "world.event.slime_rain_conflict"
+msgstr "Para la lluvia primero."
+
+msgid "worldevent.invasion_stopped"
+msgstr "Detuvo la invasión actual."

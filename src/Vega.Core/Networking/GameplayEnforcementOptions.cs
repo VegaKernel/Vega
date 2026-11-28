@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Vega.Contracts.Operations;
@@ -93,7 +94,7 @@ public static class GameplayEnforcementOptionsStore
             logger.Log(
                 OperationsLogLevel.Warning,
                 "gameplay-enforcement",
-                $"Gameplay enforcement configuration '{Path.GetFullPath(path)}' is invalid; optional rules remain disabled.",
+                ServerText($"Gameplay enforcement configuration '{Path.GetFullPath(path)}' is invalid; optional rules remain disabled."),
                 ex);
             return GameplayEnforcementOptions.Default;
         }

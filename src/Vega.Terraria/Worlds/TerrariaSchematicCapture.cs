@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using TerraRuntime.Schematics;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
@@ -18,7 +19,7 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
         bounds.Validate();
         var region = new SceneBounds(bounds.X, bounds.Y, bounds.Width, bounds.Height);
         if (!TerrariaWorldTileService.ValidateBounds(region, out var error))
-            throw new ArgumentException(error ?? "Invalid schematic bounds.");
+            throw new ArgumentException(error ?? GetText("Invalid schematic bounds."));
         var tiles = new SchematicTile[checked(bounds.Width * bounds.Height)];
         int index = 0;
         for (int y = region.Y; y < region.Bottom; y++)
@@ -58,7 +59,7 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
     {
         if (chest.maxItems is < SchematicLimits.DefaultChestCapacity or > SchematicLimits.MaxChestItems ||
             chest.maxItems > global::Terraria.Chest.AbsoluteMaxItemsWeCanEverReachInAChestForNow || chest.item.Length != chest.maxItems)
-            throw new SchematicFormatException("Unsupported or inconsistent native chest capacity.");
+            throw new SchematicFormatException(GetText("Unsupported or inconsistent native chest capacity."));
         return new(chest.x - bounds.X, chest.y - bounds.Y, chest.name ?? "", chest.item.Select(Item).ToArray()) { Capacity = chest.maxItems };
     }
 
@@ -78,7 +79,7 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
             TEHatRack rack => new SchematicHatRackTileEntity(x, y, Items(rack._items), Items(rack._dyes)),
             TEFoodPlatter platter => new SchematicFoodPlatterTileEntity(x, y, Item(platter.item)),
             TETeleportationPylon => new SchematicTeleportationPylonTileEntity(x, y),
-            _ => throw new SchematicFormatException($"Tile entity {entity.GetType().Name} is not represented by .trschem v1.")
+            _ => throw new SchematicFormatException(GetText($"Tile entity {entity.GetType().Name} is not represented by .trschem v1."))
         };
     }
 
@@ -90,7 +91,7 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
     {
         bool half = tile.Flags.HasFlag(SceneTileFlags.HalfBlock);
         if (tile.Slope > 4 || half && tile.Slope != 0)
-            throw new SchematicFormatException("This tile shape cannot be represented losslessly by .trschem v1.");
+            throw new SchematicFormatException(GetText("This tile shape cannot be represented losslessly by .trschem v1."));
         SchematicTileFlags flags = (SchematicTileFlags)((ushort)tile.Flags & 31);
         if (tile.Flags.HasFlag(SceneTileFlags.Actuator)) flags |= SchematicTileFlags.Actuator;
         if (tile.Flags.HasFlag(SceneTileFlags.Inactive)) flags |= SchematicTileFlags.Inactive;

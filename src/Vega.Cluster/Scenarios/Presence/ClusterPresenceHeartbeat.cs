@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Cluster.Transport;
 using Vega.Contracts.Cluster;
 using Vega.Contracts.Operations;
@@ -35,7 +36,7 @@ public sealed class ClusterPresenceHeartbeat : IDisposable
                 try { await transport.AnnouncePresenceAsync(sample(), token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger.Log(OperationsLogLevel.Warning, "cluster", "Presence sampling/publication failed; old observations will expire.");
+                    logger.Log(OperationsLogLevel.Warning, "cluster", ServerText("Presence sampling/publication failed; old observations will expire."));
                 }
             }
             while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false));

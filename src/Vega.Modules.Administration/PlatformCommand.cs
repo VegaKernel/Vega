@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Networking;
@@ -51,7 +52,7 @@ public sealed class PlatformCommand(IPlayerDirectory players, bool summary = fal
 
     internal static string Label(ClientPlatformKind kind) => kind switch
     {
-        ClientPlatformKind.Pc => "Steam / PC",
+        ClientPlatformKind.Pc => GetText("Steam / PC"),
         ClientPlatformKind.Switch => "Nintendo Switch",
         ClientPlatformKind.GameCenter => "Game Center",
         _ => kind.ToString()

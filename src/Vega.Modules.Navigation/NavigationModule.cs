@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -71,14 +72,14 @@ public sealed class NavigationModule(
     {
         if (invocation.Arguments.Count != 0) return Usage("spawn");
         if (Self(invocation) is not { } player) return Missing();
-        return Result(await navigation.ToWorldSpawnAsync(player, cancellationToken).ConfigureAwait(false), "navigation.spawn", "Teleported to the world spawn.");
+        return Result(await navigation.ToWorldSpawnAsync(player, cancellationToken).ConfigureAwait(false), "navigation.spawn", GetText("Teleported to the world spawn."));
     }
 
     private async ValueTask<CommandExecutionResult> HomeAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
         if (invocation.Arguments.Count != 0) return Usage("home");
         if (Self(invocation) is not { } player) return Missing();
-        return Result(await navigation.ToHomeAsync(player, cancellationToken).ConfigureAwait(false), "navigation.home", "Teleported to your spawn point.");
+        return Result(await navigation.ToHomeAsync(player, cancellationToken).ConfigureAwait(false), "navigation.home", GetText("Teleported to your spawn point."));
     }
 
     private async ValueTask<CommandExecutionResult> TeleportNpcAsync(CommandInvocation invocation, CancellationToken token)
@@ -93,7 +94,7 @@ public sealed class NavigationModule(
         if (matches.Length == 0) matches = active.Where(n => n.Name.StartsWith(search, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (matches.Length != 1) return Failure("navigation.npc_not_unique", "NPC not found or ambiguous; use a unique name or slot:number.");
         return Result(await navigation.ToPositionAsync(player, matches[0].Position, token).ConfigureAwait(false),
-            "navigation.tpnpc", "Teleported to {0}.", matches[0].Name);
+            "navigation.tpnpc", GetText("Teleported to {0}."), matches[0].Name);
     }
 
     private async ValueTask<CommandExecutionResult> TeleportAsync(CommandInvocation invocation, CancellationToken cancellationToken)
@@ -146,23 +147,23 @@ public sealed class NavigationModule(
             ((source.Id != actor.Id && IsBlocked(source)) || (target.Id != actor.Id && IsBlocked(target))))
             return Failure("navigation.teleport_disabled", "The player has disabled incoming teleports.");
         var moved = await navigation.ToPlayerAsync(source, target, cancellationToken).ConfigureAwait(false);
-        if (!moved.IsSuccess) return Result(moved, "navigation.teleported", "Teleported {0} to {1}.", source.Name, target.Name);
+        if (!moved.IsSuccess) return Result(moved, "navigation.teleported", GetText("Teleported {0} to {1}."), source.Name, target.Name);
         bool here = invocation.Name.Equals("tphere", StringComparison.OrdinalIgnoreCase);
         bool silent = invocation.Principal.HasPermission("tshock.tp.silent");
         if (messenger is not null)
         {
             if (here || source.Id != actor.Id)
-                await messenger.SendMessageAsync(source, here || silent ? $"You were teleported to {target.Name}." :
-                    $"{actor.Name} teleported you to {target.Name}.", cancellationToken).ConfigureAwait(false);
+                await messenger.SendMessageAsync(source, here || silent ? ForPlayer(source.Id, $"You were teleported to {target.Name}.") :
+                    ForPlayer(source.Id, $"{actor.Name} teleported you to {target.Name}."), cancellationToken).ConfigureAwait(false);
             if (!here && (source.Id == actor.Id && !silent || source.Id != actor.Id && target.Id != actor.Id))
-                await messenger.SendMessageAsync(target, source.Id == actor.Id ? $"{actor.Name} teleported to you." :
-                    silent ? $"{source.Name} was teleported to you." : $"{actor.Name} teleported {source.Name} to you.", cancellationToken).ConfigureAwait(false);
+                await messenger.SendMessageAsync(target, source.Id == actor.Id ? ForPlayer(target.Id, $"{actor.Name} teleported to you.") :
+                    silent ? ForPlayer(target.Id, $"{source.Name} was teleported to you.") : ForPlayer(target.Id, $"{actor.Name} teleported {source.Name} to you."), cancellationToken).ConfigureAwait(false);
         }
         if (here) return CommandExecutionResult.WithMessages(MessageDescriptor.Success("navigation.teleported_here", source.Name)
             .WithDefaultText("Teleported {0} to yourself."));
         if (source.Id == actor.Id) return CommandExecutionResult.WithMessages(MessageDescriptor.Success("navigation.teleported_to", target.Name)
             .WithDefaultText("Teleported to {0}."));
-        return Result(moved, "navigation.teleported", "Teleported {0} to {1}.", source.Name, target.Name);
+        return Result(moved, "navigation.teleported", GetText("Teleported {0} to {1}."), source.Name, target.Name);
     }
 
     private async ValueTask<CommandExecutionResult> TeleportPositionAsync(CommandInvocation invocation, CancellationToken cancellationToken)
@@ -173,7 +174,7 @@ public sealed class NavigationModule(
             return Usage("tppos <tile-x> <tile-y>");
         if (Self(invocation) is not { } player) return Missing();
         return Result(await navigation.ToPositionAsync(player, new(x * 16f, y * 16f), cancellationToken).ConfigureAwait(false),
-            "navigation.teleported_position", "Teleported to tile ({0}, {1}).", x, y);
+            "navigation.teleported_position", GetText("Teleported to tile ({0}, {1})."), x, y);
     }
 
     private ValueTask<CommandExecutionResult> PositionAsync(CommandInvocation invocation, CancellationToken cancellationToken)
@@ -275,7 +276,7 @@ public sealed class NavigationModule(
         if (action == "send" && !MayOverrideBlock(invocation.Principal) && IsBlocked(source))
             return Failure("navigation.teleport_disabled", "The player has disabled incoming teleports.");
         var moved = await navigation.ToPositionAsync(source, point.Position, token).ConfigureAwait(false);
-        var result = Result(moved, "navigation.warped", "Teleported {0} to warp '{1}'.", source.Name, point.Name);
+        var result = Result(moved, "navigation.warped", GetText("Teleported {0} to warp '{1}'."), source.Name, point.Name);
         if (moved.IsSuccess && action == "send" && source.SessionId != actor?.SessionId && messenger is not null)
             await NotifyWarpTargetAsync(invocation, source, point.Name, token).ConfigureAwait(false);
         return result;
@@ -291,7 +292,7 @@ public sealed class NavigationModule(
         {
             try
             {
-                await messenger!.SendMessageAsync(source, $"{invocation.Principal.Name} sent you to warp '{warpName}'.", token)
+                await messenger!.SendMessageAsync(source, ForPlayer(source.Id, $"{invocation.Principal.Name} sent you to warp '{warpName}'."), token)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -331,7 +332,7 @@ public sealed class NavigationModule(
 
     private static CommandExecutionResult Result(PlayerOperationResult result, string key, string text, params object?[] args) => result.IsSuccess
         ? CommandExecutionResult.WithMessages(MessageDescriptor.Success(key, args).WithDefaultText(text))
-        : Failure(result.ErrorCode ?? "navigation.failed", "Teleport failed: player or destination unavailable.");
+        : Failure(result.ErrorCode ?? "navigation.failed", GetText("Teleport failed: player or destination unavailable."));
 
     private static CommandExecutionResult Missing() => Failure("navigation.player_not_found", "Player not found in this world.");
     private static CommandExecutionResult Failure(string code, string text, params object?[] args) =>

@@ -1,0 +1,1636 @@
+msgid ""
+msgstr ""
+"Language: fr-FR\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "account.already-authenticated"
+msgstr "Déjà authentifié."
+
+msgid "account.authentication-changed"
+msgstr "L'authentification a changé."
+
+msgid "account.banned"
+msgstr "Interdit."
+
+msgid "account.in-use"
+msgstr "En cours d'utilisation."
+
+msgid "account.invalid-credentials"
+msgstr "Des lettres de créances non valides."
+
+msgid "account.invalid-name"
+msgstr "Nom invalide."
+
+msgid "account.invalid-password"
+msgstr "La longueur du mot de passe doit être comprise entre 8 et 1024 caractères."
+
+msgid "account.invalid-transfer-identity"
+msgstr "Identité de transfert non valide."
+
+msgid "account.not-authenticated"
+msgstr "Pas authentifié."
+
+msgid "account.not-found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "account.session-changed"
+msgstr "La séance a changé."
+
+msgid "account.transfer-consumed"
+msgstr "Transfert consommé."
+
+msgid "admission.whitelist"
+msgstr "La liste blanche."
+
+msgid "admission.whitelist_unavailable"
+msgstr "Liste blanche non disponible."
+
+msgid "annoy.already_active"
+msgstr "Déjà actif."
+
+msgid "annoy.duration"
+msgstr "Durée."
+
+msgid "annoy.failed"
+msgstr "L'opération a échoué."
+
+msgid "annoy.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "annoy.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "auto-world-cleaner.run"
+msgstr "Cours."
+
+msgid "auto_world_cleaner.dispatch_queue_full"
+msgstr "La file d'attente est pleine."
+
+msgid "auto_world_cleaner.dispatcher_unavailable"
+msgstr "Expéditeur indisponible."
+
+msgid "auto_world_cleaner.failed"
+msgstr "L'opération a échoué."
+
+msgid "auto_world_cleaner.wrong_world"
+msgstr "Mauvais monde."
+
+msgid "bossdamage.page_unavailable"
+msgstr "Page non disponible."
+
+msgid "bossdamage.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "bossdamage.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "broadcast.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "buff.failed"
+msgstr "L'opération a échoué."
+
+msgid "buff.invalid_duration"
+msgstr "Durée non valable."
+
+msgid "buff.invalid_type"
+msgstr "Type non valide."
+
+msgid "buff.not_unique"
+msgstr "Pas unique."
+
+msgid "buff.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "buff.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "build.save_failed"
+msgstr "Échec de l’enregistrement."
+
+msgid "build.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "build.wrong_world"
+msgstr "Mauvais monde."
+
+msgid "butcher.boss_permission"
+msgstr "La permission du patron."
+
+msgid "butcher.completed"
+msgstr "Terminé."
+
+msgid "butcher.failed"
+msgstr "L'opération a échoué."
+
+msgid "butcher.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "chat.invalid_text"
+msgstr "Texte non valide."
+
+msgid "chat.no_reply"
+msgstr "Vous n'avez pas reçu de chuchotements auparavant."
+
+msgid "chat.no_team"
+msgstr "Tu n'es pas dans une fête !"
+
+msgid "chat.rejected"
+msgstr "Chat rejeté."
+
+msgid "chat.reply_hint"
+msgstr "Vous pouvez utiliser /w pour chuchoter d'autres joueurs."
+
+msgid "chat.target_not_unique"
+msgstr "Choisissez un autre joueur en ligne."
+
+msgid "chat.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "chat.whisper_blocked"
+msgstr "Whisper est bloqué."
+
+msgid "chat.whisper_not_found"
+msgstr "Whisper n'a pas été trouvé."
+
+msgid "chat.whisper_offline"
+msgstr "Serveur"
+
+msgid "chat.whisper_self"
+msgstr "Tu ne peux pas te chuchoter."
+
+msgid "chat.whisper_usage"
+msgstr "Message privé : /whisper <player> <message>"
+
+msgid "chest.cancelled"
+msgstr "Annulé."
+
+msgid "chest.capture_failed"
+msgstr "Le modèle de poitrine n'a pas pu être capturé."
+
+msgid "chest.dispatcher_unavailable"
+msgstr "Expéditeur indisponible."
+
+msgid "chest.invalid_items"
+msgstr "Des articles non valides."
+
+msgid "chest.not_found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "chest.rejected"
+msgstr "Rejetée."
+
+msgid "chest.replace"
+msgstr "Remplacer."
+
+msgid "chest.restore_failed"
+msgstr "Le modèle de poitrine n'a pas pu être restauré."
+
+msgid "chest.revision_conflict"
+msgstr "Conflit de révision."
+
+msgid "chest.template_not_found"
+msgstr "Modèle de poitrine introuvable."
+
+msgid "chest.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "chest.wrong_world"
+msgstr "Mauvais monde."
+
+msgid "clear.not_ready"
+msgstr "Pas prêt."
+
+msgid "clear.queue_full"
+msgstr "C'est plein."
+
+msgid "clear.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.account-session.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.account.delegation-denied"
+msgstr "Délégation refusée."
+
+msgid "command.account.details"
+msgstr "jamais"
+
+msgid "command.account.not-found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "command.account.temp-failed"
+msgstr "La température a échoué."
+
+msgid "command.account.temp-granted"
+msgstr "Un nouveau groupe temporaire a été ajouté."
+
+msgid "command.account.temp-revoked"
+msgstr "Le groupe temporaire a été supprimé."
+
+msgid "command.account.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.accountinfo.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.aliases.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.backup.failed"
+msgstr "L'opération a échoué."
+
+msgid "command.backup.status"
+msgstr "État."
+
+msgid "command.backup.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.ban.add-usage"
+msgstr "Syntaxe : ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Duration examples: 30m, 12h, 7d."
+
+msgid "command.ban.details"
+msgstr "Détails."
+
+msgid "command.ban.invalid-subject"
+msgstr "Sujet non valide."
+
+msgid "command.ban.multiple-matches"
+msgstr "Plusieurs allumettes."
+
+msgid "command.ban.not-found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "command.ban.persist-failed"
+msgstr "Persist a échoué."
+
+msgid "command.ban.player-not-found"
+msgstr "Joueur introuvable."
+
+msgid "command.ban.show-usage"
+msgstr "Syntaxe : ban show <id>."
+
+msgid "command.ban.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.bt.range.permission"
+msgstr "- Oui."
+
+msgid "command.bt.ticket"
+msgstr "Billet."
+
+msgid "command.bt.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.checkupdates.failed"
+msgstr "L'opération a échoué."
+
+msgid "command.chestpolicy.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.config.invalid"
+msgstr "La configuration du serveur n'est pas valide ; aucune politique n'a été rechargée."
+
+msgid "command.console_only"
+msgstr "Console seulement."
+
+msgid "command.empty"
+msgstr "Vide."
+
+msgid "command.group.mutation-failed"
+msgstr "La mutation a échoué."
+
+msgid "command.group.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.help.not_found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "command.help.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.invalid_usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.invsee.updated"
+msgstr "Mise à jour."
+
+msgid "command.kick.failed"
+msgstr "L'opération a échoué."
+
+msgid "command.kick.immune"
+msgstr "Tu ne peux pas frapper un joueur avec l'immunité de coup de pied."
+
+msgid "command.kick.multiple-matches"
+msgstr "Plusieurs allumettes."
+
+msgid "command.kick.player-not-found"
+msgstr "Joueur introuvable."
+
+msgid "command.kick.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.lang.player-only"
+msgstr "La sélection de la langue est disponible pour les joueurs; la console utilise la culture du serveur configurée."
+
+msgid "command.lang.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "command.lang.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.logout.success"
+msgstr "J'étais en retard."
+
+msgid "command.module.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "command.mute.applied"
+msgstr "Appliquée."
+
+msgid "command.mute.authority"
+msgstr "Autorité."
+
+msgid "command.mute.invalid"
+msgstr "Invalide."
+
+msgid "command.mute.multiple-matches"
+msgstr "Plusieurs joueurs correspondent."
+
+msgid "command.mute.persist-failed"
+msgstr "Persist a échoué."
+
+msgid "command.mute.player-not-found"
+msgstr "Joueur introuvable."
+
+msgid "command.mute.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.not_found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "command.password.success"
+msgstr "Le mot de passe a changé."
+
+msgid "command.permission_denied"
+msgstr "Permission refusée."
+
+msgid "command.player.session_ended"
+msgstr "La session du joueur sélectionné s'est terminée."
+
+msgid "command.playing.ids-forbidden"
+msgstr "Vous n'avez pas la permission de voir les ID de lecteur."
+
+msgid "command.playing.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.policy_rejected"
+msgstr "Politique rejetée."
+
+msgid "command.region.teleport-failed"
+msgstr "Téléport a échoué."
+
+msgid "command.region.teleport-forbidden"
+msgstr "Téléport interdit."
+
+msgid "command.region.teleported"
+msgstr "Téléporté."
+
+msgid "command.region.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.reload.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.sandbox.transfer"
+msgstr "Transfert."
+
+msgid "command.sandbox.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.save.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.scene.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.server_not_allowed"
+msgstr "Serveur non autorisé."
+
+msgid "command.serverpassword.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.softrestart.busy"
+msgstr "Occupé."
+
+msgid "command.softrestart.completed"
+msgstr "Terminé."
+
+msgid "command.softrestart.confirmation-required"
+msgstr "Utilisez 'softrestart confirm' pour tous les modules, ou nommez un ou plusieurs modules explicitement."
+
+msgid "command.softrestart.failed"
+msgstr "L'opération a échoué."
+
+msgid "command.softrestart.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.tempgroup.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.time.applied"
+msgstr "Appliquée."
+
+msgid "command.time.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.tps.admin"
+msgstr "Admin."
+
+msgid "command.tps.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.unban.applied"
+msgstr "Appliquée."
+
+msgid "command.unban.persist-failed"
+msgstr "Persist a échoué."
+
+msgid "command.unban.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.unmute.applied"
+msgstr "Appliquée."
+
+msgid "command.unmute.failed"
+msgstr "L'opération a échoué."
+
+msgid "command.userinfo.invalid_player"
+msgstr "Joueur invalide."
+
+msgid "command.userinfo.multiple_matches"
+msgstr "Plusieurs allumettes."
+
+msgid "command.userinfo.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.wind.applied"
+msgstr "Appliquée."
+
+msgid "command.wind.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "command.wind.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.wipe.committed"
+msgstr "Remplacement mis en place. Arrêt du serveur demandé; le prochain démarrage l'applique atomiquement."
+
+msgid "command.wipe.prepared"
+msgstr "Préparé."
+
+msgid "command.wipe.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "command.worldclean.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "config.invalid"
+msgstr "Invalide."
+
+msgid "config.port.failed"
+msgstr "L'opération a échoué."
+
+msgid "config.reload.busy"
+msgstr "Rechargez déjà en cours."
+
+msgid "config.reload.partial"
+msgstr "Partiellement."
+
+msgid "config.wrong_world"
+msgstr "Mauvais monde."
+
+msgid "connection_metadata.dimensions_invalid_address"
+msgstr "Adresse invalide Dimensions."
+
+msgid "connection_metadata.dimensions_malformed"
+msgstr "Une malformation de Dimensions."
+
+msgid "connection_metadata.dimensions_untrusted_peer"
+msgstr "Dimensions n'a pas confiance en ses pairs."
+
+msgid "connection_metadata.parse_failed"
+msgstr "Parse a échoué."
+
+msgid "connection_metadata.platform_changed"
+msgstr "La plate-forme a changé."
+
+msgid "connection_metadata.platform_invalid"
+msgstr "La plate-forme est invalide."
+
+msgid "connection_metadata.uuid_invalid"
+msgstr "Uuid invalide."
+
+msgid "connection_metadata.uuid_wrong_phase"
+msgstr "C'est une mauvaise phase."
+
+msgid "custom_item.recipe_not_found"
+msgstr "Recette non trouvée."
+
+msgid "death.player_unavailable"
+msgstr "Le joueur n'est pas disponible."
+
+msgid "death.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "displaylogs.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "evil.failed"
+msgstr "L'opération a échoué."
+
+msgid "evil.updated"
+msgstr "Mise à jour."
+
+msgid "evil.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "fake-provider.command"
+msgstr "Commande."
+
+msgid "firework.failed"
+msgstr "L'opération a échoué."
+
+msgid "firework.invalid_style"
+msgstr "Un style non valide."
+
+msgid "firework.no_free_slot"
+msgstr "Pas de fente gratuite."
+
+msgid "firework.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "firework.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "godmode.failed"
+msgstr "L'opération a échoué."
+
+msgid "godmode.ghost"
+msgstr "Fantôme."
+
+msgid "godmode.others_permission"
+msgstr "D'autres permissions."
+
+msgid "godmode.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "grow.admin_required"
+msgstr "Admin nécessaire."
+
+msgid "grow.completed"
+msgstr "Terminé."
+
+msgid "grow.evil_permission"
+msgstr "Mauvaise autorisation."
+
+msgid "grow.failed"
+msgstr "L'opération a échoué."
+
+msgid "grow.native_declined"
+msgstr "Les autochtones ont décliné."
+
+msgid "grow.player_unavailable"
+msgstr "Le joueur n'est pas disponible."
+
+msgid "grow.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "heal.failed"
+msgstr "L'opération a échoué."
+
+msgid "heal.invalid_amount"
+msgstr "Montant non valide."
+
+msgid "heal.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "heal.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "homes.invalid_position"
+msgstr "Je ne peux pas rentrer à cette position."
+
+msgid "homes.limit"
+msgstr "Vous avez atteint votre limite de domicile !"
+
+msgid "homes.login"
+msgstr "Vous n'êtes pas connecté."
+
+msgid "homes.set"
+msgstr "Prêt."
+
+msgid "homes.storage"
+msgstr "Stockage."
+
+msgid "homes.teleport"
+msgstr "Téléportation."
+
+msgid "homes.teleported"
+msgstr "Téléporté."
+
+msgid "homes.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "homes.world"
+msgstr "Le monde n'a pas encore d'identité persistante."
+
+msgid "inventory.cancelled"
+msgstr "Annulé."
+
+msgid "inventory.dispatcher_unavailable"
+msgstr "Expéditeur indisponible."
+
+msgid "inventory.failed"
+msgstr "L'opération a échoué."
+
+msgid "inventory.invalid_item"
+msgstr "Un objet non valide."
+
+msgid "inventory.invalid_stack_or_prefix"
+msgstr "Pile ou préfixe non valide."
+
+msgid "inventory.replace-slot"
+msgstr "Remplacez la fente."
+
+msgid "inventory.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "item.delivery_failed"
+msgstr "La livraison a échoué."
+
+msgid "item.failed"
+msgstr "L'opération a échoué."
+
+msgid "item.invalid_request"
+msgstr "Demande non valable."
+
+msgid "item.invalid_stack_or_prefix"
+msgstr "Pile ou préfixe non valide."
+
+msgid "item.invalid_type"
+msgstr "Type non valide."
+
+msgid "item.inventory_full"
+msgstr "Inventaire complet."
+
+msgid "item.no_free_slot"
+msgstr "Pas de fente gratuite."
+
+msgid "item.not_unique"
+msgstr "Pas unique."
+
+msgid "item.pickups_disabled"
+msgstr "Les ramassage sont désactivés."
+
+msgid "item.player_unavailable"
+msgstr "Le joueur n'est pas disponible."
+
+msgid "item.prefix_not_unique"
+msgstr "Préfixe non unique."
+
+msgid "item.spawn_changed"
+msgstr "La frange a changé."
+
+msgid "item.spawn_failed"
+msgstr "La spawn a échoué."
+
+msgid "item.unsupported_world_stats"
+msgstr "Statistiques mondiales non soutenues."
+
+msgid "item.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "kill.already_dead"
+msgstr "Déjà mort."
+
+msgid "kill.failed"
+msgstr "L'opération a échoué."
+
+msgid "kill.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "kill.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "mute.not-found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "navigation.ambiguous"
+msgstr "Ambigueux."
+
+msgid "navigation.dead"
+msgstr "Les joueurs morts ne peuvent pas créer de guêpes."
+
+msgid "navigation.failed"
+msgstr "L'opération a échoué."
+
+msgid "navigation.npc_not_unique"
+msgstr "NPC non trouvé ou ambigu; utilisez un nom ou une fente unique:number."
+
+msgid "navigation.teleport_disabled"
+msgstr "Le lecteur a désactivé les téléports entrants."
+
+msgid "navigation.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "navigation.warp_not_found"
+msgstr "La distorsion n'a pas été trouvée."
+
+msgid "navigation.warp_page"
+msgstr "Page de distorsion."
+
+msgid "navigation.warp_storage"
+msgstr "Le stockage de la chaîne n'est pas disponible; aucun changement n'a été apporté."
+
+msgid "navigation.world_unavailable"
+msgstr "Le monde n'a pas encore d'identité persistante."
+
+msgid "npc.actor_invalid_definition"
+msgstr "Définition invalide de l'acteur."
+
+msgid "npc.actor_shop_requires_town_npc"
+msgstr "Le magasin d'acteurs nécessite npc ville."
+
+msgid "npc.actor_spawn_failed"
+msgstr "La fraie de l'acteur a échoué."
+
+msgid "npc.actor_spawn_type_changed"
+msgstr "Le type de frayère d'acteur a changé."
+
+msgid "npc.actors_unavailable"
+msgstr "Acteurs indisponibles."
+
+msgid "npc.boss_spawn_declined"
+msgstr "Le frai du patron a décliné."
+
+msgid "npc.cancelled"
+msgstr "Annulé."
+
+msgid "npc.dispatcher_unavailable"
+msgstr "Expéditeur indisponible."
+
+msgid "npc.invalid_rename"
+msgstr "Renommer invalide."
+
+msgid "npc.invalid_selection"
+msgstr "Sélection non valide."
+
+msgid "npc.not_found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "npc.spawn_failed"
+msgstr "La spawn a échoué."
+
+msgid "npc.town_npc_not_found"
+msgstr "La ville npc n'est pas trouvée."
+
+msgid "npc.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "npc.unsupported"
+msgstr "Non soutenu."
+
+msgid "npc.wrong_world"
+msgstr "Mauvais monde."
+
+msgid "packet.build.disabled"
+msgstr "Handicapés."
+
+msgid "packet.build.permission"
+msgstr "- Oui."
+
+msgid "packet.build.spawn_protected"
+msgstr "Protégé par frêne."
+
+msgid "packet.build.spawn_unavailable"
+msgstr "Spawn non disponible."
+
+msgid "packet.build.wrong_world"
+msgstr "Mauvais monde."
+
+msgid "packet.chest.capacity_unavailable"
+msgstr "Capacité non disponible."
+
+msgid "packet.chest.position_mismatch"
+msgstr "Inadéquation de la position."
+
+msgid "packet.chest.session_mismatch"
+msgstr "Mauvaise tenue de séance."
+
+msgid "packet.chest.size_not_authoritative"
+msgstr "La taille n'est pas autorisée."
+
+msgid "packet.chest.slot_out_of_range"
+msgstr "Fente hors de portée."
+
+msgid "packet.gameplay.interaction_too_far"
+msgstr "L'interaction est trop loin."
+
+msgid "packet.gameplay.living_ghost"
+msgstr "Un fantôme vivant."
+
+msgid "packet.gameplay.repeated_death"
+msgstr "La mort répétée."
+
+msgid "packet.gameplay.spectate_while_alive"
+msgstr "Spectamate en vie."
+
+msgid "packet.invalid_payload"
+msgstr "Charge utile non valide."
+
+msgid "packet.inventory.validation_failed"
+msgstr "La validation a échoué."
+
+msgid "packet.item_policy.session_unavailable"
+msgstr "Séance non disponible."
+
+msgid "packet.pvp_policy.session_unavailable"
+msgstr "Séance non disponible."
+
+msgid "packet.quick_stack.direction"
+msgstr "Direction."
+
+msgid "packet.region.build_denied"
+msgstr "Construction refusée."
+
+msgid "packet.region.invalid_tile_rectangle"
+msgstr "Rectangle de tuile non valide."
+
+msgid "packet.region.player_unavailable"
+msgstr "Le joueur n'est pas disponible."
+
+msgid "packet.region.use_denied"
+msgstr "Utilisation refusée."
+
+msgid "packet.sign.position_mismatch"
+msgstr "Inadéquation de la position."
+
+msgid "packet.tile_entity.not_found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "packet.tile_policy.session_unavailable"
+msgstr "Séance non disponible."
+
+msgid "packet.world.validation_failed"
+msgstr "La validation a échoué."
+
+msgid "platform.others_permission"
+msgstr "Vous n'avez pas la permission d'inspecter les plateformes d'autres joueurs."
+
+msgid "platform.player_not_found"
+msgstr "Joueur introuvable."
+
+msgid "platform.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "player.action_failed"
+msgstr "L'action a échoué."
+
+msgid "player.annoy"
+msgstr "C'est une annoye."
+
+msgid "player.buff"
+msgstr "Bouffon."
+
+msgid "player.firework"
+msgstr "Feu d'artifice."
+
+msgid "player.give-item"
+msgstr "Donnez un article."
+
+msgid "player.godmode"
+msgstr "C'est Dieu."
+
+msgid "player.heal"
+msgstr "Guéris."
+
+msgid "player.kick_not_synchronous"
+msgstr "Coup de pied pas synchrone."
+
+msgid "player.kill"
+msgstr "Tuer."
+
+msgid "player.navigation"
+msgstr "Navigation."
+
+msgid "player.not_found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "player.operation_failed"
+msgstr "L'opération a échoué."
+
+msgid "player.refresh-tile"
+msgstr "Rafraîchir la tuile."
+
+msgid "player.respawn"
+msgstr "Répondez."
+
+msgid "player.rocket"
+msgstr "Une fusée."
+
+msgid "player.slap"
+msgstr "Slaps."
+
+msgid "player.sync"
+msgstr "Synchronisation"
+
+msgid "player.sync_failed"
+msgstr "Sync a échoué."
+
+msgid "player.sync_position"
+msgstr "Synchronisation."
+
+msgid "player.sync_radius"
+msgstr "Rayon sync."
+
+msgid "player.teleport.invalid_destination"
+msgstr "Destination non valide."
+
+msgid "player.teleport_failed"
+msgstr "Téléport a échoué."
+
+msgid "playtime.not-authenticated-in-world"
+msgstr "Non authentifiée dans le monde."
+
+msgid "playtime.session-unavailable"
+msgstr "Séance non disponible."
+
+msgid "plugin.callback_failed"
+msgstr "Le rappel a échoué."
+
+msgid "plugin.operation_failed"
+msgstr "L'opération a échoué."
+
+msgid "plugin.quarantined"
+msgstr "Quaranti."
+
+msgid "plugin.reply.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "pvp.damage_attacker_mismatch"
+msgstr "Inconvénient d'attaquant de dommages."
+
+msgid "pvp.damage_participant_unavailable"
+msgstr "Participant aux dommages non disponible."
+
+msgid "pvp.damage_weapon_mismatch"
+msgstr "Mauvaise adéquation des armes."
+
+msgid "pvp.death_player_mismatch"
+msgstr "Le joueur de la mort a mal tourné."
+
+msgid "pvp.health_server_authoritative"
+msgstr "Serveur de santé faisant autorité."
+
+msgid "pvp.player_not_found"
+msgstr "Joueur introuvable."
+
+msgid "pvp.projectile_while_inactive"
+msgstr "Projectile pendant qu'il est inactif."
+
+msgid "reference.busy"
+msgstr "Occupé."
+
+msgid "reference.exported"
+msgstr "Exporté."
+
+msgid "reference.failed"
+msgstr "L'opération a échoué."
+
+msgid "reference.invalid_request"
+msgstr "Demande non valable."
+
+msgid "reference.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "reference.write_failed"
+msgstr "L'écriture a échoué."
+
+msgid "renamenpc.completed"
+msgstr "Terminé."
+
+msgid "renamenpc.failed"
+msgstr "L'opération a échoué."
+
+msgid "renamenpc.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "respawn.failed"
+msgstr "L'opération a échoué."
+
+msgid "respawn.ghost"
+msgstr "Fantôme."
+
+msgid "respawn.not_dead"
+msgstr "Pas mort."
+
+msgid "respawn.others_permission"
+msgstr "D'autres permissions."
+
+msgid "respawn.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "rest.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "rest.wrong_world"
+msgstr "Mauvais monde."
+
+msgid "restriction.group_delegation_denied"
+msgstr "La délégation du groupe n'a pas été démentie."
+
+msgid "restriction.group_or_content_missing"
+msgstr "Groupe ou contenu manquant."
+
+msgid "restriction.group_update_failed"
+msgstr "La mise à jour du groupe a échoué."
+
+msgid "restriction.group_updated"
+msgstr "Groupe actualisé."
+
+msgid "restriction.item_give"
+msgstr "Donnez-moi un article."
+
+msgid "restriction.item_projectile"
+msgstr "projectile."
+
+msgid "restriction.item_use"
+msgstr "Utilisation de l'article."
+
+msgid "restriction.projectile"
+msgstr "Projectile."
+
+msgid "restriction.storage"
+msgstr "Stockage des restrictions non disponible."
+
+msgid "restriction.tile"
+msgstr "Tuile."
+
+msgid "restriction.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "rocket.authentication_changed"
+msgstr "L'authentification a changé."
+
+msgid "rocket.authentication_required"
+msgstr "Authentification requise."
+
+msgid "rocket.failed"
+msgstr "L'opération a échoué."
+
+msgid "rocket.native_ssc_required"
+msgstr "Un ssc autochtone est nécessaire."
+
+msgid "rocket.player_unavailable"
+msgstr "Le joueur n'est pas disponible."
+
+msgid "rocket.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "role-lease.not-found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "sandbox.confirmation_required"
+msgstr "Confirmation requise."
+
+msgid "sandbox.confirmed_mutation_unsupported"
+msgstr "La mutation confirmée n'a pas été soutenue."
+
+msgid "sandbox.control_unavailable"
+msgstr "Contrôle indisponible."
+
+msgid "sandbox.create_failed"
+msgstr "Créer a échoué."
+
+msgid "sandbox.destroy_failed"
+msgstr "Détruire a échoué."
+
+msgid "sandbox.not_found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "sandbox.operation_failed"
+msgstr "L'opération a échoué."
+
+msgid "sandbox.reset_failed"
+msgstr "La réinitialisation a échoué."
+
+msgid "sandbox.ssc.apply_failed"
+msgstr "L'application a échoué."
+
+msgid "sandbox.ssc.cancelled"
+msgstr "Annulé."
+
+msgid "sandbox.ssc.capture_failed"
+msgstr "La capture a échoué."
+
+msgid "sandbox.ssc.capture_invalid"
+msgstr "Capture invalide."
+
+msgid "sandbox.ssc.commit_failed"
+msgstr "Commit a échoué."
+
+msgid "sandbox.ssc.disabled"
+msgstr "Handicapés."
+
+msgid "sandbox.ssc.dispatcher_unavailable"
+msgstr "Expéditeur indisponible."
+
+msgid "sandbox.ssc.lease_mismatch"
+msgstr "Mauvaise concordance des contrats de location."
+
+msgid "sandbox.ssc.lease_missing"
+msgstr "Location manquante."
+
+msgid "sandbox.ssc.payload_too_large"
+msgstr "Charge utile trop grande."
+
+msgid "sandbox.ssc.primary_baseline_missing"
+msgstr "Niveau de référence primaire manquant."
+
+msgid "sandbox.ssc.rejected"
+msgstr "Rejetée."
+
+msgid "sandbox.ssc.revision_conflict"
+msgstr "Conflit de révision."
+
+msgid "sandbox.ssc.session_changed"
+msgstr "La séance a changé."
+
+msgid "sandbox.ssc.source_state_missing"
+msgstr "État source manquant."
+
+msgid "sandbox.ssc.store_unavailable"
+msgstr "Stock non disponible."
+
+msgid "sandbox.ssc.unsupported"
+msgstr "Non soutenu."
+
+msgid "sandbox.start_failed"
+msgstr "Le début a échoué."
+
+msgid "sandbox.start_timeout"
+msgstr "Démarrez le temps."
+
+msgid "sandbox.transfer.admission_rejected"
+msgstr "Admission refusée."
+
+msgid "sandbox.transfer.admission_required"
+msgstr "Admission requise."
+
+msgid "sandbox.transfer.backend_lost"
+msgstr "Le moteur est perdu."
+
+msgid "sandbox.transfer.dimensions_required"
+msgstr "Le transfert nécessite un lecteur connecté utilisant un transitaire de confiance."
+
+msgid "sandbox.transfer.expired"
+msgstr "Expiré."
+
+msgid "sandbox.transfer.failed"
+msgstr "L'opération a échoué."
+
+msgid "sandbox.transfer.forbidden"
+msgstr "Permission refusée."
+
+msgid "sandbox.transfer.full"
+msgstr "Complète."
+
+msgid "sandbox.transfer.identity_invalid"
+msgstr "L'identité n'est pas valide."
+
+msgid "sandbox.transfer.not_found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "sandbox.transfer.not_ready"
+msgstr "Pas prêt."
+
+msgid "sandbox.transfer.player_not_found"
+msgstr "Joueur introuvable."
+
+msgid "sandbox.transfer.rejected"
+msgstr "Rejetée."
+
+msgid "sandbox.transfer_failed"
+msgstr "Le transfert a échoué."
+
+msgid "scene.hidden_entity_interaction"
+msgstr "L'interaction avec les entités cachées."
+
+msgid "scene.phantom_interaction"
+msgstr "Interaction fantôme."
+
+msgid "settle.failed"
+msgstr "L'opération a échoué."
+
+msgid "settle.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "setup.granted"
+msgstr "Accordée."
+
+msgid "setup.unknown"
+msgstr "Compte introuvable."
+
+msgid "setup.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "slap.already_dead"
+msgstr "Déjà mort."
+
+msgid "slap.failed"
+msgstr "L'opération a échoué."
+
+msgid "slap.invalid_damage"
+msgstr "Dommages non valides."
+
+msgid "slap.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "slap.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "spawnmob.failed"
+msgstr "L'opération a échoué."
+
+msgid "spawnmob.partial"
+msgstr "Partiellement."
+
+msgid "spawnmob.player_unavailable"
+msgstr "Le joueur n'est pas disponible."
+
+msgid "spawnmob.result"
+msgstr "Résultat."
+
+msgid "spawnmob.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "ssc.apply_failed"
+msgstr "L'application a échoué."
+
+msgid "ssc.authenticated_capture_unavailable"
+msgstr "Capture authentifiée non disponible."
+
+msgid "ssc.authenticated_session_not_ready"
+msgstr "La session authentifiée n'est pas prête."
+
+msgid "ssc.capture_failed"
+msgstr "La capture a échoué."
+
+msgid "ssc.command_identity_changed"
+msgstr "L'identité du commandement a changé."
+
+msgid "ssc.import_failed"
+msgstr "L'importation a échoué."
+
+msgid "ssc.import_saved_apply_failed"
+msgstr "L'importation sauvegardée s'applique a échoué."
+
+msgid "ssc.initial_failed"
+msgstr "L'initiale a échoué."
+
+msgid "ssc.initial_save_failed"
+msgstr "L'enregistrement initial a échoué."
+
+msgid "ssc.initial_unavailable"
+msgstr "Première indisponible."
+
+msgid "ssc.join.capture"
+msgstr "Capturer."
+
+msgid "ssc.join_snapshot_too_large"
+msgstr "Joignez-vous à l'instantané trop grand."
+
+msgid "ssc.join_snapshot_unavailable"
+msgstr "Joignez un instantané non disponible."
+
+msgid "ssc.operation_busy"
+msgstr "Opération occupée."
+
+msgid "ssc.override_current"
+msgstr "Dépassez le courant."
+
+msgid "ssc.override_usage"
+msgstr "Surpasser l'utilisation."
+
+msgid "ssc.partial_save"
+msgstr "Sauve partiellement."
+
+msgid "ssc.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "ssc.primary_session_not_ready"
+msgstr "La séance primaire n'est pas prête."
+
+msgid "ssc.save_failed"
+msgstr "Échec de l’enregistrement."
+
+msgid "ssc.save_usage"
+msgstr "Enregistrer l'utilisation."
+
+msgid "ssc.saved_all"
+msgstr "J'ai tout sauvé."
+
+msgid "ssc.upload_permission"
+msgstr "Chargez la permission."
+
+msgid "ssc.upload_usage"
+msgstr "Syntaxe : /uploadssc [player]"
+
+msgid "su.denied"
+msgstr "Permission refusée."
+
+msgid "su.disabled"
+msgstr "Votre précédent ensemble de permissions a été restauré."
+
+msgid "su.enabled"
+msgstr "Votre compte a été élevé à superadmin pendant 10 minutes."
+
+msgid "su.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "sudo.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "sync.others_permission"
+msgstr "D'autres permissions."
+
+msgid "sync.player_not_unique"
+msgstr "Joueur non unique."
+
+msgid "sync.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "text.read_failed"
+msgstr "Échec de la lecture."
+
+msgid "text.too_long"
+msgstr "Trop longtemps."
+
+msgid "text.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "tickrate.admin"
+msgstr "Admin."
+
+msgid "update.check_failed"
+msgstr "Le chèque a échoué."
+
+msgid "version.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "whitelist.storage"
+msgstr "La liste blanche partagée n'a pas pu être lue ni mise à jour."
+
+msgid "whitelist.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "world-reset.confirmation-invalid"
+msgstr "Réinitialiser la confirmation est invalide ou expiré."
+
+msgid "world-reset.failed"
+msgstr "L'opération a échoué."
+
+msgid "world-reset.no-active-path"
+msgstr "La réinitialisation mondiale nécessite un worldPath -world/config explicite."
+
+msgid "world.clear"
+msgstr "C'est bon."
+
+msgid "world.clearangler"
+msgstr "La liste des pêcheurs d'aujourd'hui a été effacée."
+
+msgid "world.clearangler.player"
+msgstr "Joueur."
+
+msgid "world.clearangler_failed"
+msgstr "Clearangler a échoué."
+
+msgid "world.clearangler_usage"
+msgstr "Utilisation de Clearangler."
+
+msgid "world.environment.cancelled"
+msgstr "Annulé."
+
+msgid "world.environment.dispatcher_unavailable"
+msgstr "Expéditeur indisponible."
+
+msgid "world.environment.patch"
+msgstr "- C'est un piège."
+
+msgid "world.environment.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "world.event.coin_rain_unavailable"
+msgstr "Pluie de pièces non disponible."
+
+msgid "world.event.conflict"
+msgstr "Conflit."
+
+msgid "world.event.invasion_unavailable"
+msgstr "Invasion non disponible."
+
+msgid "world.event.meteor_declined"
+msgstr "Meteor décline."
+
+msgid "world.event.meteor_no_players"
+msgstr "Météor pas de joueurs."
+
+msgid "world.event.native_not_applied"
+msgstr "Native non appliquée."
+
+msgid "world.event.no_invasion"
+msgstr "Pas d'invasion."
+
+msgid "world.event.slime_rain_conflict"
+msgstr "Conflit de pluie."
+
+msgid "world.hardmode.declined"
+msgstr "Décliné."
+
+msgid "world.hardmode_failed"
+msgstr "Le mode dur a échoué."
+
+msgid "world.hardmode_started"
+msgstr "Le mode dur a commencé; la transformation du monde de la vanille se déroule en arrière-plan."
+
+msgid "world.hardmode_unavailable"
+msgstr "Mode dur non disponible."
+
+msgid "world.hardmode_usage"
+msgstr "Utilisation en mode dur."
+
+msgid "world.mode_failed"
+msgstr "Mode échoué."
+
+msgid "world.mode_unavailable"
+msgstr "Mode non disponible."
+
+msgid "world.mode_usage"
+msgstr "Utilisation du mode."
+
+msgid "world.npcs.butcher"
+msgstr "Boucher."
+
+msgid "world.npcs.rename"
+msgstr "Renommer."
+
+msgid "world.objects.apply_failed"
+msgstr "L'application a échoué."
+
+msgid "world.objects.replay"
+msgstr "Rejouer."
+
+msgid "world.objects.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "world.point"
+msgstr "C'est ça."
+
+msgid "world.point_failed"
+msgstr "Point a échoué."
+
+msgid "world.point_usage"
+msgstr "Utilisation des points."
+
+msgid "world.season_failed"
+msgstr "La saison a échoué."
+
+msgid "world.season_unavailable"
+msgstr "Saison non disponible."
+
+msgid "world.season_usage"
+msgstr "Utilisation en saison."
+
+msgid "world.sections.apply_failed"
+msgstr "L'application a échoué."
+
+msgid "world.sections.build_denied"
+msgstr "Construction refusée."
+
+msgid "world.sections.busy"
+msgstr "Occupé."
+
+msgid "world.sections.conflict"
+msgstr "Conflit."
+
+msgid "world.sections.in_use"
+msgstr "En cours d'utilisation."
+
+msgid "world.sections.invalid_area"
+msgstr "Zone non valide."
+
+msgid "world.sections.invalid_object"
+msgstr "Objet non valide."
+
+msgid "world.sections.replace"
+msgstr "Remplacer."
+
+msgid "world.sections.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "world.sections.wrong_world"
+msgstr "Mauvais monde."
+
+msgid "world.settle"
+msgstr "Calme-toi."
+
+msgid "world.settle_failed"
+msgstr "L'affaire a échoué."
+
+msgid "world.spawn_settings_failed"
+msgstr "Les paramètres ont échoué."
+
+msgid "world.spawn_settings_unavailable"
+msgstr "Paramètres de spawn indisponibles."
+
+msgid "world.spawn_settings_usage"
+msgstr "Utilisation des paramètres spawn."
+
+msgid "world.tiles.apply_failed"
+msgstr "L'application a échoué."
+
+msgid "world.tiles.cancelled"
+msgstr "Annulé."
+
+msgid "world.tiles.dimension_mismatch"
+msgstr "Désaccord de dimension."
+
+msgid "world.tiles.dispatcher_unavailable"
+msgstr "Expéditeur indisponible."
+
+msgid "world.tiles.duplicate_cell"
+msgstr "Une cellule dupliquée."
+
+msgid "world.tiles.invalid_journal"
+msgstr "Journal non valide."
+
+msgid "world.tiles.invalid_journal_cell"
+msgstr "Une cellule de journal invalide."
+
+msgid "world.tiles.invalid_placement"
+msgstr "Un placement non valide."
+
+msgid "world.tiles.invalid_receipt"
+msgstr "Reçu non valable."
+
+msgid "world.tiles.invalid_tile"
+msgstr "Tuile non valide."
+
+msgid "world.tiles.not_found"
+msgstr "Aucune entrée correspondante n'a été trouvée."
+
+msgid "world.tiles.object_requires_replay"
+msgstr "L'objet nécessite un replay."
+
+msgid "world.tiles.occupied_or_special_neighbors"
+msgstr "Des voisins occupés ou spéciaux."
+
+msgid "world.tiles.place-style"
+msgstr "Style de place."
+
+msgid "world.tiles.placement_declined"
+msgstr "Le placement a été refusé."
+
+msgid "world.tiles.replace"
+msgstr "Remplacer."
+
+msgid "world.tiles.replay"
+msgstr "Rejouer."
+
+msgid "world.tiles.revision_conflict"
+msgstr "Conflit de révision."
+
+msgid "world.tiles.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "world.tiles.world_file_changed"
+msgstr "Le fichier du monde a changé."
+
+msgid "world.tiles.world_not_active"
+msgstr "Monde non actif."
+
+msgid "world.tiles.wrong_world"
+msgstr "Mauvais monde."
+
+msgid "worldevent.failed"
+msgstr "L'opération a échoué."
+
+msgid "worldevent.usage"
+msgstr "Syntaxe de commande incorrecte."
+
+msgid "worldinfo.unavailable"
+msgstr "Cette opération n'est pas disponible."
+
+msgid "worldinfo.usage"
+msgstr "Syntaxe de commande incorrecte."

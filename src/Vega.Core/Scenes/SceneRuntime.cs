@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Frozen;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
@@ -121,7 +122,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
     {
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(owner))
         {
-            throw new ArgumentException("Scene name and owner are required.");
+            throw new ArgumentException(GetText("Scene name and owner are required."));
         }
 
         var state = new SceneState(SceneId.New(), worldId, name.Trim(), owner.Trim());
@@ -279,7 +280,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
             OverlayId id = definition.Id.Value == Guid.Empty ? OverlayId.New() : definition.Id;
             if (scene.Overlays.ContainsKey(id))
             {
-                throw new InvalidOperationException($"Overlay '{id}' already exists.");
+                throw new InvalidOperationException(GetText($"Overlay '{id}' already exists."));
             }
 
             SceneOverlayDefinition stored = definition with { Id = id, Observers = FreezeScope(scene.WorldId, definition.Observers) };
@@ -435,7 +436,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
 
     private SceneState Get(SceneId sceneId) => scenes.TryGetValue(sceneId, out SceneState? scene)
         ? scene
-        : throw new ObjectDisposedException($"Scene {sceneId.Value}");
+        : throw new ObjectDisposedException(GetText($"Scene {sceneId.Value}"));
 
     private static void Validate(SceneOverlayDefinition definition)
     {
@@ -445,12 +446,12 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
             definition.Bounds.Width != definition.Tiles.Width ||
             definition.Bounds.Height != definition.Tiles.Height)
         {
-            throw new ArgumentException("Overlay name, bounds and tile dimensions must be valid.", nameof(definition));
+            throw new ArgumentException(GetText("Overlay name, bounds and tile dimensions must be valid."), nameof(definition));
         }
         _ = definition.Bounds.Right;
         _ = definition.Bounds.Bottom;
         if (definition.FillOutsideWithAir && definition.Observers.IsGlobal)
-            throw new ArgumentException("An air background is only available for personal overlays.", nameof(definition));
+            throw new ArgumentException(GetText("An air background is only available for personal overlays."), nameof(definition));
     }
 
     private SceneObserverScope FreezeScope(WorldId world, SceneObserverScope scope)

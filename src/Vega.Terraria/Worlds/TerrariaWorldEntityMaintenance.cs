@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 
@@ -137,7 +138,7 @@ public sealed class TerrariaWorldEntityMaintenance(IGameThreadDispatcher dispatc
         if (worldId != currentWorld)
         {
             throw new NotSupportedException(
-                $"TerrariaWorldEntityMaintenance currently owns only '{currentWorld}'.");
+                GetText($"TerrariaWorldEntityMaintenance currently owns only '{currentWorld}'."));
         }
     }
 }

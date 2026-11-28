@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Core.Configuration;
@@ -6,10 +7,9 @@ using System.Text.Json;
 
 namespace Vega.Core.Commands.Administration;
 
-public sealed class ConfigurationCommand(VegaServerConfigurationState configuration, ReloadConfigurationCommand? reload = null,
-    Func<int, string>? changePort = null) : ICommandHandler
+public sealed class ConfigurationCommand(VegaServerConfigurationState configuration, ReloadConfigurationCommand? reload = null) : ICommandHandler
 {
-    private const string Syntax = "config show | config validate | config reload | config port <1-65535>";
+    private const string Syntax = "config show | config validate | config reload";
     public CommandDescriptor Descriptor { get; } = new(
         "config",
         ["configuration"],
@@ -23,18 +23,6 @@ public sealed class ConfigurationCommand(VegaServerConfigurationState configurat
         string action = invocation.Arguments.Count == 0
             ? "show"
             : invocation.Arguments[0].ToLowerInvariant();
-        if (action == "port" && invocation.Arguments.Count == 2 && int.TryParse(invocation.Arguments[1], out int port) && port is >= 1 and <= 65535)
-        {
-            try
-            {
-                if (changePort is null) throw new InvalidOperationException("Only the primary server controls its public listener.");
-                return ValueTask.FromResult(CommandExecutionResult.WithMessages(MessageDescriptor.Info("config.port.changed").WithDefaultText(changePort(port))));
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or global::System.Net.Sockets.SocketException)
-            {
-                return ValueTask.FromResult(CommandExecutionResult.Failed("config.port.failed", MessageDescriptor.Error("config.port.failed").WithDefaultText(ex.Message)));
-            }
-        }
         if (invocation.Arguments.Count > 1) return ValueTask.FromResult(InvalidUsage());
         if (action == "reload" && reload is not null)
             return reload.ExecuteAsync(invocation with { Arguments = [] }, cancellationToken);
@@ -55,7 +43,7 @@ public sealed class ConfigurationCommand(VegaServerConfigurationState configurat
             return CommandExecutionResult.WithMessages(
                 MessageDescriptor.Info("command.config.valid")
                     .WithDefaultText(reloadRequested
-                        ? "Configuration is valid. Use config port to apply a listener port now."
+                        ? "Configuration is valid. Open Runtime settings to change the listener port."
                         : "Configuration is valid."));
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -82,7 +70,7 @@ public sealed class ConfigurationCommand(VegaServerConfigurationState configurat
         CommandExecutionStatus.InvalidUsage,
         "command.invalid_usage",
         [MessageDescriptor.Error("command.config.usage")
-            .WithDefaultText("Usage: " + Syntax)]);
+            .WithDefaultText(GetText("Usage: ") + Syntax)]);
 }
 
 /// <summary>Reloads independent world-local policies without replacing listener or native world state.</summary>
@@ -141,7 +129,7 @@ public sealed class ReloadConfigurationCommand(
                 }
             }
             messages.Add(MessageDescriptor.Info("config.reload.restart_only")
-                .WithDefaultText("Startup settings take effect after restart. Use config port for a live listener change."));
+                .WithDefaultText("Startup settings take effect after restart. Use Runtime settings to change the listener port."));
             return new(failed ? CommandExecutionStatus.Failed : CommandExecutionStatus.Success,
                 failed ? "config.reload.partial" : null, messages);
         }

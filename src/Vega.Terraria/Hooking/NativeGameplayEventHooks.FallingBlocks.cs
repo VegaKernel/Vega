@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Terraria.DataStructures;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Scenes;
@@ -31,7 +32,7 @@ internal sealed partial class NativeGameplayEventHooks
         catch (Exception ex)
         {
             DetachFallingBlockHooks();
-            logger.Log(OperationsLogLevel.Warning, "world-events", "Native falling block observation unavailable.", ex);
+            logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Native falling block observation unavailable."), ex);
         }
     }
 
@@ -65,7 +66,7 @@ internal sealed partial class NativeGameplayEventHooks
             }
             fallingOrigins[slot] = new((int)projectile.key, Main.ActiveWorldFileData?.UniqueId, source);
         }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Falling block source observation failed.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Falling block source observation failed."), ex); }
         return projectile;
     }
 
@@ -80,11 +81,11 @@ internal sealed partial class NativeGameplayEventHooks
         }
         FallingColumn? before = null;
         try { before = CaptureFallingColumn(projectile); }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Unable to capture falling block landing.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Unable to capture falling block landing."), ex); }
         orig(projectile);
         if (before is not { } column) return;
         try { PublishFallingColumn(projectile, column); }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Falling block landing observation failed.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Falling block landing observation failed."), ex); }
     }
 
     private FallingColumn? CaptureFallingColumn(Projectile projectile)

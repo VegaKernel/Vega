@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Players;
@@ -15,7 +16,7 @@ public sealed class AnnoyCommand(IPlayerDirectory players, IPlayerVisualOperatio
         var target = VitalTargets.Find(players, invocation, invocation.Arguments[0]);
         if (target is null) return CommandExecutionResult.Failed("annoy.player_not_unique");
         return VitalTargets.Result(await visuals.AnnoyAsync(target, seconds, token).ConfigureAwait(false), "annoy.requested",
-            "Requested a cosmetic sound effect for {0} for {1} seconds.", target.Name, seconds);
+            GetText("Requested a cosmetic sound effect for {0} for {1} seconds."), target.Name, seconds);
     }
 }
 
@@ -38,7 +39,7 @@ public sealed class FireworkCommand(IPlayerDirectory players, IPlayerVisualOpera
         var target = VitalTargets.Find(players, invocation, invocation.Arguments[0]);
         if (target is null) return CommandExecutionResult.Failed("firework.player_not_unique");
         return VitalTargets.Result(await visuals.FireworkAsync(target, style.Value, token).ConfigureAwait(false), "firework.requested",
-            "Launched a {0} firework near {1}.", style.Value, target.Name);
+            GetText("Launched a {0} firework near {1}."), style.Value, target.Name);
     }
 }
 
@@ -58,7 +59,7 @@ public sealed class GodModeCommand(IPlayerDirectory players, IPlayerGodModeOpera
         var target = others ? VitalTargets.Find(players, invocation, string.Join(' ', args.Take(nameParts))) : VitalTargets.Self(players, invocation);
         if (target is null) return CommandExecutionResult.Failed("godmode.player_not_unique");
         var result = await power.SetGodModeAsync(target, enabled, token).ConfigureAwait(false);
-        return VitalTargets.Result(result.Result, "godmode.requested", "Native godmode for {0}: {1}.", target.Name, result.Enabled);
+        return VitalTargets.Result(result.Result, "godmode.requested", GetText("Native godmode for {0}: {1}."), target.Name, result.Enabled);
     }
 }
 
@@ -76,6 +77,6 @@ public sealed class RocketCommand(IPlayerDirectory players, Func<PlayerSnapshot,
         if (result.ErrorCode == "rocket.native_ssc_required")
             return CommandExecutionResult.Failed(result.ErrorCode, Vega.Contracts.Messaging.MessageDescriptor.Error(result.ErrorCode)
                 .WithDefaultText("Rocket requires native server-side characters; character checkpoint persistence alone is not enough."));
-        return VitalTargets.Result(result, "rocket.requested", "Requested a native velocity launch for {0}.", target.Name);
+        return VitalTargets.Result(result, "rocket.requested", GetText("Requested a native velocity launch for {0}."), target.Name);
     }
 }

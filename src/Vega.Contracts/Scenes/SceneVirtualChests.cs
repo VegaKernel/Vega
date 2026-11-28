@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
 using Vega.Contracts.Players;
 
@@ -17,19 +18,19 @@ public sealed record SceneVirtualChestDefinition
         IReadOnlyList<ChestItemSnapshot> items)
     {
         if (id.Value == Guid.Empty || localX < 0 || localY < 0 || revision < 1)
-            throw new ArgumentException("Virtual chest identity, local position and revision must be valid.");
+            throw new ArgumentException(GetText("Virtual chest identity, local position and revision must be valid."));
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(items);
         if (name.Length > 64 || name.Any(char.IsControl) || items.Count > SlotCount)
-            throw new ArgumentException("Virtual chest name or item count exceeds its limit.");
+            throw new ArgumentException(GetText("Virtual chest name or item count exceeds its limit."));
         var copy = items.ToArray();
-        if (copy.Length > SlotCount) throw new ArgumentException("Too many virtual chest items.", nameof(items));
+        if (copy.Length > SlotCount) throw new ArgumentException(GetText("Too many virtual chest items."), nameof(items));
         var slots = new HashSet<int>();
         foreach (var item in copy)
         {
             if ((uint)item.Slot >= SlotCount || !slots.Add(item.Slot) || item.ItemType is < 0 or > ushort.MaxValue ||
                 item.Stack is < 0 or > 9999 || (item.ItemType == 0 ? item.Stack != 0 || item.Prefix != 0 : item.Stack == 0))
-                throw new ArgumentException("Virtual chest items must have unique valid slots and consistent stacks.", nameof(items));
+                throw new ArgumentException(GetText("Virtual chest items must have unique valid slots and consistent stacks."), nameof(items));
         }
         Id = id;
         LocalX = localX;

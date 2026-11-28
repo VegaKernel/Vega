@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Text.Json;
 using Vega.Contracts.Commands;
@@ -47,7 +48,7 @@ public sealed class SandboxCommand(
         logger.Log(
             result.Status == CommandExecutionStatus.Success ? OperationsLogLevel.Information : OperationsLogLevel.Warning,
             "sandbox-audit",
-            $"actor={invocation.Principal.Name}; action={string.Join(' ', invocation.Arguments)}; outcome={result.Status}; error={result.ErrorCode ?? "none"}");
+            $"actor={invocation.Principal.Name}; action={string.Join(' ', invocation.Arguments)}; outcome={result.Status}; error={result.ErrorCode ?? GetText("none")}");
         return result;
     }
 
@@ -57,7 +58,7 @@ public sealed class SandboxCommand(
     {
         SandboxStatus[] snapshot = sandboxes.Snapshot().ToArray();
         return snapshot.Length == 0
-            ? Success("No sandboxes are defined.")
+            ? Success(GetText("No sandboxes are defined."))
             : Messages(snapshot.Select(Render).ToArray());
     }
 
@@ -65,7 +66,7 @@ public sealed class SandboxCommand(
     {
         if (arguments.Count != 2) return Usage();
         SandboxStatus? status = Find(arguments[1]);
-        return status is null ? Failure("sandbox.not_found", $"Sandbox '{arguments[1]}' was not found.") : Success(Render(status));
+        return status is null ? Failure("sandbox.not_found", GetText($"Sandbox '{arguments[1]}' was not found.")) : Success(Render(status));
     }
 
     private async ValueTask<CommandExecutionResult> CreateSchematicAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -176,7 +177,7 @@ public sealed class SandboxCommand(
             new WorldId(arguments[2]),
             new WorldId(arguments[3]));
         return !result.Accepted || result.Ticket is null
-            ? Failure(result.ErrorCode ?? "sandbox.transfer_failed", result.Message ?? "Transfer failed.")
+            ? Failure(result.ErrorCode ?? "sandbox.transfer_failed", result.Message ?? GetText("Transfer failed."))
             : Success(JsonSerializer.Serialize(new
             {
                 target = result.EffectiveWorldId.Value,
@@ -205,7 +206,7 @@ public sealed class SandboxCommand(
         }
 
         return messages.Count == 0
-            ? Success("No running sandbox requires an update.")
+            ? Success(GetText("No running sandbox requires an update."))
             : Messages(messages.ToArray());
     }
 
@@ -219,8 +220,8 @@ public sealed class SandboxCommand(
         (status.Failure is null ? string.Empty : $" | {status.Failure}");
 
     private static CommandExecutionResult Result(SandboxOperationResult result) => result.IsSuccess
-        ? Success(result.Message ?? "Sandbox operation completed.")
-        : Failure(result.ErrorCode ?? "sandbox.operation_failed", result.Message ?? "Sandbox operation failed.");
+        ? Success(result.Message ?? GetText("Sandbox operation completed."))
+        : Failure(result.ErrorCode ?? "sandbox.operation_failed", result.Message ?? GetText("Sandbox operation failed."));
 
     private static CommandExecutionResult Messages(params string[] values) => CommandExecutionResult.WithMessages(
         values.Select(value => MessageDescriptor.Info("command.sandbox.entry", value).WithDefaultText("{0}")).ToArray());

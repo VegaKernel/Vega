@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -65,7 +66,7 @@ public static class VegaDebugOptionsStore
             logger.Log(
                 OperationsLogLevel.Warning,
                 "debug-api",
-                $"DEBUG API configuration '{Path.GetFullPath(path)}' is invalid; DEBUG API remains disabled.",
+                ServerText($"DEBUG API configuration '{Path.GetFullPath(path)}' is invalid; DEBUG API remains disabled."),
                 ex);
             return VegaDebugOptions.Default;
         }
@@ -292,7 +293,7 @@ public sealed class VegaDebugRegistry
             ArgumentNullException.ThrowIfNull(request);
             if (!options.AllowMethodInvoke)
             {
-                return FailedInvoke("Method invocation is disabled.");
+                return FailedInvoke(GetText("Method invocation is disabled."));
             }
 
             try
@@ -320,12 +321,12 @@ public sealed class VegaDebugRegistry
 
                 if (candidates.Count == 0)
                 {
-                    return FailedInvoke($"No invokable overload '{request.Method}' matched the supplied arguments.");
+                    return FailedInvoke(GetText($"No invokable overload '{request.Method}' matched the supplied arguments."));
                 }
 
                 if (candidates.Count > 1)
                 {
-                    return FailedInvoke($"Invocation of '{request.Method}' is ambiguous across {candidates.Count} overloads.");
+                    return FailedInvoke(GetText($"Invocation of '{request.Method}' is ambiguous across {candidates.Count} overloads."));
                 }
 
                 (MethodInfo selectedMethod, object?[] boundArguments) = candidates[0];
@@ -344,7 +345,7 @@ public sealed class VegaDebugRegistry
             ArgumentNullException.ThrowIfNull(request);
             if (!options.AllowStateMutation)
             {
-                return new VegaDebugMutationResult(false, "State mutation is disabled.");
+                return new VegaDebugMutationResult(false, GetText("State mutation is disabled."));
             }
 
             try
@@ -363,7 +364,7 @@ public sealed class VegaDebugRegistry
                 {
                     if (field.IsInitOnly || field.IsLiteral)
                     {
-                        return new VegaDebugMutationResult(false, $"Field '{memberName}' is read-only.");
+                        return new VegaDebugMutationResult(false, GetText($"Field '{memberName}' is read-only."));
                     }
 
                     field.SetValue(field.IsStatic ? null : target, Deserialize(request.Value, field.FieldType));
@@ -375,7 +376,7 @@ public sealed class VegaDebugRegistry
                 if (property is null || setter is null || property.GetIndexParameters().Length != 0 ||
                     (!setter.IsPublic && !options.AllowNonPublicMembers))
                 {
-                    return new VegaDebugMutationResult(false, $"Writable member '{memberName}' was not found.");
+                    return new VegaDebugMutationResult(false, GetText($"Writable member '{memberName}' was not found."));
                 }
 
                 property.SetValue(setter.IsStatic ? null : target, Deserialize(request.Value, property.PropertyType));
@@ -391,7 +392,7 @@ public sealed class VegaDebugRegistry
         {
             if (!options.AllowGarbageCollection)
             {
-                throw new InvalidOperationException("Garbage collection control is disabled.");
+                throw new InvalidOperationException(GetText("Garbage collection control is disabled."));
             }
 
             int target = generation < 0 ? GC.MaxGeneration : generation;
@@ -471,12 +472,12 @@ public sealed class VegaDebugRegistry
         {
             if (!registry.TryResolve(rootName, out object? current))
             {
-                throw new KeyNotFoundException($"DEBUG root '{rootName}' was not found.");
+                throw new KeyNotFoundException(GetText($"DEBUG root '{rootName}' was not found."));
             }
 
             if (current is null)
             {
-                throw new InvalidOperationException($"DEBUG root '{rootName}' is null.");
+                throw new InvalidOperationException(GetText($"DEBUG root '{rootName}' is null."));
             }
 
             foreach (string segment in Split(path))
@@ -502,7 +503,7 @@ public sealed class VegaDebugRegistry
 
                 if (current is null)
                 {
-                    throw new InvalidOperationException($"DEBUG path '{path}' resolved to null at '{segment}'.");
+                    throw new InvalidOperationException(GetText($"DEBUG path '{path}' resolved to null at '{segment}'."));
                 }
             }
 
@@ -556,7 +557,7 @@ public sealed class VegaDebugRegistry
             object? result = JsonSerializer.Deserialize(value.GetRawText(), type, JsonOptions);
             if (result is null && type.IsValueType && Nullable.GetUnderlyingType(type) is null)
             {
-                throw new JsonException($"null cannot be assigned to {TypeName(type)}.");
+                throw new JsonException(GetText($"null cannot be assigned to {TypeName(type)}."));
             }
 
             return result;
@@ -592,7 +593,7 @@ public sealed class VegaDebugRegistry
                 MethodInfo asTask = returnType.GetMethod("AsTask", BindingFlags.Public | BindingFlags.Instance)
                     ?? throw new MissingMethodException(returnType.FullName, "AsTask");
                 Task genericTask = (Task)(asTask.Invoke(value, null)
-                    ?? throw new InvalidOperationException("ValueTask.AsTask returned null."));
+                    ?? throw new InvalidOperationException(GetText("ValueTask.AsTask returned null.")));
                 await genericTask.WaitAsync(cancellationToken).ConfigureAwait(false);
                 return genericTask.GetType().GetProperty("Result", BindingFlags.Public | BindingFlags.Instance)?.GetValue(genericTask);
             }
@@ -640,7 +641,7 @@ public sealed class VegaDebugRegistry
             string[] segments = path.Split('.', StringSplitOptions.TrimEntries);
             if (segments.Any(static segment => segment.Length == 0))
             {
-                throw new ArgumentException("DEBUG paths cannot contain empty segments.", nameof(path));
+                throw new ArgumentException(GetText("DEBUG paths cannot contain empty segments."), nameof(path));
             }
 
             return segments;

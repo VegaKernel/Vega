@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -108,7 +109,7 @@ internal static class SandboxKeyFile
             byte[] existing = Convert.FromBase64String(File.ReadAllText(resolved).Trim());
             if (existing.Length < 32)
             {
-                throw new InvalidDataException("Sandbox routing key must contain at least 256 bits.");
+                throw new InvalidDataException(GetText("Sandbox routing key must contain at least 256 bits."));
             }
 
             return existing;

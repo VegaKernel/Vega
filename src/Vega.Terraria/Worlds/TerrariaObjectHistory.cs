@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ObjectData;
@@ -117,22 +118,22 @@ internal sealed class TerrariaObjectHistory
             current?.Remove();
             ApplyTiles(bounds, next.Tiles);
             if (!ValidFootprint(bounds, replacement is not null))
-                throw new InvalidDataException("Registration does not match the replacement tiles.");
+                throw new InvalidDataException(GetText("Registration does not match the replacement tiles."));
             replacement?.Install();
             if (!TerrariaWorldTileService.CaptureArea(Main.tile, bounds).Area.Tiles.SequenceEqual(next.Tiles.Tiles) ||
                 TerrariaObjectRegistration.Find(bounds.X, bounds.Y)?.Encode() != next.Registration)
-                throw new InvalidDataException("Native registration or tiles differ after replay.");
+                throw new InvalidDataException(GetText("Native registration or tiles differ after replay."));
         }
         catch
         {
             if (replacement?.Installed == true) replacement.Remove();
             if (current?.Installed != true && TerrariaObjectRegistration.Find(bounds.X, bounds.Y) is not null)
-                throw new InvalidOperationException("Native object registration changed during rollback.");
+                throw new InvalidOperationException(GetText("Native object registration changed during rollback."));
             ApplyTiles(bounds, tiles);
             if (current is not null && !current.Installed) current.Install(restoreOriginal: true);
             if (TerrariaObjectRegistration.Find(bounds.X, bounds.Y)?.Encode() != expected.Registration ||
                 !TerrariaWorldTileService.CaptureArea(Main.tile, bounds).Area.Tiles.SequenceEqual(tiles.Tiles))
-                throw new InvalidOperationException("Native object rollback failed.");
+                throw new InvalidOperationException(GetText("Native object rollback failed."));
             return new(WorldTileMutationStatus.Failed, "world.objects.apply_failed");
         }
 

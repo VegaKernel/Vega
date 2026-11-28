@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -48,7 +49,7 @@ public sealed record SandboxBackendLaunchOptions(
             else if (TryRead(argument, "--vega-backend-primary-port", out value))
             {
                 if (!int.TryParse(value, out primaryPort) || primaryPort is < 1 or > 65535)
-                    throw new ArgumentException("Invalid primary server port.");
+                    throw new ArgumentException(GetText("Invalid primary server port."));
             }
             else remaining.Add(argument);
         }
@@ -63,7 +64,7 @@ public sealed record SandboxBackendLaunchOptions(
         SandboxSscMode parsedSscMode = SandboxSscMode.Disabled;
         if (sscMode is not null && !Enum.TryParse(sscMode, true, out parsedSscMode))
         {
-            throw new ArgumentException("Vega sandbox backend SSC mode is invalid.");
+            throw new ArgumentException(GetText("Vega sandbox backend SSC mode is invalid."));
         }
 
         if (string.IsNullOrWhiteSpace(worldId) || !Guid.TryParse(instance, out Guid instanceId) ||
@@ -71,7 +72,7 @@ public sealed record SandboxBackendLaunchOptions(
             parsedSscMode != SandboxSscMode.Disabled && string.IsNullOrWhiteSpace(sscStore) ||
             string.IsNullOrWhiteSpace(environment("VEGA_BACKEND_TOKEN")))
         {
-            throw new ArgumentException("Incomplete authenticated Vega sandbox backend launch context.");
+            throw new ArgumentException(GetText("Incomplete authenticated Vega sandbox backend launch context."));
         }
 
         var id = new WorldId(worldId);
@@ -136,7 +137,7 @@ public sealed class SandboxBackendReporter : IDisposable
     {
         if (!launch.IsBackend)
         {
-            throw new ArgumentException("A backend launch context is required.", nameof(launch));
+            throw new ArgumentException(GetText("A backend launch context is required."), nameof(launch));
         }
 
         this.launch = launch;
@@ -192,7 +193,7 @@ public sealed class SandboxBackendReporter : IDisposable
             players.SnapshotOnlinePlayers().Count,
             runtime.TicksPerSecond,
             process.WorkingSet64,
-            typeof(SandboxBackendReporter).Assembly.GetName().Version?.ToString() ?? "unknown",
+            typeof(SandboxBackendReporter).Assembly.GetName().Version?.ToString() ?? GetText("unknown"),
             string.Empty);
         SandboxBackendHeartbeat heartbeat = unsigned with
         {

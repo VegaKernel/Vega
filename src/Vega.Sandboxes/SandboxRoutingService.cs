@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 
@@ -26,7 +27,7 @@ public sealed class SandboxRoutingService(
         if (!prepared.Accepted)
         {
             return Reject(originWorldId, prepared.ErrorCode ?? "sandbox.ssc.rejected",
-                prepared.Message ?? "SSC transfer preparation failed.");
+                prepared.Message ?? GetText("SSC transfer preparation failed."));
         }
 
         SandboxTransferTicket ticket = tickets.Issue(
@@ -49,17 +50,17 @@ public sealed class SandboxRoutingService(
             status.Descriptor.WorldId == targetWorldId);
         if (target is null)
         {
-            return Reject(originWorldId, "sandbox.transfer.not_found", "Target world was not found.");
+            return Reject(originWorldId, "sandbox.transfer.not_found", GetText("Target world was not found."));
         }
 
         if (target.State != SandboxLifecycleState.Ready || target.Endpoint is null)
         {
-            return Reject(originWorldId, "sandbox.transfer.not_ready", "Target world is not ready.");
+            return Reject(originWorldId, "sandbox.transfer.not_ready", GetText("Target world is not ready."));
         }
 
         if (target.OnlinePlayers >= target.Descriptor.PlayerCapacity)
         {
-            return Reject(originWorldId, "sandbox.transfer.full", "Target world is full.");
+            return Reject(originWorldId, "sandbox.transfer.full", GetText("Target world is full."));
         }
 
         SandboxAccessPolicy access = target.Descriptor.Access;
@@ -72,7 +73,7 @@ public sealed class SandboxRoutingService(
         };
         if (!admitted)
         {
-            return Reject(originWorldId, "sandbox.transfer.forbidden", "Target world access policy rejected the account.");
+            return Reject(originWorldId, "sandbox.transfer.forbidden", GetText("Target world access policy rejected the account."));
         }
 
         SandboxSscMode originMode = ModeFor(originWorldId);
@@ -81,7 +82,7 @@ public sealed class SandboxRoutingService(
         if (!ssc.Accepted)
         {
             return Reject(originWorldId, ssc.ErrorCode ?? "sandbox.ssc.rejected",
-                ssc.Message ?? "SSC transfer preparation failed.");
+                ssc.Message ?? GetText("SSC transfer preparation failed."));
         }
 
         SandboxTransferTicket ticket = tickets.Issue(
@@ -94,7 +95,7 @@ public sealed class SandboxRoutingService(
         if (receivingWorldId != WorldId.Primary && !sandboxes.Snapshot().Any(status =>
                 status.Descriptor.WorldId == receivingWorldId && status.State == SandboxLifecycleState.Ready))
         {
-            return Reject(ticket.OriginWorldId, "sandbox.transfer.backend_lost", "Target backend is no longer ready.");
+            return Reject(ticket.OriginWorldId, "sandbox.transfer.backend_lost", GetText("Target backend is no longer ready."));
         }
 
         SandboxTransferValidationStatus validation = tickets.ValidateAndConsume(
@@ -104,7 +105,7 @@ public sealed class SandboxRoutingService(
         if (validation != SandboxTransferValidationStatus.Accepted)
         {
             return Reject(ticket.OriginWorldId, $"sandbox.transfer.{validation.ToString().ToLowerInvariant()}",
-                $"Transfer ticket was rejected: {validation}.");
+                GetText($"Transfer ticket was rejected: {validation}."));
         }
 
         if (ticket.SscLeaseId is Guid leaseId && sscStore is not null)
@@ -114,7 +115,7 @@ public sealed class SandboxRoutingService(
             if (!committed.Accepted)
             {
                 return Reject(ticket.OriginWorldId, committed.ErrorCode ?? "sandbox.ssc.commit_failed",
-                    committed.Message ?? "SSC transfer commit failed.");
+                    committed.Message ?? GetText("SSC transfer commit failed."));
             }
         }
 
@@ -135,7 +136,7 @@ public sealed class SandboxRoutingService(
                 : new SandboxSscTransferPreparation(
                     false,
                     ErrorCode: "sandbox.ssc.store_unavailable",
-                    Message: "SSC persistence is unavailable.");
+                    Message: GetText("SSC persistence is unavailable."));
         }
 
         return sscStore.PrepareTransfer(

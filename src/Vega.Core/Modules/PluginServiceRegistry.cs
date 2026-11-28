@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.PluginSdk;
 
 namespace Vega.Core.Modules;
@@ -17,7 +18,7 @@ internal sealed class PluginServiceRegistry
         var endpoint = new Endpoint(address, isActive, invoke);
         lock (sync)
         {
-            if (!endpoints.TryAdd(key, endpoint)) throw new InvalidOperationException($"Plugin service {address.Provider}/{address.Name} v{address.Version} is already registered.");
+            if (!endpoints.TryAdd(key, endpoint)) throw new InvalidOperationException(GetText($"Plugin service {address.Provider}/{address.Name} v{address.Version} is already registered."));
         }
         return new Registration(() =>
         {
@@ -50,7 +51,7 @@ internal sealed class PluginServiceRegistry
         ArgumentException.ThrowIfNullOrWhiteSpace(address.Name);
         if (address.Provider.Length > 255 || address.Name.Length > 96 || address.Version < 1 ||
             address.Name.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-')))
-            throw new ArgumentException("Invalid plugin service address.", nameof(address));
+            throw new ArgumentException(GetText("Invalid plugin service address."), nameof(address));
         return (address.Provider.ToUpperInvariant(), address.Name.ToUpperInvariant(), address.Version);
     }
 

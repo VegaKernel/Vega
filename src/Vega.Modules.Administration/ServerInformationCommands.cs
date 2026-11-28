@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 
@@ -19,7 +20,7 @@ public sealed class ServerTextCommand(string name, string worldPath, string depl
                 using var reader = new StreamReader(path);
                 char[] buffer = new char[16385];
                 int read = await reader.ReadBlockAsync(buffer.AsMemory(), token).ConfigureAwait(false);
-                if (read == buffer.Length) throw new InvalidDataException("Server text exceeds 16 KiB characters.");
+                if (read == buffer.Length) throw new InvalidDataException(GetText("Server text exceeds 16 KiB characters."));
                 return new string(buffer, 0, read);
             }, token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(content)) return CommandExecutionResult.WithMessages(MessageDescriptor.Info("text.unconfigured", name)

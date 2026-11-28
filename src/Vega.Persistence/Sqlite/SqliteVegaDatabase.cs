@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Runtime;
 using Vega.Contracts.Accounts;
@@ -27,7 +28,7 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
         DatabasePath = options.DatabasePath;
         databaseDirectory = Path.GetDirectoryName(options.DatabasePath) ??
             throw new InvalidOperationException(
-                $"Cannot determine the database directory for '{options.DatabasePath}'.");
+                GetText($"Cannot determine the database directory for '{options.DatabasePath}'."));
         GlobalBans = new SqliteGlobalBanReplica(connections, EnsureReady);
         var identities = new RelationalIdentityService(
             connections.Open,
@@ -128,7 +129,7 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         string destination = Path.GetFullPath(destinationPath);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        if (File.Exists(destination)) throw new IOException($"Backup destination '{destination}' already exists.");
+        if (File.Exists(destination)) throw new IOException(GetText($"Backup destination '{destination}' already exists."));
         await using Microsoft.Data.Sqlite.SqliteConnection source = await connections.OpenAsync(cancellationToken)
             .ConfigureAwait(false);
         var builder = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
@@ -178,7 +179,7 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
         if (!IsReady)
         {
             throw new InvalidOperationException(
-                "SQLite persistence has not completed runtime initialization.");
+                GetText("SQLite persistence has not completed runtime initialization."));
         }
     }
 }

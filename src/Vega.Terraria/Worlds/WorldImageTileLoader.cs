@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Buffers;
 using System.Buffers.Binary;
 
@@ -27,12 +28,12 @@ internal static class WorldImageTileLoader
         if (global::Terraria.Main.maxTilesX != manifest.MaxTilesX ||
             global::Terraria.Main.maxTilesY != manifest.MaxTilesY)
         {
-            throw new InvalidDataException("Vega world-image dimensions do not match the loaded Terraria header.");
+            throw new InvalidDataException(GetText("Vega world-image dimensions do not match the loaded Terraria header."));
         }
 
         if (manifest.TileRuns.Length is <= 0 or > int.MaxValue)
         {
-            throw new InvalidDataException("Vega world-image tile section is too large to decode.");
+            throw new InvalidDataException(GetText("Vega world-image tile section is too large to decode."));
         }
 
         int sectionLength = checked((int)manifest.TileRuns.Length);
@@ -82,7 +83,7 @@ internal static class WorldImageTileLoader
             VegaWorldImageFormat.TileChunkColumns;
         if (chunkCount != expectedChunks)
         {
-            throw new InvalidDataException("Vega world-image tile chunk count is invalid.");
+            throw new InvalidDataException(GetText("Vega world-image tile chunk count is invalid."));
         }
 
         var chunks = new ChunkDescriptor[chunkCount];
@@ -90,7 +91,7 @@ internal static class WorldImageTileLoader
         {
             if (offset > sectionLength - ChunkHeaderSize)
             {
-                throw new InvalidDataException("Vega world-image tile chunk header is truncated.");
+                throw new InvalidDataException(GetText("Vega world-image tile chunk header is truncated."));
             }
 
             int startX = ReadInt32(section, sectionLength, ref offset);
@@ -106,13 +107,13 @@ internal static class WorldImageTileLoader
                 recordCount <= 0 ||
                 recordCount > maximumRecords)
             {
-                throw new InvalidDataException("Vega world-image tile chunk header is invalid.");
+                throw new InvalidDataException(GetText("Vega world-image tile chunk header is invalid."));
             }
 
             int recordBytes = checked(recordCount * TileRunSize);
             if (offset > sectionLength - recordBytes)
             {
-                throw new InvalidDataException("Vega world-image tile chunk exceeds its manifest section.");
+                throw new InvalidDataException(GetText("Vega world-image tile chunk exceeds its manifest section."));
             }
 
             chunks[chunk] = new ChunkDescriptor(
@@ -126,7 +127,7 @@ internal static class WorldImageTileLoader
 
         if (offset != sectionLength)
         {
-            throw new InvalidDataException("Vega world-image tile section length does not match its manifest.");
+            throw new InvalidDataException(GetText("Vega world-image tile section length does not match its manifest."));
         }
 
         return chunks;
@@ -213,7 +214,7 @@ internal static class WorldImageTileLoader
             TileRun run = ReadTileRun(section, ref offset);
             if (x >= chunk.StartX + chunk.ColumnCount || run.RunLength >= maxTilesY - y)
             {
-                throw new InvalidDataException("Vega world-image tile run crosses a chunk boundary.");
+                throw new InvalidDataException(GetText("Vega world-image tile run crosses a chunk boundary."));
             }
 
             ApplyRun(x, y, run, tileCounts);
@@ -227,7 +228,7 @@ internal static class WorldImageTileLoader
 
         if (offset != recordEnd || x != chunk.StartX + chunk.ColumnCount || y != 0)
         {
-            throw new InvalidDataException("Vega world-image tile chunk is incomplete.");
+            throw new InvalidDataException(GetText("Vega world-image tile chunk is incomplete."));
         }
     }
 
@@ -261,7 +262,7 @@ internal static class WorldImageTileLoader
     {
         if (offset > length - sizeof(int))
         {
-            throw new InvalidDataException("Vega world-image tile section is truncated.");
+            throw new InvalidDataException(GetText("Vega world-image tile section is truncated."));
         }
 
         int value = BinaryPrimitives.ReadInt32LittleEndian(source.AsSpan(offset, sizeof(int)));

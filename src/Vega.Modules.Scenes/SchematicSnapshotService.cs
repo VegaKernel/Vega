@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using TerraRuntime.Schematics;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
@@ -14,20 +15,20 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
     public async ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
     {
         if (projectClipboard is null || readWorldEdit is null) throw new NotSupportedException();
-        if (data.Length < 4 || data.Length > SchematicLimits.MaxFileBytes) throw new InvalidDataException("Invalid clipboard length.");
+        if (data.Length < 4 || data.Length > SchematicLimits.MaxFileBytes) throw new InvalidDataException(GetText("Invalid clipboard length."));
         if (!await SchematicOperations.Gate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
-            throw new InvalidOperationException("Another schematic operation is active.");
+            throw new InvalidOperationException(GetText("Another schematic operation is active."));
         try
         {
             var (document, tiles) = await Task.Run(() =>
             {
                 var doc = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.Span) == SchematicBinary.Magic
                     ? SchematicBinary.Deserialize(data.Span, WorldTileOperationLimits.MaximumTiles) : readWorldEdit(data, cancellationToken);
-                if (doc.Tiles.Length > WorldTileOperationLimits.MaximumTiles) throw new InvalidDataException("Clipboard exceeds the edit limit.");
+                if (doc.Tiles.Length > WorldTileOperationLimits.MaximumTiles) throw new InvalidDataException(GetText("Clipboard exceeds the edit limit."));
                 return (doc, SchematicSceneProjection.CreateMaterialization(doc, 0, 0).Tiles);
             }, cancellationToken).ConfigureAwait(false);
             return await DispatchAsync<WorldSectionImage?>(() => projectClipboard(document, tiles), null, cancellationToken).ConfigureAwait(false)
-                ?? throw new InvalidOperationException("Game thread unavailable.");
+                ?? throw new InvalidOperationException(GetText("Game thread unavailable."));
         }
         finally { SchematicOperations.Gate.Release(); }
     }
@@ -35,7 +36,7 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
     public async ValueTask<WorldSchematicCaptureResult> CaptureAsync(WorldId requestedWorld, SceneBounds bounds,
         CancellationToken cancellationToken = default)
     {
-        if (requestedWorld != worldId) return new(WorldSchematicCaptureStatus.Invalid, Error: "World is not owned by this process.");
+        if (requestedWorld != worldId) return new(WorldSchematicCaptureStatus.Invalid, Error: GetText("World is not owned by this process."));
         cancellationToken.ThrowIfCancellationRequested();
         if (!SchematicOperations.Gate.Wait(0)) return new(WorldSchematicCaptureStatus.Busy);
         try
@@ -54,8 +55,8 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
         int x, int y, CancellationToken cancellationToken = default)
     {
         if (requestedWorld != worldId)
-            return new(WorldSchematicPlacementStatus.Unavailable, Error: "World is not owned by this process.");
-        if (data.Length > SchematicLimits.MaxFileBytes) return new(WorldSchematicPlacementStatus.Invalid, Error: "Schematic exceeds its file-size limit.");
+            return new(WorldSchematicPlacementStatus.Unavailable, Error: GetText("World is not owned by this process."));
+        if (data.Length > SchematicLimits.MaxFileBytes) return new(WorldSchematicPlacementStatus.Invalid, Error: GetText("Schematic exceeds its file-size limit."));
         return await PlaceCoreAsync(() => SchematicBinary.Deserialize(data.Span, WorldTileOperationLimits.MaximumTiles), x, y, cancellationToken).ConfigureAwait(false);
     }
 
@@ -66,7 +67,7 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
         int x, int y, CancellationToken cancellationToken)
     {
         if (worldId == WorldId.Primary || place is null)
-            return new(WorldSchematicPlacementStatus.Unavailable, Error: "Native placement is available only in an isolated sandbox.");
+            return new(WorldSchematicPlacementStatus.Unavailable, Error: GetText("Native placement is available only in an isolated sandbox."));
         cancellationToken.ThrowIfCancellationRequested();
         if (!SchematicOperations.Gate.Wait(0)) return new(WorldSchematicPlacementStatus.Busy);
         try
@@ -76,7 +77,7 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
                 // As with other async memory APIs, the caller retains the input until completion.
                 var document = load();
                 if (document.Tiles.Length > WorldTileOperationLimits.MaximumTiles)
-                    throw new SchematicFormatException("Schematic exceeds the native region operation limit.");
+                    throw new SchematicFormatException(GetText("Schematic exceeds the native region operation limit."));
                 var projection = SchematicSceneProjection.CreateMaterialization(document, x, y);
                 return (Document: document, projection.Tiles, projection.Bounds);
             }, cancellationToken).ConfigureAwait(false);

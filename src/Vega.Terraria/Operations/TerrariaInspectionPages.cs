@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Terraria;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Threading;
@@ -11,19 +12,19 @@ public static class TerrariaInspectionPages
         Page("NPCs", dispatcher, () => Main.npc.Take(Main.maxNPCs).Where(n => n is { active: true })
             .Select(n => (n.whoAmI, n.type, Name: Lang.GetNPCNameValue(n.netID), n.life, n.lifeMax,
                 X: (int)n.position.X / 16, Y: (int)n.position.Y / 16)).ToArray(),
-            npcs => npcs.Select(n => $"#{n.whoAmI}  {n.Name} ({n.type})  HP {n.life}/{n.lifeMax}  tile {n.X}, {n.Y}")),
+            npcs => npcs.Select(n => GetText($"#{n.whoAmI}  {n.Name} ({n.type})  HP {n.life}/{n.lifeMax}  tile {n.X}, {n.Y}"))),
         Page("Projectiles", dispatcher, () => Main.projectile.Take(Main.maxProjectiles).Where(p => p is { active: true })
             .Select(p => (p.type, Name: Lang.GetProjectileName(p.type).Value, p.owner)).ToArray(),
             shots => shots.GroupBy(p => p).OrderByDescending(g => g.Count())
-                .Select(g => $"{g.Count(),4} × {g.Key.Name} ({g.Key.type})  owner {g.Key.owner}")),
+                .Select(g => GetText($"{g.Count(),4} × {g.Key.Name} ({g.Key.type})  owner {g.Key.owner}"))),
         Page("Dropped items", dispatcher, () => Main.item.Take(Main.maxItems).Where(i => i is { active: true })
             .Select(i => (i.type, Name: Lang.GetItemNameValue(i.type), i.stack)).ToArray(),
             items => items.GroupBy(i => (i.type, i.Name)).OrderByDescending(g => g.Sum(i => (long)i.stack))
-                .Select(g => $"{g.Sum(i => (long)i.stack),6} × {g.Key.Name} ({g.Key.type})  stacks {g.Count()}")),
+                .Select(g => GetText($"{g.Sum(i => (long)i.stack),6} × {g.Key.Name} ({g.Key.type})  stacks {g.Count()}"))),
         Page("World", dispatcher, () => new[] { (Main.worldName, Main.worldID, Main.maxTilesX, Main.maxTilesY,
                 Main.spawnTileX, Main.spawnTileY, Main.dayTime, Main.raining) },
-            worlds => worlds.Select(w => $"{w.worldName}  ID {w.worldID}\nSize {w.maxTilesX} × {w.maxTilesY} tiles\n" +
-                $"Spawn {w.spawnTileX}, {w.spawnTileY}\n{(w.dayTime ? "Day" : "Night")} · {(w.raining ? "Rain" : "Clear")}"))
+            worlds => worlds.Select(w => GetText($"{w.worldName}  ID {w.worldID}\nSize {w.maxTilesX} × {w.maxTilesY} tiles\n") +
+                GetText($"Spawn {w.spawnTileX}, {w.spawnTileY}\n{(w.dayTime ? GetText("Day") : GetText("Night"))} · {(w.raining ? GetText("Rain") : GetText("Clear"))}")))
     ];
 
     private static OperatorPage Page<T>(string title, IGameThreadDispatcher dispatcher, Func<T[]> capture,
@@ -32,7 +33,7 @@ public static class TerrariaInspectionPages
         T[]? snapshot = null, displayed = null;
         long nextRead = 0;
         int pending = 0;
-        string text = "Waiting for the game thread…";
+        string text = GetText("Waiting for the game thread…");
         string Read()
         {
             long now = Environment.TickCount64;
@@ -48,12 +49,12 @@ public static class TerrariaInspectionPages
             var current = Volatile.Read(ref snapshot);
             if (current is not null && current != displayed)
             {
-                text = current.Length == 0 ? $"No active {title.ToLowerInvariant()}."
+                text = current.Length == 0 ? GetText($"No active {GetText(title).ToLowerInvariant()}.")
                     : string.Join(Environment.NewLine, format(current));
                 displayed = current;
             }
             return text;
         }
-        return new(title, Read, []);
+        return new(title, Read, []) { LocalizeTitle = () => GetText(title) };
     }
 }

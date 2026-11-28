@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -108,7 +109,7 @@ internal sealed partial class HotModuleRegistrationScope
                 decision =>
                 {
                     if (!decision.Rejected && decision.Replacement is { } replacement && !Messaging.ChatPipeline.IsValidReplacement(replacement))
-                        throw new ArgumentException("Public chat replacement must be ordinary non-empty text of at most 1024 characters, without control characters.");
+                        throw new ArgumentException(GetText("Public chat replacement must be ordinary non-empty text of at most 1024 characters, without control characters."));
                 });
         }
 
@@ -167,7 +168,7 @@ internal sealed partial class HotModuleRegistrationScope
 
         private static void Ensure(bool supported)
         {
-            if (!supported) throw new NotSupportedException("This activity observation is unavailable in the current host.");
+            if (!supported) throw new NotSupportedException(GetText("This activity observation is unavailable in the current host."));
         }
     }
 }

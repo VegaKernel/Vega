@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 
 namespace Vega.Sandboxes;
@@ -11,11 +12,11 @@ public sealed record PrimaryCharacterPersistenceOptions(bool Enabled = false, bo
     public static PrimaryCharacterPersistenceOptions Load(string path)
     {
         if (!File.Exists(path)) return new();
-        if (new FileInfo(path).Length > 4096) throw new InvalidDataException("Primary character persistence settings file is too large.");
+        if (new FileInfo(path).Length > 4096) throw new InvalidDataException(GetText("Primary character persistence settings file is too large."));
         var options = JsonSerializer.Deserialize<PrimaryCharacterPersistenceOptions>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            ?? throw new InvalidDataException("Primary character persistence settings are empty.");
+            ?? throw new InvalidDataException(GetText("Primary character persistence settings are empty."));
         if (options.EffectiveRequireCharacterReady && !options.Enabled)
-            throw new InvalidDataException("RequireCharacterReady and Authoritative require primary character persistence to be enabled.");
+            throw new InvalidDataException(GetText("RequireCharacterReady and Authoritative require primary character persistence to be enabled."));
         return options;
     }
 }

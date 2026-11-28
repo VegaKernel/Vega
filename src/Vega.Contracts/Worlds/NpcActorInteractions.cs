@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Players;
 
 namespace Vega.Contracts.Worlds;
@@ -18,22 +19,22 @@ public sealed class NpcDialogueDefinition
     {
         ArgumentNullException.ThrowIfNull(nodes);
         NpcDialogueNode[] source = nodes.Take(65).ToArray();
-        if (source.Length is < 1 or > 64 || !ValidId(initialNode)) throw new ArgumentException("Invalid dialogue graph.", nameof(nodes));
+        if (source.Length is < 1 or > 64 || !ValidId(initialNode)) throw new ArgumentException(GetText("Invalid dialogue graph."), nameof(nodes));
         var copy = new Dictionary<string, NpcDialogueNode>(StringComparer.Ordinal);
         foreach (var node in source)
         {
             if (node is null || !ValidId(node.Id) || !ValidText(node.Text, 512) || node.Choices is null)
-                throw new ArgumentException("Invalid dialogue node.", nameof(nodes));
+                throw new ArgumentException(GetText("Invalid dialogue node."), nameof(nodes));
             NpcDialogueChoice[] choices = node.Choices.Take(11).ToArray();
             if (choices.Length > 10 || choices.Any(choice => choice is null || !ValidId(choice.Id) || !ValidText(choice.Text, 160) ||
                     choice.NextNode is not null && !ValidId(choice.NextNode)) ||
                 choices.Select(choice => choice.Id).Distinct(StringComparer.Ordinal).Count() != choices.Length ||
                 !copy.TryAdd(node.Id, node with { Choices = Array.AsReadOnly(choices) }))
-                throw new ArgumentException("Invalid or duplicate dialogue choice/node.", nameof(nodes));
+                throw new ArgumentException(GetText("Invalid or duplicate dialogue choice/node."), nameof(nodes));
         }
         if (!copy.ContainsKey(initialNode) || copy.Values.SelectMany(node => node.Choices).Any(choice =>
                 choice.NextNode is { } next && !copy.ContainsKey(next)))
-            throw new ArgumentException("Dialogue references a missing node.", nameof(nodes));
+            throw new ArgumentException(GetText("Dialogue references a missing node."), nameof(nodes));
         InitialNode = initialNode;
         Nodes = new System.Collections.ObjectModel.ReadOnlyDictionary<string, NpcDialogueNode>(copy);
     }
@@ -62,7 +63,7 @@ public sealed class NpcQuestCatalog
                 !NpcDialogueDefinition.ValidText(quest.Title, 160) || !NpcDialogueDefinition.ValidText(quest.Description, 512) ||
                 !quest.Required.IsValid || !quest.Reward.IsValid || quest.Reward.Amount > short.MaxValue) ||
             copy.Select(quest => quest.Id).Distinct(StringComparer.Ordinal).Count() != copy.Length)
-            throw new ArgumentException("Invalid or duplicate quest definition.", nameof(quests));
+            throw new ArgumentException(GetText("Invalid or duplicate quest definition."), nameof(quests));
         Quests = Array.AsReadOnly(copy);
     }
     public IReadOnlyList<NpcQuestDefinition> Quests { get; }

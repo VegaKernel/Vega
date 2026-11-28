@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 namespace Vega.Cluster.Scenarios.Transfer;
 
 /// <summary>
@@ -17,5 +18,5 @@ public sealed record PlayerTransferReadinessGate(
 
     public string? BlockingReason => IsEnabled
         ? null
-        : "Player transfer remains disabled until presence, ban, authorization, and chat semantics are validated in production.";
+        : GetText("Player transfer remains disabled until presence, ban, authorization, and chat semantics are validated in production.");
 }

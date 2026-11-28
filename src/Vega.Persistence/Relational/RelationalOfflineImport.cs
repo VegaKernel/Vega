@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
@@ -20,15 +21,15 @@ internal sealed class RelationalOfflineImport(
                 row.Group != row.Group.Trim().ToLowerInvariant() || !LegacyPasswordHash.IsSupported(row.PasswordHash)) ||
             imports.Select(row => row.Id).Distinct().Count() != imports.Count ||
             imports.Select(row => row.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != imports.Count)
-            throw new InvalidDataException("Imported account rows contain invalid or duplicate account identities or unsupported password encodings.");
+            throw new InvalidDataException(GetText("Imported account rows contain invalid or duplicate account identities or unsupported password encodings."));
 
         await using DbConnection connection = await openAsync(token).ConfigureAwait(false);
         await using DbTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, token).ConfigureAwait(false);
         if (await CountAsync(connection, transaction, "SELECT COUNT(*) FROM vega_accounts;", token).ConfigureAwait(false) != 0)
-            throw new InvalidDataException("Account import requires an empty Vega account table; no accounts were overwritten.");
+            throw new InvalidDataException(GetText("Account import requires an empty Vega account table; no accounts were overwritten."));
         var groups = await ReadNamesAsync(connection, transaction, "SELECT name FROM vega_groups;", token).ConfigureAwait(false);
         if (imports.Any(row => !groups.ContainsKey(row.Group)))
-            throw new InvalidDataException("A mapped Vega group does not exist. Create and review all target groups before importing.");
+            throw new InvalidDataException(GetText("A mapped Vega group does not exist. Create and review all target groups before importing."));
 
         foreach (var row in imports)
         {
@@ -57,16 +58,16 @@ internal sealed class RelationalOfflineImport(
                 (long)region.X + region.Width > int.MaxValue || (long)region.Y + region.Height > int.MaxValue) ||
             regions.Select(region => region.Id).Distinct().Count() != regions.Count ||
             regions.Select(region => region.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != regions.Count)
-            throw new InvalidDataException("Imported regions have invalid or duplicate identities or bounds.");
+            throw new InvalidDataException(GetText("Imported regions have invalid or duplicate identities or bounds."));
         await using DbConnection connection = await openAsync(token).ConfigureAwait(false);
         await using DbTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, token).ConfigureAwait(false);
         if (await CountAsync(connection, transaction, "SELECT COUNT(*) FROM vega_regions WHERE world_id = 'primary';", token).ConfigureAwait(false) != 0)
-            throw new InvalidDataException("Region import requires an empty primary-world region set; no regions were overwritten.");
+            throw new InvalidDataException(GetText("Region import requires an empty primary-world region set; no regions were overwritten."));
         var accounts = await ReadNamesAsync(connection, transaction, "SELECT name FROM vega_accounts;", token).ConfigureAwait(false);
         var groups = await ReadNamesAsync(connection, transaction, "SELECT name FROM vega_groups;", token).ConfigureAwait(false);
         if (regions.Any(region => (region.Owner is not null && !accounts.ContainsKey(region.Owner)) ||
                 region.Members.Any(member => !accounts.ContainsKey(member)) || region.Groups.Any(group => !groups.ContainsKey(group))))
-            throw new InvalidDataException("A region refers to an unknown Vega account or group.");
+            throw new InvalidDataException(GetText("A region refers to an unknown Vega account or group."));
         // Region IDs are global across worlds; never overwrite a sandbox's region.
         var existingIds = new HashSet<int>();
         await using (DbCommand checkIds = CreateCommand(connection, transaction, "SELECT id FROM vega_regions;"))
@@ -74,7 +75,7 @@ internal sealed class RelationalOfflineImport(
             while (await reader.ReadAsync(token).ConfigureAwait(false))
                 existingIds.Add(Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture));
         if (regions.Any(region => existingIds.Contains(region.Id)))
-            throw new InvalidDataException("An imported region identifier is already used by another world.");
+            throw new InvalidDataException(GetText("An imported region identifier is already used by another world."));
 
         foreach (var region in regions)
         {
@@ -123,7 +124,7 @@ internal sealed class RelationalOfflineImport(
         while (await reader.ReadAsync(token).ConfigureAwait(false))
         {
             string name = reader.GetString(0);
-            if (!names.TryAdd(name, name)) throw new InvalidDataException("Destination contains ambiguous case-insensitive names.");
+            if (!names.TryAdd(name, name)) throw new InvalidDataException(GetText("Destination contains ambiguous case-insensitive names."));
         }
         return names;
     }
@@ -134,6 +135,6 @@ internal sealed class RelationalOfflineImport(
         await using DbCommand command = CreateCommand(connection, transaction, sql);
         foreach (var (name, value) in parameters) command.AddParameter(name, value);
         if (await command.ExecuteNonQueryAsync(token).ConfigureAwait(false) != 1)
-            throw new InvalidDataException("An imported row was not inserted.");
+            throw new InvalidDataException(GetText("An imported row was not inserted."));
     }
 }

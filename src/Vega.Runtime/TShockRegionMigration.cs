@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Data;
 using Vega.Contracts.Accounts;
@@ -42,7 +43,7 @@ internal static class TShockRegionMigration
                 if (byName.TryGetValue(owner, out var account) && sourceAccounts.TryGetValue(account.Id.Value, out string? sourceName) &&
                     string.Equals(sourceName, account.Name, StringComparison.OrdinalIgnoreCase)) owner = account.Name;
                 else if (string.Equals(owner, "Server", StringComparison.OrdinalIgnoreCase)) owner = null;
-                else throw new InvalidDataException($"Region {id} has an unresolved owner account.");
+                else throw new InvalidDataException(GetText($"Region {id} has an unresolved owner account."));
             }
             else owner = null;
             var members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -51,18 +52,18 @@ internal static class TShockRegionMigration
                 if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int memberId) ||
                     !byId.TryGetValue(memberId, out var account) || !sourceAccounts.TryGetValue(memberId, out var sourceName) ||
                     !string.Equals(sourceName, account.Name, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"Region {id} has an unresolved member account.");
+                    throw new InvalidDataException(GetText($"Region {id} has an unresolved member account."));
                 members.Add(account.Name);
             }
             var allowedGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string group in Split(8))
             {
-                if (!groups.TryGetValue(group, out var mapped)) throw new InvalidDataException($"Region {id} has an unmapped group.");
+                if (!groups.TryGetValue(group, out var mapped)) throw new InvalidDataException(GetText($"Region {id} has an unmapped group."));
                 allowedGroups.Add(mapped);
             }
             if (result.Count == 100_000 || id <= 0 || name.Length is 0 or > 255 || x < 0 || y < 0 || width <= 0 || height <= 0 ||
                 (long)x + width > int.MaxValue || (long)y + height > int.MaxValue)
-                throw new InvalidDataException($"Region {id} has invalid bounds, name or identity.");
+                throw new InvalidDataException(GetText($"Region {id} has invalid bounds, name or identity."));
             result.Add(new(id, name, x, y, width, height, owner)
             {
                 WorldId = WorldId.Primary, Priority = reader.GetInt32(10), Revision = 1,

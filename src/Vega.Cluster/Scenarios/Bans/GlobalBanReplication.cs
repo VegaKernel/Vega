@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net;
 using Vega.Contracts.Bans;
 using Vega.Contracts.Players;
@@ -93,7 +94,7 @@ public sealed class GlobalBanCoordinator(
 				false,
 				new ClusterDeliveryResult(
 					ClusterDeliveryStatus.Rejected,
-					"The local ban replica rejected the duplicate creation."));
+					GetText("The local ban replica rejected the duplicate creation.")));
 		}
 
 		ClusterDeliveryResult publication = await publisher
@@ -116,7 +117,7 @@ public sealed class GlobalBanCoordinator(
                 false,
                 new ClusterDeliveryResult(
                     ClusterDeliveryStatus.Rejected,
-                    "The local ban replica rejected the stale or duplicate revocation."));
+                    GetText("The local ban replica rejected the stale or duplicate revocation.")));
         }
 
         ClusterDeliveryResult publication = await publisher
@@ -155,7 +156,7 @@ public sealed class GlobalBanCreatedHandler(
             if (active?.Id == created.BanId)
             {
                 await playerOperations
-                    .KickAsync(player, $"Globally banned: {created.Reason}", cancellationToken)
+                    .KickAsync(player, GetText($"Globally banned: {created.Reason}"), cancellationToken)
                     .ConfigureAwait(false);
             }
         }

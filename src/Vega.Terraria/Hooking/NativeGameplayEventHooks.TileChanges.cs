@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
@@ -39,7 +40,7 @@ internal sealed partial class NativeGameplayEventHooks
         catch (Exception ex)
         {
             DetachTileChangesHooks();
-            logger.Log(OperationsLogLevel.Warning, "world-events", "Native committed tile observation is unavailable.", ex);
+            logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Native committed tile observation is unavailable."), ex);
         }
     }
 
@@ -51,7 +52,7 @@ internal sealed partial class NativeGameplayEventHooks
         {
             tileChangesAttached = false;
             try { NativeMessageHooks.GetData -= ObserveNativeTileInteraction; }
-            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Unable to detach committed tile observation.", ex); }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Unable to detach committed tile observation."), ex); }
         }
         tileObservation = default;
     }
@@ -77,7 +78,7 @@ internal sealed partial class NativeGameplayEventHooks
         // The accepted intent was captured by the existing last policy, inside this native call.
         // A cancelled or ineffective interaction leaves no changed cells and emits no commit event.
         try { PublishTileChanges(frame); }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Committed tile observation failed.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Committed tile observation failed."), ex); }
     }
 
     private void CaptureAcceptedTileInteraction(PlayerTileInteractionAcceptedEvent accepted)
@@ -103,7 +104,7 @@ internal sealed partial class NativeGameplayEventHooks
             frame.Bounds = bounds;
             frame.Before = cells;
         }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Unable to capture bounded tile interaction.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Unable to capture bounded tile interaction."), ex); }
     }
 
     private bool IsExactTileSession(PlayerTileInteractionEvent intent) => players is not null &&

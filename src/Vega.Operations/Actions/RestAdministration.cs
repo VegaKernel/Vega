@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -95,7 +96,7 @@ public sealed class RestAdministration(WorldId world, IAccountService accounts, 
     }
 
     private static T Body<T>(JsonElement payload) where T : class =>
-        payload.Deserialize<T>(RequestOptions) ?? throw new JsonException("Missing administration body.");
+        payload.Deserialize<T>(RequestOptions) ?? throw new JsonException(GetText("Missing administration body."));
 
     private async ValueTask<int> WriteAccountsAsync(string route, JsonElement payload, CancellationToken token)
     {
@@ -252,11 +253,11 @@ public sealed class RestAdministration(WorldId world, IAccountService accounts, 
     }
 
     private static string Text(string value, int max = 128) => !string.IsNullOrWhiteSpace(value) && value.Length <= max && !value.Any(char.IsControl)
-        ? value : throw new ArgumentException("Invalid administration value.");
+        ? value : throw new ArgumentException(GetText("Invalid administration value."));
     private static string? Optional(string? value) => value is null ? null : Text(value);
-    private static long Revision(long value) => value >= 0 ? value : throw new ArgumentException("Invalid revision.");
+    private static long Revision(long value) => value >= 0 ? value : throw new ArgumentException(GetText("Invalid revision."));
     private static DateTimeOffset Expiry(DateTimeOffset now, int seconds) => seconds is > 0 and <= MaximumDurationSeconds
-        ? now.AddSeconds(seconds) : throw new ArgumentException("Invalid duration.");
+        ? now.AddSeconds(seconds) : throw new ArgumentException(GetText("Invalid duration."));
     private static int Status(AccountMutationResult result) => MutationStatus(result.Succeeded, result.Code);
     private static int Status(GroupMutationResult result) => MutationStatus(result.Succeeded, result.Code);
     private static int Status(RegionMutationResult result) => MutationStatus(result.Succeeded, result.Code);
@@ -285,7 +286,7 @@ public sealed class RestAdministration(WorldId world, IAccountService accounts, 
     {
         if (Text(name) != Path.GetFileName(name) || name.IndexOfAny(['/', '\\', ':']) >= 0 ||
             name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !Path.GetExtension(name).Equals(".wld", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Use a curated template file name, not a path.");
+            throw new ArgumentException(GetText("Use a curated template file name, not a path."));
         return Templates().FirstOrDefault(file => string.Equals(file.Name, name,
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))?.FullName;
     }

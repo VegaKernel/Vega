@@ -1,3 +1,4 @@
+using static Vega.Contracts.Localization.VegaText;
 using System.Net;
 using System.Net.Sockets;
 using Terraria.Net;
@@ -68,7 +69,7 @@ internal sealed class NativeTcpListener(Func<IPEndPoint> bindEndpoint, Func<TcpC
         lock (gate)
         {
             if (listener?.LocalEndpoint is not IPEndPoint current || stopping?.IsCancellationRequested != false || accept is null)
-                throw new InvalidOperationException("The TCP listener is not running.");
+                throw new InvalidOperationException(GetText("The TCP listener is not running."));
             if (current.Port == port) return;
 
             var candidate = new TcpListener(current.Address, port);
@@ -119,11 +120,11 @@ internal sealed class NativeTcpListener(Func<IPEndPoint> bindEndpoint, Func<TcpC
         IPEndPoint endpoint = LocalEndPoint ?? bindEndpoint();
         return new TcpAddress(endpoint.Address, endpoint.Port);
     }
-    public void Connect(RemoteAddress remoteAddress) => throw new NotSupportedException("A dedicated listener cannot connect.");
+    public void Connect(RemoteAddress remoteAddress) => throw new NotSupportedException(GetText("A dedicated listener cannot connect."));
     public void AsyncSend(byte[] data, int offset, int size, SocketSendCallback callback, object? state = null) =>
-        throw new NotSupportedException("A dedicated listener cannot send.");
+        throw new NotSupportedException(GetText("A dedicated listener cannot send."));
     public void AsyncReceive(byte[] data, int offset, int size, SocketReceiveCallback callback, object? state = null) =>
-        throw new NotSupportedException("A dedicated listener cannot receive.");
+        throw new NotSupportedException(GetText("A dedicated listener cannot receive."));
 
     private async Task AcceptLoopAsync(TcpListener owner, SocketConnectionAccepted callback, CancellationTokenSource cancellation)
     {
