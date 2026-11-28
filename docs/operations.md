@@ -24,6 +24,8 @@ The Vega option is removed before arguments are passed to Terraria. TUI initiali
 
 ## Dashboard
 
+Open **Actions → Modules** (Alt+A, M) and right-click a module to reload or unload it. These actions are available for hot-loadable server plugins when hot reload is enabled. The configuration editor lists only existing JSON files and their folders.
+
 Open **Configs → Edit configurations** (Alt+C, E) to edit JSON files. The tree groups server files under **Server** and SDK configurations from `config/plugins/<plugin>/` under **Plugins**. Select a file, then edit it in the right pane. **Save** checks JSON syntax and reports the line and byte position of an error. **Cancel edits** reloads the disk version. Saving updates the file. Apply it through the owning module's reload command or restart, according to that setting.
 
 The console keeps up to 2,000 lines. Command replies remain in the local console history. The structured file `logs/vega-operations.jsonl` includes native stdout and stderr during server startup and plain operation, accepted public chat, and the name and result of dispatched commands. Command arguments are omitted from completion records. Sandbox processes write under `logs/sandboxes/<world>/`.

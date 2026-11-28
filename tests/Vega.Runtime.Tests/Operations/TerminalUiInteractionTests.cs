@@ -70,6 +70,7 @@ public sealed class TerminalUiInteractionTests
         try
         {
             string folder = Directory.CreateDirectory(Path.Combine(root.FullName, "plugins", "Translator")).FullName;
+            Directory.CreateDirectory(Path.Combine(root.FullName, "plugins", "PluginWithoutConfig"));
             string path = Path.Combine(folder, "languages.json");
             const string initial = "{\"lang\":\"en\"}";
             File.WriteAllText(path, initial);
@@ -80,6 +81,7 @@ public sealed class TerminalUiInteractionTests
             using var session = new ScreenSession(new DockLayout(menu, new TextBlock("Dashboard"), null));
             session.Click("Configs");
             session.Click("Edit configurations");
+            Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("PluginWithoutConfig"));
             session.Click("Translator");
             session.Driver.SendKey(TerminalKey.Right);
             session.Click("languages.json");
@@ -260,6 +262,57 @@ public sealed class TerminalUiInteractionTests
         Assert.That(inbound, Is.GreaterThan(0).And.EqualTo(outbound));
         chart.SetSamples([new NetworkTrafficSample(0, 0)]);
         Assert.That(chart.GetBarHeightsForSmoke(0, 4), Is.EqualTo((0, 0)));
+    }
+
+    [Test]
+    public void PerformanceWindowFillsTpsColumnsWithBackgroundColorAndLeavesIdleSamplesEmpty()
+    {
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        dashboard.Desktop.SetVisible("performance", true);
+        var provider = new SequencedSnapshotProvider();
+        for (int i = 0; i < 3; i++)
+        {
+            var sample = provider.Capture();
+            dashboard.Update(sample with { Server = sample.Server with { OnlinePlayers = i == 2 ? 0 : 1 } }, new());
+        }
+        session.Driver.Tick();
+        var screen = session.Driver.Screen;
+        var green = Color.Rgb(82, 229, 132);
+        bool Filled(int x, int y) => screen[x, y].Text == "#" &&
+            screen[x, y].Style.TryGetBackground(out var background) && background == green;
+        var (_, legendY) = session.Find("TPS —");
+        Assert.That(Enumerable.Range(1, screen.Width - 2).Any(x =>
+            Filled(x - 1, legendY + 1) && Filled(x, legendY + 1) && Filled(x, legendY + 2) &&
+            !Filled(x + 1, legendY + 2)), Is.True);
+    }
+
+    [TestCase("Reload", "reload")]
+    [TestCase("Unload", "unload")]
+    public void ModuleContextActionTargetsTheRightClickedPlugin(string action, string verb)
+    {
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        dashboard.Desktop.SetVisible("modules", true);
+        var state = new SequencedSnapshotProvider().Capture();
+        var plugin = new ModuleOperationsSnapshot("Test Plugin", "1", ModuleLoadState.Loaded, [], TimeSpan.Zero) { IsHotReloadable = true };
+        dashboard.Update(state with { Modules = [plugin with { Name = "BuiltIn", IsHotReloadable = false }, plugin],
+            ModuleDirectory = state.ModuleDirectory with { IsHotReloadEnabled = true } }, new());
+        session.Driver.Tick();
+        string? command = null;
+        dashboard.CommandRequested += text => command = text;
+        foreach (var target in new[] { "BuiltIn", plugin.Name })
+        {
+            var (x, y) = session.Find(target);
+            session.Driver.Click(x + 1, y, TerminalMouseButton.Right);
+            session.Click(action);
+            if (target == "BuiltIn")
+            {
+                Assert.That(command, Is.Null);
+                session.Driver.SendKey(TerminalKey.Escape);
+            }
+        }
+        Assert.That(command, Is.EqualTo($"plugin {verb} \"Test Plugin\""));
     }
 
     [Test]

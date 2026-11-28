@@ -11,7 +11,7 @@ internal static class OperatorMenuKeys
 {
     // Actions, Details, Settings, View, Help, Configs, Language.
     private const string TopKeys = "aesvhcl";
-    private static readonly string[] ItemKeys = ["csx", "opel", "r", "opmnlugcrd st", "ka", "e", "012345"];
+    private static readonly string[] ItemKeys = ["csxm", "opel", "r", "opmnlugcrd st", "ka", "e", "012345"];
 
     private static bool InDialog(Visual? target)
     {

@@ -3346,7 +3346,7 @@ msgid "Server plugin '{0}' was stopped, detached and unloaded."
 msgstr "Серверный плагин {0} был остановлен, отключен и разгружен."
 
 msgid "Server plugin hot reload is disabled in config/modules.json."
-msgstr "Серверный плагин горячей перезагрузки отключен в config/modules.json."
+msgstr "Горячая перезагрузка плагинов отключена в config/modules.json."
 
 msgid "Server plugin hot reload is {0}; "
 msgstr "Горячая перезагрузка плагина сервера - {0}; "
@@ -4177,7 +4177,7 @@ msgid "Unknown: {0}"
 msgstr "Оригинальное название: {0}"
 
 msgid "Unload"
-msgstr "разгрузить"
+msgstr "Выгрузить"
 
 msgid "Unrecognized: {0}"
 msgstr "Неизвестный: {0}"

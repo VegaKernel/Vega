@@ -213,9 +213,7 @@ public sealed class TerminalUiHost : IDisposable
             }
 
             void EditConfigs() => new ConfigEditorWindow(Path.GetDirectoryName(layoutStore.Path)!,
-                app.Root.Bounds.Width, app.Root.Bounds.Height, latest?.Modules
-                    .Where(m => m.IsHotReloadable || m.Name.StartsWith("Vega.Modules.", StringComparison.Ordinal))
-                    .Select(m => m.Name)).Show();
+                app.Root.Bounds.Width, app.Root.Bounds.Height).Show();
 
             void SelectLanguage(string? next)
             {
@@ -235,7 +233,8 @@ public sealed class TerminalUiHost : IDisposable
             menu.Items.AddRange(
                 new MenuItem(GetText("Actions")).Items(new MenuItem(GetText("Command palette"), CommandFocus),
                     new MenuItem(GetText("Save world checkpoint"), () => Execute("save")),
-                    new MenuItem(GetText("Create sandbox…"), CreateSandbox) { IsEnabled = operators?.Sandboxes is not null }),
+                    new MenuItem(GetText("Create sandbox…"), CreateSandbox) { IsEnabled = operators?.Sandboxes is not null },
+                    new MenuItem(GetText("Modules"), () => { workspace.Close(); dashboard.Desktop.SetVisible("modules", true); })),
                 workspace.Menu,
                 new MenuItem(GetText("Settings")).Items(new MenuItem(GetText("Runtime settings…"), Settings)),
                 new MenuItem(GetText("View")).Items(TerminalUiLayoutOptions.WindowNames.Select(name =>

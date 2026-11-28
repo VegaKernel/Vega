@@ -56,7 +56,7 @@ public sealed record TerminalUiLayoutOptions(
             [Overview] = new(false, 56, 0, 22, 24),
             [Performance] = new(false, 56, 24, 44, 22),
             [Memory] = new(false, 56, 46, 44, 18),
-            [Modules] = new(false, 78, 64, 22, 18),
+            [Modules] = new(false, 10, 8, 76, 70),
             [Chat] = new(false, 56, 82, 44, 18),
             [Regions] = new(false, 56, 0, 44, 46),
             [Moderation] = new(false, 56, 46, 44, 36)

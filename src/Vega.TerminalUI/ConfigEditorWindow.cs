@@ -17,7 +17,7 @@ internal sealed class ConfigEditorWindow
     private string original = "", initialEditorText = "";
     private readonly Dialog dialog = new() { IsModal = true, Padding = 1, Title = new TextBlock(GetText("Configuration files")) };
 
-    internal ConfigEditorWindow(string directory, int width, int height, IEnumerable<string>? installedPlugins = null)
+    internal ConfigEditorWindow(string directory, int width, int height)
     {
         root = Path.GetFullPath(directory);
         groupOptions = Path.GetFullPath(Path.Combine(root, "..", "data", "ControlGroupOption.json"));
@@ -33,39 +33,26 @@ internal sealed class ConfigEditorWindow
         var server = new TreeNode(new TextBlock(GetText("Server"))) { IsExpanded = true };
         var plugins = new TreeNode(new TextBlock(GetText("Plugins"))) { IsExpanded = true };
         tree.Roots.Add(server);
-        tree.Roots.Add(plugins);
-        var pluginNodes = new SortedDictionary<string, TreeNode>(StringComparer.OrdinalIgnoreCase);
-        TreeNode Plugin(string name)
-        {
-            if (!pluginNodes.TryGetValue(name, out var node))
-                pluginNodes[name] = node = new TreeNode(new TextBlock(name));
-            return node;
-        }
         try
         {
             if (Directory.Exists(root))
             {
                 CheckPath(root);
-                foreach (string name in installedPlugins ?? []) Plugin(name);
                 foreach (var path in Directory.EnumerateFiles(root, "*.json").Order(StringComparer.OrdinalIgnoreCase))
-                    AddFile(Path.GetFileName(path).Equals("auto-world-cleaner.json", StringComparison.OrdinalIgnoreCase)
-                        ? Plugin("Vega.Modules.AutoWorldCleaner") : server, path);
+                    AddFile(server, path);
                 foreach (var path in Directory.EnumerateDirectories(root).Order(StringComparer.OrdinalIgnoreCase))
                 {
                     if (IsLink(path)) continue;
                     if (Path.GetFileName(path).Equals("plugins", StringComparison.OrdinalIgnoreCase))
-                    {
-                        foreach (var folder in Directory.EnumerateDirectories(path))
-                            if (!IsLink(folder)) Fill(Plugin(Path.GetFileName(folder)), folder);
-                    }
+                        Fill(plugins, path);
                     else AddDirectory(server, path);
                 }
                 if (File.Exists(groupOptions) && !IsLink(Path.GetDirectoryName(groupOptions)!))
-                    AddFile(Plugin("ControlGroupOption"), groupOptions);
+                    AddFile(server, groupOptions);
             }
         }
         catch (Exception ex) when (FileError(ex)) { status.Text = ex.Message; }
-        foreach (var node in pluginNodes.Values) plugins.Children.Add(node);
+        if (plugins.Children.Count > 0) tree.Roots.Add(plugins);
 
         // TreeView updates its selection in its own key/pointer handler.
         tree.PointerReleased((_, _) => SelectFile());

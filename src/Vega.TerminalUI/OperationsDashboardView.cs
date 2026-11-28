@@ -1,4 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Text;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
@@ -15,6 +16,7 @@ internal sealed partial class OperationsDashboardView
     internal readonly PromptEditor CommandLine = new() { MaxHeight = 1 };
     internal readonly TextBlock Feedback = new(GetText("Ready. F1 shows keyboard help."));
     private readonly TextBlock overview = new(), rates = new();
+    private readonly TextBlock moduleNotice = new(GetText("Server plugin hot reload is disabled in config/modules.json."));
     private readonly ListBox<string> players = new(), modules = new(), regions = new(), moderation = new();
     private readonly LogControl logs = new() { MaxCapacity = OperationsDashboardViewModel.ConsoleHistory }, chat = new() { MaxCapacity = 200 };
     private readonly NetworkTrafficChartView traffic = new();
@@ -38,12 +40,16 @@ internal sealed partial class OperationsDashboardView
         history = new(layout.HistorySamples);
         addSandbox = new Button(GetText("+ Sandbox")).Click(() => SandboxCreateRequested?.Invoke());
         Desktop.Add("overview", GetText("Server"), new ScrollViewer(overview));
-        Desktop.Add("performance", GetText("TPS / CPU"), Chart("TPS", s => s.TicksPerSecond, GetText("CPU %"), s => s.CpuPercent));
-        Desktop.Add("memory", GetText("Memory"), Chart(GetText("Working set MiB"), s => s.WorkingSetMiB, GetText("GC heap MiB"), s => s.GcHeapMiB));
+        Desktop.Add("performance", GetText("TPS / CPU"), Charts(
+            Chart("TPS", s => s.TicksPerSecond, Color.Rgb(82, 229, 132), 60),
+            Chart(GetText("CPU %"), s => s.CpuPercent, Color.Rgb(87, 223, 226), 100)));
+        Desktop.Add("memory", GetText("Memory"), Charts(
+            Chart(GetText("Working set MiB"), s => s.WorkingSetMiB, Color.Rgb(82, 229, 132)),
+            Chart(GetText("GC heap MiB"), s => s.GcHeapMiB, Color.Rgb(87, 223, 226))));
         Desktop.Add("network", GetText("Network"), new DockLayout(rates, traffic.View, null));
         var roster = new ScrollViewer(players);
         Desktop.Add("players", GetText("Worlds / Players"), new DockLayout(addSandbox, roster, null));
-        Desktop.Add("modules", GetText("Modules"), new ScrollViewer(modules));
+        Desktop.Add("modules", GetText("Modules"), new DockLayout(null, new ScrollViewer(modules), moduleNotice));
         Desktop.Add("regions", GetText("Regions"), new ScrollViewer(regions));
         Desktop.Add("moderation", GetText("Moderation"), new ScrollViewer(moderation));
         Desktop.Add("chat", GetText("Chat"), chat);
@@ -73,9 +79,11 @@ internal sealed partial class OperationsDashboardView
             if ((uint)index >= (uint)latest.Modules.Count) return;
             modules.SelectedIndex = index;
             var module = latest.Modules[index];
-            MenuItem Action(string verb) => new MenuItem(GetText(verb), () => CommandRequested?.Invoke($"plugin {verb.ToLowerInvariant()} {QuoteArgument(module.Name)}"))
-                { IsEnabled = module.IsHotReloadable };
-            ContextMenuService.Show(modules, [Action("Reload"), Action("Unload")], e.UiX, e.UiY);
+            bool canManage = module.IsHotReloadable && latest.ModuleDirectory.IsHotReloadEnabled;
+            MenuItem Action(string label, string verb, bool enabled) => new(label,
+                () => CommandRequested?.Invoke($"plugin {verb} {QuoteArgument(module.Name)}")) { IsEnabled = enabled };
+            ContextMenuService.Show(modules, [Action(GetText("Reload"), "reload", canManage),
+                Action(GetText("Unload"), "unload", canManage && module.State is ModuleLoadState.Loaded or ModuleLoadState.Degraded)], e.UiX, e.UiY);
             e.Handled = true;
         });
     }
@@ -95,31 +103,31 @@ internal sealed partial class OperationsDashboardView
         Feedback.Text = result.Split('\n', 2)[0].TrimEnd('\r');
     }
 
-    private Visual Chart(string first, Func<OperationsMetricSample, double?> value, string second, Func<OperationsMetricSample, double?> other)
+    private static Grid Charts(Visual left, Visual right) => new Grid()
+        .Columns(new ColumnDefinition { Width = GridLength.Star(1) }, new ColumnDefinition { Width = GridLength.Star(1) })
+        .Rows(new RowDefinition { Height = GridLength.Star(1) })
+        .Cell(left, 0, 0).Cell(right, 0, 1);
+
+    private Visual Chart(string title, Func<OperationsMetricSample, double?> read, Color color, double? maximum = null)
     {
+        // Matching colors form a solid bar; monochrome terminals still show its ASCII silhouette.
+        var fill = Style.None.WithForeground(color).WithBackground(color);
         var canvas = new Canvas(ctx =>
         {
             var samples = graphSamples.Value;
             int width = ctx.Bounds.Width, height = ctx.Bounds.Height;
             if (samples.Count == 0 || height == 0 || width == 0) return;
-            double scale = Math.Max(1, samples.Max(s => Math.Max(value(s) ?? 0, other(s) ?? 0)));
-            void DrawSeries(Func<OperationsMetricSample, double?> read, Style style)
+            double scale = maximum ?? Math.Max(1, samples.Max(read) ?? 0);
+            int count = Math.Min(width, samples.Count);
+            for (int i = 0; i < count; i++)
             {
-                int? lastRow = null;
-                for (int x = 0; x < width; x++)
-                {
-                    int index = x * (samples.Count - 1) / Math.Max(1, width - 1);
-                    if (read(samples[index]) is not double point) { lastRow = null; continue; }
-                    int row = height - 1 - (int)Math.Round(Math.Clamp(point / scale, 0, 1) * (height - 1));
-                    ctx.DrawLine(lastRow.HasValue ? x - 1 : x, lastRow ?? row, x, row, style);
-                    lastRow = row;
-                }
+                if (read(samples[samples.Count - count + i]) is not double point || !double.IsFinite(point) || point <= 0) continue;
+                int rows = (int)Math.Ceiling(Math.Min(1, point / scale) * height);
+                ctx.FillRect(width - count + i, height - rows, 1, rows, new Rune('#'), fill);
             }
-            DrawSeries(value, Style.None.WithForeground(Color.Rgb(82, 229, 132)));
-            DrawSeries(other, Style.None.WithForeground(Color.Rgb(87, 223, 226)));
-        }) { UseFinePixels = true };
-        var legend = new TextBlock(() => graphSamples.Value.LastOrDefault() is { } s
-            ? $"{first} {value(s)?.ToString("F1") ?? "—"} · {second} {other(s):F1}" : $"{first} · {second}");
+        });
+        var legend = new TextBlock(() => graphSamples.Value.LastOrDefault() is { } sample
+            ? $"{title} {read(sample)?.ToString("F1") ?? "—"}" : title);
         return new DockLayout(legend, canvas, null);
     }
 
@@ -197,8 +205,12 @@ internal sealed partial class OperationsDashboardView
         }
         if (Desktop.Visible("performance") || Desktop.Visible("memory")) graphSamples.Value = history.Samples;
         if (Desktop.Visible("players")) UpdatePlayers(snapshot);
-        if (Desktop.Visible("modules")) UpdateRows(modules, snapshot.Modules.Select(m =>
-            $"{StateGlyph(m.State)} {m.Name} {m.Version} {m.StartupDuration.TotalMilliseconds:F0}ms{(m.FaultCount > 0 ? GetText($" faults={m.FaultCount} last={m.LastFaultOperation}: {m.LastFaultSummary}") : "")}{FormatFailure(m.Failure)}"));
+        if (Desktop.Visible("modules"))
+        {
+            moduleNotice.IsVisible = !snapshot.ModuleDirectory.IsHotReloadEnabled;
+            UpdateRows(modules, snapshot.Modules.Select(m =>
+                $"{StateGlyph(m.State)} {m.Name} {m.Version} {m.StartupDuration.TotalMilliseconds:F0}ms{(m.FaultCount > 0 ? GetText($" faults={m.FaultCount} last={m.LastFaultOperation}: {m.LastFaultSummary}") : "")}{FormatFailure(m.Failure)}"));
+        }
         if (Desktop.Visible("regions")) UpdateRows(regions, snapshot.Regions.Select(RenderRegion));
         if (Desktop.Visible("moderation")) UpdateRows(moderation, snapshot.Bans.Select(b =>
             GetText($"BAN · {b.Id} · {b.Subject.Kind}:{b.Subject.Value} · {b.ExpiresAt?.ToString("u") ?? GetText("never")} · {b.Reason}"))

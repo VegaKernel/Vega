@@ -121,7 +121,7 @@ internal sealed partial class OperationsDashboardView
     }
 
     private static string QuoteArgument(string value) =>
-        value.Any(char.IsWhiteSpace) ? $"\"{value.Replace("\"", "\\\"")}\"" : value;
+        "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
     private static string StateGlyph(ModuleLoadState state) => state switch
     {

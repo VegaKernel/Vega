@@ -4177,7 +4177,7 @@ msgid "Unknown: {0}"
 msgstr "Desconocido: {0}"
 
 msgid "Unload"
-msgstr "Descarga"
+msgstr "Descargar"
 
 msgid "Unrecognized: {0}"
 msgstr "No reconocido: {0}"
