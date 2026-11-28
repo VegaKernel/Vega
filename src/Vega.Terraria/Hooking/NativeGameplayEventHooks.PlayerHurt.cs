@@ -39,16 +39,16 @@ internal sealed partial class NativeGameplayEventHooks
 
     private void DetachPlayerHurtHooks()
     {
-        if (projectileAttached) RemoveHurtHook(() => NativeProjectileHooks.Damage_PVP -= ObserveProjectilePvpCall, ref projectileAttached);
-        if (meleeAttached) RemoveHurtHook(() => NativePlayerHooks.ItemCheck_MeleeHitPVP -= ObserveMeleePvpCall, ref meleeAttached);
-        if (hurtAttached) RemoveHurtHook(() => NativePlayerHooks.Hurt -= HurtCompleted, ref hurtAttached);
+        if (projectileAttached) RemoveNativeHook(() => NativeProjectileHooks.Damage_PVP -= ObserveProjectilePvpCall, ref projectileAttached);
+        if (meleeAttached) RemoveNativeHook(() => NativePlayerHooks.ItemCheck_MeleeHitPVP -= ObserveMeleePvpCall, ref meleeAttached);
+        if (hurtAttached) RemoveNativeHook(() => NativePlayerHooks.Hurt -= HurtCompleted, ref hurtAttached);
         hurtOrigin = default;
     }
 
-    private void RemoveHurtHook(Action remove, ref bool installed)
+    private void RemoveNativeHook(Action remove, ref bool installed)
     {
         try { remove(); installed = false; }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Unable to detach native hurt hook.", ex); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Unable to detach native gameplay hook.", ex); }
     }
 
     private bool IsHurtObserved() => Volatile.Read(ref attached) && Observed<PlayerHurtCompletedEvent>();

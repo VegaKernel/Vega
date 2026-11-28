@@ -36,6 +36,7 @@ public sealed class PluginCallbackBoundaryTests
             "IPluginWorldEvents.OnPlayerHurtCompleted",
             "IPluginWorldEvents.OnTileInteractionRequested", "IPluginWorldEvents.AllowTileInteraction",
             "IPluginWorldEvents.OnPlayerTileChangesCommitted",
+            "IPluginWorldEvents.OnFallingBlockLanded",
             "IPluginWorldEvents.OnPlayerPvpChangeRequested", "IPluginWorldEvents.AllowPlayerPvpChange",
             "IPluginWorldEvents.OnRegionEntered", "IPluginWorldEvents.OnRegionLeft", "IPluginWorldEvents.OnRegionChanged",
             "IPluginWorldEvents.OnNpcCreating", "IPluginWorldEvents.OnNpcKilled", "IPluginWorldEvents.OnNpcTransforming",

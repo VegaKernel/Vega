@@ -49,6 +49,7 @@ internal static partial class RuntimeHost
             return null;
         }
 
+        resources.Own(database.StartAuthorizationRefresh());
         var banService = new GlobalBanService(database.GlobalBans);
         var accountSessions = resources.Own(new PlayerAccountSessionService(
             database.Accounts,
@@ -223,12 +224,12 @@ internal static partial class RuntimeHost
         return new(inventoryPolicy, playerPacketPolicies);
     }
 
-    private static void RegisterSandboxCommands(RuntimeResourceScope resources, Foundation foundation, Admission admission, Identity identity)
+    private static SandboxPlayerTransferCommand RegisterSandboxCommands(RuntimeResourceScope resources, Foundation foundation, Admission admission, Identity identity)
     {
         resources.Own(admission.SandboxControl is null
             ? null
             : foundation.CommandDispatcher.Register(new SandboxCommand(admission.SandboxControl, admission.SandboxRouting, foundation.Logger)));
-        resources.Own(foundation.CommandDispatcher.Register(new SandboxPlayerTransferCommand(
+        var transfer = new SandboxPlayerTransferCommand(
             admission.SandboxDirectory,
             admission.SandboxRouting,
             new TerrariaSandboxPlayerTransfer(
@@ -237,10 +238,13 @@ internal static partial class RuntimeHost
                 admission.SandboxAdmissions,
                 admission.SandboxSscStore,
                 admission.SandboxCharacterAdapter,
-                foundation.PlayerBoundary),
+                foundation.PlayerBoundary,
+                identity.AccountSessions),
             foundation.PlayerBoundary,
             foundation.PlayerAuthorization,
-            identity.AccountSessions)));
+            identity.AccountSessions);
+        resources.Own(foundation.CommandDispatcher.Register(transfer));
+        return transfer;
     }
 
     private static void RegisterAdministration(RuntimeResourceScope resources, Foundation foundation, Admission admission, World world, Identity identity)

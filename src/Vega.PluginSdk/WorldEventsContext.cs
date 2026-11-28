@@ -49,6 +49,9 @@ public interface IPluginWorldEvents
     void OnNpcLootDropped(Action<NpcLootDroppedEvent> handler);
     void OnProjectileSynchronized(Action<ProjectileSynchronizedEvent> handler);
     void OnProjectileRemoved(Action<ProjectileRemovedEvent> handler);
+    /// <summary>Observed falling-block placements, including natural falls. Source is present only while the
+    /// player session observed at native projectile creation is still current.</summary>
+    void OnFallingBlockLanded(Action<FallingBlockLandedEvent> handler) => throw new NotSupportedException();
     void OnNpcActorInteracted(Action<NpcActorInteractedEvent> handler);
     void OnNpcActorPurchased(Action<NpcActorPurchasedEvent> handler);
     void OnNpcActorDialogueChoice(Action<NpcActorDialogueChoiceEvent> handler);

@@ -1,3 +1,4 @@
+using Vega.Contracts.Accounts;
 using Multiplicity.Packets;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
@@ -11,121 +12,105 @@ public sealed class TerrariaSandboxPlayerTransfer(
     IGameThreadDispatcher dispatcher,
     TerrariaConnectionMetadataRegistry connections,
     ISandboxTransferAdmissionService admissions,
-    ISandboxSscStore? sscStore = null,
-    ISandboxSscCharacterAdapter? characterAdapter = null,
-    TerrariaPlayerBoundary? players = null) : ISandboxPlayerTransferBoundary
+    ISandboxSscStore sscStore,
+    ISandboxSscCharacterAdapter characterAdapter,
+    TerrariaPlayerBoundary players,
+    IPlayerAccountSessionService accounts) : ISandboxPlayerTransferBoundary
 {
+    public async ValueTask<bool> CanTransferAsync(PlayerSnapshot player, CancellationToken cancellationToken)
+    {
+        if (!dispatcher.IsGameThreadKnown) return false;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        try { return await OnGameThreadAsync(() => ReadIdentity(player) is not null, deadline.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
+        catch (IOException) { return false; }
+    }
+
     public ValueTask<SandboxPlayerTransferResult> TransferAsync(
         PlayerId playerId,
         SandboxEndpoint endpoint,
         SandboxTransferTicket ticket,
         CancellationToken cancellationToken = default)
     {
-        if (players is null || !players.TryGet(playerId, out var player) || player is null)
+        if (!players.TryGet(playerId, out var player) || player is null)
             return ValueTask.FromResult(new SandboxPlayerTransferResult(false, "sandbox.transfer.player_not_found"));
         return TransferAsync(player, endpoint, ticket, cancellationToken);
     }
 
     public async ValueTask<SandboxPlayerTransferResult> TransferAsync(PlayerSnapshot player, SandboxEndpoint endpoint, SandboxTransferTicket ticket, CancellationToken cancellationToken = default)
     {
-        if (cancellationToken.IsCancellationRequested)
+        if (!dispatcher.IsGameThreadKnown) return new(false, "sandbox.transfer.dispatcher_unavailable");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        bool registered = false;
+        try
         {
-            return new SandboxPlayerTransferResult(false, "sandbox.transfer.cancelled");
-        }
+            var identity = await OnGameThreadAsync(() => ReadIdentity(player), token).ConfigureAwait(false);
+            if (identity is null) return new(false, "sandbox.transfer.dimensions_required");
+            string liveAccount = identity.Value.Binding?.AccountId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? $"guest:{player.Name}";
+            if (liveAccount != ticket.AccountId) return new(false, "sandbox.transfer.account_changed");
 
-        if (ticket.SscLeaseId is Guid leaseId)
-        {
-            if (sscStore is null || characterAdapter is null)
+            if (ticket.SscLeaseId is Guid lease)
             {
-                return new SandboxPlayerTransferResult(false, "sandbox.ssc.store_unavailable");
+                var capture = await characterAdapter.CaptureAsync(player, token).ConfigureAwait(false);
+                if (!capture.Succeeded || capture.Payload is null) return new(false, capture.ErrorCode ?? "sandbox.ssc.capture_failed");
+                var staged = await Task.Run(() => sscStore.StageTransferState(lease, ticket.AccountId, capture.Payload,
+                    DateTimeOffset.UtcNow), token).ConfigureAwait(false);
+                if (!staged.Accepted) return new(false, staged.ErrorCode);
             }
 
-            SandboxSscCharacterCaptureResult captured = await characterAdapter.CaptureAsync(
-                player,
-                cancellationToken).ConfigureAwait(false);
-            if (!captured.Succeeded || captured.Payload is null)
+            byte[] packet = DimensionsTransferPacket.Create(endpoint);
+            var admission = await Task.Run(() => admissions.Register(ticket, identity.Value.Endpoint,
+                identity.Value.Uuid, DateTimeOffset.UtcNow), token).ConfigureAwait(false);
+            if (!admission.Accepted) return new(false, admission.ErrorCode);
+            registered = true;
+            bool sent = await OnGameThreadAsync(() =>
             {
-                return new SandboxPlayerTransferResult(
-                    false,
-                    captured.ErrorCode ?? "sandbox.ssc.capture_failed");
-            }
-
-            SandboxSscTransferPreparation staged = sscStore.StageTransferState(
-                leaseId,
-                ticket.AccountId,
-                captured.Payload,
-                DateTimeOffset.UtcNow);
-            if (!staged.Accepted)
-            {
-                return new SandboxPlayerTransferResult(
-                    false,
-                    staged.ErrorCode ?? "sandbox.ssc.stage_failed");
-            }
+                if (ReadIdentity(player) != identity) return false;
+                global::Terraria.Netplay.Clients[player.Id.Slot].Socket.AsyncSend(packet, 0, packet.Length, static _ => { });
+                return true;
+            }, token).ConfigureAwait(false);
+            registered = !sent;
+            return sent ? new(true) : new(false, "sandbox.transfer.player_not_found");
         }
-
-        if (!dispatcher.IsGameThreadKnown)
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return new(false, "sandbox.transfer.cancelled"); }
+        catch (IOException) { return new(false, "sandbox.transfer.io_failed"); }
+        finally
         {
-            return new SandboxPlayerTransferResult(false, "sandbox.transfer.dispatcher_unavailable");
+            if (registered) await Task.Run(() => admissions.Withdraw(ticket.TicketId)).ConfigureAwait(false);
         }
-
-        if (dispatcher.IsGameThread)
-        {
-            return Transfer(player, endpoint, ticket);
-        }
-
-        var completion = new TaskCompletionSource<SandboxPlayerTransferResult>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!dispatcher.TryPost("sandbox.transfer", () => completion.TrySetResult(
-                cancellationToken.IsCancellationRequested
-                    ? new SandboxPlayerTransferResult(false, "sandbox.transfer.cancelled")
-                    : Transfer(player, endpoint, ticket))))
-        {
-            return new SandboxPlayerTransferResult(false, "sandbox.transfer.dispatcher_unavailable");
-        }
-
-        return await completion.Task.ConfigureAwait(false);
     }
 
-    private SandboxPlayerTransferResult Transfer(
-        PlayerSnapshot player,
-        SandboxEndpoint endpoint,
-        SandboxTransferTicket ticket)
+    private (string Endpoint, string Uuid, PlayerAccountBinding? Binding)? ReadIdentity(PlayerSnapshot player)
     {
-        PlayerId playerId = player.Id;
-        if (players?.TryGetSessionPlayer(player, out _) != true || (uint)playerId.Slot >= (uint)global::Terraria.Netplay.Clients.Length ||
-            global::Terraria.Netplay.Clients[playerId.Slot] is not { IsActive: true } client)
-        {
-            return new SandboxPlayerTransferResult(false, "sandbox.transfer.player_not_found");
-        }
-
-        string? transport = client.Socket.GetRemoteAddress().GetIdentifier();
-        ConnectionMetadataSnapshot metadata = connections.Snapshot(
-            playerId.Slot,
-            transport,
+        if (!players.TryGetSessionPlayer(player, out _) ||
+            global::Terraria.Netplay.Clients[player.Id.Slot] is not { IsActive: true } client) return null;
+        var metadata = connections.Snapshot(player.Id.Slot, client.Socket.GetRemoteAddress().GetIdentifier(),
             TerrariaConnectionState.FullyConnected);
-        if (metadata.ForwardingProvenance != ConnectionForwardingProvenance.TrustedForwarder ||
-            string.IsNullOrWhiteSpace(metadata.EffectiveEndpoint) ||
-            string.IsNullOrWhiteSpace(metadata.ClientUuid))
-        {
-            return new SandboxPlayerTransferResult(false, "sandbox.transfer.dimensions_required");
-        }
+        return metadata.ForwardingProvenance == ConnectionForwardingProvenance.TrustedForwarder &&
+            !string.IsNullOrWhiteSpace(metadata.EffectiveEndpoint) && !string.IsNullOrWhiteSpace(metadata.ClientUuid)
+            ? (metadata.EffectiveEndpoint, metadata.ClientUuid, accounts.TryGetBinding(player, out var binding) ? binding : null) : null;
+    }
 
-        SandboxTransferAdmissionResult admission = admissions.Register(
-            ticket,
-            metadata.EffectiveEndpoint,
-            metadata.ClientUuid,
-            DateTimeOffset.UtcNow);
-        if (!admission.Accepted)
+    private async Task<T> OnGameThreadAsync<T>(Func<T> operation, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (dispatcher.IsGameThread) return operation();
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int claimed = 0;
+        using var registration = token.Register(() =>
         {
-            return new SandboxPlayerTransferResult(
-                false,
-                admission.ErrorCode ?? "sandbox.transfer.admission_failed");
-        }
-
-        byte[] data = DimensionsTransferPacket.Create(endpoint);
-        // Direct transfer packets do not reserve a native NetMessage send counter.
-        client.Socket.AsyncSend(data, 0, data.Length, static _ => { });
-        return new SandboxPlayerTransferResult(true);
+            if (Interlocked.Exchange(ref claimed, 1) == 0) completion.TrySetCanceled(token);
+        });
+        if (!dispatcher.TryPost("sandbox.transfer", () =>
+        {
+            if (Interlocked.Exchange(ref claimed, 1) != 0) return;
+            try { completion.TrySetResult(operation()); }
+            catch (Exception ex) { completion.TrySetException(ex); }
+        })) throw new IOException("Game-thread transfer queue unavailable.");
+        return await completion.Task.ConfigureAwait(false);
     }
 }
 

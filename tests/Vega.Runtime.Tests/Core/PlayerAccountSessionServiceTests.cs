@@ -142,7 +142,7 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That(identity.TryHasAuthenticatedPermission(player, "world.build", out _), Is.False);
         Assert.That(identity.TryGetAuthenticatedAccount(next, out _), Is.False);
         await scope.DisposeAsync();
-        Assert.CatchAsync<OperationCanceledException>(async () => await identity.FindAccountAsync("alice"));
+        await Assert.CatchAsync<OperationCanceledException>(async () => await identity.FindAccountAsync("alice"));
         Assert.That(identity.TryGetAuthenticatedAccount(next, out _), Is.False);
     }
 

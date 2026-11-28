@@ -55,7 +55,7 @@ public sealed class TShockRegionMigrationTests
                 Assert.That(regions.Single(region => region.Name == "public").Owner, Is.Null);
                 Assert.That(File.ReadAllBytes(source), Is.EqualTo(original));
             });
-            Assert.ThrowsAsync<InvalidDataException>(async () => await restarted.ImportPrimaryRegionsAsync(imported));
+            await Assert.ThrowsAsync<InvalidDataException>(async () => await restarted.ImportPrimaryRegionsAsync(imported));
             Assert.Throws<InvalidDataException>(() => TShockRegionMigration.Read(source, 123, map, []));
         }
         finally { SqliteConnection.ClearAllPools(); Directory.Delete(root, recursive: true); }

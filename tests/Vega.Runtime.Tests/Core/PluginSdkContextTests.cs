@@ -82,11 +82,11 @@ public sealed class PluginSdkContextTests
             Assert.That(reader.Cancellation.IsCancellationRequested, Is.True);
             Assert.That(retirement.IsCompleted, Is.False);
             reader.Complete(catalog);
-            Assert.CatchAsync<OperationCanceledException>(async () => await pending);
+            await Assert.CatchAsync<OperationCanceledException>(async () => await pending);
             await retirement;
         }
         finally { reader.Complete(catalog); await scope.DisposeAsync(); }
-        Assert.CatchAsync<OperationCanceledException>(async () => await scope.Warps.SnapshotAsync());
+        await Assert.CatchAsync<OperationCanceledException>(async () => await scope.Warps.SnapshotAsync());
     }
 
     private sealed class WarpReadFixture : IWorldPublicWarpReader
@@ -461,7 +461,7 @@ public sealed class PluginSdkContextTests
         Assert.That(plugin.Resources.Own(resource), Is.SameAs(resource));
         plugin.Resources.OwnAsync(new AsyncDisposableProbe(() => order.Add("async")));
         plugin.Resources.OnCleanup(() => { order.Add("cleanup"); throw new InvalidOperationException("fixture cleanup fault"); });
-        var error = Assert.ThrowsAsync<AggregateException>(async () => await scope.DisposeAsync());
+        var error = await Assert.ThrowsAsync<AggregateException>(async () => await scope.DisposeAsync());
         Assert.That(error!.Flatten().InnerExceptions.Any(ex => ex.Message == "fixture cleanup fault"), Is.True);
         Assert.That(order, Is.EqualTo(new[] { "cleanup", "async", "sync" }));
         players.RaiseEntered(); players.RaiseClosing();
@@ -766,7 +766,7 @@ public sealed class PluginSdkContextTests
         scope.Tasks.RunIo("fault", _ => ValueTask.FromException<int>(new InvalidOperationException("io")), _ => { });
         scope.Tasks.RunIo("completed", _ => ValueTask.FromResult(1), _ => { });
         await WaitUntilAsync(() => scope.Faults.Count == 1 && scope.TrackedTaskCount == 1);
-        var failure = Assert.ThrowsAsync<AggregateException>(async () => await scope.DisposeAsync());
+        var failure = await Assert.ThrowsAsync<AggregateException>(async () => await scope.DisposeAsync());
         Assert.That(failure!.InnerExceptions, Has.Some.TypeOf<IOException>());
     }
 

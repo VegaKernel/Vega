@@ -403,7 +403,9 @@ public sealed class ServerPluginHotReloadHost :
         string startupFailure;
         try
         {
-            await staged.Module!.StartAsync(scope, cancellationToken).ConfigureAwait(false);
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, shutdown.Token);
+            await scope.StartModule(staged.Module!).WaitAsync(TimeSpan.FromMilliseconds(options.StartupTimeoutMilliseconds),
+                wait.Token).ConfigureAwait(false);
             var active = new LoadedPlugin(staged, scope);
             lock (sync)
             {

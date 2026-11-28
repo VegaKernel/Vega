@@ -8,7 +8,7 @@ namespace Vega.Core.Players;
 /// <summary>One lightweight in-memory ledger per world process. Native callbacks never perform database I/O.</summary>
 public sealed class PlayerPlaytimeService : IPlayerPlaytimeSessionReader, IDisposable
 {
-    private const int MaximumTrackedTenures = 8192;
+    private readonly int maximumTrackedTenures;
     private readonly object sync = new();
     private readonly IPlayerSessionLifecycle lifecycle;
     private readonly IPlayerSessionClosing closing;
@@ -25,6 +25,8 @@ public sealed class PlayerPlaytimeService : IPlayerPlaytimeSessionReader, IDispo
     private readonly Dictionary<PlayerId, ActiveTenure> active = [];
     private readonly Dictionary<Guid, PlayerPlaytimeCheckpoint> completed = [];
     private bool disposed;
+    // At most one deferred tenure per connected slot, regardless of the number of reconnects.
+    private readonly Dictionary<PlayerId, ActiveTenure> deferred = [];
     private bool backlogWarning;
 
     public PlayerPlaytimeService(IPlayerSessionLifecycle lifecycle, IPlayerSessionClosing closing,
@@ -34,8 +36,9 @@ public sealed class PlayerPlaytimeService : IPlayerPlaytimeSessionReader, IDispo
 
     internal PlayerPlaytimeService(IPlayerSessionLifecycle lifecycle, IPlayerSessionClosing closing,
         IPlayerSessionEnteredWorld entering, IPlayerAccountSessionService accounts, IPlayerPlaytimeStore store,
-        WorldId world, IOperationsLogger logger, TimeProvider time, bool startWorker)
+        WorldId world, IOperationsLogger logger, TimeProvider time, bool startWorker, int maximumTrackedTenures = 8192)
     {
+        this.maximumTrackedTenures = maximumTrackedTenures > 0 ? maximumTrackedTenures : throw new ArgumentOutOfRangeException(nameof(maximumTrackedTenures));
         this.lifecycle = lifecycle;
         this.closing = closing;
         this.entering = entering;
@@ -95,10 +98,12 @@ public sealed class PlayerPlaytimeService : IPlayerPlaytimeSessionReader, IDispo
             lock (sync)
             {
                 if (disposed || !entered.TryGetValue(binding.PlayerId, out var session) || session != binding.SessionId) return false;
-                if (active.TryGetValue(binding.PlayerId, out var old) && old.Binding == binding) return false;
+                if ((active.TryGetValue(binding.PlayerId, out var old) || deferred.TryGetValue(binding.PlayerId, out old)) &&
+                    old.Binding == binding) return false;
                 End(binding.PlayerId);
-                if (active.Count + completed.Count >= MaximumTrackedTenures)
+                if (active.Count + completed.Count >= maximumTrackedTenures)
                 {
+                    deferred[binding.PlayerId] = new(binding, time.GetUtcNow(), time.GetTimestamp());
                     warned = !backlogWarning;
                     backlogWarning = true;
                     return false;
@@ -114,13 +119,14 @@ public sealed class PlayerPlaytimeService : IPlayerPlaytimeSessionReader, IDispo
     {
         lock (sync)
         {
-            if (!disposed && active.TryGetValue(ended.Binding.PlayerId, out var tenure) && tenure.Binding == ended.Binding)
+            if (!disposed && (active.TryGetValue(ended.Binding.PlayerId, out var tenure) || deferred.TryGetValue(ended.Binding.PlayerId, out tenure)) && tenure.Binding == ended.Binding)
                 End(ended.Binding.PlayerId);
         }
     }
 
     private void End(PlayerId player)
     {
+        deferred.Remove(player);
         if (active.Remove(player, out var tenure))
         {
             var checkpoint = Snapshot(tenure, time.GetTimestamp(), ended: true);
@@ -170,7 +176,12 @@ public sealed class PlayerPlaytimeService : IPlayerPlaytimeSessionReader, IDispo
         {
             foreach (var entry in snapshot)
                 if (entry.Ended) completed.Remove(entry.AuthenticationId);
-            if (active.Count + completed.Count < MaximumTrackedTenures) backlogWarning = false;
+            foreach (var entry in deferred.Take(maximumTrackedTenures - active.Count - completed.Count).ToArray())
+            {
+                active.Add(entry.Key, entry.Value);
+                deferred.Remove(entry.Key);
+            }
+            backlogWarning = deferred.Count != 0;
         }
     }
 

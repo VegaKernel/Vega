@@ -8,7 +8,9 @@ public sealed record TerminalUiPanelLayout(
     int XPercent,
     int YPercent,
     int WidthPercent,
-    int HeightPercent);
+    int HeightPercent,
+    int? YRows = null,
+    int? HeightRows = null);
 
 public sealed record TerminalUiLayoutOptions(
     int RefreshIntervalMilliseconds,
@@ -45,15 +47,14 @@ public sealed record TerminalUiLayoutOptions(
         120,
         new Dictionary<string, TerminalUiPanelLayout>(StringComparer.OrdinalIgnoreCase)
         {
-            // Logs are the primary work surface. The right side is a dense operational stack.
-            [Logs] = new(true, 0, 0, 56, 100),
-            [Overview] = new(true, 56, 0, 22, 24),
-            [Players] = new(true, 78, 0, 22, 24),
-            [Performance] = new(true, 56, 24, 44, 22),
-            [Memory] = new(true, 56, 46, 44, 18),
-            [Network] = new(true, 56, 64, 22, 18),
-            [Modules] = new(true, 78, 64, 22, 18),
-            [Chat] = new(true, 56, 82, 44, 18),
+            [Logs] = new(true, 0, 0, 64, 100),
+            [Network] = new(true, 64, 0, 36, 25, HeightRows: 8),
+            [Players] = new(true, 64, 0, 36, 100, YRows: 8),
+            [Overview] = new(false, 56, 0, 22, 24),
+            [Performance] = new(false, 56, 24, 44, 22),
+            [Memory] = new(false, 56, 46, 44, 18),
+            [Modules] = new(false, 78, 64, 22, 18),
+            [Chat] = new(false, 56, 82, 44, 18),
             [Regions] = new(false, 56, 0, 44, 46),
             [Moderation] = new(false, 56, 46, 44, 36)
         });
@@ -76,7 +77,9 @@ public sealed record TerminalUiLayoutOptions(
                 Math.Clamp(source.XPercent, 0, 95),
                 Math.Clamp(source.YPercent, 0, 95),
                 Math.Clamp(source.WidthPercent, 15, 100),
-                Math.Clamp(source.HeightPercent, 10, 100));
+                Math.Clamp(source.HeightPercent, 10, 100),
+                source.YRows is { } y ? Math.Max(0, y) : null,
+                source.HeightRows is { } h ? Math.Max(1, h) : null);
         }
 
         return new TerminalUiLayoutOptions(refresh, history, windows);
@@ -180,13 +183,16 @@ public sealed record OperationsMetricSample(
     double WorkingSetMiB,
     double GcHeapMiB,
     double InboundKiBPerSecond,
-    double OutboundKiBPerSecond);
+    double OutboundKiBPerSecond,
+    double InboundPacketsPerSecond,
+    double OutboundPacketsPerSecond);
 
 public sealed class OperationsMetricHistory
 {
     private readonly int capacity;
     private readonly Queue<OperationsMetricSample> samples;
     private OperationsSnapshot? previous;
+    private OperationsMetricSample? latest;
 
     public OperationsMetricHistory(int capacity)
     {
@@ -199,6 +205,8 @@ public sealed class OperationsMetricHistory
     public OperationsMetricSample Add(OperationsSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        if (previous is not null && previous.Network.SampledAt == snapshot.Network.SampledAt &&
+            previous.Runtime.SampledAt == snapshot.Runtime.SampledAt) return latest!;
         double elapsedSeconds = previous is null
             ? 0
             : (snapshot.Runtime.SampledAt - previous.Runtime.SampledAt).TotalSeconds;
@@ -211,21 +219,24 @@ public sealed class OperationsMetricHistory
                 * 100,
                 0,
                 100);
+        double networkSeconds = previous is null ? 0 : (snapshot.Network.SampledAt - previous.Network.SampledAt).TotalSeconds;
         double inboundRate = Rate(
             snapshot.Network.InboundBytes,
             previous?.Network.InboundBytes,
-            elapsedSeconds) / 1024d;
+            networkSeconds) / 1024d;
         double outboundRate = Rate(
             snapshot.Network.OutboundBytes,
             previous?.Network.OutboundBytes,
-            elapsedSeconds) / 1024d;
+            networkSeconds) / 1024d;
         var sample = new OperationsMetricSample(
             snapshot.Server.TicksPerSecond,
             cpuPercent,
             snapshot.Runtime.Host.WorkingSetBytes / 1024d / 1024d,
             snapshot.Runtime.GcHeapBytes / 1024d / 1024d,
             inboundRate,
-            outboundRate);
+            outboundRate,
+            Rate(snapshot.Network.InboundPackets, previous?.Network.InboundPackets, networkSeconds),
+            Rate(snapshot.Network.OutboundPackets, previous?.Network.OutboundPackets, networkSeconds));
 
         if (samples.Count == capacity)
         {
@@ -234,7 +245,7 @@ public sealed class OperationsMetricHistory
 
         samples.Enqueue(sample);
         previous = snapshot;
-        return sample;
+        return latest = sample;
     }
 
     private static double Rate(long current, long? previous, double elapsedSeconds) =>

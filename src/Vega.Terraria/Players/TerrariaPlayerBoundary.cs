@@ -18,6 +18,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	IPlayerDirectory,
 	IPlayerCombatDirectory,
 	IPlayerOperations,
+	IPlayerTileRefresh,
 	IPlayerNavigation,
 	IPlayerItemDelivery,
 	IPlayerItemSelection,

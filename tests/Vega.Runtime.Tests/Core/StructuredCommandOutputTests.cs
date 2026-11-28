@@ -72,13 +72,13 @@ public sealed class StructuredCommandOutputTests
     }
 
     [Test]
-    public void CheckUpdatesPropagatesCallerCancellation()
+    public async Task CheckUpdatesPropagatesCallerCancellation()
     {
         var command = new CheckUpdatesCommand(new CancelledUpdateChecker());
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        Assert.CatchAsync<OperationCanceledException>(async () =>
+        await Assert.CatchAsync<OperationCanceledException>(async () =>
             await command.ExecuteAsync(CreateInvocation(), cancellation.Token));
     }
 

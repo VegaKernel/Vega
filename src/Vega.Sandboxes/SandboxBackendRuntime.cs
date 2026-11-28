@@ -22,6 +22,8 @@ public sealed record SandboxBackendLaunchOptions(
     string SscStorePath,
     IReadOnlyList<string> ServerArguments)
 {
+    public int PrimaryPort { get; init; } = 7777;
+
     public static SandboxBackendLaunchOptions Parse(
         IEnumerable<string> arguments,
         Func<string, string?>? environment = null)
@@ -31,6 +33,7 @@ public sealed record SandboxBackendLaunchOptions(
         string? worldId = null;
         string? instance = null;
         string? status = null;
+        int primaryPort = 7777;
         string? modules = null;
         string? sscMode = null;
         string? sscStore = null;
@@ -42,6 +45,11 @@ public sealed record SandboxBackendLaunchOptions(
             else if (TryRead(argument, "--vega-backend-modules", out value)) modules = value;
             else if (TryRead(argument, "--vega-backend-ssc-mode", out value)) sscMode = value;
             else if (TryRead(argument, "--vega-backend-ssc-store", out value)) sscStore = value;
+            else if (TryRead(argument, "--vega-backend-primary-port", out value))
+            {
+                if (!int.TryParse(value, out primaryPort) || primaryPort is < 1 or > 65535)
+                    throw new ArgumentException("Invalid primary server port.");
+            }
             else remaining.Add(argument);
         }
 
@@ -94,7 +102,7 @@ public sealed record SandboxBackendLaunchOptions(
                 StringComparer.OrdinalIgnoreCase),
             parsedSscMode,
             string.IsNullOrWhiteSpace(sscStore) ? string.Empty : Path.GetFullPath(sscStore),
-            Array.AsReadOnly(remaining.ToArray()));
+            Array.AsReadOnly(remaining.ToArray())) { PrimaryPort = primaryPort };
     }
 
     private static bool TryRead(string argument, string option, out string? value)

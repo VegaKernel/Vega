@@ -5,7 +5,7 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.Terraria.Worlds;
 
-public sealed class TerrariaWorldTileService : IWorldTileService, IDisposable
+public sealed partial class TerrariaWorldTileService : IWorldTileService, IDisposable
 {
     private const int MaxTilesPerOperation = WorldTileOperationLimits.MaximumTiles;
     // Revisions are opaque. Bound the number of retained selection shapes; an evicted
@@ -117,7 +117,20 @@ public sealed class TerrariaWorldTileService : IWorldTileService, IDisposable
             bounds,
             state.Revision,
             area,
-            DateTimeOffset.UtcNow) { WorldInstanceId = worldInstanceId };
+            DateTimeOffset.UtcNow) { WorldInstanceId = worldInstanceId, WorldFileId = observedFile };
+    }
+
+    public ValueTask<WorldObjectReplayResult> ReplayObjectAsync(WorldObjectEdit edit, bool undo, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+        return DispatchAsync("world.objects.replay", () =>
+        {
+            dispatcher.AssertGameThread();
+            if (edit.WorldId != worldId || edit.WorldFileId == Guid.Empty || !TryObserveWorld() || observedFile != edit.WorldFileId)
+                return new WorldObjectReplayResult(WorldTileMutationStatus.RevisionConflict, "world.objects.wrong_world");
+            return TerrariaObjectHistory.Replay(edit.Bounds, undo ? edit.After : edit.Before, undo ? edit.Before : edit.After);
+        }, token, new WorldObjectReplayResult(WorldTileMutationStatus.Failed, "world.objects.unavailable"),
+            new WorldObjectReplayResult(WorldTileMutationStatus.Cancelled));
     }
 
     internal static (SceneTileArea Area, long Fingerprint) CaptureArea(
@@ -197,13 +210,19 @@ public sealed class TerrariaWorldTileService : IWorldTileService, IDisposable
                 ErrorCode: "world.tiles.revision_conflict");
         }
 
+        return ApplyReplacement(before, request.Tiles);
+    }
+
+    private WorldTileMutationResult ApplyReplacement(WorldTileAreaSnapshot before, SceneTileArea replacement)
+    {
+        var bounds = before.Bounds;
         var native = global::Terraria.Main.tile;
         WorldTileAreaSnapshot after;
         try
         {
-            ApplyArea(native, request.Bounds, request.Tiles, before.Tiles);
-            after = Capture(request.WorldId, request.Bounds) ?? throw new InvalidOperationException("Cannot capture completed tile edit.");
-            if (after.WorldInstanceId != before.WorldInstanceId || !TileContentsEqual(request.Tiles, after.Tiles))
+            ApplyArea(native, bounds, replacement, before.Tiles);
+            after = Capture(before.WorldId, bounds) ?? throw new InvalidOperationException("Cannot capture completed tile edit.");
+            if (after.WorldInstanceId != before.WorldInstanceId || !TileContentsEqual(replacement, after.Tiles))
                 throw new InvalidOperationException("World changed or tile provider rejected the requested tile edit.");
         }
         catch (Exception mutationError)
@@ -212,8 +231,8 @@ public sealed class TerrariaWorldTileService : IWorldTileService, IDisposable
             // If a native tile provider itself refuses rollback, propagate the consistency failure.
             try
             {
-                ApplyArea(native, request.Bounds, before.Tiles);
-                if (!TileContentsEqual(CaptureArea(native, request.Bounds).Area, before.Tiles))
+                ApplyArea(native, bounds, before.Tiles);
+                if (!TileContentsEqual(CaptureArea(native, bounds).Area, before.Tiles))
                     throw new InvalidOperationException("Native tile provider did not restore the original tile snapshot.");
             }
             catch (Exception rollbackError) { throw new InvalidOperationException("Tile edit rollback failed.", new AggregateException(mutationError, rollbackError)); }
@@ -228,10 +247,10 @@ public sealed class TerrariaWorldTileService : IWorldTileService, IDisposable
             try
             {
                 const int side = Vega.Terraria.Scenes.TerrariaSceneRenderSink.MaximumTileSquareSide;
-                for (int x = request.Bounds.X; x < request.Bounds.Right; x += side)
-                    for (int y = request.Bounds.Y; y < request.Bounds.Bottom; y += side)
+                for (int x = bounds.X; x < bounds.Right; x += side)
+                    for (int y = bounds.Y; y < bounds.Bottom; y += side)
                         global::Terraria.NetMessage.SendTileSquare(-1, x, y,
-                            Math.Min(side, request.Bounds.Right - x), Math.Min(side, request.Bounds.Bottom - y));
+                            Math.Min(side, bounds.Right - x), Math.Min(side, bounds.Bottom - y));
             }
             catch (Exception) { syncError = "world.tiles.broadcast_failed"; }
         }

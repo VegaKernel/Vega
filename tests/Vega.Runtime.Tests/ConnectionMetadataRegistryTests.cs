@@ -440,6 +440,7 @@ public sealed class ConnectionMetadataRegistryTests
 
     private sealed class RecordingAdmissionService : ISandboxTransferAdmissionService
     {
+        public void Withdraw(Guid ticketId) => throw new NotSupportedException();
         public SandboxTransferAdmissionResult? ConsumeResult { get; init; }
         public int ConsumeCount { get; private set; }
         public WorldId WorldId { get; private set; }
@@ -480,7 +481,7 @@ public sealed class ConnectionMetadataRegistryTests
         }
     }
 
-    private static byte[] EncodeString(string value)
+    internal static byte[] EncodeString(string value)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
@@ -489,7 +490,7 @@ public sealed class ConnectionMetadataRegistryTests
         return stream.ToArray();
     }
 
-    private static byte[] EncodeDimensions(short type, string value)
+    internal static byte[] EncodeDimensions(short type, string value)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);

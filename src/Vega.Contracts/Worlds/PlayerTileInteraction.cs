@@ -17,7 +17,17 @@ public enum TileEditOperation { BreakTile, PlaceTile, ReplaceTile, BreakWall, Pl
 /// Start/End are requested anchor positions; an object or wiring operation can affect additional tiles.</summary>
 public readonly record struct PlayerTileInteractionEvent(WorldId WorldId, PlayerId PlayerId, PlayerSessionId SessionId,
     TileInteractionKind Kind, TileInteractionAccess Access, WorldTilePosition Start, WorldTilePosition End,
-    TileEditOperation? Operation = null, int? ContentType = null);
+    TileEditOperation? Operation = null, int? ContentType = null)
+{
+    /// <summary>Exact native action and its parameters for journal and inspection plugins.</summary>
+    public TileInteractionDetails Details { get; init; }
+}
+
+public readonly record struct TileInteractionDetails(string? Action, int? Style = null,
+    byte? PaintColor = null, byte? Coating = null, WiringToolMode? Wiring = null);
+
+[Flags]
+public enum WiringToolMode : byte { None = 0, Red = 1, Green = 2, Blue = 4, Yellow = 8, Actuator = 16, Cutter = 32 }
 
 /// <summary>Host-internal marker emitted only after all typed interaction policies allow the request.</summary>
 public readonly record struct PlayerTileInteractionAcceptedEvent(PlayerTileInteractionEvent Intent);
@@ -26,6 +36,13 @@ public readonly record struct PlayerTileInteractionAcceptedEvent(PlayerTileInter
 public readonly record struct PlayerTileCellChange(WorldTilePosition Position, SceneTile Before, SceneTile After);
 
 /// <summary>Changes observed around the accepted native player interaction, within a bounded anchor area.
-/// Only returned native processing is observed: object state and effects outside the observed bounds are not included.</summary>
+/// Observes the returned native operation in the sampled bounds.</summary>
 public readonly record struct PlayerTileChangesCommittedEvent(PlayerTileInteractionEvent Intent, SceneBounds ObservedBounds,
-    IReadOnlyList<PlayerTileCellChange> Changes);
+    IReadOnlyList<PlayerTileCellChange> Changes)
+{
+    /// <summary>Persistent identity read before native processing and revalidated after it returns.</summary>
+    public Guid? WorldFileId { get; init; }
+    public IReadOnlyList<WorldObjectEdit> ObjectChanges { get; init; } = [];
+    /// <summary>False when a partial footprint, missing file identity or observation budget prevents object replay.</summary>
+    public bool ObjectCaptureComplete { get; init; }
+}

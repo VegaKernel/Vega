@@ -66,10 +66,12 @@ internal static partial class RuntimeHost
             : Path.Combine(sandboxDataRoot, "ssc.json");
         var sandboxSscStore = new SandboxSscStore(sandboxSscPath);
         var sandboxCharacterAdapter = new TerrariaSandboxSscCharacterAdapter(foundation.GameThreadDispatcher, playerBoundary);
+        int primaryPort = backendLaunch.IsBackend ? backendLaunch.PrimaryPort :
+            int.TryParse(launch.ServerConfiguration.Current.Values["port"].DisplayValue, out int port) ? port : 7777;
         var sandboxControl = resources.Own(backendLaunch.IsBackend
             ? null
             : new SandboxControlService(
-                AppContext.BaseDirectory, sandboxOptions, logger, sscStore: sandboxSscStore));
+                AppContext.BaseDirectory, sandboxOptions, logger, sscStore: sandboxSscStore, primaryPort: primaryPort));
         ISandboxDirectory sandboxDirectory = sandboxControl is null
             ? new SandboxSharedDirectory(AppContext.BaseDirectory)
             : sandboxControl;
@@ -81,11 +83,7 @@ internal static partial class RuntimeHost
         var sandboxRouting = new SandboxRoutingService(
             sandboxDirectory,
             transferTickets,
-            new SandboxEndpoint(
-                "127.0.0.1",
-                int.TryParse(launch.ServerConfiguration.Current.Values["port"].DisplayValue, out int primaryPort)
-                    ? primaryPort
-                    : 7777),
+            new SandboxEndpoint("127.0.0.1", primaryPort),
             sandboxSscStore);
         return new(whitelist, restrictions, restrictionPolicy, sandboxDataRoot, sandboxSscStore, sandboxCharacterAdapter, sandboxControl, sandboxDirectory, sandboxAdmissions, sandboxRouting);
     }

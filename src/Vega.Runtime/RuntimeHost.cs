@@ -51,11 +51,11 @@ internal static partial class RuntimeHost
         if (CreateIdentity(resources, foundation, world) is not { } identity) return 1;
         if (CreateCharacters(resources, launch, foundation, admission, world, identity) is not { } characters) return 2;
         var packetPolicies = CreatePacketPolicies(resources, foundation, admission, world, identity, characters);
-        RegisterSandboxCommands(resources, foundation, admission, identity);
+        var playerTransfer = RegisterSandboxCommands(resources, foundation, admission, identity);
         RegisterAdministration(resources, foundation, admission, world, identity);
         if (CreateOperations(resources, launch, foundation, admission, world, identity) is not { } operations) return 2;
         if (StartPlugins(resources, launch, foundation, world, identity, characters, operations, softRestart) is not { } plugins) return 2;
-        StartDashboard(resources, launch, foundation, admission, world, identity, operations, plugins);
+        StartDashboard(resources, launch, foundation, admission, world, identity, operations, plugins, playerTransfer);
         return RunNative(launch, foundation, admission, world, identity, characters, packetPolicies, operations, serverArgs);
     }
 

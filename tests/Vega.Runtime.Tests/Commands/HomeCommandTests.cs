@@ -89,7 +89,7 @@ public sealed class HomeCommandTests
         Assert.That(points, Has.Count.EqualTo(1));
         Assert.That(await db.ImportHomesAsync(WorldId.Primary, file, points), Is.EqualTo(1));
         Assert.That((await db.Homes.FindAsync(account.Id, WorldId.Primary, file, "base"))!.Position, Is.EqualTo(new PlayerPosition(1000.5f, 1400)));
-        Assert.ThrowsAsync<InvalidDataException>(async () => await db.ImportHomesAsync(WorldId.Primary, file, points));
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await db.ImportHomesAsync(WorldId.Primary, file, points));
     }
 
     private sealed class Bridge(AccountSnapshot account) : IPlayerDirectory, IPlayerNavigation, IPlayerAccountSessionService,

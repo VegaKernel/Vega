@@ -13,6 +13,19 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class BanCommandTests
 {
     [Test]
+    public async Task SelectedSessionCannotBanAnotherOccupantOfTheSlot()
+    {
+        var replacement = Player(4, "Replacement") with { SessionId = PlayerSessionId.New() };
+        var bans = new FakeBans();
+        var operations = new FakeOperations();
+        var command = new BanCommand(new FakeDirectory([replacement]), operations, new GlobalBanService(bans));
+        var invocation = Invocation("ban", ["tsi:4"]) with { ExpectedTargetSession = PlayerSessionId.New() };
+        Assert.That((await command.ExecuteAsync(invocation, default)).ErrorCode, Is.EqualTo("command.player.session_ended"));
+        Assert.That(bans.Created, Is.Empty);
+        Assert.That(operations.KickedSnapshot, Is.Null);
+    }
+
+    [Test]
     public async Task BanToolsRangeCommandsUseTheGlobalBanStore()
     {
         var replica = new FakeBans();

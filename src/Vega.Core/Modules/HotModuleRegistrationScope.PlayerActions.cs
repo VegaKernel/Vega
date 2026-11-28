@@ -9,11 +9,15 @@ namespace Vega.Core.Modules;
 internal sealed partial class HotModuleRegistrationScope
 {
     private sealed class PluginPlayerActions(HotModuleRegistrationScope owner, IPlayerDirectory? directory,
-        WorldId? worldId, IPlayerVitalOperations? vitals, IPlayerItemDelivery? items) : IPluginPlayerActions, IPluginCustomItems
+        WorldId? worldId, IPlayerOperations? operations) : IPluginPlayerActions, IPluginCustomItems
     {
+        private readonly IPlayerVitalOperations? vitals = operations as IPlayerVitalOperations;
+        private readonly IPlayerItemDelivery? items = operations as IPlayerItemDelivery;
+        private readonly IPlayerTileRefresh? tileRefresh = operations as IPlayerTileRefresh;
         private readonly Dictionary<string, CustomItemRecipe> recipes = new(StringComparer.OrdinalIgnoreCase);
         public bool VitalsAvailable => directory is not null && vitals is not null;
         public bool ItemDeliveryAvailable => directory is not null && items is not null;
+        public bool TileRefreshAvailable => directory is not null && tileRefresh is not null;
         public IPluginCustomItems CustomItems => this;
         bool IPluginCustomItems.IsAvailable => ItemDeliveryAvailable && owner.executionGuard.AcceptsCallbacks && !owner.lifetime.IsCancellationRequested;
         bool IPluginCustomItems.SupportsWorldItemStats => ItemDeliveryAvailable && items is IPlayerCustomWorldItemDelivery &&
@@ -73,6 +77,8 @@ internal sealed partial class HotModuleRegistrationScope
             InvokeAsync(player, VitalsAvailable, token => vitals!.SlapAsync(player, damage, token), cancellationToken);
         public ValueTask<PlayerOperationResult> RespawnAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
             InvokeAsync(player, VitalsAvailable, token => vitals!.RespawnAsync(player, token), cancellationToken);
+        public ValueTask<PlayerOperationResult> RefreshTileAsync(PlayerSnapshot player, int x, int y, CancellationToken cancellationToken = default) =>
+            InvokeAsync(player, TileRefreshAvailable, token => tileRefresh!.RefreshTileAsync(player, x, y, token), cancellationToken);
         public ValueTask<PlayerOperationResult> GiveAsync(PlayerSnapshot player, string item, int stack = 1, int prefix = 0,
             CancellationToken cancellationToken = default) =>
             InvokeAsync(player, ItemDeliveryAvailable, token => items!.GiveAsync(player, item, stack, prefix, token), cancellationToken);

@@ -1,24 +1,31 @@
 using System.Collections.Concurrent;
 using Terminal.Gui.App;
-using Terminal.Gui.Configuration;
 using Terminal.Gui.Drivers;
-using Terminal.Gui.Drawing;
 using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
 using Vega.Contracts.Commands;
+using Vega.Contracts.Players;
+using Vega.Contracts.Sandboxes;
+using Vega.Contracts.Worlds;
 using Vega.Contracts.Operations;
-using TuiAttribute = Terminal.Gui.Drawing.Attribute;
 
 namespace Vega.TerminalUI;
 
+public sealed record TerminalUiOperatorServices(IPlayerGodModeOperations Players, ISandboxControlService? Sandboxes,
+    Func<PlayerSnapshot, WorldId, CancellationToken, ValueTask<CommandExecutionResult>> MovePlayer,
+    Func<PlayerSnapshot, bool, CancellationToken, ValueTask<OperationsActionResult>> ModeratePlayer,
+    Func<int, int, string>? SaveListenerDefaults);
+
 public sealed class TerminalUiHost : IDisposable
 {
-    private const string VegaSchemeName = "VegaDark";
+    internal static readonly TimeSpan InputInterval = TimeSpan.FromMilliseconds(16);
     private const double TargetTicksPerSecond = 60d;
     private const double MinimumHealthyTicksPerSecond = TargetTicksPerSecond * 0.95d;
     private readonly OperationsDashboardViewModel viewModel;
     private readonly ICommandCatalog? commandCatalog;
+    private readonly IOperationsCommandService commands;
+    private readonly TerminalUiOperatorServices? operators;
     private readonly IOperationsLogger logger;
     private readonly IStartupProgressReader startupProgress;
     private readonly TerminalUiLayoutStore layoutStore;
@@ -35,10 +42,13 @@ public sealed class TerminalUiHost : IDisposable
         IStartupProgressReader? startupProgress = null,
         IUnhandledOperationsCommandSink? unhandledCommands = null,
         ICommandCatalog? commandCatalog = null,
-        string? layoutPath = null)
+        string? layoutPath = null,
+        TerminalUiOperatorServices? operators = null)
     {
         viewModel = new OperationsDashboardViewModel(snapshots, commands, unhandledCommands);
         this.commandCatalog = commandCatalog;
+        this.commands = commands;
+        this.operators = operators;
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.startupProgress = startupProgress ?? WaitingStartupProgressReader.Instance;
         layoutStore = new TerminalUiLayoutStore(
@@ -100,67 +110,38 @@ public sealed class TerminalUiHost : IDisposable
         try
         {
             using IApplication app = Application.Create();
-            if (OperatingSystem.IsWindows())
-            {
-                app.ForceDriver = DriverRegistry.Names.WINDOWS;
-            }
-
-            app.Init();
-            RegisterColorScheme();
+            app.Init(ProductionDriver);
+            Application.MaximumIterationsPerSecond = 60;
+            Theme.Apply();
             Volatile.Write(ref running, 1);
             Started?.Invoke(Environment.CurrentManagedThreadId);
             initialized.Set();
             using Window window = new()
             {
                 Title = "Vega Operations",
-                SchemeName = VegaSchemeName
+                SchemeName = "Base"
             };
-            var startup = new FrameView
-            {
-                Title = "Starting server",
-                X = 1,
-                Y = 1,
-                Width = Dim.Fill(1),
-                Height = 9,
-                SchemeName = VegaSchemeName
-            };
-            var brand = new Label
-            {
-                Text = "V E G A   S E R V E R",
-                X = Pos.Center(),
-                Y = 1
-            };
-            var startupStage = new Label
-            {
-                Text = "Loading Terraria world",
-                X = 1,
-                Y = 3,
-                Width = Dim.Fill(1)
-            };
+            var startup = new View { Width = Dim.Fill(), Height = Dim.Fill(), SchemeName = "Base" };
+            var brand = new Label { Text = "VEGA\nSERVER RUNTIME · STARTUP", X = 3, Y = 1, Height = 2 };
+            var startupWorld = new Label { X = 3, Y = 4, Width = Dim.Fill(3) };
+            var startupStage = new Label { Text = "Loading Terraria world", X = 3, Y = 6, Width = Dim.Fill(3) };
             var progress = new ProgressBar
             {
-                X = 1,
-                Y = 4,
-                Width = Dim.Fill(1),
-                ProgressBarStyle = ProgressBarStyle.MarqueeContinuous,
-                SyncWithTerminal = true
+                X = 3, Y = 8, Width = Dim.Fill(3),
+                ProgressBarStyle = ProgressBarStyle.MarqueeContinuous, SyncWithTerminal = true,
+                SchemeName = "Base"
             };
-            var startupDetails = new Label
-            {
-                Text = "World selected · initializing runtime",
-                X = 1,
-                Y = 6,
-                Width = Dim.Fill(1)
-            };
-            startup.Add(brand, startupStage, progress, startupDetails);
+            var startupDetails = new Label { X = 3, Y = 10, Width = Dim.Fill(3) };
+            startup.Add(brand, startupWorld, startupStage, progress, startupDetails);
 
             var desktop = new View
             {
                 X = 0,
                 Y = 1,
                 Width = Dim.Fill(),
-                Height = Dim.Fill(5),
-                SchemeName = VegaSchemeName,
+                Height = Dim.Fill(1),
+                CanFocus = true,
+                SchemeName = "Base",
                 Visible = false
             };
             var results = new ConcurrentQueue<string>();
@@ -171,31 +152,22 @@ public sealed class TerminalUiHost : IDisposable
                 X = Pos.Center(),
                 Y = Pos.Center(),
                 Visible = false,
-                SchemeName = VegaSchemeName
+                SchemeName = "Base"
             };
 
             var commandBar = new FrameView
             {
-                Title = "Command palette",
                 X = 0,
-                Y = Pos.AnchorEnd(5),
+                Y = Pos.AnchorEnd(3),
                 Width = Dim.Fill(),
-                Height = 4,
-                SchemeName = VegaSchemeName,
-                Visible = false
+                Height = 3,
+                CanFocus = true,
+                SchemeName = "Accent"
             };
-            var prompt = new Label
-            {
-                X = 1,
-                Y = 0,
-                Text = "Command or :windows / :show / :hide / :layout save|reset"
-            };
+            var prompt = new Label { Text = ">", SchemeName = "Accent" };
             var command = new TextField
             {
-                X = 1,
-                Y = 1,
-                Width = Dim.Percent(48),
-                Text = string.Empty
+                X = 2, Y = 0, Width = Dim.Fill(1), SchemeName = "Accent"
             };
             var commandSuggestions = new SingleWordSuggestionGenerator();
             if (command.Autocomplete is { } autocomplete)
@@ -231,20 +203,21 @@ public sealed class TerminalUiHost : IDisposable
                 commandSuggestions.AllSuggestions = suggestions.ToList();
             }
 
-            RefreshCommandSuggestions();
             var result = new Label
             {
-                X = Pos.Right(command) + 2,
-                Y = 1,
+                X = 0,
+                Y = Pos.AnchorEnd(4),
                 Width = Dim.Fill(1),
                 Text = "Ready. F1 shows keyboard help."
             };
             bool dashboardVisible = false;
+            bool focusOnFirstLayout = true;
 
             void FocusCommandPalette()
             {
                 if (dashboardVisible)
                 {
+                    dashboard.FocusWindow(TerminalUiLayoutOptions.Logs);
                     command.SetFocus();
                 }
             }
@@ -267,17 +240,6 @@ public sealed class TerminalUiHost : IDisposable
                 results.Enqueue(viewModel.ToggleFollowing()
                     ? "Log following enabled."
                     : "Log following paused; telemetry continues updating.");
-            }
-
-            void ClearFilters()
-            {
-                if (!dashboardVisible)
-                {
-                    return;
-                }
-
-                viewModel.ClearLogFilters();
-                results.Enqueue("Log filters cleared.");
             }
 
             void SaveLayout()
@@ -320,9 +282,42 @@ public sealed class TerminalUiHost : IDisposable
                 }
             }
 
-            dashboard.LogFilterRequested += ShowLogFilter;
-            dashboard.LogFollowToggleRequested += ToggleFollowing;
-            dashboard.LogFiltersClearRequested += ClearFilters;
+            OperationsSnapshot? latestSnapshot = null;
+            void ShowOperatorWindow(OperatorWindow dialog)
+            {
+                using (dialog) dialog.Show(app, () => latestSnapshot, shutdown.Token);
+            }
+            dashboard.PlayerDetailsRequested += player =>
+                ShowOperatorWindow(new PlayerDetailsWindow(player, operators?.Players, shutdown.Token));
+            dashboard.FeedbackRequested += results.Enqueue;
+            if (operators is not null)
+            {
+                dashboard.ModerationRequested += (player, ban) => _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var result = await operators.ModeratePlayer(player, ban, shutdown.Token).ConfigureAwait(false);
+                        results.Enqueue(string.Join(" ", result.Messages));
+                    }
+                    catch (Exception ex) { results.Enqueue(ex.Message); }
+                });
+                dashboard.PlayerMoveRequested += (player, target) => _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var moved = await operators.MovePlayer(player, target, shutdown.Token);
+                        results.Enqueue(moved.Status == CommandExecutionStatus.Success ? $"Transferring {player.Name} to {target}."
+                            : moved.ErrorCode == "sandbox.transfer.dimensions_required" ? "Player transfer requires a trusted Dimensions connection."
+                            : moved.ErrorCode ?? moved.Status.ToString());
+                    }
+                    catch (Exception ex) { results.Enqueue(ex.Message); }
+                });
+            }
+            dashboard.ConsoleLogLevelChanged += level =>
+            {
+                var filter = viewModel.LogFilter;
+                if (level != filter.MinimumLevel) viewModel.SetLogFilter(level, filter.Source, filter.Text);
+            };
             dashboard.CommandRequested += input => _ = ExecuteAsync(input, results, dashboard);
 
             command.Accepting += (_, eventArgs) =>
@@ -333,11 +328,20 @@ public sealed class TerminalUiHost : IDisposable
                 _ = ExecuteAsync(input, results, dashboard);
             };
 
-            commandBar.Add(prompt, command, result);
+            commandBar.Add(prompt, command);
+            dashboard.AttachConsoleControls(commandBar, result);
 
+            Action? createSandbox = operators?.Sandboxes is { } control
+                ? () => ShowOperatorWindow(new SandboxCreateWindow(control.CreateAsync, shutdown.Token))
+                : null;
+            dashboard.EnableSandboxCreation(createSandbox is not null);
+            dashboard.SandboxCreateRequested += createSandbox;
             var menuBar = CreateMenuBar(
                 dashboard,
                 FocusCommandPalette,
+                () => ShowOperatorWindow(new RuntimeSettingsWindow(commands, operators?.SaveListenerDefaults, shutdown.Token)),
+                createSandbox,
+                () => _ = ExecuteAsync("save", results, dashboard),
                 SaveLayout,
                 ResetLayout,
                 ShowHelp,
@@ -361,15 +365,16 @@ public sealed class TerminalUiHost : IDisposable
                 statusInfo
             ])
             {
-                SchemeName = VegaSchemeName,
+                SchemeName = "Menu",
                 Visible = false
             };
 
-            window.Add(menuBar, startup, desktop, terminalSizeWarning, commandBar, statusBar);
+            window.Add(menuBar, startup, desktop, terminalSizeWarning, statusBar);
             DateTimeOffset lastRefreshFailureLoggedAt = DateTimeOffset.MinValue;
-            Task<OperationsSnapshot>? snapshotCapture = Task.Run(viewModel.Capture);
-            OperationsSnapshot? latestSnapshot = null;
-            app.AddTimeout(TimeSpan.FromMilliseconds(layout.RefreshIntervalMilliseconds), () =>
+            Task<OperationsSnapshot>? snapshotCapture = null;
+            long nextCapture = 0, nextCatalogRefresh = 0;
+            var previousSize = window.Viewport.Size;
+            app.AddTimeout(InputInterval, () =>
             {
                 if (shutdown.IsCancellationRequested)
                 {
@@ -379,15 +384,30 @@ public sealed class TerminalUiHost : IDisposable
 
                 try
                 {
-                    if (snapshotCapture.IsCompleted)
-                    {
-                        Task<OperationsSnapshot> completedCapture = snapshotCapture;
-                        snapshotCapture = Task.Run(viewModel.Capture);
-                        latestSnapshot = viewModel.Apply(
-                            completedCapture.GetAwaiter().GetResult());
-                    }
+                    while (results.TryDequeue(out string? message))
+                        result.Text = message;
 
-                    RefreshCommandSuggestions();
+                    long nowTicks = Environment.TickCount64;
+                    bool fresh = snapshotCapture?.IsCompleted == true;
+                    if (fresh)
+                    {
+                        var completed = snapshotCapture!;
+                        snapshotCapture = null;
+                        latestSnapshot = viewModel.Apply(completed.GetAwaiter().GetResult());
+                    }
+                    if (snapshotCapture is null && nowTicks >= nextCapture)
+                    {
+                        nextCapture = nowTicks + layout.RefreshIntervalMilliseconds;
+                        snapshotCapture = Task.Run(viewModel.Capture);
+                    }
+                    var size = window.Viewport.Size;
+                    if (!fresh && size == previousSize) return true;
+                    previousSize = size;
+                    if (nowTicks >= nextCatalogRefresh)
+                    {
+                        RefreshCommandSuggestions();
+                        nextCatalogRefresh = nowTicks + 1000;
+                    }
                     if (latestSnapshot is not OperationsSnapshot snapshot)
                     {
                         StartupProgressSnapshot current = startupProgress.Read();
@@ -400,6 +420,7 @@ public sealed class TerminalUiHost : IDisposable
                     {
                         StartupProgressSnapshot current = startupProgress.Read();
                         startupStage.Text = current.Activity;
+                        startupWorld.Text = $"WORLD  {snapshot.Server.WorldName}";
                         startupDetails.Text = $"{snapshot.Server.LifecycleStage} · elapsed {snapshot.Server.Uptime:mm\\:ss\\.f}";
                         if (current.Fraction is double fraction)
                         {
@@ -427,13 +448,13 @@ public sealed class TerminalUiHost : IDisposable
                         bool usableSize = IsTerminalSizeUsable(window.Viewport.Width, window.Viewport.Height);
                         terminalSizeWarning.Visible = !usableSize;
                         desktop.Visible = usableSize;
-                        commandBar.Visible = usableSize;
                         if (usableSize)
                         {
-                            dashboard.Update(snapshot, viewModel.IsFollowing, viewModel.LogFilter);
+                            dashboard.Update(snapshot, viewModel.LogFilter);
                             statusInfo.Title = BuildStatus(snapshot, viewModel.IsFollowing, viewModel.LogFilter);
-                            if (!command.HasFocus && window.Focused is null)
+                            if (focusOnFirstLayout)
                             {
+                                focusOnFirstLayout = false;
                                 command.SetFocus();
                             }
                         }
@@ -443,10 +464,6 @@ public sealed class TerminalUiHost : IDisposable
                         }
                     }
 
-                    while (results.TryDequeue(out string? message))
-                    {
-                        result.Text = message;
-                    }
                 }
                 catch (Exception ex)
                 {
@@ -526,7 +543,7 @@ public sealed class TerminalUiHost : IDisposable
             Title = "Log filter",
             Width = 68,
             Height = 16,
-            SchemeName = VegaSchemeName
+            SchemeName = "Base"
         };
         var levelLabel = new Label { Text = "Minimum level", X = 1, Y = 1 };
         var level = new OptionSelector<LogLevelSelection>
@@ -570,16 +587,30 @@ public sealed class TerminalUiHost : IDisposable
         app.Run(dialog);
     }
 
-    private static MenuBar CreateMenuBar(
+    internal static MenuBar CreateMenuBar(
         OperationsDashboardView dashboard,
         Action focusCommandPalette,
+        Action runtimeSettings,
+        Action? createSandbox,
+        Action saveWorld,
         Action saveLayout,
         Action resetLayout,
         Action showHelp,
         Action showAbout) =>
         new([
-            new MenuBarItem("_Server", [
-                new MenuItem("_Command palette", action: focusCommandPalette)
+            new MenuBarItem("_Actions", [
+                new MenuItem("_Command palette", action: focusCommandPalette),
+                new MenuItem("_Save world checkpoint", action: saveWorld),
+                new MenuItem("Create sandbo_x…", action: createSandbox) { Enabled = createSandbox is not null }
+            ]),
+            new MenuBarItem("D_etails", [
+                new MenuItem("_Overview", action: () => dashboard.FocusWindow(TerminalUiLayoutOptions.Overview)),
+                new MenuItem("Worlds / _Players", action: () => dashboard.FocusWindow(TerminalUiLayoutOptions.Players)),
+                new MenuItem("N_etwork", action: () => dashboard.FocusWindow(TerminalUiLayoutOptions.Network)),
+                new MenuItem("_Logs", action: () => dashboard.FocusWindow(TerminalUiLayoutOptions.Logs))
+            ]),
+            new MenuBarItem("_Settings", [
+                new MenuItem("_Runtime settings…", action: runtimeSettings)
             ]),
             new MenuBarItem("_View", [
                 new MenuItem("_Overview", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Overview); }),
@@ -587,14 +618,14 @@ public sealed class TerminalUiHost : IDisposable
                 new MenuItem("_Memory", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Memory); }),
                 new MenuItem("_Network", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Network); }),
                 new MenuItem("P_layers", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Players); }),
-                new MenuItem("M_odules", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Modules); }),
+                new MenuItem("Mod_ules", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Modules); }),
                 new MenuItem("_Regions", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Regions); }),
-                new MenuItem("_Moderation", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Moderation); }),
+                new MenuItem("Mo_deration", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Moderation); }),
                 new MenuItem("Lo_gs", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Logs); }),
                 new MenuItem("_Chat", action: () => { dashboard.ToggleWindowVisibility(TerminalUiLayoutOptions.Chat); }),
                 new Line(),
                 new MenuItem("_Save layout", action: saveLayout),
-                new MenuItem("_Reset layout", action: resetLayout)
+                new MenuItem("Rese_t layout", action: resetLayout)
             ]),
             new MenuBarItem("_Help", [
                 new MenuItem("_Keyboard", action: showHelp),
@@ -602,7 +633,7 @@ public sealed class TerminalUiHost : IDisposable
             ])
         ])
         {
-            SchemeName = VegaSchemeName
+            SchemeName = "Menu"
         };
 
     private static Shortcut CreateShortcut(string title, Key key, Action action) => new()
@@ -614,6 +645,9 @@ public sealed class TerminalUiHost : IDisposable
     };
 
     internal static bool IsTerminalSizeUsable(int width, int height) => width >= 72 && height >= 22;
+
+    // The .NET console driver accepts keys but misses native Windows mouse input records.
+    internal static string? ProductionDriver => OperatingSystem.IsWindows() ? DriverRegistry.Names.WINDOWS : null;
 
     private static string BuildStatus(
         OperationsSnapshot snapshot,
@@ -651,22 +685,6 @@ public sealed class TerminalUiHost : IDisposable
         LogLevelSelection.Critical => OperationsLogLevel.Critical,
         _ => null
     };
-
-    private static void RegisterColorScheme()
-    {
-        var scheme = new Scheme
-        {
-            Normal = new TuiAttribute(Color.White, Color.Black),
-            Focus = new TuiAttribute(Color.Black, Color.BrightCyan),
-            HotNormal = new TuiAttribute(Color.BrightCyan, Color.Black),
-            HotFocus = new TuiAttribute(Color.Black, Color.BrightYellow),
-            Active = new TuiAttribute(Color.White, Color.DarkGray),
-            Editable = new TuiAttribute(Color.White, Color.DarkGray),
-            ReadOnly = new TuiAttribute(Color.White, Color.Black),
-            Disabled = new TuiAttribute(Color.Gray, Color.Black)
-        };
-        SchemeManager.AddScheme(VegaSchemeName, scheme);
-    }
 
     private enum LogLevelSelection
     {

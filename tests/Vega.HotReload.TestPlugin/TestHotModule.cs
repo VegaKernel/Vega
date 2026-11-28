@@ -18,6 +18,8 @@ public sealed class TestHotModule : VegaPlugin
 
     protected override void Configure(IVegaPluginContext plugin)
     {
+        string gate = Path.Combine(plugin.Storage.DataDirectory, "hold-start");
+        while (File.Exists(gate)) Thread.Sleep(10);
         plugin.Commands.Register(new ProbeCommand());
         plugin.Commands.Register(new FaultProbeCommand());
         plugin.Services.Register("probe", 1, ProbeJsonContext.Default.ProbeMessage, ProbeJsonContext.Default.ProbeMessage,

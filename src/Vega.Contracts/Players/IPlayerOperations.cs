@@ -29,3 +29,9 @@ public interface IPlayerOperations
     ValueTask<PlayerOperationResult> ResynchronizeAreaAsync(PlayerSnapshot player, int radius, CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(PlayerOperationResult.Failed("player.sync_unsupported"));
 }
+
+/// <summary>Refresh a native tile at an explicit world position for the exact observed player session.</summary>
+public interface IPlayerTileRefresh
+{
+    ValueTask<PlayerOperationResult> RefreshTileAsync(PlayerSnapshot player, int x, int y, CancellationToken cancellationToken = default);
+}

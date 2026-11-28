@@ -80,7 +80,7 @@ public sealed class VegaModuleHostTests
         {
             await module.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             cancel.Cancel();
-            Assert.CatchAsync<InvalidOperationException>(async () => await start);
+            await Assert.CatchAsync<InvalidOperationException>(async () => await start);
             host.Dispose();
             Assert.That(module.Disposals, Is.Zero);
         }

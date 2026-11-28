@@ -52,6 +52,26 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginTiles(IVegaPluginContext context) : IPluginWorldTiles
     {
+        public ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(edit);
+            var current = Services;
+            if (edit.WorldId != current.WorldId)
+                return ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Invalid, ErrorCode: "world.tiles.wrong_world"));
+            return current.Tiles?.ReplayTilesAsync(edit, undo, cancellationToken) ??
+                ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));
+        }
+
+        public ValueTask<WorldObjectReplayResult> ReplayObjectAsync(WorldObjectEdit edit, bool undo, CancellationToken token = default)
+        {
+            ArgumentNullException.ThrowIfNull(edit);
+            var current = Services;
+            if (edit.WorldId != current.WorldId)
+                return ValueTask.FromResult(new WorldObjectReplayResult(WorldTileMutationStatus.Invalid, "world.objects.wrong_world"));
+            return current.Tiles?.ReplayObjectAsync(edit, undo, token) ??
+                ValueTask.FromResult(new WorldObjectReplayResult(WorldTileMutationStatus.Failed, "world.objects.unavailable"));
+        }
+
         public ValueTask<WorldTileAreaSnapshot?> CaptureAsync(
             SceneBounds bounds,
             CancellationToken cancellationToken = default)

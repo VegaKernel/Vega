@@ -12,6 +12,8 @@ namespace Vega.Persistence;
 
 public interface IVegaDatabase : IRuntimeStartupParticipant, IDatabaseBackupSource
 {
+    IDisposable StartAuthorizationRefresh();
+
     bool IsReady { get; }
 
     IGlobalBanReplica GlobalBans { get; }

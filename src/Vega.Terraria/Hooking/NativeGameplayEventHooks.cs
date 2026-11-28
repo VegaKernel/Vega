@@ -33,6 +33,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         Hooks.Main.DedicatedWorldSaveCompleted += SaveCompleted;
         AttachPlayerHurtHooks();
         AttachTileChangesHooks();
+        AttachFallingBlockHooks();
         Volatile.Write(ref attached, true);
     }
 
@@ -53,6 +54,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         Hooks.Main.DedicatedWorldSaveCompleted -= SaveCompleted;
         DetachPlayerHurtHooks();
         DetachTileChangesHooks();
+        DetachFallingBlockHooks();
         ResetPlayerStateObservations();
         previousHardmode = null;
     }

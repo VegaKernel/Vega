@@ -67,6 +67,8 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
 
     public int SchemaVersion => Volatile.Read(ref schemaVersion);
 
+    public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this);
+
     public bool IsReady => SchemaVersion > 0;
 
     public IGlobalBanReplica GlobalBans { get; }
@@ -158,7 +160,7 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
                 .InitializeAsync(connections, cancellationToken)
                 .ConfigureAwait(false);
             Volatile.Write(ref schemaVersion, version);
-            Authorization.SnapshotGroups();
+            ((RelationalIdentityService)Authorization).RefreshPermissionGroups();
             RoleLeases.SnapshotActive(DateTimeOffset.UtcNow);
             Mutes.SnapshotActive(DateTimeOffset.UtcNow);
             Regions.SnapshotRegions(WorldId.Primary);

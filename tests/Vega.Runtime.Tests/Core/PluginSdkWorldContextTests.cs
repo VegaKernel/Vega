@@ -19,6 +19,7 @@ using Vega.Modules.Scenes;
 using Vega.Terraria.Hooking;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Players;
+using Vega.Terraria.Scenes;
 
 namespace Vega.Runtime.Tests.Core;
 
@@ -132,15 +133,18 @@ public sealed class PluginSdkWorldContextTests
             "Fixture.TileCommit", Path.GetTempPath(), worldEvents: events);
         var observed = new List<PlayerTileChangesCommittedEvent>();
         scope.WorldEvents.OnPlayerTileChangesCommitted(observed.Add);
-        var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(100, 100);
-        for (int x = 0; x < 12; x++)
-            for (int y = 0; y < 12; y++)
+        const int side = 132;
+        const ushort framedType = global::Terraria.ID.TileID.Chandeliers;
+        bool wasFrameImportant = global::Terraria.Main.tileFrameImportant[framedType];
+        var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(side, side);
+        for (int x = 0; x < side; x++)
+            for (int y = 0; y < side; y++)
                 grid[x, y] = new global::Terraria.Tile();
         try
         {
             global::Terraria.Main.netMode = 2; global::Terraria.Main.myPlayer = 255; global::Terraria.Main.dedServ = true;
             global::Terraria.Main.tile = grid;
-            global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = 100;
+            global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = side;
             boundary.Attach(); hooks.Attach();
             Assert.That(hooks.TileChangesObservationAvailable, Is.True);
             void Open()
@@ -165,6 +169,15 @@ public sealed class PluginSdkWorldContextTests
                 }, buffer, 0, 0, out _);
             }
             void Accept(PlayerTileInteractionEvent value) => events.Publish(new PlayerTileInteractionAcceptedEvent(value));
+            Worlds.ObjectHistoryTests.WithObservedSign(sign =>
+            {
+                Observe(() => { Accept(intent with { Kind = TileInteractionKind.Sign }); sign.text = "after"; });
+                var metadataOnly = observed.Single();
+                Assert.That(metadataOnly.Changes, Is.Empty);
+                Assert.That(metadataOnly.ObjectChanges.Single().Bounds, Is.EqualTo(new SceneBounds(4,4,2,2)));
+                Assert.That(metadataOnly.ObjectCaptureComplete, Is.True);
+            });
+            observed.Clear();
             Observe(() => { grid[5, 5].type = 2; }); // No accepted intent.
             Observe(() => Accept(intent)); // Native processing did not modify anything.
             Assert.That(observed, Is.Empty);
@@ -180,19 +193,145 @@ public sealed class PluginSdkWorldContextTests
             Assert.That(committed.Changes.Select(c => c.Position), Is.EqualTo(new WorldTilePosition[] { new(5, 5), new(6, 5) }));
             Assert.That(committed.Changes[0].Before.TileType, Is.EqualTo(2));
             Assert.That(committed.Changes[0].After.TileType, Is.EqualTo(3));
+            // A reversed selection at the History default cap must still observe its entire
+            // inclusive rectangle. The decorative padding would exceed the observation budget.
+            var wire = intent with { Kind = TileInteractionKind.Wiring, Start = new(129, 129), End = new(2, 2) };
+            Observe(() => { Accept(wire); grid[129, 129].wire(true); grid[2, 2].wire2(true); });
+            Assert.That(observed[1].ObservedBounds, Is.EqualTo(new SceneBounds(2, 2, 128, 128)));
+            Assert.That(observed[1].Changes.Select(c => c.Position), Is.EqualTo(new WorldTilePosition[] { new(2, 2), new(129, 129) }));
+            Observe(() => { Accept(wire with { End = new(1, 2) }); grid[2, 2].wire3(true); });
+            Observe(() => { Accept(wire with { Start = new(-1, 2) }); grid[2, 2].wire4(true); });
+            global::Terraria.Main.tileFrameImportant[framedType] = true;
+            grid[0, 3].type = framedType;
+            grid[0, 3].active(true);
+            var edge = intent with { Start = new(0, 3), End = new(0, 3), Operation = TileEditOperation.BreakTile };
+            Observe(() => { Accept(edge); grid[0, 3].active(false); grid[0, 0].wire(true); });
+            Assert.That(observed[2].ObservedBounds, Is.EqualTo(new SceneBounds(0, 0, 5, 8)));
+            Assert.That(observed[2].Changes.Any(cell => cell.Position == new WorldTilePosition(0, 0)), Is.True);
             Observe(() => { Accept(intent with { End = new(99, 99) }); grid[5, 5].type = 5; });
             Observe(() => { Accept(intent); Open(); grid[5, 5].type = 6; });
-            Assert.That(observed, Has.Count.EqualTo(1), "Oversized or stale-session interactions must not emit an attributed commit.");
+            Assert.That(observed, Has.Count.EqualTo(3), "Oversized, out-of-world or stale-session interactions must not emit an attributed commit.");
         }
         finally
         {
             hooks.Dispose(); boundary.Dispose();
             global::Terraria.Main.player[slot] = oldPlayer; global::Terraria.Netplay.Clients[slot] = oldClient;
             global::Terraria.Main.tile = oldGrid;
+            global::Terraria.Main.tileFrameImportant[framedType] = wasFrameImportant;
             global::Terraria.Main.maxTilesX = oldWidth; global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.netMode = oldMode; global::Terraria.Main.myPlayer = oldMyPlayer; global::Terraria.Main.dedServ = oldDedicated;
         }
     }
+    [Test]
+    [NonParallelizable]
+    public async Task FallingSandPublishesNativeLandingWhileSessionAtSpawnIsStillCurrent()
+    {
+        const int slot = 233, projectileSlot = 37, side = 64, x = 31, y = 32;
+        var world = new WorldId("falling-sand");
+        var events = new WorldGameplayEventHub();
+        var dispatcher = new EventGameThread { OnThread = true };
+        using var boundary = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry(), world);
+        using var hooks = new NativeGameplayEventHooks(world, events, dispatcher, new NullLogger(), boundary);
+        var oldClient = global::Terraria.Netplay.Clients[slot];
+        var oldProjectile = global::Terraria.Main.projectile[projectileSlot];
+        var oldPlayers = global::Terraria.Main.player;
+        var oldGrid = global::Terraria.Main.tile;
+        int oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY;
+        int oldMode = global::Terraria.Main.netMode, oldMyPlayer = global::Terraria.Main.myPlayer;
+        bool oldDedicated = global::Terraria.Main.dedServ, oldSolid = global::Terraria.Main.tileSolid[1];
+        var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(side, side);
+        for (int tx = 0; tx < side; tx++)
+            for (int ty = 0; ty < side; ty++) grid[tx, ty] = new global::Terraria.Tile();
+        await using var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
+            "Fixture.FallingSand", Path.GetTempPath(), worldEvents: events);
+        var observed = new List<FallingBlockLandedEvent>();
+        scope.WorldEvents.OnFallingBlockLanded(observed.Add);
+        var relayed = new List<WorldTilePosition>();
+        void CaptureTileBroadcast(object? sender, global::HookEvents.Terraria.NetMessage.SendDataEventArgs args)
+        {
+            if (args.msgType != global::Terraria.ID.MessageID.TileManipulation) return;
+            if (args.number == 1) relayed.Add(new((int)args.number2, (int)args.number3));
+            args.ContinueExecution = false;
+        }
+        global::HookEvents.Terraria.NetMessage.SendData += CaptureTileBroadcast;
+        try
+        {
+            global::Terraria.Main.netMode = 2; global::Terraria.Main.myPlayer = 255; global::Terraria.Main.dedServ = true;
+            global::Terraria.Main.tile = grid;
+            global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = side;
+            global::Terraria.Main.tileSolid[1] = true;
+            // Native SlopeTile inspects every player's collision box when flattening a half brick.
+            global::Terraria.Main.player = new global::Terraria.Player[oldPlayers.Length];
+            Array.Fill(global::Terraria.Main.player, new global::Terraria.Player { active = false });
+            grid[x, y + 1].active(true); grid[x, y + 1].type = 1;
+            boundary.Attach(); hooks.Attach();
+            Assert.That(hooks.FallingBlockObservationAvailable, Is.True);
+            void Open()
+            {
+                global::Terraria.Main.player[slot] = new global::Terraria.Player { active = true, whoAmI = slot, name = "SandEditor" };
+                var client = new global::Terraria.RemoteClient { Id = slot };
+                global::Terraria.Netplay.Clients[slot] = client;
+                client.Activate(new StrikeFixtureSocket());
+                client.State = (int)TerrariaConnectionState.FullyConnected;
+                global::TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+            }
+            Open();
+            Assert.That(boundary.TryGet(new(slot), out var player), Is.True);
+            var intent = new PlayerTileInteractionEvent(world, new(slot), player!.SessionId!.Value,
+                TileInteractionKind.Tile, TileInteractionAccess.Build, new(x, y), new(x, y));
+            var shot = global::Terraria.Main.projectile[projectileSlot] = new global::Terraria.Projectile
+            {
+                whoAmI = projectileSlot, aiStyle = 10, type = 42, active = true, owner = 255,
+                width = 10, height = 10, position = new(x * 16f - 1, y * 16f),
+                key = new global::Terraria.DataStructures.ProjectileKey(255, projectileSlot, 1)
+            };
+            hooks.ObserveNativeTileInteraction((global::Terraria.MessageBuffer _, int _, int _, out int type) =>
+            {
+                events.Publish(new PlayerTileInteractionAcceptedEvent(intent));
+                hooks.ObserveProjectileAllocation(_ => shot, default);
+                type = 17;
+            }, new global::Terraria.MessageBuffer { whoAmI = slot }, 0, 0, out _);
+
+            shot.Kill_ExplodeTiles();
+            var landing = observed.Single();
+            Assert.That(landing.SourceInteraction, Is.EqualTo(intent));
+            Assert.That(landing.WorldFileId, Is.EqualTo(global::Terraria.Main.ActiveWorldFileData?.UniqueId));
+            Assert.That(landing.Landing.Position, Is.EqualTo(new WorldTilePosition(x, y)));
+            Assert.That(relayed.Single(), Is.EqualTo(landing.Landing.Position));
+            Assert.That(landing.Landing.Before.Flags.HasFlag(SceneTileFlags.Active), Is.False);
+            Assert.That(landing.Landing.After.TileType, Is.EqualTo(global::Terraria.ID.TileID.Sand));
+            Assert.That(landing.Projectile.Owner, Is.EqualTo(255));
+            shot.noDropItem = true; shot.Kill_ExplodeTiles(); shot.noDropItem = false;
+            Assert.That(observed, Has.Count.EqualTo(1));
+
+            grid[x, y].ClearTile();
+            Open();
+            shot.Kill_ExplodeTiles();
+            Assert.That(observed, Has.Count.EqualTo(2));
+            Assert.That(observed[1].SourceInteraction, Is.Null, "A replacement player must never inherit an old landing.");
+
+            hooks.ObserveProjectileAllocation(_ => shot, default);
+            grid[x, y].type = 1; grid[x, y].halfBrick(true);
+            shot.velocity.Y = 2;
+            shot.Kill_ExplodeTiles();
+            var raised = observed[2];
+            Assert.That(raised.Landing.Position, Is.EqualTo(new WorldTilePosition(x, y - 1)));
+            Assert.That(raised.Landing.Position, Is.EqualTo(relayed.Last()));
+            Assert.That(raised.Support?.Position, Is.EqualTo(new WorldTilePosition(x, y)));
+            Assert.That(raised.Support?.After.Flags.HasFlag(SceneTileFlags.HalfBlock), Is.False);
+        }
+        finally
+        {
+            global::HookEvents.Terraria.NetMessage.SendData -= CaptureTileBroadcast;
+            hooks.Dispose(); boundary.Dispose();
+            global::Terraria.Main.player = oldPlayers; global::Terraria.Netplay.Clients[slot] = oldClient;
+            global::Terraria.Main.projectile[projectileSlot] = oldProjectile; global::Terraria.Main.tile = oldGrid;
+            global::Terraria.Main.maxTilesX = oldWidth; global::Terraria.Main.maxTilesY = oldHeight;
+            global::Terraria.Main.netMode = oldMode; global::Terraria.Main.myPlayer = oldMyPlayer; global::Terraria.Main.dedServ = oldDedicated;
+            global::Terraria.Main.tileSolid[1] = oldSolid;
+        }
+    }
+
     [Test]
     [NonParallelizable]
     public async Task HardmodeObservationPublishesOnlyActualTransitionsAfterBaseline()
@@ -493,7 +632,107 @@ public sealed class PluginSdkWorldContextTests
         }
     }
 
-    private sealed class StrikeFixtureSocket : ISocket
+    [Test]
+    [NonParallelizable]
+    public async Task RefreshTileTargetsClickedCoordinatesAndRejectsSessionReplacementAfterDispatch()
+    {
+        const int slot = 220, bystander = 221, side = 30, x = 18, y = 12;
+        var world = new WorldId("inspection");
+        var dispatcher = new EventGameThread { OnThread = true };
+        using var boundary = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry(), world);
+        await using var scope = new HotModuleRegistrationScope(new NullCommandRegistry(), new NullLogger(),
+            "Fixture.Inspection", Path.GetTempPath(), playerDirectory: boundary, playerOperations: boundary, activityWorldId: world);
+        var oldPlayer = global::Terraria.Main.player[slot];
+        var oldClient = global::Terraria.Netplay.Clients[slot];
+        var oldBystander = global::Terraria.Netplay.Clients[bystander];
+        var oldBuffer = global::Terraria.NetMessage.buffer[slot];
+        var oldGrid = global::Terraria.Main.tile;
+        var oldConnection = global::Terraria.Netplay.Connection;
+        var oldDiagnostics = global::Terraria.Main._activeNetDiagnosticsUI;
+        int oldMode = global::Terraria.Main.netMode, oldMyPlayer = global::Terraria.Main.myPlayer;
+        int oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY;
+        bool oldDedicated = global::Terraria.Main.dedServ;
+        try
+        {
+            var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(side, side);
+            for (int tx = 0; tx < side; tx++)
+                for (int ty = 0; ty < side; ty++) grid[tx, ty] = new global::Terraria.Tile();
+            global::Terraria.Main.tile = grid;
+            global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = side;
+            global::Terraria.Main.netMode = 2;
+            global::Terraria.Main.myPlayer = 255;
+            global::Terraria.Main.dedServ = true;
+            global::Terraria.Main._activeNetDiagnosticsUI = new global::Terraria.UI.EmptyDiagnosticsUI();
+            global::Terraria.NetMessage.buffer[slot] = new global::Terraria.MessageBuffer { whoAmI = slot };
+            global::Terraria.Main.player[slot] = new global::Terraria.Player { whoAmI = slot, name = "Reader", active = true };
+            static void Connect(int index, StrikeFixtureSocket socket)
+            {
+                var client = global::Terraria.Netplay.Clients[index] = new global::Terraria.RemoteClient { Id = index };
+                client.Activate(socket);
+                client.State = (int)TerrariaConnectionState.FullyConnected;
+            }
+            var packets = new List<byte[]>();
+            int otherSends = 0;
+            Connect(slot, new StrikeFixtureSocket(packets.Add));
+            Connect(bystander, new StrikeFixtureSocket(_ => otherSends++));
+            boundary.Attach();
+            global::TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+            Assert.That(boundary.TryGet(new(slot), out var player), Is.True);
+            var actions = scope.Players.Actions;
+            Assert.That(actions.TileRefreshAvailable, Is.True);
+            grid[x, y].wire(true);
+            Assert.That((await actions.RefreshTileAsync(player!, x, y)).IsSuccess, Is.True);
+            Assert.That((await actions.RefreshTileAsync(player!, x, side)).Status, Is.EqualTo(PlayerOperationStatus.Failed));
+            Assert.That((await actions.RefreshTileAsync(player!, 0, y)).Status, Is.EqualTo(PlayerOperationStatus.Failed));
+            var scenes = new SceneRuntime();
+            using var overlay = scenes.CreateScene(world, "virtual", "fixture");
+            overlay.AddOverlay(new SceneOverlayDefinition(default, "tile", new(x, y, 1, 1), 1, SceneObserverScope.Global,
+                SceneTileArea.Fill(1, 1, SceneTile.Air)));
+            using var renderer = new TerrariaSceneRenderSink(dispatcher, boundary, new NullLogger(), world);
+            renderer.Attach(scenes, boundary);
+            using var sceneHooks = new NativeSceneNetworkHooks(scenes, renderer, boundary, world, dispatcher, new NullLogger());
+            sceneHooks.Attach();
+            Assert.That((await actions.RefreshTileAsync(player!, x, y)).IsSuccess, Is.True);
+            Assert.That(dispatcher.RenderStep is not null, Is.True, "A targeted native refresh on an overlay must enter scene composition.");
+            dispatcher.OnThread = false;
+            var queued = actions.RefreshTileAsync(player!, x, y).AsTask();
+            Assert.That(queued.IsCompleted, Is.False);
+            Connect(slot, new StrikeFixtureSocket(_ => otherSends++));
+            dispatcher.RunPending();
+            Assert.That((await queued).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
+            dispatcher.OnThread = true;
+            // One tick may yield after rendering its batch, before finalizing the request.
+            bool done = dispatcher.RenderStep!();
+            Assert.That(done || dispatcher.RenderStep(), Is.True);
+            Assert.That(otherSends, Is.Zero);
+            byte[] packet = packets.Single();
+            Assert.That(packet[2], Is.EqualTo(20));
+            global::Terraria.Main.netMode = 1;
+            global::Terraria.Main.myPlayer = slot;
+            global::Terraria.Netplay.Connection = new global::Terraria.RemoteServer();
+            grid[x, y].wire(false);
+            grid[x + 1, y].wire(true);
+            var decoder = new global::Terraria.MessageBuffer { whoAmI = 256 };
+            packet.AsSpan(2).CopyTo(decoder.readBuffer);
+            decoder.GetData(0, packet.Length - 2, out int kind);
+            Assert.That(kind, Is.EqualTo(20));
+            Assert.That(grid[x, y].wire(), Is.True);
+            Assert.That(grid[x + 1, y].wire(), Is.True);
+        }
+        finally
+        {
+            global::Terraria.Main.tile = oldGrid;
+            global::Terraria.Main.maxTilesX = oldWidth; global::Terraria.Main.maxTilesY = oldHeight;
+            global::Terraria.Main.player[slot] = oldPlayer;
+            global::Terraria.Netplay.Clients[slot] = oldClient; global::Terraria.Netplay.Clients[bystander] = oldBystander;
+            global::Terraria.NetMessage.buffer[slot] = oldBuffer;
+            global::Terraria.Main.netMode = oldMode; global::Terraria.Main.myPlayer = oldMyPlayer;
+            global::Terraria.Main.dedServ = oldDedicated;
+            global::Terraria.Netplay.Connection = oldConnection; global::Terraria.Main._activeNetDiagnosticsUI = oldDiagnostics;
+        }
+    }
+
+    private sealed class StrikeFixtureSocket(Action<byte[]>? sent = null) : ISocket
     {
         public void Close() { }
         public bool IsConnected() => true;
@@ -502,7 +741,11 @@ public sealed class PluginSdkWorldContextTests
         public void Connect(RemoteAddress remoteAddress) => throw new NotSupportedException();
         public bool StartListening(SocketConnectionAccepted callback) => throw new NotSupportedException();
         public void StopListening() => throw new NotSupportedException();
-        public void AsyncSend(byte[] data, int offset, int size, SocketSendCallback callback, object? state = null) => callback(state);
+        public void AsyncSend(byte[] data, int offset, int size, SocketSendCallback callback, object? state = null)
+        {
+            sent?.Invoke(data.AsSpan(offset, size).ToArray());
+            callback(state);
+        }
         public void AsyncReceive(byte[] data, int offset, int size, SocketReceiveCallback callback, object? state = null) => throw new NotSupportedException();
     }
 
@@ -688,7 +931,8 @@ public sealed class PluginSdkWorldContextTests
         private Action? pending;
         public bool TryPost(string name, Action action) { Posts++; if (RejectPosts) return false; pending = action; return true; }
         public void RunPending() { OnThread = true; var action = pending; pending = null; action!(); OnThread = false; }
-        public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
+        public Func<bool>? RenderStep { get; private set; }
+        public bool TrySchedule(string name, Func<bool> step) { RenderStep = step; return true; }
     }
 
     [Test]

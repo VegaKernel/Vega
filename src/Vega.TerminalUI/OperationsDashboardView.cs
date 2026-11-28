@@ -21,7 +21,7 @@ namespace Vega.TerminalUI;
 
 internal sealed class OperationsDashboardView : IDisposable
 {
-    private const string SchemeName = "VegaDark";
+    private const string SchemeName = "Base";
     private const double TargetTicksPerSecond = 60d;
     private readonly View desktop;
     private readonly Dictionary<string, View> windows = new(StringComparer.OrdinalIgnoreCase);
@@ -29,6 +29,7 @@ internal sealed class OperationsDashboardView : IDisposable
     private readonly Dictionary<string, WindowInteraction> windowInteractions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Label overviewText = CreateLabel();
     private readonly Label networkText = CreateLabel();
+    private readonly NetworkTrafficChartView networkChart = new();
     private readonly ListView playersList = new();
     private readonly ListView modulesList = new();
     private readonly ListView regionsList = new();
@@ -42,17 +43,27 @@ internal sealed class OperationsDashboardView : IDisposable
     private readonly PathAnnotation cpuPath = new() { LineColor = new TuiAttribute(TuiColor.BrightCyan, TuiColor.Black) };
     private readonly PathAnnotation workingSetPath = new() { LineColor = new TuiAttribute(TuiColor.BrightYellow, TuiColor.Black) };
     private readonly PathAnnotation gcHeapPath = new() { LineColor = new TuiAttribute(TuiColor.BrightMagenta, TuiColor.Black) };
+    private bool graphsNeedRefresh;
     private readonly OperationsMetricHistory history;
     private IReadOnlyList<PlayerListRow> playerListRows = Array.Empty<PlayerListRow>();
     private IReadOnlyList<ModuleOperationsSnapshot> modules = Array.Empty<ModuleOperationsSnapshot>();
+    private readonly HashSet<WorldId> collapsedWorlds = [];
+    private OperationsSnapshot? lastSnapshot;
     private string[] playerRows = Array.Empty<string>();
     private string[] moduleRows = Array.Empty<string>();
     private string[] regionRows = Array.Empty<string>();
     private string[] moderationRows = Array.Empty<string>();
     private PopoverMenu? playerMenu;
     private PopoverMenu? moduleMenu;
-    private PlayerId? draggedPlayerId;
+    private PlayerSnapshot? draggedPlayer;
     private bool canMovePlayersBetweenWorlds;
+    private readonly CyclingDropDownList logMode = FeedSelector(1, 18,
+        "Logs OFF", "Logs ALL", "Logs TRACE+", "Logs DEBUG+", "Logs INFO+", "Logs WARN+", "Logs ERROR+", "Logs CRITICAL+");
+    private readonly CyclingDropDownList chatMode = FeedSelector(22, 13, "Chat ON", "Chat OFF");
+    private readonly Button addSandbox = new()
+    {
+        X = 1, Y = 0, Text = "+ Sandbox", NoPadding = true, NoDecorations = true, ShadowStyle = ShadowStyles.None, SchemeName = SchemeName
+    };
     private string lastLogText = string.Empty;
     private string pendingLogText = string.Empty;
     private string lastChatText = string.Empty;
@@ -76,9 +87,21 @@ internal sealed class OperationsDashboardView : IDisposable
 
         AddTextWindow(TerminalUiLayoutOptions.Overview, "Server", overviewText);
         AddGraphWindow(TerminalUiLayoutOptions.Performance, performanceGraph);
-        AddListWindow(TerminalUiLayoutOptions.Players, "Players / Worlds", playersList, ConfigurePlayerContextMenu);
+        AddListWindow(TerminalUiLayoutOptions.Players, "Worlds / Players", playersList, ConfigurePlayerContextMenu);
+        playersList.Y = 1;
+        windows[TerminalUiLayoutOptions.Players].Add(addSandbox);
+        addSandbox.Accepting += (_, args) => { args.Handled = true; SandboxCreateRequested?.Invoke(); };
         AddGraphWindow(TerminalUiLayoutOptions.Memory, memoryGraph);
-        AddTextWindow(TerminalUiLayoutOptions.Network, "Network", networkText);
+        var network = CreateFrame(TerminalUiLayoutOptions.Network, "Network");
+        networkText.Width = Dim.Fill();
+        networkText.X = 1;
+        networkText.Height = 1;
+        networkChart.Y = 1;
+        networkChart.SchemeName = SchemeName;
+        networkChart.Width = Dim.Fill();
+        networkChart.Height = Dim.Fill();
+        network.Add(networkText, networkChart);
+        RegisterWindow(TerminalUiLayoutOptions.Network, network);
         AddListWindow(TerminalUiLayoutOptions.Modules, "Modules", modulesList, ConfigureModuleContextMenu);
         AddListWindow(TerminalUiLayoutOptions.Regions, "Regions", regionsList, static () => { });
         AddListWindow(TerminalUiLayoutOptions.Moderation, "Moderation", moderationList, static () => { });
@@ -90,35 +113,48 @@ internal sealed class OperationsDashboardView : IDisposable
         ConfigureMemoryGraph();
     }
 
-    public event Action? LogFilterRequested;
+    public event Action? SandboxCreateRequested;
+    public void EnableSandboxCreation(bool enabled) => addSandbox.Enabled = enabled;
 
-    public event Action? LogFollowToggleRequested;
+    public void AttachConsoleControls(FrameView commandBar, Label result)
+    {
+        logsText.Height = Dim.Fill(5);
+        windows[TerminalUiLayoutOptions.Logs].Add(result, commandBar);
+    }
 
-    public event Action? LogFiltersClearRequested;
+    public event Action<OperationsLogLevel?>? ConsoleLogLevelChanged;
+
+
 
     public event Action<string>? CommandRequested;
+    public event Action<PlayerSnapshot, bool>? ModerationRequested;
+    public event Action<PlayerSnapshot>? PlayerDetailsRequested;
 
-    public event Action<PlayerId, WorldId>? PlayerMoveRequested;
+    public event Action<PlayerSnapshot, WorldId>? PlayerMoveRequested;
+    public event Action<string>? FeedbackRequested;
 
-    public void Update(OperationsSnapshot snapshot, bool isFollowing, OperationsLogFilter filter)
+    public void Update(OperationsSnapshot snapshot, OperationsLogFilter filter)
     {
+        bool newSample = !ReferenceEquals(lastSnapshot, snapshot);
         OperationsMetricSample sample = history.Add(snapshot);
-        modules = snapshot.Modules;
         canMovePlayersBetweenWorlds = snapshot.CanMovePlayersBetweenWorlds;
-        SetText(overviewText, RenderOverview(snapshot));
-        SetText(networkText, RenderNetwork(snapshot, sample));
-        UpdatePlayerList(snapshot);
-        UpdateModuleList(snapshot);
-        UpdateRegionList(snapshot);
-        UpdateModerationList(snapshot);
-        SetLogText(RenderLogs(snapshot, filter), logsText, ref lastLogText, ref pendingLogText);
-        SetLogText(RenderChat(snapshot), chatText, ref lastChatText, ref pendingChatText);
-        if (windows[TerminalUiLayoutOptions.Logs] is FrameView logsFrame)
+        if (windows[TerminalUiLayoutOptions.Overview].Visible) SetText(overviewText, RenderOverview(snapshot));
+        if (windows[TerminalUiLayoutOptions.Network].Visible) SetText(networkText, RenderNetwork(sample, networkText.Viewport.Width));
+        lastSnapshot = snapshot;
+        if (windows[TerminalUiLayoutOptions.Players].Visible) UpdatePlayerList(snapshot);
+        if (windows[TerminalUiLayoutOptions.Modules].Visible) UpdateModuleList(snapshot);
+        if (windows[TerminalUiLayoutOptions.Regions].Visible) UpdateRegionList(snapshot);
+        if (windows[TerminalUiLayoutOptions.Moderation].Visible) UpdateModerationList(snapshot);
+        if (logMode.Text != "Logs OFF")
         {
-            logsFrame.Title = RenderLogTitle(isFollowing, filter);
+            string label = LogLevelLabel(filter.MinimumLevel);
+            if (logMode.Text != label) logMode.Text = label;
         }
-
-        UpdateGraphs(sample);
+        if (windows[TerminalUiLayoutOptions.Logs].Visible)
+            SetLogText(RenderLogs(snapshot, chatMode.Text == "Chat ON", logMode.Text != "Logs OFF"), logsText, ref lastLogText, ref pendingLogText);
+        if (windows[TerminalUiLayoutOptions.Chat].Visible)
+            SetLogText(RenderChat(snapshot), chatText, ref lastChatText, ref pendingChatText);
+        UpdateGraphs(sample, newSample);
     }
 
     public bool ToggleWindowVisibility(string name)
@@ -227,7 +263,7 @@ internal sealed class OperationsDashboardView : IDisposable
                 continue;
             }
 
-            captured[name] = CapturePanel(view, desktopWidth, desktopHeight);
+            captured[name] = CapturePanel(view, layout.GetWindow(name), desktopWidth, desktopHeight);
         }
 
         return TerminalUiLayoutOptions.Normalize(layout with { Windows = captured });
@@ -264,25 +300,22 @@ internal sealed class OperationsDashboardView : IDisposable
 
     private void AddLogsWindow()
     {
-        FrameView frame = CreateFrame(TerminalUiLayoutOptions.Logs, "Logs");
-        var localMenu = new MenuBar([
-            new MenuBarItem("_Logs", [
-                new MenuItem("_Filter...", action: () => LogFilterRequested?.Invoke()),
-                new MenuItem("Follow / _pause", action: () => LogFollowToggleRequested?.Invoke()),
-                new MenuItem("_Clear filters", action: () => LogFiltersClearRequested?.Invoke())
-            ])
-        ])
+        FrameView frame = CreateFrame(TerminalUiLayoutOptions.Logs, "Console");
+        logMode.Text = "Logs ALL";
+        logMode.ValueChanged += (_, args) =>
         {
-            X = 0,
-            Y = 0,
-            Width = Dim.Fill(),
-            SchemeName = SchemeName
+            if (args.NewValue is not null and not "Logs OFF")
+            {
+                var level = Enum.GetValues<OperationsLogLevel>()
+                    .Cast<OperationsLogLevel?>().FirstOrDefault(value => LogLevelLabel(value) == args.NewValue);
+                ConsoleLogLevelChanged?.Invoke(level);
+            }
         };
         logsText.X = 0;
         logsText.Y = 1;
         logsText.Width = Dim.Fill();
         logsText.Height = Dim.Fill();
-        frame.Add(localMenu, logsText);
+        frame.Add(logMode, chatMode, logsText);
         RegisterWindow(TerminalUiLayoutOptions.Logs, frame);
     }
 
@@ -299,7 +332,13 @@ internal sealed class OperationsDashboardView : IDisposable
             Title = title,
             BorderStyle = LineStyle.Single,
             SchemeName = SchemeName,
+            CanFocus = true,
             Arrangement = ViewArrangement.Movable | ViewArrangement.Resizable | ViewArrangement.Overlapped
+        };
+        frame.HasFocusChanged += (_, _) =>
+        {
+            frame.Title = frame.HasFocus ? "\u25B6 " + title : title;
+            frame.SchemeName = frame.HasFocus ? "Accent" : SchemeName;
         };
         AttachDoubleClickMaximize(name, frame);
         return frame;
@@ -307,6 +346,7 @@ internal sealed class OperationsDashboardView : IDisposable
 
     private void RegisterWindow(string name, View view)
     {
+        view.VisibleChanged += (_, _) => graphsNeedRefresh = true;
         windows.Add(name, view);
         Apply(view, layout.GetWindow(name));
         AttachTiling(name, view);
@@ -417,10 +457,9 @@ internal sealed class OperationsDashboardView : IDisposable
 
     private void ApplyFrame(View view, Rectangle frame)
     {
-        view.X = Pos.Percent(ToPercent(frame.X, desktop.Viewport.Width));
-        view.Y = Pos.Percent(ToPercent(frame.Y, desktop.Viewport.Height));
-        view.Width = Dim.Percent(ToPercent(frame.Width, desktop.Viewport.Width));
-        view.Height = Dim.Percent(ToPercent(frame.Height, desktop.Viewport.Height));
+        Apply(view, new TerminalUiPanelLayout(view.Visible, ToPercent(frame.X, desktop.Viewport.Width),
+            ToPercent(frame.Y, desktop.Viewport.Height), ToPercent(frame.Width, desktop.Viewport.Width),
+            ToPercent(frame.Height, desktop.Viewport.Height)));
     }
 
     private void ToggleMaximize(string name)
@@ -436,7 +475,7 @@ internal sealed class OperationsDashboardView : IDisposable
             return;
         }
 
-        restoreLayouts[name] = CapturePanel(view, desktop.Viewport.Width, desktop.Viewport.Height);
+        restoreLayouts[name] = CapturePanel(view, layout.GetWindow(name), desktop.Viewport.Width, desktop.Viewport.Height);
         view.X = 0;
         view.Y = 0;
         view.Width = Dim.Fill();
@@ -447,6 +486,19 @@ internal sealed class OperationsDashboardView : IDisposable
 
     private void ConfigurePlayerContextMenu()
     {
+        playersList.Accepting += (_, args) =>
+        {
+            if (playersList.SelectedItem is not int index || (uint)index >= (uint)playerListRows.Count) return;
+            var row = playerListRows[index];
+            if (row.Player is { } player) PlayerDetailsRequested?.Invoke(player);
+            else if (row.Context is { } world && lastSnapshot is { } snapshot)
+            {
+                if (!collapsedWorlds.Add(world.Id)) collapsedWorlds.Remove(world.Id);
+                UpdatePlayerList(snapshot);
+                playersList.SelectedItem = playerListRows.ToList().FindIndex(r => r.Context?.Id == world.Id);
+            }
+            args.Handled = true;
+        };
         playersList.MouseBindings.Add(MouseFlags.RightButtonClicked, Command.Context);
         playersList.CommandNotBound += (_, args) =>
         {
@@ -456,19 +508,34 @@ internal sealed class OperationsDashboardView : IDisposable
             }
 
             int index = mouse.Position?.Y + playersList.Viewport.Y ?? -1;
-            if ((uint)index >= (uint)playerListRows.Count || playerListRows[index].Player is not PlayerSnapshot player)
+            if ((uint)index >= (uint)playerListRows.Count)
             {
                 return;
             }
 
             playersList.SelectedItem = index;
             DisposePopover(playersList, ref playerMenu);
-            playerMenu = new PopoverMenu([
-                new MenuItem("_Kick", action: () => CommandRequested?.Invoke($"kick tsi:{player.Id.Slot} Operator action")),
-                new MenuItem("_Ban", action: () => CommandRequested?.Invoke($"ban tsi:{player.Id.Slot} Operator action")),
-                new Line(),
-                new MenuItem("_Details", action: () => ShowPlayerDetails(player))
-            ]);
+            var row = playerListRows[index];
+            if (row.Context?.Sandbox is { } sandbox)
+            {
+                string id = sandbox.Descriptor.WorldId.Value;
+                playerMenu = new PopoverMenu([
+                    new MenuItem("_Status", action: () => CommandRequested?.Invoke($"sandbox status {id}")),
+                    new MenuItem("S_tart", action: () => CommandRequested?.Invoke($"sandbox start {id}")),
+                    new MenuItem("St_op", action: () => CommandRequested?.Invoke($"sandbox stop {id}")),
+                    new MenuItem("_Restart", action: () => CommandRequested?.Invoke($"sandbox restart {id}"))
+                ]);
+            }
+            else if (row.Player is { } player)
+            {
+                playerMenu = new PopoverMenu([
+                    new MenuItem("_Kick", action: () => ModerationRequested?.Invoke(player, false)),
+                    new MenuItem("_Ban", action: () => ModerationRequested?.Invoke(player, true)),
+                    new Line(),
+                    new MenuItem("_Details", action: () => PlayerDetailsRequested?.Invoke(player))
+                ]);
+            }
+            else return;
             playersList.App?.Popovers?.Register(playerMenu);
             playerMenu.MakeVisible(mouse.ScreenPosition);
             args.Handled = true;
@@ -479,12 +546,19 @@ internal sealed class OperationsDashboardView : IDisposable
     {
         playersList.MouseEvent += (_, args) =>
         {
-            int index = args.Position?.Y + playersList.Viewport.Y ?? -1;
-            if (args.Flags.HasFlag(MouseFlags.LeftButtonPressed))
+            var point = args.Position;
+            int index = point is { } p && new Rectangle(Point.Empty, playersList.Viewport.Size).Contains(p)
+                ? p.Y + playersList.Viewport.Y : -1;
+            if (args.Flags.HasFlag(MouseFlags.LeftButtonPressed) && !args.Flags.HasFlag(MouseFlags.LeftButtonReleased))
             {
-                draggedPlayerId = (uint)index < (uint)playerListRows.Count
-                    ? playerListRows[index].Player?.Id
-                    : null;
+                if (draggedPlayer is not null) { args.Handled = true; return; }
+                if (PlayerMoveRequested is null || args.Flags.HasFlag(MouseFlags.PositionReport) ||
+                    (uint)index >= (uint)playerListRows.Count || playerListRows[index].Player is not { SessionId: not null } source) return;
+                draggedPlayer = source;
+                playersList.SelectedItem = index;
+                playersList.SetFocus();
+                playersList.App?.Mouse.GrabMouse(playersList);
+                args.Handled = true;
                 return;
             }
 
@@ -493,24 +567,27 @@ internal sealed class OperationsDashboardView : IDisposable
                 return;
             }
 
-            PlayerId? dragged = draggedPlayerId;
-            draggedPlayerId = null;
-            if (dragged is null || !canMovePlayersBetweenWorlds || (uint)index >= (uint)playerListRows.Count)
+            var dragged = draggedPlayer;
+            if (dragged is null) return;
+            draggedPlayer = null;
+            playersList.App?.Mouse.UngrabMouse();
+            if ((uint)index >= (uint)playerListRows.Count)
             {
                 return;
             }
 
             PlayerListRow targetRow = playerListRows[index];
             WorldId? targetWorldId = targetRow.Context?.Id ?? targetRow.Player?.WorldId;
-            PlayerSnapshot? sourcePlayer = playerListRows
-                .Select(static row => row.Player)
-                .FirstOrDefault(player => player?.Id == dragged.Value);
-            if (sourcePlayer is null || targetWorldId is null || sourcePlayer.WorldId == targetWorldId.Value)
+            if (lastSnapshot is null || PlayerDetailsWindow.FindSession(dragged, lastSnapshot.Players) is null ||
+                targetWorldId is null || dragged.WorldId == targetWorldId.Value)
             {
                 return;
             }
 
-            PlayerMoveRequested?.Invoke(dragged.Value, targetWorldId.Value);
+            if (!canMovePlayersBetweenWorlds || targetRow.Context?.SimulationState == WorldContextSimulationState.Stopped)
+                FeedbackRequested?.Invoke($"Start sandbox '{targetWorldId.Value}' before transferring a player.");
+            else
+                PlayerMoveRequested?.Invoke(dragged, targetWorldId.Value);
             args.Handled = true;
         };
     }
@@ -551,18 +628,6 @@ internal sealed class OperationsDashboardView : IDisposable
         };
     }
 
-    private void ShowPlayerDetails(PlayerSnapshot player)
-    {
-        string connected = player.ConnectedAt is DateTimeOffset connectedAt
-            ? FormatDuration(DateTimeOffset.UtcNow - connectedAt)
-            : "unknown";
-        MessageBox.Query(
-            playersList.App!,
-            player.Name,
-            $"Slot: {player.Id.Slot}\nWorld: {player.WorldId}\nIP/endpoint: {player.RemoteEndpoint ?? "unknown"}\nPlatform: {player.Platform.Kind}\nSession: {connected}\nHP: {player.Life}/{player.MaxLife}\nMP: {player.Mana}/{player.MaxMana}",
-            "OK");
-    }
-
     private void ApplyLayout(TerminalUiLayoutOptions value)
     {
         layout = TerminalUiLayoutOptions.Normalize(value);
@@ -574,12 +639,16 @@ internal sealed class OperationsDashboardView : IDisposable
 
     private static void Apply(View view, TerminalUiPanelLayout panel)
     {
-        view.X = Pos.Percent(panel.XPercent);
-        view.Y = Pos.Percent(panel.YPercent);
-        view.Width = Dim.Percent(panel.WidthPercent);
-        view.Height = Dim.Percent(panel.HeightPercent);
+        (view.X, view.Y, view.Width, view.Height) = Geometry(panel);
         view.Visible = panel.Visible;
     }
+
+    private static (Pos X, Pos Y, Dim Width, Dim Height) Geometry(TerminalUiPanelLayout panel) => (
+        Pos.Percent(panel.XPercent),
+        panel.YRows is int y ? Pos.Absolute(y) : Pos.Percent(panel.YPercent),
+        panel.XPercent + panel.WidthPercent == 100 ? Dim.Fill() : Dim.Percent(panel.WidthPercent),
+        panel.HeightRows is int height ? Dim.Absolute(height) :
+            panel.YPercent + panel.HeightPercent == 100 ? Dim.Fill() : Dim.Percent(panel.HeightPercent));
 
     private void ConfigurePerformanceGraph()
     {
@@ -607,15 +676,22 @@ internal sealed class OperationsDashboardView : IDisposable
         memoryGraph.MarginBottom = 0;
     }
 
-    private void UpdateGraphs(OperationsMetricSample current)
+    private void UpdateGraphs(OperationsMetricSample current, bool newSample)
     {
+        if (!newSample && !graphsNeedRefresh) return;
+        graphsNeedRefresh = false;
         IReadOnlyList<OperationsMetricSample> samples = history.Samples;
-        tpsTargetPath.Points = samples.Select((_, index) => new PointF(index, (float)TargetTicksPerSecond)).ToList();
-        tpsPath.Points = Points(samples, static sample => (float)sample.TicksPerSecond);
-        cpuPath.Points = Points(samples, static sample => (float)sample.CpuPercent);
-        performanceGraph.Title = $"TPS {current.TicksPerSecond:F1}/{TargetTicksPerSecond:F0} · CPU {current.CpuPercent:F1}%";
-        FitGraph(performanceGraph, samples.Count, 100);
-
+        if (windows[TerminalUiLayoutOptions.Network].Visible)
+            networkChart.SetSamples(samples.Select(s => new NetworkTrafficSample(s.InboundPacketsPerSecond, s.OutboundPacketsPerSecond)).ToArray());
+        if (performanceGraph.Visible)
+        {
+            tpsTargetPath.Points = samples.Select((_, index) => new PointF(index, (float)TargetTicksPerSecond)).ToList();
+            tpsPath.Points = Points(samples, static sample => (float)sample.TicksPerSecond);
+            cpuPath.Points = Points(samples, static sample => (float)sample.CpuPercent);
+            performanceGraph.Title = $"TPS {current.TicksPerSecond:F1}/{TargetTicksPerSecond:F0} · CPU {current.CpuPercent:F1}%";
+            FitGraph(performanceGraph, samples.Count, 100);
+        }
+        if (!memoryGraph.Visible) return;
         workingSetPath.Points = Points(samples, static sample => (float)sample.WorkingSetMiB);
         gcHeapPath.Points = Points(samples, static sample => (float)sample.GcHeapMiB);
         float memoryMaximum = (float)Math.Max(
@@ -652,24 +728,27 @@ internal sealed class OperationsDashboardView : IDisposable
             return;
         }
 
-        PlayerId? selectedPlayer = playersList.SelectedItem is int selectedIndex &&
+        var selected = playersList.SelectedItem is int selectedIndex &&
             (uint)selectedIndex < (uint)playerListRows.Count
-            ? playerListRows[selectedIndex].Player?.Id
+            ? playerListRows[selectedIndex]
             : null;
+        var viewport = playersList.Viewport;
         playerListRows = rows;
         playerRows = rendered;
         playersList.SetSource(new ObservableCollection<string>(rendered));
-        if (selectedPlayer is PlayerId playerId)
+        if (selected is not null)
         {
-            int index = Array.FindIndex(rows, row => row.Player?.Id == playerId);
-            if (index >= 0)
-            {
-                playersList.SelectedItem = index;
-            }
+            int index = selected.Player is { } player
+                ? Array.FindIndex(rows, row => row.Player is { } candidate && candidate.Id == player.Id &&
+                    candidate.SessionId == player.SessionId && candidate.WorldId == player.WorldId)
+                : Array.FindIndex(rows, row => row.Context is { } context && selected.Context?.Id == context.Id);
+            playersList.SelectedItem = index >= 0 ? index : null;
         }
+        viewport.Y = Math.Clamp(viewport.Y, 0, Math.Max(0, rows.Length - viewport.Height));
+        playersList.Viewport = viewport;
     }
 
-    private static PlayerListRow[] BuildPlayerRows(OperationsSnapshot snapshot)
+    private PlayerListRow[] BuildPlayerRows(OperationsSnapshot snapshot)
     {
         var rows = new List<PlayerListRow>();
         var knownWorlds = new HashSet<WorldId>();
@@ -685,9 +764,11 @@ internal sealed class OperationsDashboardView : IDisposable
                 .OrderBy(static player => player.Name, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             rows.Add(new PlayerListRow(
-                RenderWorldHeader(context, context.Sandbox?.OnlinePlayers ?? members.Length),
+                (collapsedWorlds.Contains(context.Id) ? "▶ " : "▼ ") +
+                    RenderWorldHeader(context, context.Sandbox?.OnlinePlayers ?? members.Length, snapshot.Server.TickRate.Current),
                 null,
                 context));
+            if (collapsedWorlds.Contains(context.Id)) continue;
             rows.AddRange(members.Select(player => new PlayerListRow($"  {RenderPlayer(player)}", player, null)));
         }
 
@@ -703,7 +784,7 @@ internal sealed class OperationsDashboardView : IDisposable
         return rows.ToArray();
     }
 
-    private static string RenderWorldHeader(WorldContextSnapshot context, int playerCount)
+    private static string RenderWorldHeader(WorldContextSnapshot context, int playerCount, double localTps)
     {
         string kind = context.Kind == WorldContextKind.Primary ? "PRIMARY" : "SANDBOX";
         string ttl = context.Kind == WorldContextKind.Sandbox && context.TimeToLiveRemaining > TimeSpan.Zero
@@ -711,12 +792,13 @@ internal sealed class OperationsDashboardView : IDisposable
             : string.Empty;
         string backend = context.Sandbox is { } sandbox
             ? $" · {sandbox.State} · :{sandbox.Descriptor.ListenerPort} · {sandbox.TicksPerSecond:F1} TPS · {sandbox.Resources.WorkingSetBytes / 1024 / 1024} MiB"
-            : string.Empty;
-        return $"◆ {context.DisplayName} [{kind}] · {playerCount}p · {context.SimulationState}{backend}{ttl}";
+            : context.Kind == WorldContextKind.Primary ? $" · {localTps:F1} TPS" : string.Empty;
+        return $"{context.DisplayName} [{kind}] · {playerCount}p · {context.SimulationState}{backend}{ttl}";
     }
 
     private void UpdateModuleList(OperationsSnapshot snapshot)
     {
+        modules = snapshot.Modules;
         string[] rows = snapshot.Modules.Select(module =>
             $"{StateGlyph(module.State)} {module.Name} {module.Version} {module.StartupDuration.TotalMilliseconds:F0}ms{(module.FaultCount > 0 ? $" faults={module.FaultCount} last={module.LastFaultOperation}: {module.LastFaultSummary}" : "")}{FormatFailure(module.Failure)}").ToArray();
         if (moduleRows.SequenceEqual(rows, StringComparer.Ordinal))
@@ -813,11 +895,13 @@ internal sealed class OperationsDashboardView : IDisposable
         return text.ToString();
     }
 
-    private static string RenderNetwork(OperationsSnapshot snapshot, OperationsMetricSample sample) =>
-        $"IN  {sample.InboundKiBPerSecond,7:F1} KiB/s\n" +
-        $"OUT {sample.OutboundKiBPerSecond,7:F1} KiB/s\n" +
-        $"Pkts {snapshot.Network.InboundPackets:N0}/{snapshot.Network.OutboundPackets:N0}\n" +
-        $"Total {FormatBytes(snapshot.Network.InboundBytes)} / {FormatBytes(snapshot.Network.OutboundBytes)}";
+    private static string RenderNetwork(OperationsMetricSample sample, int width)
+    {
+        string inbound = $"IN {sample.InboundPacketsPerSecond:F0} p/s";
+        string outbound = $"OUT {sample.OutboundPacketsPerSecond:F0} p/s";
+        string rates = $"{inbound} {sample.InboundKiBPerSecond:F1} KiB/s  {outbound} {sample.OutboundKiBPerSecond:F1} KiB/s";
+        return rates.Length <= width ? rates : $"{inbound}  {outbound}";
+    }
 
     private static string RenderPlayer(PlayerSnapshot player)
     {
@@ -827,12 +911,24 @@ internal sealed class OperationsDashboardView : IDisposable
         return $"[{player.Id.Slot,3}] {player.Name,-14} {player.Life,3}/{player.MaxLife,-3} {session,8}";
     }
 
-    private static string RenderLogs(OperationsSnapshot snapshot, OperationsLogFilter filter)
+    private static CyclingDropDownList FeedSelector(int x, int width, params string[] labels) => new()
     {
-        bool explicitlyRequestsChat = filter.Source?.Contains("chat", StringComparison.OrdinalIgnoreCase) == true;
-        IEnumerable<OperationsLogRecord> records = explicitlyRequestsChat
-            ? snapshot.Logs
-            : snapshot.Logs.Where(static record => !string.Equals(record.Source, "chat", StringComparison.OrdinalIgnoreCase));
+        X = x, Width = width, ReadOnly = true, SchemeName = SchemeName,
+        Source = new ListWrapper<string>(new ObservableCollection<string>(labels)), Text = labels[0]
+    };
+
+    private static string LogLevelLabel(OperationsLogLevel? level) => level switch
+    {
+        null => "Logs ALL",
+        OperationsLogLevel.Information => "Logs INFO+",
+        OperationsLogLevel.Warning => "Logs WARN+",
+        _ => $"Logs {level.ToString()!.ToUpperInvariant()}+"
+    };
+
+    private static string RenderLogs(OperationsSnapshot snapshot, bool showChat, bool showLogs)
+    {
+        IEnumerable<OperationsLogRecord> records = snapshot.Logs.Where(record =>
+            string.Equals(record.Source, "chat", StringComparison.OrdinalIgnoreCase) ? showChat : showLogs);
         return string.Join(
             Environment.NewLine,
             records.Select(record =>
@@ -842,9 +938,6 @@ internal sealed class OperationsDashboardView : IDisposable
     private static string RenderChat(OperationsSnapshot snapshot) => string.Join(
         Environment.NewLine,
         snapshot.Chat.Select(record => $"{record.Timestamp:HH:mm:ss} {record.Text}"));
-
-    private static string RenderLogTitle(bool following, OperationsLogFilter filter) =>
-        $"Logs [{(following ? "FOLLOW" : "PAUSED")} · {filter.MinimumLevel?.ToString() ?? "all"} · {filter.Source ?? "all"}]";
 
     private static Label CreateLabel() => new() { SchemeName = SchemeName };
 
@@ -909,9 +1002,14 @@ internal sealed class OperationsDashboardView : IDisposable
         editor.SetNeedsDraw();
     }
 
-    private static TerminalUiPanelLayout CapturePanel(View view, int width, int height)
+    private static TerminalUiPanelLayout CapturePanel(View view, TerminalUiPanelLayout stored, int width, int height)
     {
+        var geometry = Geometry(stored);
         Rectangle frame = view.Frame;
+        if (frame.IsEmpty || (view.X, view.Y, view.Width, view.Height) == geometry)
+        {
+            return stored with { Visible = view.Visible };
+        }
         return new TerminalUiPanelLayout(
             view.Visible,
             ToPercent(frame.X, width),

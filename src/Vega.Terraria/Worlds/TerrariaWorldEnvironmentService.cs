@@ -214,6 +214,7 @@ public sealed class TerrariaWorldEnvironmentService(
             DateTimeOffset.UtcNow)
         {
             FileIdentity = global::Terraria.Main.ActiveWorldFileData?.UniqueId,
+            NativeWorldId = global::Terraria.Main.ActiveWorldFileData?.WorldId,
             Name = global::Terraria.Main.worldName,
             Seed = global::Terraria.Main.ActiveWorldFileData?.Seed,
             GameMode = global::Terraria.Main.GameMode,

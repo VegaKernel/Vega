@@ -33,6 +33,7 @@ internal sealed partial class HotModuleRegistrationScope
         public void OnNpcLootDropped(Action<NpcLootDroppedEvent> handler) => Register("world.npc.loot", handler);
         public void OnProjectileSynchronized(Action<ProjectileSynchronizedEvent> handler) => Register("world.projectile.sync", handler);
         public void OnProjectileRemoved(Action<ProjectileRemovedEvent> handler) => Register("world.projectile.removed", handler);
+        public void OnFallingBlockLanded(Action<FallingBlockLandedEvent> handler) => Register("world.falling-block.landed", handler);
         public void OnNpcActorInteracted(Action<NpcActorInteractedEvent> handler) => Register("world.npc.actor.interacted", handler);
         public void OnNpcActorPurchased(Action<NpcActorPurchasedEvent> handler) => Register("world.npc.actor.purchased", handler);
         public void OnNpcActorDialogueChoice(Action<NpcActorDialogueChoiceEvent> handler) => Register("world.npc.actor.dialogue", handler);

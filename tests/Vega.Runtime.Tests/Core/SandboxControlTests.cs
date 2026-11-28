@@ -163,6 +163,7 @@ public sealed class SandboxControlTests
                 $"--vega-backend-instance={Guid.NewGuid():D}",
                 "--vega-backend-status=status.json",
                 "--vega-backend-modules=WorldEdit,RegionVision",
+                "--vega-backend-primary-port=47131", "-port", "47137",
                 "--vega-backend-ssc-mode=Isolated",
                 $"--vega-backend-ssc-store={Path.Combine(Path.GetTempPath(), "ssc.json")}",
                 "-world",
@@ -177,7 +178,8 @@ public sealed class SandboxControlTests
             Assert.That(launch.EnabledModules, Is.EquivalentTo(new[] { "WorldEdit", "RegionVision" }));
             Assert.That(launch.SscMode, Is.EqualTo(SandboxSscMode.Isolated));
             Assert.That(launch.SscStorePath, Is.Not.Empty);
-            Assert.That(launch.ServerArguments, Is.EqualTo(new[] { "-world", "arena.wld" }));
+            Assert.That(launch.PrimaryPort, Is.EqualTo(47131));
+            Assert.That(launch.ServerArguments, Is.EqualTo(new[] { "-port", "47137", "-world", "arena.wld" }));
         });
     }
 
@@ -227,6 +229,17 @@ public sealed class SandboxControlTests
             Assert.That(enter.Lease, Is.Not.Null);
             Assert.That(store.StageTransferState(
                 enter.Lease!.LeaseId, "account", "primary-v1", DateTimeOffset.UtcNow).Accepted, Is.True);
+            Assert.That(store.Read("account", WorldId.Primary, SandboxSscMode.Inherit)!.Revision, Is.EqualTo(primary.State!.Revision));
+            var checkpoint = store.SaveCheckpoint("account", WorldId.Primary, SandboxSscMode.Inherit,
+                "after-abandoned-transfer", primary.State.Revision, DateTimeOffset.UtcNow);
+            Assert.That(checkpoint.IsSuccess, Is.True);
+            Assert.That(store.CommitTransfer(enter.Lease.LeaseId, "account", new WorldId("arena"),
+                DateTimeOffset.UtcNow).Accepted, Is.False);
+            enter = store.PrepareTransfer("account", WorldId.Primary, new WorldId("arena"),
+                SandboxSscMode.Inherit, SandboxSscMode.CopyOnEnter, DateTimeOffset.UtcNow, TimeSpan.FromSeconds(30));
+            Assert.That(store.StageTransferState(enter.Lease!.LeaseId, "account", "primary-v1", DateTimeOffset.UtcNow).Accepted, Is.True);
+            Assert.That(store.Save("account", WorldId.Primary, SandboxSscMode.Inherit, "primary-v1",
+                checkpoint.State!.Revision, DateTimeOffset.UtcNow).IsSuccess, Is.True);
             Assert.That(store.CommitTransfer(
                 enter.Lease.LeaseId, "account", new WorldId("arena"), DateTimeOffset.UtcNow).Accepted, Is.True);
 
@@ -377,7 +390,7 @@ public sealed class SandboxControlTests
                 root,
                 options,
                 new RecordingLogger(),
-                FindTestBackend());
+                FindTestBackend(), primaryPort: 49271);
             Assert.That((await control.CreateAsync(new SandboxCreateRequest(
                 "ready",
                 "Ready",
@@ -401,6 +414,8 @@ public sealed class SandboxControlTests
             Assert.That(stopped.Sandbox?.State, Is.EqualTo(SandboxLifecycleState.Stopped));
             string isolatedRuntime = Path.Combine(root, "data", "sandboxes", "instances", "ready", "runtime");
             string[] backendArguments = File.ReadAllLines(Path.Combine(isolatedRuntime, "backend-arguments.txt"));
+            Assert.That(File.ReadAllText(Path.Combine(isolatedRuntime, "primary-port.txt")), Is.EqualTo("49271"));
+            Assert.That(backendArguments[Array.IndexOf(backendArguments, "-port") + 1], Is.Not.EqualTo("49271"));
             int bindIndex = Array.IndexOf(backendArguments, "-ip");
             Assert.That(bindIndex, Is.GreaterThanOrEqualTo(0));
             Assert.That(backendArguments[bindIndex + 1], Is.EqualTo("127.0.0.1"));

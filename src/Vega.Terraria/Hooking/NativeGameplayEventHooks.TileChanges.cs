@@ -22,6 +22,7 @@ internal sealed partial class NativeGameplayEventHooks
         public PlayerTileInteractionEvent? Intent { get; set; }
         public SceneBounds Bounds { get; set; }
         public SceneTile[]? Before { get; set; }
+        public TerrariaObjectHistory? Objects;
         public object? Grid { get; set; }
         public Guid? WorldFile { get; set; }
     }
@@ -59,7 +60,7 @@ internal sealed partial class NativeGameplayEventHooks
         int start, int length, out int messageType)
     {
         // No copies, frame objects or tile scans on the ordinary no-subscriber path.
-        if (!Volatile.Read(ref attached) || !Observed<PlayerTileChangesCommittedEvent>())
+        if (!Volatile.Read(ref attached) || (!Observed<PlayerTileChangesCommittedEvent>() && !Observed<FallingBlockLandedEvent>()))
         {
             orig(buffer, start, length, out messageType);
             return;
@@ -84,19 +85,23 @@ internal sealed partial class NativeGameplayEventHooks
         var intent = accepted.Intent;
         ref var frame = ref tileObservation;
         if (!frame.Active || frame.Intent.HasValue || frame.Slot != intent.PlayerId.Slot || intent.WorldId != world ||
-            !IsExactTileSession(intent) || global::Terraria.Main.tile is not { } grid || !TryGetObservedBounds(intent, out var bounds)) return;
+            !IsExactTileSession(intent) || global::Terraria.Main.tile is not { } grid) return;
+        frame.Intent = intent;
+        frame.Grid = grid;
+        frame.WorldFile = global::Terraria.Main.ActiveWorldFileData?.UniqueId;
+        if (!Observed<PlayerTileChangesCommittedEvent>() || !TryGetObservedBounds(intent, out var bounds)) return;
         try
         {
             var cells = new SceneTile[checked(bounds.Width * bounds.Height)];
             int i = 0;
             for (int y = bounds.Y; y < bounds.Bottom; y++)
                 for (int x = bounds.X; x < bounds.Right; x++)
-                    cells[i++] = TerrariaWorldTileService.Snapshot(grid[x, y]);
-            frame.Intent = intent;
+                {
+                    var tile = cells[i++] = TerrariaWorldTileService.Snapshot(grid[x, y]);
+                    TerrariaObjectHistory.ObserveCell(ref frame.Objects, bounds, x, y, tile);
+                }
             frame.Bounds = bounds;
             frame.Before = cells;
-            frame.Grid = grid;
-            frame.WorldFile = global::Terraria.Main.ActiveWorldFileData?.UniqueId;
         }
         catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", "Unable to capture bounded tile interaction.", ex); }
     }
@@ -113,11 +118,24 @@ internal sealed partial class NativeGameplayEventHooks
         long left = Math.Min(intent.Start.X, intent.End.X), top = Math.Min(intent.Start.Y, intent.End.Y);
         long right = Math.Max(intent.Start.X, intent.End.X), bottom = Math.Max(intent.Start.Y, intent.End.Y);
         if (left < 0 || top < 0 || right >= global::Terraria.Main.maxTilesX || bottom >= global::Terraria.Main.maxTilesY) return false;
+        if (intent.Kind == TileInteractionKind.Tile &&
+            global::Terraria.Main.tile[intent.Start.X, intent.Start.Y] is { } anchor && anchor.active() &&
+            (uint)anchor.type < (uint)global::Terraria.Main.tileFrameImportant.Length && global::Terraria.Main.tileFrameImportant[anchor.type])
+            padding = 4;
+        var requested = new SceneBounds((int)left, (int)top, (int)(right - left + 1), (int)(bottom - top + 1));
         left = Math.Max(0, left - padding); top = Math.Max(0, top - padding);
         right = Math.Min(global::Terraria.Main.maxTilesX - 1, right + padding);
         bottom = Math.Min(global::Terraria.Main.maxTilesY - 1, bottom + padding);
         long width = right - left + 1, height = bottom - top + 1;
-        if (width * height > MaximumObservedTileCells) return false;
+        if (width * height > MaximumObservedTileCells)
+        {
+            // History samples the inclusive mass-wire rectangle. Preserve its far endpoint even
+            // for a long thin selection without multiplying the cost by a four-tile halo.
+            if (intent.Kind != TileInteractionKind.Wiring ||
+                (long)requested.Width * requested.Height > WorldTileOperationLimits.MaximumJournalArea) return false;
+            bounds = requested;
+            return true;
+        }
         bounds = new((int)left, (int)top, (int)width, (int)height);
         return true;
     }
@@ -129,14 +147,21 @@ internal sealed partial class NativeGameplayEventHooks
             global::Terraria.Main.ActiveWorldFileData?.UniqueId != frame.WorldFile) return;
         var bounds = frame.Bounds;
         List<PlayerTileCellChange>? changes = null;
+        TerrariaObjectHistory? objects = null;
         int i = 0;
         for (int y = bounds.Y; y < bounds.Bottom; y++)
             for (int x = bounds.X; x < bounds.Right; x++)
             {
                 var original = before[i++];
                 var after = TerrariaWorldTileService.Snapshot(grid[x, y]);
+                TerrariaObjectHistory.ObserveCell(ref objects, bounds, x, y, after);
                 if (original != after) (changes ??= []).Add(new(new(x, y), original, after));
             }
-        if (changes is not null) Publish(new PlayerTileChangesCommittedEvent(intent, bounds, changes.AsReadOnly()));
+        bool hasFile = frame.WorldFile is { } file && file != Guid.Empty;
+        var edits = hasFile ? TerrariaObjectHistory.Changes(intent.WorldId, frame.WorldFile!.Value, bounds, before, frame.Objects, objects, changes is not null) : [];
+        bool complete = hasFile && frame.Objects?.Complete != false && objects?.Complete != false;
+        if (changes is not null || edits.Count > 0 || !complete && (frame.Objects is not null || objects is not null))
+            Publish(new PlayerTileChangesCommittedEvent(intent, bounds, changes?.AsReadOnly() ?? (IReadOnlyList<PlayerTileCellChange>)[])
+                { WorldFileId = frame.WorldFile, ObjectChanges = edits, ObjectCaptureComplete = complete });
     }
 }

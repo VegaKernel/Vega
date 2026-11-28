@@ -5,6 +5,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
+using Vega.Terraria.Players;
 
 namespace Vega.Terraria.Scenes;
 
@@ -155,7 +156,7 @@ public sealed partial class TerrariaSceneRenderSink(
                 if (job.Batches!.MoveNext())
                 {
                     var (bounds, offset, count) = job.Batches.Current;
-                    RenderBatch(job.Recipients, bounds, offset, count);
+                    RenderBatch(job.Recipients, bounds, offset, count, job.Request.ExpectedRecipient);
                     requeue = true;
                 }
                 else
@@ -267,7 +268,8 @@ public sealed partial class TerrariaSceneRenderSink(
         }
     }
 
-    private void RenderBatch((PlayerId Id, ISocket Socket)[] recipients, SceneBounds bounds, int offset, int count)
+    private void RenderBatch((PlayerId Id, ISocket Socket)[] recipients, SceneBounds bounds, int offset, int count,
+        SceneSessionObserver? expectedRecipient)
     {
         using var cache = new SceneTileSquarePacketCache(bounds.X, bounds.Y, bounds.Width, bounds.Height);
         Func<PlayerId, int, int, SceneTile> resolve = ResolveTile;
@@ -276,6 +278,11 @@ public sealed partial class TerrariaSceneRenderSink(
         for (int i = offset; i < offset + count; i++)
         {
             var (recipient, socket) = recipients[i];
+            if (expectedRecipient is { } expected &&
+                (recipient != expected.Player || !players.TryGet(recipient, out var current) ||
+                 current is null || current.SessionId != expected.Session || current.WorldId != currentWorld ||
+                 players is TerrariaPlayerBoundary boundary && !boundary.TryGetSessionPlayer(current, out _)))
+                continue;
             if (global::Terraria.Netplay.Clients[recipient.Slot] is not { IsActive: true } client ||
                 !ReferenceEquals(client.Socket, socket)) continue;
             byte[] packet = cache.Resolve(recipient, resolve, global::Terraria.Main.tileFrameImportant);

@@ -33,6 +33,11 @@ public readonly record struct ProjectileEventSnapshot(WorldId WorldId, int Slot,
 public readonly record struct ProjectileSynchronizedEvent(PlayerId Sender, ProjectileEventSnapshot Projectile);
 public readonly record struct ProjectileRemovedEvent(PlayerId Sender, ProjectileEventSnapshot Projectile);
 
+/// <summary>Native falling-block placement and optional accompanying change to the supporting cell.
+/// SourceInteraction is the accepted native player action in progress at allocation, if its session is still current.</summary>
+public readonly record struct FallingBlockLandedEvent(ProjectileEventSnapshot Projectile, Guid? WorldFileId,
+    PlayerTileCellChange Landing, PlayerTileCellChange? Support, PlayerTileInteractionEvent? SourceInteraction);
+
 /// <summary>Elapsed native dedicated update work observed at its completion hook, before server pacing sleep.</summary>
 public readonly record struct WorldTickCompletedEvent(WorldId WorldId, TimeSpan Duration);
 

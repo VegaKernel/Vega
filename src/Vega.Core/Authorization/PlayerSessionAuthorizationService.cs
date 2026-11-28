@@ -47,9 +47,11 @@ public sealed class PlayerSessionAuthorizationService :
 				return false;
 			}
 
-			string effectiveGroup = session.AccountId is { } accountId && session.RoleLeases is not null
-				? session.RoleLeases.FindActive(accountId, timeProvider.GetUtcNow())?.GroupName ?? session.GroupName
-				: session.GroupName;
+			RoleLeaseSnapshot? lease = null;
+			if (session.AccountId is { } accountId && session.RoleLeases is not null &&
+				!session.RoleLeases.TryFindActiveForPermission(accountId, timeProvider.GetUtcNow(), out lease))
+				return false;
+			string effectiveGroup = lease?.GroupName ?? session.GroupName;
 			return IsGroupMarker(permission, effectiveGroup, session.Authorization) ||
 				session.Authorization.HasPermission(effectiveGroup, permission);
 		}
@@ -62,9 +64,11 @@ public sealed class PlayerSessionAuthorizationService :
 		{
 			if (disposed || !permissions.TryGetValue(playerId, out SessionPermissions? session) ||
 				session.Authorization is null || session.GroupName is null) return null;
-			string effectiveGroup = session.AccountId is { } accountId && session.RoleLeases is not null
-				? session.RoleLeases.FindActive(accountId, timeProvider.GetUtcNow())?.GroupName ?? session.GroupName
-				: session.GroupName;
+			RoleLeaseSnapshot? lease = null;
+			if (session.AccountId is { } accountId && session.RoleLeases is not null &&
+				!session.RoleLeases.TryFindActiveForPermission(accountId, timeProvider.GetUtcNow(), out lease))
+				return null;
+			string effectiveGroup = lease?.GroupName ?? session.GroupName;
 			return session.Authorization.TryGetGroup(effectiveGroup, out GroupSnapshot? group) ? group?.Presentation : null;
 		}
 	}

@@ -16,8 +16,7 @@ internal sealed partial class HotModuleRegistrationScope
         IPlayerSessionLifecycle? lifecycle, WorldId? worldId) : IPluginPlayers
     {
         public IReadOnlyList<PlayerSnapshot> Online => directory?.SnapshotOnlinePlayers() ?? [];
-        public IPluginPlayerActions Actions { get; } = new PluginPlayerActions(owner, directory, worldId,
-            operations as IPlayerVitalOperations, operations as Vega.Contracts.Items.IPlayerItemDelivery);
+        public IPluginPlayerActions Actions { get; } = new PluginPlayerActions(owner, directory, worldId, operations);
 
         public bool TryGet(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player)
         {

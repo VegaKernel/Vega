@@ -154,13 +154,13 @@ public sealed class ExternalVegaDatabaseContractTests
         const string password = "test-only-provider-fixture";
         var hash = LegacyBCrypt::BCrypt.Net.BCrypt.HashPassword(password, 4);
         var account = new LegacyAccountImport(42, "fixture-user", "builders", hash, null);
-        Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportAccountsAsync(
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportAccountsAsync(
             [account, new LegacyAccountImport(43, "unmapped-user", "unknown-group", hash, null)]));
         Assert.That(database.Accounts.SnapshotAccounts(), Is.Empty);
         Assert.That(await import.ImportAccountsAsync([account]), Is.EqualTo(1));
         Assert.That(database.Accounts.SnapshotAccounts().Single().Id.Value, Is.EqualTo(42));
         Assert.That(await database.Accounts.VerifyPasswordAsync("fixture-user", password), Is.True);
-        Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportAccountsAsync([account]));
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportAccountsAsync([account]));
 
         var region = new RegionSnapshot(91, "imported-zone", 10, 20, 30, 40, "FIXTURE-USER")
         {
@@ -171,18 +171,18 @@ public sealed class ExternalVegaDatabaseContractTests
         };
         // Initialization has already populated the primary-region cache.
         Assert.That(database.Regions.SnapshotRegions(WorldId.Primary), Is.Empty);
-        Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportPrimaryRegionsAsync(
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportPrimaryRegionsAsync(
             [region, region with { Id = 92, Name = "invalid-zone", Owner = "unknown-account" }]));
         Assert.That(database.Regions.SnapshotRegions(WorldId.Primary), Is.Empty);
         var sandboxWorld = new WorldId("import-contract-sandbox");
         var sandbox = await database.Regions.CreateAsync(sandboxWorld, "sandbox-zone", 1, 1, 10, 10, 1, null, "contract-test");
         Assert.That(sandbox.Succeeded, Is.True);
-        Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportPrimaryRegionsAsync(
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportPrimaryRegionsAsync(
             [region with { Id = sandbox.After!.Id }]));
         Assert.That(database.Regions.SnapshotRegions(sandboxWorld).Single().Id, Is.EqualTo(sandbox.After!.Id));
         // The initial rows and ACLs must be rolled back even when a later SQL
         // constraint fails after insert. Canonical names collapse these two entries.
-        Assert.CatchAsync<DbException>(async () => await import.ImportPrimaryRegionsAsync(
+        await Assert.CatchAsync<DbException>(async () => await import.ImportPrimaryRegionsAsync(
             [region, region with { Id = 92, Name = "duplicate-acl-zone", Members = new HashSet<string>(StringComparer.Ordinal)
                 { "fixture-user", "FIXTURE-USER" } }]));
         Assert.That(database.Regions.SnapshotRegions(WorldId.Primary), Is.Empty);
@@ -192,13 +192,13 @@ public sealed class ExternalVegaDatabaseContractTests
         Assert.That(imported.Members, Does.Contain("fixture-user"));
         Assert.That(imported.Groups, Does.Contain("builders"));
         Assert.That(imported.Flags["protected"], Is.True);
-        Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportPrimaryRegionsAsync([region]));
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportPrimaryRegionsAsync([region]));
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var ban = new GlobalBanCreated(new GlobalBanId(Guid.NewGuid()),
             new GlobalBanSubject(GlobalBanSubjectKind.PlayerName, "fixture-user"), "test", "operator", now, now.AddDays(1), 1);
         var other = ban with { BanId = new GlobalBanId(Guid.NewGuid()), Reason = "other fixture" };
-        Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportBansAsync([ban, ban]));
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportBansAsync([ban, ban]));
         Assert.That(await import.ImportBansAsync([ban, other]), Is.EqualTo(2));
         Assert.That(await database.GlobalBans.ApplyRevokedAsync(new(ban.BanId, "operator", now, 2)), Is.True);
         Assert.That(await import.ImportBansAsync([ban with { Revision = 3 }, other with { Reason = "must not replace", Revision = 3 }]), Is.Zero);

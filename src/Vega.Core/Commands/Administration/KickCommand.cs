@@ -47,6 +47,8 @@ public sealed class KickCommand(
         }
 
         PlayerSnapshot target = matches[0];
+        if (invocation.ExpectedTargetSession is { } expected && target.SessionId != expected)
+            return Failure("command.player.session_ended", "The selected player session ended.");
         if (!invocation.Principal.IsServer &&
             authorization.HasPermission(target.Id, KickImmunityPermission))
         {

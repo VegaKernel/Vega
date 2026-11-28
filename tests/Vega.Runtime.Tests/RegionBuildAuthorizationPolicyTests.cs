@@ -51,7 +51,8 @@ public sealed class RegionBuildAuthorizationPolicyTests
         allow = false;
         Assert.That(Process(allowedBase, tile).Reason, Is.EqualTo("packet.tile_policy.denied"));
         Assert.That(seen.Single(), Is.EqualTo(new PlayerTileInteractionEvent(WorldId.Primary, snapshot.Id, snapshot.SessionId!.Value,
-            TileInteractionKind.Tile, TileInteractionAccess.Build, new(12, 14), new(12, 14), TileEditOperation.PlaceTile, 1)));
+            TileInteractionKind.Tile, TileInteractionAccess.Build, new(12, 14), new(12, 14), TileEditOperation.PlaceTile, 1)
+            { Details = new("PlaceTile", Style: 0) }));
 
         Assert.That(accepted, Is.Empty, "Denied intents are never marked accepted.");
         allow = true;
@@ -67,6 +68,23 @@ public sealed class RegionBuildAuthorizationPolicyTests
         Assert.That(accepted, Has.Count.EqualTo(1));
 
         dispatcher.OnThread = true;
+        var actions = new (TerrariaPacket Packet, TileInteractionDetails Expected)[]
+        {
+            (new PaintTile { X = 12, Y = 14, Color = 5 }, new("PaintTile", PaintColor: 5, Coating: 0)),
+            (new PaintWall { X = 12, Y = 14, Coat = 1 }, new("PaintWall", PaintColor: 0, Coating: 1)),
+            (new PlaceChest { TileX = 12, TileY = 14, Action = PlaceChestAction.KillDresser, Style = 2 }, new("KillDresser", Style: 2)),
+            (new MassWireOperation { StartX = 12, StartY = 14, EndX = 13, EndY = 14, ToolMode = MassWireOperationToolMode.Blue | MassWireOperationToolMode.Cutter },
+                new("MassWireOperation", Wiring: WiringToolMode.Blue | WiringToolMode.Cutter))
+        };
+        foreach (var (packet, details) in actions)
+        {
+            Assert.That(Process(allowedBase, packet).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+            Assert.That(accepted[^1].Intent.Details, Is.EqualTo(details));
+        }
+        var mannequin = new TileEntityDisplayDollItemSync { PlayerId = 4, TileEntityId = 8, ItemData = new() };
+        Assert.That(Process(pluginPolicy, mannequin).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(accepted[^1].Intent.Kind, Is.EqualTo(TileInteractionKind.TileEntity));
+        Assert.That(accepted[^1].Intent.Start, Is.EqualTo(new WorldTilePosition(10, 10)));
         var pvpSeen = new List<PlayerPvpChangeRequestedEvent>();
         scope.WorldEvents.OnPlayerPvpChangeRequested(pvpSeen.Add);
         scope.WorldEvents.AllowPlayerPvpChange(request => request.RequestedHostile != true);

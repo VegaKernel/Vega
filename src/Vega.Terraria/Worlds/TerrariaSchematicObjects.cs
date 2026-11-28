@@ -30,7 +30,7 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
         result.PrepareEntities(document, tiles, covered);
         result.PrepareWorldItems(document);
         for (int i = 0; i < covered.Length; i++)
-            if (!covered[i] && NeedsRegisteredObject(tiles.Tiles[i]))
+            if (!covered[i] && TerrariaObjectRegistration.IsObject(tiles.Tiles[i]))
                 throw new SchematicFormatException("Schematic has a native object tile without its complete registration record.");
         return result;
     }
@@ -305,15 +305,4 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds)
         Array.Copy(items, destination, items.Length);
     }
 
-    private static bool NeedsRegisteredObject(SceneTile tile)
-    {
-        if (!tile.Flags.HasFlag(SceneTileFlags.Active)) return false;
-        int type = tile.TileType;
-        return Main.tileContainer[type] || Main.tileSign[type] ||
-            type is TileID.Containers or TileID.Containers2 or TileID.Dressers or TileID.Signs or TileID.Tombstones or
-                TileID.AnnouncementBox or TileID.ArrowSign or TileID.PaintedArrowSign or TileID.TatteredWoodSign or
-                TileID.TargetDummy or TileID.ItemFrame or TileID.LogicSensor or TileID.DisplayDoll or TileID.WeaponsRack2 or
-                TileID.HatRack or TileID.FoodPlatter or TileID.TeleportationPylon or TileID.DeadCellsDisplayJar or
-                TileID.KiteAnchor or TileID.CritterAnchor;
-    }
 }

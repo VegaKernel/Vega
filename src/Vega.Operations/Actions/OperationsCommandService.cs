@@ -24,13 +24,27 @@ public sealed class OperationsCommandService(
                 ["Enter a command."]);
         }
 
+        return await DispatchAsync(command, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    public ValueTask<OperationsActionResult> ModerateAsync(Vega.Contracts.Players.PlayerSnapshot target, bool ban, CancellationToken token)
+    {
+        if (target.SessionId is null || target.WorldId != (worldId ?? WorldId.Primary))
+            return ValueTask.FromResult(new OperationsActionResult(CommandExecutionStatus.Failed, "command.player.session_ended", ["Player session ended."]));
+        return DispatchAsync(new ParsedCommandText(ban ? "ban" : "kick", [$"tsi:{target.Id.Slot}", "Operator action"], false),
+            target.SessionId, token);
+    }
+
+    private async ValueTask<OperationsActionResult> DispatchAsync(ParsedCommandText command,
+        Vega.Contracts.Players.PlayerSessionId? expectedTarget, CancellationToken cancellationToken)
+    {
         var output = new BufferedCommandOutput();
         var invocation = new CommandInvocation(
             command.Name,
             command.Arguments,
             OperationsPrincipal.Instance,
             output,
-            command.Silent) { WorldId = worldId ?? WorldId.Primary };
+            command.Silent) { WorldId = worldId ?? WorldId.Primary, ExpectedTargetSession = expectedTarget };
 
         CommandExecutionResult result = await dispatcher
             .DispatchAsync(invocation, cancellationToken)

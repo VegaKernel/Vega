@@ -19,6 +19,7 @@ SandboxBackendLaunchOptions launch = SandboxBackendLaunchOptions.Parse(args);
 Console.InputEncoding = OperatingSystem.IsWindows() ? System.Text.Encoding.Unicode : System.Text.Encoding.UTF8;
 File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "backend-working-directory.txt"), Environment.CurrentDirectory);
 File.WriteAllLines(Path.Combine(Environment.CurrentDirectory, "backend-arguments.txt"), launch.ServerArguments);
+File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "primary-port.txt"), launch.PrimaryPort.ToString());
 using var reporter = new SandboxBackendReporter(
     launch,
     new ReadyLifecycle(),

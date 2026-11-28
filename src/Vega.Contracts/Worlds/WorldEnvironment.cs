@@ -19,6 +19,8 @@ public sealed record WorldEnvironmentSnapshot(
 {
     /// <summary>Persistent identity embedded in the loaded world file; distinct from the runtime context.</summary>
     public Guid? FileIdentity { get; init; }
+    /// <summary>The numeric worldID stored in the .wld and used by legacy TShock history tables.</summary>
+    public int? NativeWorldId { get; init; }
     public string? Name { get; init; }
     public int? Seed { get; init; }
     public int? GameMode { get; init; }

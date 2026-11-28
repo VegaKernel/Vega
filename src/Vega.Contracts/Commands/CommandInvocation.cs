@@ -9,6 +9,8 @@ public sealed record CommandInvocation(
     ICommandOutput Output,
     bool Silent = false)
 {
+    public Vega.Contracts.Players.PlayerSessionId? ExpectedTargetSession { get; init; }
+
     /// <summary>
     /// World in which this command is being executed. Legacy callers default to the primary world.
     /// </summary>

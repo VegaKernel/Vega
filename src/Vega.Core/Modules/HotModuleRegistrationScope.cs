@@ -128,6 +128,15 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
     public IVegaDebugContext Debug { get; }
     internal Guid ActivationId { get; }
     internal PluginExecutionGuard.FaultSnapshot Faults => executionGuard.Snapshot();
+    internal Task StartModule(IHotReloadableVegaModule module)
+    {
+        Task startup = Task.Run(async () => await module.StartAsync(this, lifetime.Token).ConfigureAwait(false));
+        // Retire only after vendor code actually leaves StartAsync, even if its caller timed out.
+        TrackTask(startup.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
+        return startup;
+    }
+
     internal async Task DrainForRetirementAsync(CancellationToken token)
     {
         executionGuard.StopAcceptingCallbacks();
@@ -171,6 +180,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         lock (sync)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
+            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException("Plugin activation is retiring.");
             registrations.Add(registration);
             return registration;
         }
@@ -247,6 +257,7 @@ internal sealed partial class HotModuleRegistrationScope : IHotModuleContext, IV
         lock (sync)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
+            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException("Plugin activation is retiring.");
             // Completed successful operations have no remaining unload work. Retain active,
             // canceled and faulted operations for the existing shutdown/exception behavior.
             tasks.RemoveAll(static tracked => tracked.IsCompletedSuccessfully);

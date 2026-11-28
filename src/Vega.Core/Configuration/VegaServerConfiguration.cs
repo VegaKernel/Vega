@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Vega.Core.Configuration;
 
@@ -41,6 +42,34 @@ public sealed class VegaServerConfigurationState
     public string Path => path;
 
     public EffectiveVegaServerConfiguration Current { get; }
+
+    public string SaveListenerDefaults(int port, int maximumPlayers)
+    {
+        if (port is < 1 or > 65535 || maximumPlayers is < 1 or > 255)
+            throw new ArgumentOutOfRangeException(nameof(port), "Port must be 1–65535 and maximum players 1–255.");
+
+        bool exists = File.Exists(path);
+        var nodeOptions = new JsonNodeOptions { PropertyNameCaseInsensitive = true };
+        var document = exists
+            ? JsonNode.Parse(File.ReadAllText(path), nodeOptions) as JsonObject ?? throw new InvalidDataException("Invalid server configuration.")
+            : new JsonObject(nodeOptions);
+        document["port"] = port;
+        document["maximumPlayers"] = maximumPlayers;
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var options = new FileStreamOptions { Access = FileAccess.Write, Mode = FileMode.CreateNew, Share = FileShare.None };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var file = new FileStream(temporary, options))
+                JsonSerializer.Serialize(file, document, new JsonSerializerOptions { WriteIndented = true });
+            var effective = VegaServerConfigurationStore.Compose(temporary, commandLine, environment);
+            if (exists) File.Replace(temporary, path, null);
+            else File.Move(temporary, path);
+            return $"Saved for restart. Effective port {effective.Values["port"].DisplayValue}, maximum players {effective.Values["maxPlayers"].DisplayValue}.";
+        }
+        finally { File.Delete(temporary); }
+    }
 
     public EffectiveVegaServerConfiguration Validate() =>
         VegaServerConfigurationStore.Compose(path, commandLine, environment);

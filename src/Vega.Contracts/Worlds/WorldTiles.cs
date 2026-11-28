@@ -5,7 +5,12 @@ namespace Vega.Contracts.Worlds;
 public static class WorldTileOperationLimits
 {
     public const int MaximumTiles = 1_048_576;
+    public const int MaximumJournalArea = 16_384;
 }
+
+/// <summary>Detached ordinary cell changes from a single edit in one persistent world.</summary>
+public sealed record WorldTileJournalEdit(WorldId WorldId, Guid WorldFileId, SceneBounds Bounds,
+    IReadOnlyList<PlayerTileCellChange> Changes);
 
 public sealed record WorldTileAreaSnapshot(
     WorldId WorldId,
@@ -16,6 +21,8 @@ public sealed record WorldTileAreaSnapshot(
 {
     /// <summary>Process-local loaded-world identity; never reuse an edit receipt after a world reload.</summary>
     public Guid? WorldInstanceId { get; init; }
+    /// <summary>Persistent .wld identity captured along with these cells, suitable for indexing a durable journal.</summary>
+    public Guid? WorldFileId { get; init; }
 }
 
 public sealed record WorldTileMutationRequest(
@@ -55,6 +62,13 @@ public sealed record WorldTileMutationResult(
 /// </summary>
 public interface IWorldTileService
 {
+    ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo,
+        CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));
+
+    ValueTask<WorldObjectReplayResult> ReplayObjectAsync(WorldObjectEdit edit, bool undo, CancellationToken token = default) =>
+        ValueTask.FromResult(new WorldObjectReplayResult(WorldTileMutationStatus.Failed, "world.objects.unavailable"));
+
     ValueTask<WorldTileAreaSnapshot?> CaptureAsync(
         WorldId worldId,
         SceneBounds bounds,

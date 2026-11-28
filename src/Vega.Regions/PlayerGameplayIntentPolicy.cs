@@ -23,7 +23,7 @@ public sealed class PlayerGameplayIntentPolicy(IPlayerDirectory players, IWorldI
             return ProcessPvp(in context, id);
         bool restricted = events.HasPolicies<PlayerTileInteractionEvent>();
         bool observed = events.HasSubscribers<PlayerTileInteractionEvent>();
-        bool committed = events.HasSubscribers<PlayerTileChangesCommittedEvent>();
+        bool committed = events.HasSubscribers<PlayerTileChangesCommittedEvent>() || events.HasSubscribers<FallingBlockLandedEvent>();
         if ((!restricted && !observed && !committed) || !RegionBuildAuthorizationPolicy.TryGetInteractionArea(interactions, context.Packet,
                 out int x1, out int y1, out int x2, out int y2, out var access)) return PacketProcessingDecision.Allow;
 
@@ -34,7 +34,7 @@ public sealed class PlayerGameplayIntentPolicy(IPlayerDirectory players, IWorldI
         var (operation, contentType) = DescribeEdit(context.Packet);
         var intent = new PlayerTileInteractionEvent(world, id, session, Kind(context.Packet.PacketType),
             access == RegionBuildAuthorizationPolicy.RegionInteraction.Build ? TileInteractionAccess.Build : TileInteractionAccess.Use,
-            new(x1, y1), new(x2, y2), operation, contentType);
+            new(x1, y1), new(x2, y2), operation, contentType) { Details = DescribeAction(context.Packet) };
         var decision = ObserveAndDecide(intent, player, observed, restricted, "packet.tile_policy");
         if (committed && decision.Kind == PacketDecisionKind.Allow)
         {
@@ -114,10 +114,37 @@ public sealed class PlayerGameplayIntentPolicy(IPlayerDirectory players, IWorldI
         PacketTypes.ChestItem or PacketTypes.SyncChestSize or PacketTypes.ChestOpen or PacketTypes.PlaceChest or
             PacketTypes.ChestGetContents or PacketTypes.ChestName or PacketTypes.ChestUnlock => TileInteractionKind.Container,
         PacketTypes.LiquidSet => TileInteractionKind.Liquid,
-        PacketTypes.PlaceTileEntity or PacketTypes.PlaceItemFrame => TileInteractionKind.TileEntity,
+        PacketTypes.PlaceTileEntity or PacketTypes.PlaceItemFrame or PacketTypes.RequestTileEntityInteraction or
+            PacketTypes.TileEntityDisplayDollItemSync or PacketTypes.TileEntityHatRackItemSync or PacketTypes.FoodPlatterTryPlacing or
+            PacketTypes.TEDeadCellsDisplayJar or PacketTypes.TELeashedEntityAnchorPlaceItem => TileInteractionKind.TileEntity,
         PacketTypes.MassWireOperation => TileInteractionKind.Wiring,
         _ => TileInteractionKind.Other
     };
+
+    private static TileInteractionDetails DescribeAction(PacketView packet)
+    {
+        switch (packet.PacketType)
+        {
+            case PacketTypes.Tile:
+                var tile = packet.AsTileView();
+                return new(Enum.GetName(tile.Action), Style: tile.Style);
+            case PacketTypes.PlaceObject:
+                return new(nameof(PacketTypes.PlaceObject), Style: packet.AsPlaceObjectView().Style);
+            case PacketTypes.PlaceChest:
+                var chest = packet.AsPlaceChestView();
+                return new(Enum.GetName(chest.Action), Style: chest.Style);
+            case PacketTypes.PaintTile:
+                var tilePaint = packet.AsPaintTileView();
+                return new(nameof(PacketTypes.PaintTile), PaintColor: tilePaint.Color, Coating: tilePaint.Coat);
+            case PacketTypes.PaintWall:
+                var wallPaint = packet.AsPaintWallView();
+                return new(nameof(PacketTypes.PaintWall), PaintColor: wallPaint.Color, Coating: wallPaint.Coat);
+            case PacketTypes.MassWireOperation:
+                return new(nameof(PacketTypes.MassWireOperation), Wiring: (WiringToolMode)packet.AsMassWireOperationView().ToolMode);
+            default:
+                return new(Enum.GetName(packet.PacketType));
+        }
+    }
 
     private static (TileEditOperation?, int?) DescribeEdit(PacketView packet)
     {

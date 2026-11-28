@@ -167,12 +167,17 @@ internal sealed class NativeSceneNetworkHooks(
     {
         if (remoteClient >= 0)
         {
+            var id = new PlayerId(remoteClient);
             return new SceneRenderRequest(
                 default,
                 worldId,
                 bounds,
                 false,
-                SceneObserverScope.Personal(new PlayerId(remoteClient)).Players);
+                SceneObserverScope.Personal(id).Players)
+            {
+                ExpectedRecipient = players.TryGet(id, out var player) && player is { SessionId: { } session } &&
+                    player.WorldId == worldId ? new SceneSessionObserver(id, session) : null
+            };
         }
 
         return new SceneRenderRequest(

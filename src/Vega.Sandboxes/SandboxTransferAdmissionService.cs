@@ -61,6 +61,12 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
         });
     }
 
+    public void Withdraw(Guid ticketId) => WithLockedState(state =>
+    {
+        state.Admissions.RemoveAll(entry => entry.Ticket.TicketId == ticketId);
+        return new SandboxTransferAdmissionResult(true);
+    });
+
     public SandboxTransferAdmissionResult Consume(
         WorldId receivingWorldId,
         string effectiveEndpoint,

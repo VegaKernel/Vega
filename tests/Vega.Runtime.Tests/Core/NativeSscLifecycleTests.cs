@@ -17,6 +17,7 @@ using Vega.Core.Localization;
 using Vega.Persistence.Sqlite;
 using Vega.Sandboxes;
 using Vega.Terraria.Hooking;
+using Vega.Terraria.Networking;
 using Vega.Terraria.Players;
 using static Vega.Terraria.Players.TerrariaSandboxSscCharacterAdapter;
 
@@ -25,6 +26,50 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture, NonParallelizable]
 public sealed class NativeSscLifecycleTests
 {
+    [TestCase(true)]
+    [TestCase(false)]
+    public void SourceCanContinueSavingAfterFailedSendAndTargetCanConsumeAfterDelivery(bool failSend)
+    {
+        using var native = new NativeFixture(false);
+        var metadata = new TerrariaConnectionMetadataRegistry();
+        using var boundary = new TerrariaPlayerBoundary(native.Dispatcher, metadata);
+        using var permissions = new PlayerSessionAuthorizationService(boundary);
+        using var accounts = new PlayerAccountSessionService(native.Database.Accounts, native.Database.Authorization, permissions,
+            new LocalizationService("en-US"), boundary);
+        boundary.Attach();
+        var player = native.Open(boundary);
+        var store = new SandboxSscStore(Path.Combine(native.Root, "ssc.json"));
+        var tickets = new SandboxTransferTicketService(Path.Combine(native.Root, "ticket.key"));
+        var admissions = new SandboxTransferAdmissionService(Path.Combine(native.Root, "admissions.json"), tickets, store);
+        var transfer = new TerrariaSandboxPlayerTransfer(native.Dispatcher, metadata, admissions, store,
+            new TerrariaSandboxSscCharacterAdapter(native.Dispatcher, boundary), boundary, accounts);
+        Assert.That(transfer.CanTransferAsync(player, default).AsTask().Result, Is.False);
+
+        metadata.ConfigureDimensions(true, ["127.0.0.1"]);
+        const string ip = "203.0.113.9", uuid = "fixture-client-token";
+        metadata.ObserveInboundDetailed((byte)Multiplicity.Packets.PacketTypes.Placeholder, ConnectionMetadataRegistryTests.EncodeDimensions(0, ip),
+            player.Id.Slot, TerrariaConnectionState.ProtocolAccepted, "127.0.0.1:12345");
+        metadata.ObserveInbound((byte)Multiplicity.Packets.PacketTypes.ClientUUID, ConnectionMetadataRegistryTests.EncodeString(uuid),
+            player.Id.Slot, TerrariaConnectionState.ProtocolAccepted);
+        Assert.That(transfer.CanTransferAsync(player, default).AsTask().Result, Is.True);
+        string account = $"guest:{player.Name}";
+        var arena = new WorldId("arena");
+        var now = DateTimeOffset.UtcNow;
+        var origin = store.Save(account, WorldId.Primary, SandboxSscMode.Inherit, "original", 0, now).State!;
+        var lease = store.PrepareTransfer(account, WorldId.Primary, arena, SandboxSscMode.Inherit, SandboxSscMode.CopyOnEnter, now, TimeSpan.FromSeconds(30));
+        var ticket = tickets.Issue(account, WorldId.Primary, arena, lease.Lease!.LeaseId);
+        native.Socket.FailTransfer = failSend;
+        Task<SandboxPlayerTransferResult> pending = transfer.TransferAsync(player, new("127.0.0.1", 7811), ticket).AsTask();
+        native.Dispatcher.Until(() => pending.IsCompleted);
+        Assert.That(pending.GetAwaiter().GetResult().Applied, Is.EqualTo(!failSend));
+        Assert.That(admissions.Consume(arena, ip, uuid, DateTimeOffset.UtcNow).Accepted, Is.EqualTo(!failSend));
+        if (failSend)
+            Assert.That(store.SaveCheckpoint(account, WorldId.Primary, SandboxSscMode.Inherit, "still online", origin.Revision, now).IsSuccess, Is.True);
+        else
+            Assert.That(store.Read(account, arena, SandboxSscMode.CopyOnEnter)!.Payload,
+                Is.EqualTo(store.Read(account, WorldId.Primary, SandboxSscMode.Inherit)!.Payload));
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void NativeJoinLoginLogoutAndReconnectRespectServerCharacterAuthority(bool authoritative)
@@ -274,6 +319,7 @@ public sealed class NativeSscLifecycleTests
 
     private sealed class RecordingSocket : ISocket
     {
+        public bool FailTransfer { get; set; }
         public HashSet<byte> PacketIds { get; } = [];
         public void Close() { }
         public bool IsConnected() => true;
@@ -283,7 +329,12 @@ public sealed class NativeSscLifecycleTests
         public bool StartListening(SocketConnectionAccepted callback) => throw new NotSupportedException();
         public void StopListening() => throw new NotSupportedException();
         public void AsyncSend(byte[] data, int offset, int size, SocketSendCallback callback, object? state = null)
-        { if (size >= 3) PacketIds.Add(data[offset + 2]); callback(state); }
+        {
+            if (FailTransfer && size >= 3 && data[offset + 2] == (byte)Multiplicity.Packets.PacketTypes.Placeholder)
+                throw new IOException("Test transfer send failed.");
+            if (size >= 3) PacketIds.Add(data[offset + 2]);
+            callback(state);
+        }
         public void AsyncReceive(byte[] data, int offset, int size, SocketReceiveCallback callback, object? state = null) => throw new NotSupportedException();
     }
     private sealed class QuietLogger : IOperationsLogger

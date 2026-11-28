@@ -70,6 +70,8 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
 
     public int SchemaVersion => Volatile.Read(ref schemaVersion);
 
+    public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this);
+
     public bool IsReady => SchemaVersion > 0;
 
     public abstract string BackupFileName { get; }
@@ -120,7 +122,7 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
                 .InitializeAsync(cancellationToken)
                 .ConfigureAwait(false);
             Volatile.Write(ref schemaVersion, version);
-            Authorization.SnapshotGroups();
+            ((RelationalIdentityService)Authorization).RefreshPermissionGroups();
             RoleLeases.SnapshotActive(DateTimeOffset.UtcNow);
             Mutes.SnapshotActive(DateTimeOffset.UtcNow);
             Regions.SnapshotRegions(WorldId.Primary);

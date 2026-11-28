@@ -82,9 +82,9 @@ public sealed class AuthenticatedClusterTransportTests
         await directory.HandleAsync(Announcement(alpha, 0, 20, ClusterServerRole.Lobby), default);
         Assert.That(directory.SelectRoute(ClusterServerRole.Game)?.ServerId, Is.EqualTo(beta));
         Assert.That(directory.SnapshotServers().Single(s => s.ServerId == alpha).Role, Is.EqualTo(ClusterServerRole.Unspecified));
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.HandleAsync(Announcement(new("unknown"), 0, 10), default));
-        Assert.ThrowsAsync<ArgumentException>(async () => await directory.HandleAsync(Announcement(beta, -1, 10), default));
-        Assert.ThrowsAsync<ArgumentException>(async () => await directory.HandleAsync(Announcement(beta, 0, 10, expiry: clock.GetUtcNow().AddMinutes(10)), default));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await directory.HandleAsync(Announcement(new("unknown"), 0, 10), default));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await directory.HandleAsync(Announcement(beta, -1, 10), default));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await directory.HandleAsync(Announcement(beta, 0, 10, expiry: clock.GetUtcNow().AddMinutes(10)), default));
         var stale = Announcement(beta, 0, 10);
         clock.Advance(TimeSpan.FromSeconds(1));
         await directory.HandleAsync(new ClusterMessageFactory(beta, clock).Create(new ServerPresenceWithdrawn(beta)), default);
@@ -119,7 +119,7 @@ public sealed class AuthenticatedClusterTransportTests
         Assert.That((await differentPlugin.Cluster.SendAsync(new("b"), "presence", 1, 99, TypeInfo<int>())).IsDelivered, Is.False);
         Assert.That(observed, Has.Count.EqualTo(2));
         Assert.That((await sending.Cluster.SendAsync(new("missing"), "presence", 1, 99, TypeInfo<int>())).Status, Is.EqualTo(ClusterDeliveryStatus.Unavailable));
-        Assert.ThrowsAsync<ArgumentException>(async () => await sending.Cluster.SendAsync(new("b"), "presence", 1,
+        await Assert.ThrowsAsync<ArgumentException>(async () => await sending.Cluster.SendAsync(new("b"), "presence", 1,
             new string('x', PluginClusterNotification.MaximumPayloadBytes), TypeInfo<string>()));
 
         await receiving.DisposeAsync();

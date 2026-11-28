@@ -48,7 +48,7 @@ flowchart TB
 
 - native `Vega.Server` hosting without TSAPI or TShockAPI;
 - strict `Vega.Contracts` / `Vega.Core` / `Vega.Terraria` / `Vega.Runtime` boundaries;
-- typed events, commands, and a `Multiplicity 4.0.1` packet pipeline (native protocol 329);
+- typed events, commands, and a `Multiplicity 4.0.2` packet pipeline (native protocol 329);
 - immutable player snapshots and game-thread-dispatched operations;
 - built-in PvP and Custom Items modules;
 - built-in [FakeProvider SDK](../plugin-sdk.md#plugin-facing-fakeprovider) via `context.World.FakeProvider`, named global/personal tile layers, `fake`/`pfake` commands and entity visibility;

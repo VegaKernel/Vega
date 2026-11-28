@@ -45,7 +45,7 @@ public sealed class TerrariaSscSnapshotTests
     }
 
     [Test]
-    public void CancelledQueuedCaptureNeverReadsNativeState()
+    public async Task CancelledQueuedCaptureNeverReadsNativeState()
     {
         var dispatcher = new ManualDispatcher();
         var adapter = new TerrariaSandboxSscCharacterAdapter(dispatcher);
@@ -58,7 +58,7 @@ public sealed class TerrariaSscSnapshotTests
         }, cancellation.Token);
         cancellation.Cancel();
         dispatcher.RunPending();
-        Assert.CatchAsync<OperationCanceledException>(async () => { await pending; });
+        await Assert.CatchAsync<OperationCanceledException>(async () => { await pending; });
         Assert.That(reads, Is.Zero);
     }
 

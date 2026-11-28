@@ -346,6 +346,8 @@ public sealed record SandboxTransferAdmissionResult(
 
 public interface ISandboxTransferAdmissionService
 {
+    void Withdraw(Guid ticketId);
+
     SandboxTransferAdmissionResult Register(
         SandboxTransferTicket ticket,
         string effectiveEndpoint,
@@ -363,6 +365,8 @@ public sealed record SandboxPlayerTransferResult(bool Applied, string? ErrorCode
 
 public interface ISandboxPlayerTransferBoundary
 {
+    ValueTask<bool> CanTransferAsync(PlayerSnapshot player, CancellationToken cancellationToken);
+
     ValueTask<SandboxPlayerTransferResult> TransferAsync(
         PlayerId playerId,
         SandboxEndpoint endpoint,

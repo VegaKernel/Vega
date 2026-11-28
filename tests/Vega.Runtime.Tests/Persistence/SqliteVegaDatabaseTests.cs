@@ -36,6 +36,34 @@ public sealed class SqliteVegaDatabaseTests
     }
 
     [Test]
+    public async Task PermissionChecksFailClosedWithoutWaitingForLockedDatabaseAndRecover()
+    {
+        var db = await OpenAsync();
+        using var refresh = db.StartAuthorizationRefresh();
+        Assert.That(db.Authorization.TryGetGroup("default", out _), Is.True);
+        using var writer = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath, Cache = SqliteCacheMode.Shared
+        }.ToString());
+        writer.Open();
+        using (var transaction = writer.BeginTransaction())
+        {
+            using var command = writer.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "UPDATE vega_groups SET revision = revision WHERE name = 'default';";
+            command.ExecuteNonQuery();
+            await Task.Delay(1300);
+            var decision = Task.Run(() => (db.Authorization.TryGetGroup("default", out _),
+                db.RoleLeases.TryFindActiveForPermission(new(1), DateTimeOffset.UtcNow, out _)));
+            Assert.That(await decision.WaitAsync(TimeSpan.FromMilliseconds(800)), Is.EqualTo((false, false)));
+            transaction.Rollback();
+        }
+        Assert.That(() => db.Authorization.TryGetGroup("default", out _) &&
+            db.RoleLeases.TryFindActiveForPermission(new(1), DateTimeOffset.UtcNow, out _),
+            Is.True.After(5000, 50));
+    }
+
+    [Test]
     public async Task CleanDatabaseInitializesOneBaselineAndCanBeReopened()
     {
         SqliteVegaDatabase first = await OpenAsync();
@@ -104,7 +132,7 @@ public sealed class SqliteVegaDatabaseTests
             command.CommandText = "UPDATE vega_schema_history SET name = 'vega-1.0-baseline';";
             await command.ExecuteNonQueryAsync();
         }
-        Assert.ThrowsAsync<InvalidDataException>(async () => await OpenAsync());
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await OpenAsync());
         Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_groups WHERE name = 'preserve';"), Is.EqualTo(1));
         Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_schema_history WHERE name = 'vega-1.0-baseline';"), Is.EqualTo(1));
     }
@@ -532,12 +560,12 @@ public sealed class SqliteVegaDatabaseTests
             await command.ExecuteNonQueryAsync();
         }
 
-        InvalidDataException error = Assert.ThrowsAsync<InvalidDataException>(async () =>
-            await OpenAsync())!;
+        var error = await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await OpenAsync());
 
         Assert.Multiple(() =>
         {
-            Assert.That(error.Message, Does.Contain("newer than supported schema"));
+            Assert.That(error!.Message, Does.Contain("newer than supported schema"));
             Assert.That(ScalarInt64("SELECT MAX(version) FROM vega_schema_history;"), Is.EqualTo(99));
         });
     }

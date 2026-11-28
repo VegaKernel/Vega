@@ -8,6 +8,7 @@ public interface IPluginPlayerActions
 {
     bool VitalsAvailable { get; }
     bool ItemDeliveryAvailable { get; }
+    bool TileRefreshAvailable { get; }
     /// <summary>Activation-local named native item recipes and optional transient world-item stats.</summary>
     IPluginCustomItems CustomItems => throw new NotSupportedException("Named item recipes are unavailable in this host.");
 
@@ -18,6 +19,8 @@ public interface IPluginPlayerActions
     ValueTask<PlayerOperationResult> SlapAsync(PlayerSnapshot player, int damage, CancellationToken cancellationToken = default);
     /// <summary>Requests native respawn; Applied does not acknowledge the client's state transition.</summary>
     ValueTask<PlayerOperationResult> RespawnAsync(PlayerSnapshot player, CancellationToken cancellationToken = default);
+    /// <summary>Sends the current tile at the given world coordinates to this exact player session.</summary>
+    ValueTask<PlayerOperationResult> RefreshTileAsync(PlayerSnapshot player, int x, int y, CancellationToken cancellationToken = default);
     /// <summary>Delivers an ordinary native item, subject to native limits and content restrictions.</summary>
     ValueTask<PlayerOperationResult> GiveAsync(PlayerSnapshot player, string item, int stack = 1, int prefix = 0,
         CancellationToken cancellationToken = default);

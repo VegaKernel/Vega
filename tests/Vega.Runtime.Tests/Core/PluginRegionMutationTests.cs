@@ -144,6 +144,75 @@ public sealed class PluginRegionMutationTests
     }
 
     [Test]
+    public async Task DurableTileReplayChecksFileAndEveryChangedCellAcrossReload()
+    {
+        var oldGrid = global::Terraria.Main.tile;
+        var oldFile = global::Terraria.Main.ActiveWorldFileData;
+        int oldW = global::Terraria.Main.maxTilesX, oldH = global::Terraria.Main.maxTilesY, oldMode = global::Terraria.Main.netMode;
+        var world = new WorldId("journal");
+        var file = Guid.NewGuid();
+        using var service = new TerrariaWorldTileService(new Dispatcher(), world);
+        try
+        {
+            global::Terraria.Main.ActiveWorldFileData = new() { UniqueId = file };
+            global::Terraria.Main.maxTilesX = 4;
+            global::Terraria.Main.maxTilesY = 4;
+            global::Terraria.Main.netMode = 0;
+            static global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile> Load()
+            {
+                var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(4, 4);
+                for (int x = 0; x < 4; x++)
+                    for (int y = 0; y < 4; y++)
+                    {
+                        var tile = new global::Terraria.Tile { type = 1 };
+                        tile.active(true);
+                        grid[x, y] = tile;
+                    }
+                return grid;
+            }
+            global::Terraria.Main.tile = Load();
+            VegaPluginRuntime.Configure(new(world, null, service, null, null, null, null));
+            await using var scope = new HotModuleRegistrationScope(new Registry(), new Logger(), "Plugin.History", Path.GetTempPath());
+            var api = ((IVegaPluginContext)scope).World.Tiles;
+            var bounds = new SceneBounds(1, 1, 3, 1);
+            var first = (await api.CaptureAsync(bounds))!;
+            Assert.That(first.WorldFileId, Is.EqualTo(file));
+            var stone = first.Tiles[0, 0];
+            var edited = stone with { TileType = 2 };
+            var record = new WorldTileJournalEdit(world, first.WorldFileId!.Value, bounds,
+                [new(new(1, 1), stone, edited), new(new(3, 1), stone, edited)]);
+            var journal = System.Text.Json.JsonSerializer.Deserialize<WorldTileJournalEdit>(
+                System.Text.Json.JsonSerializer.Serialize(record))!;
+            var reloaded = Load();
+            global::Terraria.Main.tile = reloaded;
+            reloaded[2, 1].type = 5;
+            reloaded[3, 1].type = 3;
+            Assert.That((await api.ReplayTilesAsync(journal, undo: false)).Status, Is.EqualTo(WorldTileMutationStatus.RevisionConflict));
+            Assert.That(reloaded[1, 1].type, Is.EqualTo(1));
+            reloaded[3, 1].type = 1;
+            Assert.That((await api.ReplayTilesAsync(journal with { WorldId = WorldId.Primary }, false)).Status, Is.EqualTo(WorldTileMutationStatus.Invalid));
+            Assert.That((await api.ReplayTilesAsync(journal with { WorldFileId = Guid.NewGuid() }, false)).Status, Is.EqualTo(WorldTileMutationStatus.RevisionConflict));
+            var redo = await api.ReplayTilesAsync(journal, undo: false);
+            Assert.That(redo.Status, Is.EqualTo(WorldTileMutationStatus.Applied), redo.ErrorCode);
+            Assert.That(redo.After!.WorldInstanceId, Is.Not.EqualTo(first.WorldInstanceId));
+            Assert.That(reloaded[3, 1].type, Is.EqualTo(2));
+            Assert.That(reloaded[2, 1].type, Is.EqualTo(5));
+            Assert.That((await api.ReplayTilesAsync(journal, undo: true)).Status, Is.EqualTo(WorldTileMutationStatus.Applied));
+            var chest = journal with { Changes = [new(new(1, 1), stone, stone with { TileType = global::Terraria.ID.TileID.Containers })] };
+            Assert.That((await api.ReplayTilesAsync(chest, false)).ErrorCode, Is.EqualTo("world.tiles.object_requires_replay"));
+            Assert.That(reloaded[1, 1].type, Is.EqualTo(1));
+        }
+        finally
+        {
+            VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty);
+            global::Terraria.Main.tile = oldGrid;
+            global::Terraria.Main.ActiveWorldFileData = oldFile;
+            global::Terraria.Main.maxTilesX = oldW; global::Terraria.Main.maxTilesY = oldH;
+            global::Terraria.Main.netMode = oldMode;
+        }
+    }
+
+    [Test]
     public async Task PluginTileUndoAndRedoCompareExactSnapshotsAndRejectAWorldReload()
     {
         var oldGrid = global::Terraria.Main.tile;

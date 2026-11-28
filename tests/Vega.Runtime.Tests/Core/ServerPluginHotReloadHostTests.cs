@@ -301,6 +301,30 @@ public sealed class ServerPluginHotReloadHostTests
         }
     }
 
+    [Test]
+    public async Task BlockedStartIsBoundedAndCannotRegisterAfterRetirement()
+    {
+        DeployTestPlugins();
+        string data = Path.Combine(directory, ".data", "Vega.Test.HotPlugin");
+        Directory.CreateDirectory(data);
+        string gate = Path.Combine(data, "hold-start");
+        File.WriteAllBytes(gate, []);
+        var dispatcher = new CommandDispatcher([]);
+        using var host = new ServerPluginHotReloadHost(directory,
+            new ServerPluginHotReloadOptions(true, 100, 500) { StartupTimeoutMilliseconds = 500 },
+            new ServerPluginHostServices(dispatcher, new RecordingLogger()));
+        try
+        {
+            await Task.Run(host.Start).WaitAsync(TimeSpan.FromSeconds(6));
+            Assert.That(host.SnapshotModules().Single(m => m.Name == "Vega.Test.HotPlugin").State, Is.EqualTo(ModuleLoadState.Degraded));
+            Assert.That(dispatcher.CanDispatch("healthyprobe"), Is.True);
+        }
+        finally { File.Delete(gate); }
+        var retired = await host.UnloadAsync("Vega.Test.HotPlugin");
+        Assert.That(retired.Succeeded, Is.True, retired.Message);
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.False);
+    }
+
     private void DeployTestPlugins()
     {
         foreach (string name in new[] { "Vega.HotReload.TestPlugin", "Vega.HotReload.HealthyTestPlugin" })

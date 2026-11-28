@@ -25,6 +25,21 @@ public sealed class VegaServerConfigurationTests
     }
 
     [Test]
+    public void ListenerDefaultsSurviveRestartAndPreserveOverridesAndUnrelatedSettings()
+    {
+        string path = Write("""{"PORT":7000,"maximumPlayers":8,"custom":{"name":"keep"},"password":"private"}""");
+        var state = new VegaServerConfigurationState(path, ["-port", "7002"], _ => null);
+        Assert.That(state.SaveListenerDefaults(8888, 32), Does.Contain("7002"));
+        var reopened = new VegaServerConfigurationState(path, [], _ => null);
+        Assert.That(reopened.Current.Values["port"].DisplayValue, Is.EqualTo("8888"));
+        Assert.That(reopened.Current.Values["maxPlayers"].DisplayValue, Is.EqualTo("32"));
+        string saved = File.ReadAllText(path);
+        Assert.That(saved, Does.Contain("keep").And.Contain("private"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => state.SaveListenerDefaults(8888, 256));
+        Assert.That(File.ReadAllText(path), Is.EqualTo(saved));
+    }
+
+    [Test]
     public void CommandLineOverridesEnvironmentWhichOverridesServerFile()
     {
         string path = Write(

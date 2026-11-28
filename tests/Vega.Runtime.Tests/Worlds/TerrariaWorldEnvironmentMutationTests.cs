@@ -13,6 +13,24 @@ namespace Vega.Runtime.Tests.Worlds;
 public sealed class TerrariaWorldEnvironmentMutationTests
 {
     [Test]
+    public async Task EnvironmentPairsTShockNumericWorldIdWithTheLoadedFileGuid()
+    {
+        var oldFile = global::Terraria.Main.ActiveWorldFileData;
+        try
+        {
+            var file = Guid.NewGuid();
+            global::Terraria.Main.ActiveWorldFileData = new() { UniqueId = file, WorldId = 721 };
+            var environment = new TerrariaWorldEnvironmentService(new GameThread(), WorldId.Primary);
+            var snapshot = await environment.CaptureAsync(WorldId.Primary);
+            Assert.That((snapshot!.FileIdentity, snapshot.NativeWorldId), Is.EqualTo((file, 721)));
+        }
+        finally
+        {
+            global::Terraria.Main.ActiveWorldFileData = oldFile;
+        }
+    }
+
+    [Test]
     public async Task InvalidCompoundPatchNeverAppliesEarlierValidClockChanges()
     {
         double originalTime = global::Terraria.Main.time;

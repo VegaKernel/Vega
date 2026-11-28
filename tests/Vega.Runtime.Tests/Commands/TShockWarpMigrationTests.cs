@@ -52,16 +52,16 @@ public sealed class TShockWarpMigrationTests
     }
 
     [Test]
-    public void DuplicateOrReservedNamesDoNotCreateDestination()
+    public async Task DuplicateOrReservedNamesDoNotCreateDestination()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-warp-import", Guid.NewGuid().ToString("N"));
         var store = new WarpStore(root);
         var world = Guid.NewGuid();
         try
         {
-            Assert.ThrowsAsync<InvalidDataException>(async () => await store.ImportNewAsync(world,
+      await       Assert.ThrowsAsync<InvalidDataException>(async () => await store.ImportNewAsync(world,
                 [new("town", new(1000, 1000)), new("TOWN", new(1100, 1100))]));
-            Assert.ThrowsAsync<InvalidDataException>(async () => await store.ImportNewAsync(world,
+            await Assert.ThrowsAsync<InvalidDataException>(async () => await store.ImportNewAsync(world,
                 [new("list", new(1000, 1000))]));
             Assert.That(Directory.Exists(root), Is.False);
         }

@@ -11,6 +11,17 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class KickCommandTests
 {
     [Test]
+    public async Task SelectedSessionCannotKickAnotherOccupantOfTheSlot()
+    {
+        var replacement = Player(4, "Replacement") with { SessionId = PlayerSessionId.New() };
+        var operations = new FakeOperations();
+        var command = new KickCommand(new FakeDirectory([replacement]), operations, new FakeAuthorization());
+        var invocation = Invocation(["tsi:4"]) with { ExpectedTargetSession = PlayerSessionId.New() };
+        Assert.That((await command.ExecuteAsync(invocation, default)).ErrorCode, Is.EqualTo("command.player.session_ended"));
+        Assert.That(operations.KickedPlayer, Is.Null);
+    }
+
+    [Test]
     public async Task KicksQuotedExactNameWithReason()
     {
         var target = Player(4, "Player With Space");

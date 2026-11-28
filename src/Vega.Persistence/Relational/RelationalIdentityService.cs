@@ -299,21 +299,31 @@ internal sealed class RelationalIdentityService(
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is string current && VerifyPassword(password, current);
     }
 
-    public IReadOnlyList<GroupSnapshot> SnapshotGroups() => ReadGroupIndex().List;
+    public IReadOnlyList<GroupSnapshot> SnapshotGroups() => ReadGroupIndex(forPermission: false).List;
 
-    private GroupIndex ReadGroupIndex()
+    private static readonly GroupIndex EmptyGroups = new([], FrozenDictionary<string, GroupSnapshot>.Empty, 0);
+    internal bool BackgroundPermissionReads { get; set; }
+
+    private GroupIndex ReadGroupIndex(bool forPermission = true)
     {
         ensureReady();
+        var snapshot = Volatile.Read(ref groupCache);
+        if (snapshot is not null && Environment.TickCount64 - snapshot.LoadedAt < 1000) return snapshot;
+        return BackgroundPermissionReads && forPermission ? EmptyGroups : RefreshGroups();
+    }
+
+    internal void RefreshPermissionGroups() => RefreshGroups();
+
+    private GroupIndex RefreshGroups()
+    {
         lock (groupCacheSync)
         {
-            if (groupCache is null || Environment.TickCount64 - groupCache.LoadedAt >= 1000)
-            {
-                using DbConnection connection = open();
-                var list = ReadGroups(connection);
-                groupCache = new(list, list.ToFrozenDictionary(g => g.Name, StringComparer.OrdinalIgnoreCase), Environment.TickCount64);
-            }
-
-            return groupCache;
+            long observed = Environment.TickCount64;
+            using DbConnection connection = open();
+            var list = ReadGroups(connection);
+            var next = new GroupIndex(list, list.ToFrozenDictionary(g => g.Name, StringComparer.OrdinalIgnoreCase), observed);
+            Volatile.Write(ref groupCache, next);
+            return next;
         }
     }
 
@@ -970,7 +980,12 @@ internal sealed class RelationalIdentityService(
     {
         lock (groupCacheSync)
         {
-            groupCache = null;
+            Volatile.Write(ref groupCache, null);
+            if (BackgroundPermissionReads)
+            {
+                try { RefreshGroups(); }
+                catch (DbException ex) { System.Diagnostics.Trace.TraceWarning("Group snapshot reload failed: {0}", ex.Message); }
+            }
         }
     }
 }

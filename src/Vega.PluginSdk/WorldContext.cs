@@ -55,6 +55,17 @@ public interface IPluginWorldEnvironment
 
 public interface IPluginWorldTiles
 {
+    /// <summary>Atomically undo or redo recorded ordinary cells after testing their contents and persistent world identity.
+    /// Cells in the rectangle outside the change list retain their current values.</summary>
+    ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo,
+        CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));
+
+    /// <summary>Restores a complete observed native object if its current registration and footprint
+    /// still match. Choose undo for After to Before, or false for redo. Valid across loads of the same file.</summary>
+    ValueTask<WorldObjectReplayResult> ReplayObjectAsync(WorldObjectEdit edit, bool undo, CancellationToken token = default) =>
+        ValueTask.FromResult(new WorldObjectReplayResult(WorldTileMutationStatus.Failed, "world.objects.unavailable"));
+
     ValueTask<WorldTileAreaSnapshot?> CaptureAsync(
         SceneBounds bounds,
         CancellationToken cancellationToken = default);

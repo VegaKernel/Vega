@@ -14,6 +14,7 @@ public sealed class SandboxControlService : ISandboxControlService
     private readonly string executablePath;
     private readonly string instancesRoot;
     private readonly SandboxOptions options;
+    private readonly int primaryPort;
     private readonly SandboxCatalog catalog;
     private readonly SandboxMaterializer materializer;
     private readonly SandboxSchematicTemplateBuilder schematicBuilder;
@@ -33,10 +34,12 @@ public sealed class SandboxControlService : ISandboxControlService
         IOperationsLogger logger,
         string? executablePath = null,
         ISandboxSscStore? sscStore = null,
-        Func<string, long>? availableFreeSpace = null)
+        Func<string, long>? availableFreeSpace = null,
+        int primaryPort = 7777)
     {
         this.baseDirectory = Path.GetFullPath(baseDirectory);
         this.options = options;
+        this.primaryPort = primaryPort;
         this.logger = logger;
         this.executablePath = Path.GetFullPath(executablePath ?? Environment.ProcessPath ??
             throw new InvalidOperationException("Current Vega executable path is unavailable."));
@@ -562,6 +565,7 @@ public sealed class SandboxControlService : ISandboxControlService
         start.ArgumentList.Add($"--vega-backend-modules={string.Join(',', descriptor.EnabledModules)}");
         start.ArgumentList.Add($"--vega-backend-ssc-mode={descriptor.SscMode}");
         start.ArgumentList.Add($"--vega-backend-ssc-store={Path.Combine(baseDirectory, "data", "sandboxes", "ssc.json")}");
+        start.ArgumentList.Add($"--vega-backend-primary-port={primaryPort}");
         start.ArgumentList.Add("--vega-ui=headless");
         start.ArgumentList.Add("-world");
         start.ArgumentList.Add(worldPath);

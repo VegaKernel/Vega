@@ -8,6 +8,12 @@ public interface IRoleLeaseService
 
     RoleLeaseSnapshot? FindActive(AccountId accountId, DateTimeOffset now);
 
+    bool TryFindActiveForPermission(AccountId accountId, DateTimeOffset now, out RoleLeaseSnapshot? lease)
+    {
+        lease = FindActive(accountId, now);
+        return true;
+    }
+
     ValueTask<RoleLeaseMutationResult> GrantAsync(
         AccountId accountId,
         string groupName,

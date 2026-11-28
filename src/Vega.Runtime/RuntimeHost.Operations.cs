@@ -156,7 +156,7 @@ internal static partial class RuntimeHost
         return new(clusterTransport, serverPlugins, modules);
     }
 
-    private static void StartDashboard(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Operations operations, Plugins plugins)
+    private static void StartDashboard(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Operations operations, Plugins plugins, SandboxPlayerTransferCommand playerTransfer)
     {
         var playerBoundary = foundation.PlayerBoundary;
         var operationsState = foundation.OperationsState;
@@ -207,7 +207,9 @@ internal static partial class RuntimeHost
             logger,
             startupProgress,
             startupProgress,
-            commandCatalog: foundation.CommandDispatcher));
+            commandCatalog: foundation.CommandDispatcher,
+            operators: new(playerBoundary, admission.SandboxControl, playerTransfer.TransferAsync, operationsCommands.ModerateAsync,
+                launch.BackendLaunch.IsBackend ? null : launch.ServerConfiguration.SaveListenerDefaults)));
         startupProgress.Attach(() => terminalUi.IsRunning);
         terminalUi.Started += startupProgress.AcquireConsoleOwnership;
         terminalUi.Stopped += startupProgress.ReleaseConsoleOwnership;

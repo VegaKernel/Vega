@@ -17,19 +17,13 @@ The Vega option is removed before arguments are passed to Terraria. TUI initiali
 
 ## Dashboard
 
-The TUI uses separate high-contrast tiled windows instead of repainting one large text document. Its default desktop contains:
+The default desktop uses TerraRuntime's green terminal palette and three panels. The console takes the left 64% of the workspace, with log and chat selectors above the feed and the command line at the bottom. Network traffic occupies the top eight rows on the right. Worlds and connected players fill the remaining space below it.
 
-- **Server / world**: lifecycle, uptime, world/readiness, listener port and player count;
-- **Performance**: bounded TPS and process CPU history; the server window also shows rolling-minute TPS, lifetime min/max and tick-duration p50/p95/p99;
-- **Memory**: bounded working-set and managed-heap history, plus current GC data;
-- **Network**: inbound/outbound rates and cumulative packet/byte counters;
-- **Players**: immutable `PlayerSnapshot` entries;
-- **Regions**: a bounded immutable world/name/bounds/priority/owner/ACL/revision projection (hidden by default and available through `:show regions`);
-- **Moderation**: bounded active bans and mutes; sensitive IP/UUID/CIDR subjects are redacted outside an explicitly sensitive snapshot (hidden by default and available through `:show moderation`);
-- **Modules**: version, load state, dependencies, startup duration and failures;
-- **Logs**: recent structured records and degraded-capability warnings.
+Press **F10** or click a heading to open the menu. **Details** focuses a panel and keeps it open on repeated selection. **Settings → Runtime settings** opens the listener and configuration dialog. **Actions** includes saving the world and creating a sandbox. **View** toggles panels, including performance, memory, modules, regions, moderation and chat. Use **View → Reset layout** or `:layout reset` to apply the default to an existing saved desktop.
 
-The default refresh interval is 250 ms. Snapshot capture runs off the UI thread with at most one request in flight, so slow metrics or persistence reads cannot queue up or block keyboard and mouse input. Static labels are updated only when their text changes; graph and log history is bounded. Dragging a shared panel edge grows one tile while shrinking its neighbour, and dragging a title onto another tile swaps their positions instead of leaving overlapping floating windows.
+Vega samples telemetry every 250 ms by default, with at most one background capture in flight. The UI checks for input and command results on a separate 16 ms timer and draws up to 60 times per second. Hidden panels skip formatting their rows and logs.
+
+Use **Worlds / Players → + Sandbox → Browse** to select an existing `.wld`. After creation, close the dialog, right-click the sandbox row and choose **Start**. Once the sandbox is ready, drag a connected player onto its row. The transfer requires a trusted Dimensions connection. If the roster changes while the mouse is down, the drag retains the original player session.
 
 ### Window layout
 

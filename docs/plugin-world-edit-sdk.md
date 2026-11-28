@@ -30,4 +30,24 @@ Every successful result includes `Before` and `After`. Receipts are deliberately
 
 The operation supports at most `WorldTileOperationLimits.MaximumTiles` tiles in one rectangle. The world thread validates tile encoding before applying changes, writes changed tiles, then verifies the resulting image. A native application error attempts rollback before any tile broadcasts; if a native provider refuses to restore the image, the operation reports a consistency failure instead of falsely claiming success. Native synchronization uses bounded tile-square chunks. If synchronization throws after a committed edit, success remains authoritative and `ErrorCode` is `world.tiles.broadcast_failed` (the caller should arrange a fresh view rather than blindly reapplying the edit).
 
-This is a **tile-only** transaction, not a general native-world transaction. It does not track chest/sign contents, tile entities, NPCs, world progression or the history of ordinary player edits. Do not use it as an object-placement API for structured objects: use the existing typed chest, FakeProvider and schematic facilities for those records. The History plugin must still implement durable user attribution, ordinary player edit observations and object-aware undo when those capabilities become available. A sequence of separate rectangles is not atomic as a whole.
+Each transaction covers one area. For a durable journal, subscribe to `WorldEvents.OnPlayerTileChangesCommitted` and retain the event's world context, `WorldFileId` and detached changes. Timestamp the entry and resolve the authenticated account against the event's exact session while handling the callback. Queue database writes on a worker.
+
+### Porting the TShock History plugin
+
+| History feature | Vega support |
+| --- | --- |
+| Inspection by hit | Register the original command aliases and permissions. Bind the pending selection to the session. In `AllowTileInteraction`, consume a tile or mass-wire request and call `Players.Actions.RefreshTileAsync(player, x, y, token)` for the clicked cell. Built-in protections run first. The receiving client requires coordinates at least three tiles inside the world. |
+| Action labels | `Intent.Details` identifies the exact native action, including chest/dresser variants, paint target, color, coating, placement style and wiring tool flags when applicable. `Changes` describes the cells that actually changed. |
+| Mass wiring | Normal observation includes a small margin. When the padded area exceeds 4,096 cells, a mass-wire action uses its inclusive requested rectangle up to 16,384 cells. A larger request produces no committed observation. Frame and simulation effects outside the sampled bounds require their own observation. |
+| Falling blocks | `WorldEvents.OnFallingBlockLanded` reports the server-observed landing and an optional changed support cell. `SourceInteraction` is available when the game allocated that projectile during an observed accepted player interaction and the source session still matches. Keep unknown sources unattributed. |
+| Objects | `ObjectChanges` contains the footprint and native registration before and after. This includes changes to registration alone, for example a sign text edit. Persist the whole `WorldObjectEdit` including its opaque registration. `ObjectCaptureComplete` reports whether all encountered footprints and registrations fit the observation. Treat an incomplete observation as partial history. |
+| MySQL/PostgreSQL archives | The environment snapshot exposes the legacy numeric `NativeWorldId` and persistent `FileIdentity` together. Map the archive to the intended file and world context and verify account identities during import. History's original binary blobs require decoding with the tile metadata of the source Terraria version. New object journal payloads carry the native content version. |
+
+For ordinary cells store a `WorldTileJournalEdit` with the event's world, file GUID, observed bounds and changes outside object footprints. A transaction can contain up to 16,384 cells. For undo, replay entries in reverse order. For redo, replay in forward order. A changed cell, a different world file or an object currently in use can produce a conflict. Record each result before deleting any journal entry. Independent cell batches and object footprints commit separately.
+
+```csharp
+var cellResult = await context.World.Tiles.ReplayTilesAsync(savedCells, undo: true, token);
+var objectResult = await context.World.Tiles.ReplayObjectAsync(savedObject, undo: true, token);
+```
+
+Both calls validate current native state on the world thread. Cell replay preserves intervening edits outside its change list. Object replay compares the registered contents and footprint together and refreshes clients with the affected area. Use the same saved record with `undo: false` for redo. The History plugin owns its commands, indexed queries, migration and durable storage.

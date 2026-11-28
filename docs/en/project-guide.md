@@ -280,6 +280,10 @@ An external hot-loadable plugin directly implements `IHotReloadableVegaModule` a
 
 ## 10. Operations and cluster behavior
 
+In the terminal dashboard (`--vega-ui=tui`), **Settings → Runtime settings** shows the effective configuration and offers validation and reload. Save the listener port and player limit for the next primary server startup. Command-line and environment overrides retain their priority.
+
+Use **Actions → Create sandbox** to select a source `.wld`, ID, display name, persistence, SSC, capacity and optional port. In **Worlds / Players**, press Enter on a world to collapse its roster or on a player to inspect their current session, IP, platform, health, mana and position. God mode applies to that session. The sandbox context menu offers start, stop and restart. The **Network** graph scales inbound packets per second on the left and outbound packets per second on the right.
+
 `Vega.Operations` exposes immutable server, player, module, log, and metric projections. The Terminal UI is only a consumer; administrative actions still use the normal command and authorization boundaries.
 
 `Vega.Sandboxes` supervises isolated `Vega.Server` backend processes for additional worlds. Use `sandbox create/start/stop/restart/reset/destroy`, and use `worldtransfer` through a trusted Dimensions forwarder. Descriptors, limits and TTL live in `config/sandboxes.json`; forwarding is disabled by default in `config/security.json`. Accounts and bans remain server-wide while command and region contexts carry the backend's explicit `WorldId`. See [the sandbox operations guide](../sandboxes.md).

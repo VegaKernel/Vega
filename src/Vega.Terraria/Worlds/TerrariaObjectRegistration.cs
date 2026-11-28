@@ -1,0 +1,190 @@
+using Terraria.DataStructures;
+using Terraria.GameContent.Tile_Entities;
+using Terraria.ID;
+using Vega.Contracts.Scenes;
+using Chest = Terraria.Chest;
+using Item = Terraria.Item;
+using Main = Terraria.Main;
+using Sign = Terraria.Sign;
+
+namespace Vega.Terraria.Worlds;
+
+/// <summary>A detached or currently registered native object. Native slot numbers are selected at replay time.</summary>
+internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, Sign? sign = null, TileEntity? entity = null)
+{
+    internal const int MaxPayloadLength = 64 * 1024;
+    internal int Slot { get; } = slot;
+    internal int EntityId => entity?.ID ?? -1;
+    internal bool HasTransientNpc => entity is TETrainingDummy { npc: >= 0 };
+    internal bool Installed => chest is not null ? ReferenceEquals(Main.chest[Slot], chest) :
+        sign is not null ? ReferenceEquals(Main.sign[Slot], sign) :
+        TileEntity.ByPosition.TryGetValue(entity!.Position, out var current) && ReferenceEquals(entity, current);
+    internal bool IsBusy => chest is not null && Main.player.Any(p => p is {active: true} && p.chest == Slot) ||
+        sign is not null && Main.player.Any(p => p is {active: true} && p.sign == Slot) ||
+        entity is not null && Main.player.Any(p => p is {active: true} && p.tileEntityAnchor.interactEntityID == entity.ID) ||
+        entity is TETrainingDummy { npc: >= 0 } or TELeashedEntityAnchor { leashedEntity.active: true };
+
+    internal static bool IsObject(SceneTile tile) => tile.Flags.HasFlag(SceneTileFlags.Active) && IsObject(tile.TileType);
+
+    internal static bool IsObject(ushort type) => type < TileID.Count && (Main.tileContainer[type] || Main.tileSign[type] ||
+        type is TileID.Containers or TileID.Containers2 or TileID.Dressers or TileID.Signs or TileID.Tombstones or
+            TileID.AnnouncementBox or TileID.ArrowSign or TileID.PaintedArrowSign or TileID.TatteredWoodSign or TileID.TargetDummy or TileID.ItemFrame or
+            TileID.LogicSensor or TileID.DisplayDoll or TileID.WeaponsRack2 or TileID.HatRack or TileID.FoodPlatter or
+            TileID.TeleportationPylon or TileID.DeadCellsDisplayJar or TileID.KiteAnchor or TileID.CritterAnchor);
+
+    internal static TerrariaObjectRegistration? Find(int x, int y)
+    {
+        int chestId = Chest.FindChest(x, y);
+        if (chestId >= 0) return new(chestId, chest: Main.chest[chestId]);
+        if (TileEntity.ByPosition.TryGetValue(new Point16(x, y), out var te)) return new(te.ID, entity: te);
+        int signId = Array.FindIndex(Main.sign, s => s is not null && s.x == x && s.y == y);
+        return signId < 0 ? null : new(signId, sign: Main.sign[signId]);
+    }
+
+    internal string Encode()
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write((byte)1);
+        writer.Write(Main.curRelease);
+        if (chest is not null)
+        {
+            writer.Write((byte)1);
+            writer.Write(chest.name ?? "");
+            writer.Write(chest.maxItems);
+            foreach (var item in chest.item)
+            {
+                bool present = item is {type: > 0, stack: > 0};
+                writer.Write(present ? item!.type : 0);
+                if (!present) continue;
+                writer.Write(item!.stack);
+                writer.Write(item.prefix);
+                writer.Write(item.favorited);
+            }
+        }
+        else if (sign is not null)
+        {
+            writer.Write((byte)2);
+            writer.Write(sign.text ?? "");
+        }
+        else
+        {
+            writer.Write((byte)3);
+            writer.Write(entity!.type);
+            entity.WriteExtraData(writer, false);
+        }
+        if (stream.Length > MaxPayloadLength * 3 / 4) throw new InvalidDataException("World object exceeds journal capacity.");
+        return Convert.ToBase64String(stream.GetBuffer(), 0, (int)stream.Length);
+    }
+
+    internal static TerrariaObjectRegistration Decode(string encoded, SceneBounds bounds, ushort tileType, TerrariaObjectRegistration? previous)
+    {
+        if (encoded.Length > MaxPayloadLength) throw new InvalidDataException("World object exceeds journal capacity.");
+        using var stream = new MemoryStream(Convert.FromBase64String(encoded));
+        using var reader = new BinaryReader(stream);
+        if (reader.ReadByte() != 1 || reader.ReadInt32() != Main.curRelease) throw new InvalidDataException("Object format or Terraria version differs.");
+        TerrariaObjectRegistration result;
+        switch (reader.ReadByte())
+        {
+            case 1 when Main.tileContainer[tileType]:
+                int chestSlot = previous?.HasChest == true ? previous.Slot : Array.FindIndex(Main.chest, c => c is null);
+                string name = reader.ReadString();
+                int capacity = reader.ReadInt32();
+                if (chestSlot < 0 || capacity < Chest.DefaultMaxItems || capacity > Chest.AbsoluteMaxItemsWeCanEverReachInAChestForNow ||
+                    name.Length > Chest.MaxNameLength) throw new InvalidDataException("Invalid chest registration.");
+                var chest = new Chest(chestSlot, bounds.X, bounds.Y, false, capacity) { name = name };
+                for (int i = 0; i < capacity; i++)
+                {
+                    int type = reader.ReadInt32();
+                    var item = chest.item[i] = new Item();
+                    if (type == 0) continue;
+                    if (type < 0 || type >= ItemID.Count) throw new InvalidDataException("Invalid chest item type.");
+                    item.SetDefaults(type);
+                    int stack = reader.ReadInt32();
+                    byte prefix = reader.ReadByte();
+                    if (stack <= 0 || stack > item.maxStack || prefix >= PrefixID.Count || (prefix != 0 && !item.Prefix(prefix)))
+                        throw new InvalidDataException("Invalid chest item.");
+                    item.stack = stack;
+                    item.favorited = reader.ReadBoolean();
+                }
+                result = new(chestSlot, chest: chest);
+                break;
+            case 2 when Main.tileSign[tileType]:
+                int signSlot = previous?.HasSign == true ? previous.Slot : Array.FindIndex(Main.sign, s => s is null);
+                if (signSlot < 0) throw new InvalidDataException("No available sign slot.");
+                result = new(signSlot, sign: new Sign { x = bounds.X, y = bounds.Y, text = reader.ReadString() });
+                break;
+            case 3:
+                byte entityType = reader.ReadByte();
+                var te = TileEntity.manager.GenerateInstance(entityType);
+                bool matches = (tileType, te) switch
+                {
+                    (TileID.TargetDummy, TETrainingDummy) or (TileID.ItemFrame, TEItemFrame) or
+                    (TileID.LogicSensor, TELogicSensor) or (TileID.DisplayDoll, TEDisplayDoll) or
+                    (TileID.WeaponsRack2, TEWeaponsRack) or (TileID.HatRack, TEHatRack) or
+                    (TileID.FoodPlatter, TEFoodPlatter) or (TileID.TeleportationPylon, TETeleportationPylon) or
+                    (TileID.DeadCellsDisplayJar, TEDeadCellsDisplayJar) or (TileID.KiteAnchor, TEKiteAnchor) or
+                    (TileID.CritterAnchor, TECritterAnchor) => true,
+                    _ => false
+                };
+                if (!matches) throw new InvalidDataException("Tile entity type and footprint disagree.");
+                te.type = entityType;
+                te.Position = new(bounds.X, bounds.Y);
+                te.ReadExtraData(reader, Main.curRelease, false);
+                if (te is TETrainingDummy { npc: >= 0 } ||
+                    te is TELeashedEntityAnchorWithItem anchor && (anchor.itemType < 0 || anchor.itemType >= ItemID.Count ||
+                        anchor.itemType != 0 && !anchor.FitsItem(anchor.itemType)))
+                    throw new InvalidDataException("Invalid or transient entity binding.");
+                result = new(-1, entity: te);
+                break;
+            default: throw new InvalidDataException("Registration kind and tile type differ.");
+        }
+        if (stream.Position != stream.Length || result.Encode() != encoded) throw new InvalidDataException("Invalid object data.");
+        return result;
+    }
+
+    private bool HasChest => chest is not null;
+    private bool HasSign => sign is not null;
+    internal void NotifyRemoval(int recipient, SceneBounds bounds, ushort tileType)
+    {
+        if (entity is not null) global::Terraria.NetMessage.SendData(MessageID.TileEntitySharing, recipient, number: entity.ID);
+        else if (chest is not null)
+        {
+            int action = tileType switch { TileID.Dressers => 3, TileID.Containers2 => 5, _ => 1 };
+            global::Terraria.NetMessage.SendData(MessageID.ChestUpdates, recipient, number: action,
+                number2: bounds.X, number3: bounds.Y, number5: Slot);
+        }
+        else if (sign is not null)
+            global::Terraria.NetMessage.SendData(MessageID.TileManipulation, recipient,
+                number: (int)Multiplicity.Packets.TileAction.KillTileNoItem, number2: bounds.X, number3: bounds.Y);
+    }
+
+    internal void Remove()
+    {
+        if (chest is not null) Chest.RemoveChest(Slot);
+        else if (sign is not null) Main.sign[Slot] = null!;
+        else TileEntity.Remove(entity!, false);
+    }
+
+    internal void Install(bool restoreOriginal = false)
+    {
+        if (chest is not null) Chest.Assign(chest);
+        else if (sign is not null) Main.sign[Slot] = sign;
+        else
+        {
+            var te = entity!;
+            if (!te.IsTileValidForEntity(te.Position.X, te.Position.Y)) throw new InvalidDataException("Invalid tile entity anchor.");
+            if (!restoreOriginal)
+            {
+                if (te is TETeleportationPylon pylon && pylon.TryGetPylonType(out var type) &&
+                    TileEntity.ByPosition.Values.OfType<TETeleportationPylon>().Any(p => p.TryGetPylonType(out var other) && other == type))
+                    throw new InvalidDataException("A pylon of this type already exists.");
+                te.ID = TileEntity.AssignNewID();
+            }
+            TileEntity.Add(te);
+            // Logic sensors already contain the observed persistent state and frame. Vanilla OnPlaced
+            // computes a new state from the current surroundings; the next normal update owns that work.
+            if (te is not TELogicSensor) te.OnPlaced();
+        }
+    }
+}

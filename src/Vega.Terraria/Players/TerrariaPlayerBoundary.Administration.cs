@@ -8,6 +8,17 @@ namespace Vega.Terraria.Players;
 
 public sealed partial class TerrariaPlayerBoundary
 {
+    public ValueTask<PlayerOperationResult> RefreshTileAsync(PlayerSnapshot player, int x, int y, CancellationToken cancellationToken = default) =>
+        DispatchAsync("player.refresh-tile", () =>
+        {
+            if (!TryGetSessionPlayer(player, out var live)) return PlayerOperationResult.NotFound();
+            // The native MessageBuffer tile-square receiver discards origins outside this margin.
+            if (!global::Terraria.WorldGen.InWorld(x, y, 3))
+                return PlayerOperationResult.Failed("player.sync_position");
+            global::Terraria.NetMessage.SendTileSquare(live.whoAmI, x, y, 1, 1);
+            return PlayerOperationResult.Applied();
+        }, "player.sync_failed", cancellationToken);
+
     public ValueTask<PlayerOperationResult> ResynchronizeAreaAsync(PlayerSnapshot player, int radius, CancellationToken cancellationToken = default) =>
         DispatchAsync("player.sync", () =>
         {

@@ -310,16 +310,6 @@ public sealed class SandboxSscStore : ISandboxSscStore
                         "sandbox.ssc.revision_conflict",
                         $"Origin SSC revision changed from {lease.OriginRevision} to {revision} while transfer was being prepared.");
                 }
-
-                Entry saved = WriteEntry(state, accountId, originScope, payload, now);
-                lease.OriginRevision = saved.Revision;
-                WorldId? targetScope = lease.TargetMode == SandboxSscMode.Disabled
-                    ? null
-                    : Scope(new WorldId(lease.TargetWorldId), lease.TargetMode);
-                if (targetScope is not null && targetScope.Value == originScope)
-                {
-                    lease.TargetRevision = saved.Revision;
-                }
             }
 
             lease.SourcePayload = payload;
@@ -346,12 +336,20 @@ public sealed class SandboxSscStore : ISandboxSscStore
                 return Reject("sandbox.ssc.lease_mismatch", "SSC transfer lease does not match this target world.");
             }
 
+            WorldId? sourceScope = lease.OriginMode == SandboxSscMode.Disabled ? null
+                : Scope(new WorldId(lease.OriginWorldId), lease.OriginMode);
+            Entry? origin = sourceScope is { } scope ? FindState(state, accountId, scope) : null;
+            // A normal disconnect can persist the exact staged payload before the client arrives.
+            bool alreadySaved = lease.SourcePayload is not null && origin?.Payload == lease.SourcePayload;
+            if (sourceScope.HasValue && !alreadySaved && (origin?.Revision ?? 0) != lease.OriginRevision)
+                return Reject("sandbox.ssc.revision_conflict", "Origin character changed while transfer was in flight.");
+
             if (lease.TargetMode != SandboxSscMode.Disabled)
             {
                 WorldId targetScope = Scope(receivingWorldId, lease.TargetMode);
                 Entry? target = FindState(state, accountId, targetScope);
                 long currentTargetRevision = target?.Revision ?? 0;
-                if (currentTargetRevision != lease.TargetRevision)
+                if (currentTargetRevision != lease.TargetRevision && !(sourceScope == targetScope && alreadySaved))
                 {
                     return Reject(
                         "sandbox.ssc.revision_conflict",
@@ -407,6 +405,8 @@ public sealed class SandboxSscStore : ISandboxSscStore
                 }
             }
 
+            if (sourceScope is { } originWorld && lease.SourcePayload is { } payload && !alreadySaved)
+                WriteEntry(state, accountId, originWorld, payload, now);
             state.Leases.Remove(lease);
             return new SandboxSscTransferPreparation(true, lease.ToContract());
         });

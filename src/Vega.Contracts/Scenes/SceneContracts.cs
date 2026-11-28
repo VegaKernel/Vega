@@ -246,6 +246,8 @@ public sealed record SceneRenderRequest(
 {
     /// <summary>Refresh only the native world sections already loaded by each recipient.</summary>
     public bool RefreshLoadedSections { get; init; }
+    /// <summary>When set, a deferred directed refresh may be delivered only to this session.</summary>
+    public SceneSessionObserver? ExpectedRecipient { get; init; }
 }
 
 public interface ISceneRenderSink

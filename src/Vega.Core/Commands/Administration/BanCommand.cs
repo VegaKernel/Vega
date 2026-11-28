@@ -94,6 +94,8 @@ public sealed class BanCommand(
         }
 
         PlayerSnapshot target = matches[0];
+        if (invocation.ExpectedTargetSession is { } expected && target.SessionId != expected)
+            return Failure("command.player.session_ended", "The selected player session ended.");
         string reason = invocation.Arguments.Count > 1
             ? string.Join(" ", invocation.Arguments.Skip(1))
             : "Misbehaviour.";

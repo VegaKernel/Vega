@@ -17,6 +17,41 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class PlayerPlaytimeServiceTests
 {
     [Test]
+    public async Task BacklogRecoveryResumesAnAlreadyConnectedSessionFromItsOriginalStart()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "vega-time-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var database = await SqliteVegaDatabase.OpenAsync(new(Path.Combine(root, "time.db"), TimeSpan.FromSeconds(5)));
+            var account = (await database.Accounts.CreateAsync("alice", "fixture-password", "default", "fixture")).After!;
+            var connection = new Lifecycle(WorldId.Primary);
+            var clock = new Clock();
+            using var authz = new PlayerSessionAuthorizationService(connection);
+            using var accounts = new PlayerAccountSessionService(database.Accounts, database.Authorization, authz, new LocalizationService("en-US"), connection);
+            using var playtime = new PlayerPlaytimeService(connection, connection, connection, accounts, new FailOnceStore(database.Playtime),
+                WorldId.Primary, new QuietLogger(), clock, false, maximumTrackedTenures: 1);
+            var first = connection.Open();
+            connection.Enter(first);
+            await accounts.EstablishTrustedTransferBindingAsync(first, account.Id.Value.ToString());
+            clock.Advance(3);
+            connection.Close(first);
+            var current = connection.Open();
+            connection.Enter(current);
+            await accounts.EstablishTrustedTransferBindingAsync(current, account.Id.Value.ToString());
+            await Assert.ThrowsAsync<IOException>(async () => await playtime.FlushOnceAsync());
+            clock.Advance(7);
+            await playtime.FlushOnceAsync();
+            Assert.That((await playtime.ReadCurrentAsync(current))?.Current, Is.EqualTo(TimeSpan.FromSeconds(7)));
+            connection.Close(current);
+            await playtime.FlushOnceAsync();
+            var summary = await database.Playtime.ReadAsync(account.Id, WorldId.Primary);
+            Assert.That(summary, Is.EqualTo(new PlayerPlaytimeSummary(account.Id, WorldId.Primary, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10), 2, 2)));
+        }
+        finally { SqliteConnection.ClearAllPools(); Directory.Delete(root, true); }
+    }
+
+    [Test]
     public async Task ExactEnteredAuthenticationTenuresAreMonotonicFinalAndRetryableAcrossWorlds()
     {
         string directory = Path.Combine(Path.GetTempPath(), "vega-playtime-fixture", Guid.NewGuid().ToString("N"));
@@ -45,7 +80,7 @@ public sealed class PlayerPlaytimeServiceTests
                 clock.Advance(5);
                 clock.Utc = clock.Utc.AddDays(-1); // monotonic residence is independent of wall-clock drift
                 Assert.That(store.Writes, Is.Zero, "Native events perform no SQL work.");
-                Assert.ThrowsAsync<IOException>(async () => await playtime.FlushOnceAsync());
+                await Assert.ThrowsAsync<IOException>(async () => await playtime.FlushOnceAsync());
                 await playtime.FlushOnceAsync();
                 Assert.That((await playtime.ReadCurrentAsync(first, default))!.Current, Is.EqualTo(TimeSpan.FromSeconds(10)));
                 var directorySnapshot = new DirectorySnapshot { Player = first };
@@ -116,8 +151,8 @@ public sealed class PlayerPlaytimeServiceTests
             directory.Player = player with { SessionId = PlayerSessionId.New() };
             Assert.That(await scope.Statistics.ReadPlaytimeAsync(player), Is.Null);
             await scope.DisposeAsync();
-            Assert.CatchAsync<OperationCanceledException>(async () => await query);
-            Assert.CatchAsync<OperationCanceledException>(async () => await scope.Statistics.ReadPlaytimeAsync(directory.Player!));
+            await Assert.CatchAsync<OperationCanceledException>(async () => await query);
+            await Assert.CatchAsync<OperationCanceledException>(async () => await scope.Statistics.ReadPlaytimeAsync(directory.Player!));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

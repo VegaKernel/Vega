@@ -15,6 +15,26 @@ internal sealed class RelationalRoleLeaseService(
     private readonly object cacheSync = new();
     private Dictionary<AccountId, RoleLeaseSnapshot>? activeByAccount;
     private long cacheLoadedAt;
+    private long cacheGeneration;
+    private readonly object refreshSync = new();
+
+    internal bool BackgroundPermissionReads { get; set; }
+
+    public bool TryFindActiveForPermission(AccountId accountId, DateTimeOffset now, out RoleLeaseSnapshot? lease)
+    {
+        if (!BackgroundPermissionReads)
+        {
+            lease = FindActive(accountId, now);
+            return true;
+        }
+        lock (cacheSync)
+        {
+            lease = null;
+            if (activeByAccount is null || Environment.TickCount64 - cacheLoadedAt >= 1000) return false;
+            if (activeByAccount.TryGetValue(accountId, out var candidate) && candidate.IsActive(now)) lease = candidate;
+            return true;
+        }
+    }
     public event Action<RoleLeaseChange>? RoleLeaseChanged;
 
     private void Publish(RoleLeaseChange change)
@@ -150,6 +170,7 @@ internal sealed class RelationalRoleLeaseService(
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 lock (cacheSync)
                 {
+                    cacheGeneration++;
                     activeByAccount ??= [];
                     activeByAccount[accountId] = after;
                 }
@@ -230,6 +251,7 @@ internal sealed class RelationalRoleLeaseService(
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 lock (cacheSync)
                 {
+                    cacheGeneration++;
                     if (activeByAccount?.TryGetValue(before.AccountId, out RoleLeaseSnapshot? current) == true &&
                         current.Id == before.Id)
                     {
@@ -254,10 +276,19 @@ internal sealed class RelationalRoleLeaseService(
 
     private void EnsureCache()
     {
-        ensureReady();
         lock (cacheSync)
-        {
             if (activeByAccount is not null && Environment.TickCount64 - cacheLoadedAt < 1000) return;
+        RefreshCache();
+    }
+
+    internal void RefreshCache()
+    {
+        ensureReady();
+        lock (refreshSync)
+        {
+            long generation;
+            lock (cacheSync) generation = cacheGeneration;
+            long observed = Environment.TickCount64;
             using DbConnection connection = open();
             using DbCommand command = connection.CreateCommand();
             command.CommandText =
@@ -271,8 +302,12 @@ internal sealed class RelationalRoleLeaseService(
                 RoleLeaseSnapshot lease = Read(reader);
                 refreshed[lease.AccountId] = lease;
             }
-            activeByAccount = refreshed;
-            cacheLoadedAt = Environment.TickCount64;
+            lock (cacheSync)
+            {
+                if (generation != cacheGeneration) return;
+                activeByAccount = refreshed;
+                cacheLoadedAt = observed;
+            }
         }
     }
 

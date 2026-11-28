@@ -656,7 +656,9 @@ public sealed class TerminalUiLayoutTests
             history.Add(CreateSnapshot(index, started.AddSeconds(index)));
         }
 
+        var repeated = history.Add(CreateSnapshot(24, started.AddSeconds(24)));
         OperationsMetricSample latest = history.Samples[^1];
+        Assert.That(repeated, Is.SameAs(latest));
         Assert.Multiple(() =>
         {
             Assert.That(history.Samples, Has.Count.EqualTo(20));
@@ -664,6 +666,8 @@ public sealed class TerminalUiLayoutTests
             Assert.That(latest.CpuPercent, Is.EqualTo(25).Within(0.001));
             Assert.That(latest.InboundKiBPerSecond, Is.EqualTo(1).Within(0.001));
             Assert.That(latest.OutboundKiBPerSecond, Is.EqualTo(2).Within(0.001));
+            Assert.That(latest.InboundPacketsPerSecond, Is.EqualTo(10));
+            Assert.That(latest.OutboundPacketsPerSecond, Is.EqualTo(20));
         });
     }
 
