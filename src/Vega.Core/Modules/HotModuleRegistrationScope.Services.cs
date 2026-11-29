@@ -53,7 +53,7 @@ internal sealed partial class HotModuleRegistrationScope
     {
         private const int MaximumPayload = 64 * 1024;
 
-        public IReadOnlyList<PluginServiceAddress> Snapshot() => registry.Snapshot();
+        public IReadOnlyList<PluginServiceAddress> Snapshot() => owner.executionGuard.AcceptsCallbacks ? registry.Snapshot() : [];
 
         public void Register<TRequest, TResponse>(string name, int version, JsonTypeInfo<TRequest> requestType,
             JsonTypeInfo<TResponse> responseType, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler)

@@ -20,13 +20,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
     };
 
     private readonly object sync = new();
-    private const int CheckpointsPerWrite = 32;
-    private readonly Queue<Checkpoint> checkpoints = new();
-    private bool checkpointWriting;
-    private sealed record Checkpoint(string Account, WorldId Scope, string Payload, long Revision, DateTimeOffset Now)
-    {
-        internal readonly TaskCompletionSource<SandboxSscWriteResult> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
+    private readonly SandboxSscCheckpointBatch checkpoints = new();
     private readonly string path;
     private readonly string lockPath;
 
@@ -50,6 +44,28 @@ public sealed class SandboxSscStore : ISandboxSscStore
         return WithLockedState(DateTimeOffset.UtcNow, state =>
             FindState(state, accountId, Scope(worldId, mode))?.ToSnapshot(), write: false);
     }
+
+    internal const string MigrationBackupSuffix = ".before-database";
+
+    /// <summary>Offline migration. Preserve the source until the destination has committed the complete store.</summary>
+    public void MigrateToDatabase(Action<long, IReadOnlyList<SandboxSscStateSnapshot>> import, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(import);
+        lock (sync)
+        {
+            using var sharedLock = AcquireFileLock();
+            var source = Load(path, requireExisting: true);
+            ValidateImportState(source, primaryOnly: false);
+            if (source.Leases.Any(lease => lease.ExpiresAt > now))
+                throw new InvalidDataException(GetText("Active SSC transfers exist. Stop all worlds and wait for the leases to expire before migrating."));
+            if (File.Exists(path + MigrationBackupSuffix))
+                throw new IOException(GetText("A previous SSC migration backup already exists."));
+            import(source.Sequence, source.Entries.Select(entry => entry.ToSnapshot()).ToArray());
+            File.Move(path, path + MigrationBackupSuffix);
+        }
+    }
+
+    public static bool HasDatabaseMigrationBackup(string path) => File.Exists(path + MigrationBackupSuffix);
 
     public sealed record PrimaryImportResult(int Imported, int AlreadyPresent, string? SharedBackup);
 
@@ -155,64 +171,23 @@ public sealed class SandboxSscStore : ISandboxSscStore
 
         WorldId scope = Scope(worldId, mode);
         if (skipUnchanged)
-            return CommitCheckpoint(new(accountId, scope, payload, expectedRevision, now));
+            return checkpoints.Submit(new(accountId, scope, payload, expectedRevision, now), CommitCheckpoints);
         return WithLockedState(now, state => ApplySave(state, accountId, scope, payload, expectedRevision, now, false),
             shouldWrite: result => result.IsSuccess);
     }
 
-    private SandboxSscWriteResult CommitCheckpoint(Checkpoint request)
-    {
-        lock (checkpoints)
+    private void CommitCheckpoints(List<SandboxSscCheckpointBatch.Request> batch) =>
+        WithLockedState(batch[0].Now, state =>
         {
-            checkpoints.Enqueue(request);
-            while (!request.Completion.Task.IsCompleted &&
-                   (checkpointWriting || !ReferenceEquals(checkpoints.Peek(), request)))
-                Monitor.Wait(checkpoints);
-            if (request.Completion.Task.IsCompleted)
-                return request.Completion.Task.GetAwaiter().GetResult();
-            checkpointWriting = true;
-            checkpoints.Dequeue();
-        }
-
-        // Requests arriving while the leader waits for another process or reads the
-        // file can share this commit. No follower waits for a later disk transaction.
-        var batch = new List<Checkpoint>(CheckpointsPerWrite) { request };
-        var results = new List<SandboxSscWriteResult>(CheckpointsPerWrite);
-        try
-        {
-            WithLockedState(request.Now, state =>
+            checkpoints.Gather(batch);
+            bool changed = false;
+            foreach (var item in batch)
             {
-                lock (checkpoints)
-                {
-                    while (batch.Count < CheckpointsPerWrite && checkpoints.TryDequeue(out var next))
-                        batch.Add(next);
-                }
-
-                bool changed = false;
-                foreach (var item in batch)
-                {
-                    var result = ApplySave(state, item.Account, item.Scope, item.Payload, item.Revision, item.Now, true);
-                    results.Add(result);
-                    changed |= result.IsSuccess && result.State?.Revision != item.Revision;
-                }
-                return changed;
-            }, shouldWrite: changed => changed);
-            for (int i = 0; i < batch.Count; i++) batch[i].Completion.SetResult(results[i]);
-        }
-        catch (Exception ex)
-        {
-            foreach (var item in batch) item.Completion.SetException(ex);
-        }
-        finally
-        {
-            lock (checkpoints)
-            {
-                checkpointWriting = false;
-                Monitor.PulseAll(checkpoints);
+                item.Result = ApplySave(state, item.Account, item.Scope, item.Payload, item.Revision, item.Now, true);
+                changed |= item.Result.IsSuccess && item.Result.State?.Revision != item.Revision;
             }
-        }
-        return request.Completion.Task.GetAwaiter().GetResult();
-    }
+            return changed;
+        }, shouldWrite: changed => changed);
 
     private static SandboxSscWriteResult ApplySave(State state, string accountId, WorldId scope, string payload,
         long expectedRevision, DateTimeOffset now, bool skipUnchanged)
@@ -332,82 +307,15 @@ public sealed class SandboxSscStore : ISandboxSscStore
                 return Reject("sandbox.ssc.lease_missing", GetText("SSC transfer lease was not found or expired."));
             }
 
-            if (!string.Equals(lease.TargetWorldId, receivingWorldId.Value, StringComparison.OrdinalIgnoreCase))
-            {
-                return Reject("sandbox.ssc.lease_mismatch", GetText("SSC transfer lease does not match this target world."));
-            }
-
-            WorldId? sourceScope = lease.OriginMode == SandboxSscMode.Disabled ? null
-                : Scope(new WorldId(lease.OriginWorldId), lease.OriginMode);
-            Entry? origin = sourceScope is { } scope ? FindState(state, accountId, scope) : null;
-            // A normal disconnect can persist the exact staged payload before the client arrives.
-            bool alreadySaved = lease.SourcePayload is not null && origin?.Payload == lease.SourcePayload;
-            if (sourceScope.HasValue && !alreadySaved && (origin?.Revision ?? 0) != lease.OriginRevision)
-                return Reject("sandbox.ssc.revision_conflict", GetText("Origin character changed while transfer was in flight."));
-
-            if (lease.TargetMode != SandboxSscMode.Disabled)
-            {
-                WorldId targetScope = Scope(receivingWorldId, lease.TargetMode);
-                Entry? target = FindState(state, accountId, targetScope);
-                long currentTargetRevision = target?.Revision ?? 0;
-                if (currentTargetRevision != lease.TargetRevision && !(sourceScope == targetScope && alreadySaved))
-                {
-                    return Reject(
-                        "sandbox.ssc.revision_conflict",
-                        GetText($"Target SSC revision changed from {lease.TargetRevision} to {currentTargetRevision} while transfer was in flight."));
-                }
-
-                switch (lease.TargetMode)
-                {
-                    case SandboxSscMode.Inherit:
-                        if (lease.OriginMode is SandboxSscMode.CopyOnEnter or SandboxSscMode.Isolated)
-                        {
-                            if (target is null)
-                            {
-                                return Reject(
-                                    "sandbox.ssc.primary_baseline_missing",
-                                    GetText("The shared primary character baseline is missing; refusing to leak sandbox state into primary."));
-                            }
-
-                            break;
-                        }
-
-                        if (lease.SourcePayload is null)
-                        {
-                            return Reject("sandbox.ssc.source_state_missing", GetText("Source character state was not staged before transfer."));
-                        }
-
-                        WorldId? originScope = lease.OriginMode == SandboxSscMode.Disabled
-                            ? null
-                            : Scope(new WorldId(lease.OriginWorldId), lease.OriginMode);
-                        if (originScope is null || originScope.Value != targetScope)
-                        {
-                            WriteEntry(state, accountId, targetScope, lease.SourcePayload, now);
-                        }
-                        break;
-                    case SandboxSscMode.CopyOnEnter:
-                        if (lease.SourcePayload is null)
-                        {
-                            return Reject("sandbox.ssc.source_state_missing", GetText("Source character state was not staged before transfer."));
-                        }
-
-                        WriteEntry(state, accountId, targetScope, lease.SourcePayload, now);
-                        break;
-                    case SandboxSscMode.Isolated:
-                        if (target is null && lease.SourcePayload is not null)
-                        {
-                            WriteEntry(state, accountId, targetScope, lease.SourcePayload, now);
-                        }
-                        break;
-                    case SandboxSscMode.Disabled:
-                        break;
-                    default:
-                        return Reject("sandbox.ssc.unsupported", GetText("Target SSC mode is not supported."));
-                }
-            }
-
-            if (sourceScope is { } originWorld && lease.SourcePayload is { } payload && !alreadySaved)
-                WriteEntry(state, accountId, originWorld, payload, now);
+            WorldId originScope = Scope(new WorldId(lease.OriginWorldId), lease.OriginMode);
+            WorldId targetScope = Scope(receivingWorldId, lease.TargetMode);
+            var origin = lease.OriginMode == SandboxSscMode.Disabled ? null : FindState(state, accountId, originScope)?.ToSnapshot();
+            long? targetRevision = lease.TargetMode == SandboxSscMode.Disabled ? null : FindState(state, accountId, targetScope)?.Revision;
+            var plan = SandboxSscTransferPlan.Evaluate(lease.ToContract(), lease.OriginRevision, lease.TargetRevision,
+                lease.SourcePayload, receivingWorldId, origin, targetRevision);
+            if (!plan.Result.Accepted) return plan.Result;
+            if (plan.WriteTarget) WriteEntry(state, accountId, targetScope, lease.SourcePayload!, now);
+            if (plan.WriteOrigin) WriteEntry(state, accountId, originScope, lease.SourcePayload!, now);
             state.Leases.Remove(lease);
             return new SandboxSscTransferPreparation(true, lease.ToContract());
         });
@@ -415,7 +323,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
 
     public int DeleteWorldState(WorldId worldId)
     {
-        if (worldId == WorldId.Primary)
+        if (string.Equals(worldId.Value, WorldId.Primary.Value, StringComparison.OrdinalIgnoreCase))
         {
             return 0;
         }
@@ -470,9 +378,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
             candidate.ExpiresAt > now &&
             string.Equals(candidate.AccountId, accountId, StringComparison.OrdinalIgnoreCase));
 
-    private static WorldId Scope(WorldId worldId, SandboxSscMode mode) => mode == SandboxSscMode.Inherit
-        ? WorldId.Primary
-        : worldId;
+    private static WorldId Scope(WorldId worldId, SandboxSscMode mode) => SandboxSscTransferPlan.Scope(worldId, mode);
 
     private static Entry? FindState(State state, string accountId, WorldId scope) => state.Entries.FirstOrDefault(entry =>
         string.Equals(entry.AccountId, accountId, StringComparison.OrdinalIgnoreCase) &&

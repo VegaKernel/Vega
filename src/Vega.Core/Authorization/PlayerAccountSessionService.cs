@@ -128,8 +128,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             }
         }
 
-        AccountSnapshot? account = accounts.SnapshotAccounts()
-            .FirstOrDefault(candidate => candidate.Id.Value == numericId);
+        AccountSnapshot? account = await accounts.FindByIdAsync(new(numericId), cancellationToken).ConfigureAwait(false);
         if (account is null)
         {
             return PlayerAccountSessionResult.Failure("account.not-found");
@@ -230,27 +229,20 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             return PlayerAccountSessionResult.Failure("account.already-authenticated");
         }
 
-        bool verified;
+        var account = await accounts.FindByNameAsync(accountName, cancellationToken).ConfigureAwait(false);
+        if (account is null) return PlayerAccountSessionResult.Failure("account.invalid-credentials");
         try
         {
-            verified = await accounts.VerifyPasswordAsync(accountName, password, cancellationToken)
-                .ConfigureAwait(false);
+            if (!await accounts.VerifyPasswordAsync(accountName, password, cancellationToken).ConfigureAwait(false))
+                return PlayerAccountSessionResult.Failure("account.invalid-credentials");
         }
         catch (ArgumentException)
-        {
-            verified = false;
-        }
-
-        if (!verified)
         {
             return PlayerAccountSessionResult.Failure("account.invalid-credentials");
         }
 
-        AccountSnapshot? account = await accounts.FindByNameAsync(accountName, cancellationToken)
-            .ConfigureAwait(false);
-        return account is null
-            ? PlayerAccountSessionResult.Failure("account.invalid-credentials")
-            : await EstablishAsync(playerId, account, stamp, cancellationToken).ConfigureAwait(false);
+        // EstablishAsync compares the revision obtained before password verification with the committed login.
+        return await EstablishAsync(playerId, account, stamp, cancellationToken).ConfigureAwait(false);
     }
 
     public PlayerAccountSessionResult Logout(PlayerId playerId, PlayerSessionId? expectedSession = null)
@@ -394,7 +386,8 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             ip,
             uuid,
             cancellationToken).ConfigureAwait(false);
-        AccountSnapshot current = seen.Succeeded && seen.After is not null ? seen.After : account;
+        if (!seen.Succeeded || seen.After is not { } current || current.Id != account.Id)
+            return PlayerAccountSessionResult.Failure(seen.Succeeded ? "account.session-changed" : seen.Code);
         PlayerAccountBinding? establishedBinding = null;
         lock (sync)
         {

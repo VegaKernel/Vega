@@ -31,29 +31,21 @@ internal sealed record VegaPluginRuntimeServices(
         null);
 }
 
+internal interface IPluginWorldContext : IVegaPluginContext, IHotModuleContext
+{
+    bool IsActive { get; }
+    VegaPluginRuntimeServices WorldServices { get; }
+    ValueTask<T> RunWorldOperation<TState, T>(TState state, Func<TState, CancellationToken, ValueTask<T>> operation, CancellationToken caller);
+    ValueTask<T> RunWorldOperation<T>(Func<CancellationToken, ValueTask<T>> operation, CancellationToken caller) =>
+        RunWorldOperation(operation, static (call, token) => call(token), caller);
+}
+
 internal static partial class VegaPluginRuntime
 {
-    private static readonly ConditionalWeakTable<IVegaPluginContext, PluginWorld> Worlds = new();
-    private static VegaPluginRuntimeServices services = VegaPluginRuntimeServices.Empty;
-    private static readonly IPluginPlayerInventory InventoryFacade = new PluginPlayerInventory();
+    internal static IPluginWorld CreateWorld(IPluginWorldContext context) => new PluginWorld(context);
+    internal static IPluginPlayerInventory CreateInventory(IPluginWorldContext context) => new PluginPlayerInventory(context);
 
-    internal static IPluginWorld World(IVegaPluginContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return Worlds.GetValue(context, static value => new PluginWorld(value));
-    }
-
-    internal static IPluginPlayerInventory Inventory => InventoryFacade;
-
-    internal static void Configure(VegaPluginRuntimeServices value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        Volatile.Write(ref services, value);
-    }
-
-    private static VegaPluginRuntimeServices Services => Volatile.Read(ref services);
-
-    private static string Actor(IVegaPluginContext context)
+    private static string Actor(IPluginWorldContext context)
     {
         string directory = context.Configuration.Directory.TrimEnd(
             Path.DirectorySeparatorChar,
@@ -62,56 +54,53 @@ internal static partial class VegaPluginRuntime
         return string.IsNullOrWhiteSpace(name) ? "plugin" : name;
     }
 
-    private sealed class PluginWorld(IVegaPluginContext context) : IPluginWorld
+    private sealed class PluginWorld(IPluginWorldContext context) : IPluginWorld
     {
-        public WorldId Current => Services.WorldId;
+        public WorldId Current { get; } = context.WorldServices.WorldId;
         public IPluginWorldEnvironment Environment { get; } = new PluginEnvironment(context);
         public IPluginWorldTiles Tiles { get; } = new PluginTiles(context);
         public IPluginWorldChests Chests { get; } = new PluginChests(context);
         public IPluginWorldNpcs Npcs { get; } = new PluginNpcs(context);
         public IPluginWorldScenes Scenes { get; } = new PluginScenes(context);
-        public IPluginWorldSchematics Schematics { get; } = new PluginSchematics();
+        public IPluginWorldSchematics Schematics { get; } = new PluginSchematics(context);
         public IPluginFakeProvider FakeProvider { get; } = new PluginFakeProvider(context);
         public IPluginRegions Regions { get; } = new PluginRegions(context);
     }
 
-    private sealed class PluginScenes(IVegaPluginContext context) : IPluginWorldScenes
+    private sealed class PluginScenes(IPluginWorldContext context) : IPluginWorldScenes
     {
         public ISceneLease Create(string name)
         {
+            ObjectDisposedException.ThrowIf(!context.IsActive, context);
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (current.Scenes is null)
             {
                 throw new InvalidOperationException("Scene capability is unavailable in this Vega host.");
             }
 
             ISceneLease lease = current.Scenes.CreateScene(current.WorldId, name, Actor(context));
-            if (context is IHotModuleContext owner)
-            {
-                try { return owner.Track(lease); }
-                catch { lease.Dispose(); throw; }
-            }
-
-            lease.Dispose();
-            throw new InvalidOperationException("Plugin host does not expose a tracked hot-module lifetime.");
+            try { return context.Track(lease); }
+            catch { lease.Dispose(); throw; }
         }
     }
 
-    private sealed class PluginPlayerInventory : IPluginPlayerInventory
+    private sealed class PluginPlayerInventory(IPluginWorldContext context) : IPluginPlayerInventory
     {
         public ValueTask<PlayerInventorySnapshot?> CaptureAsync(
             PlayerId playerId,
             CancellationToken cancellationToken = default) =>
-            Services.Inventory?.CaptureAsync(playerId, cancellationToken) ??
-            ValueTask.FromResult<PlayerInventorySnapshot?>(null);
+            context.WorldServices.Inventory is { } inventory
+                ? context.RunWorldOperation((inventory, playerId), static (s, token) => s.inventory.CaptureAsync(s.playerId, token), cancellationToken)
+                : ValueTask.FromResult<PlayerInventorySnapshot?>(null);
 
         public ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(player);
-            var current = Services;
+            var current = context.WorldServices;
             return player.SessionId is not null && player.WorldId == current.WorldId && current.Inventory is not null
-                ? current.Inventory.CaptureAsync(player, cancellationToken) : ValueTask.FromResult<PlayerInventorySnapshot?>(null);
+                ? context.RunWorldOperation((current.Inventory, player), static (s, token) => s.Inventory.CaptureAsync(s.player, token), cancellationToken)
+                : ValueTask.FromResult<PlayerInventorySnapshot?>(null);
         }
 
         public ValueTask<InventoryMutationResult> ReplaceSlotAsync(
@@ -120,12 +109,12 @@ internal static partial class VegaPluginRuntime
             CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(expected);
-            return Services.Inventory?.ReplaceSlotAsync(
-                expected.PlayerId,
-                expected.Revision,
-                replacement,
-                cancellationToken) ??
-                ValueTask.FromResult(new InventoryMutationResult(
+            var current = context.WorldServices;
+            if (expected.SessionId is null || expected.WorldId != current.WorldId)
+                return ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.RevisionConflict));
+            return current.Inventory is { } inventory
+                ? context.RunWorldOperation(bound => inventory.ReplaceSlotAsync(expected, replacement, bound), cancellationToken)
+                : ValueTask.FromResult(new InventoryMutationResult(
                     InventoryMutationStatus.DispatcherUnavailable,
                     ErrorCode: "inventory.unavailable"));
         }

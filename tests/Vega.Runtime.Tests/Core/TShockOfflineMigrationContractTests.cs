@@ -86,7 +86,7 @@ public sealed class TShockOfflineMigrationContractTests
             var warps = await new WarpStore(Path.Combine(root, "data", "warps")).ReadAsync(world);
             Assert.That(warps, Has.Count.EqualTo(2));
             Assert.That(warps.Single(w => w.Name == "staff").Hidden, Is.True);
-            var character = new SandboxSscStore(Path.Combine(root, "data", "sandboxes", "ssc.json"))
+            var character = database.SandboxCharacters
                 .Read(FixtureAccountId.ToString(), WorldId.Primary, SandboxSscMode.Inherit);
             Assert.That(character, Is.Not.Null);
             var state = JsonSerializer.Deserialize<CharacterState>(character!.Payload, Json)!;

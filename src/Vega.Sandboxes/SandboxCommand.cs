@@ -6,18 +6,14 @@ using Vega.Contracts.Messaging;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
-using Vega.PluginSdk;
 
 namespace Vega.Sandboxes;
 
 public sealed class SandboxCommand(
     ISandboxControlService sandboxes,
     ISandboxRoutingService routing,
-    IOperationsLogger logger) : ICommandHandler, IDisposable
+    IOperationsLogger logger) : ICommandHandler
 {
-    private readonly IDisposable pluginRuntimeRegistration =
-        VegaPluginSandboxRuntime.Register(sandboxes, sandboxes);
-
     public CommandDescriptor Descriptor { get; } = new(
         "sandbox",
         ["worlds"],
@@ -51,8 +47,6 @@ public sealed class SandboxCommand(
             $"actor={invocation.Principal.Name}; action={string.Join(' ', invocation.Arguments)}; outcome={result.Status}; error={result.ErrorCode ?? GetText("none")}");
         return result;
     }
-
-    public void Dispose() => pluginRuntimeRegistration.Dispose();
 
     private CommandExecutionResult List()
     {

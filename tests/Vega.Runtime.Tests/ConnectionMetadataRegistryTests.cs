@@ -438,9 +438,59 @@ public sealed class ConnectionMetadataRegistryTests
         });
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SlowAdmissionDoesNotBlockOtherPlayersOrPublishIntoAReusedSlot(bool disconnectFirst)
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var registry = new TerrariaConnectionMetadataRegistry();
+        var service = new RecordingAdmissionService
+        {
+            AccountForUuid = uuid =>
+            {
+                if (uuid == "slow")
+                {
+                    entered.Set();
+                    if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Slow admission was not released.");
+                }
+                return uuid;
+            }
+        };
+        registry.ConfigureDimensions(true, ["127.0.0.1"]);
+        registry.ConfigureSandboxAdmission(service, new("arena"), required: false);
+        void Forward(int slot) => registry.ObserveInboundDetailed((byte)PacketTypes.Placeholder, EncodeDimensions(0, "203.0.113.9"),
+            slot, TerrariaConnectionState.ProtocolAccepted, "127.0.0.1:40000");
+        ConnectionMetadataObservation Admit(int slot, string uuid) => registry.ObserveInboundDetailed((byte)PacketTypes.ClientUUID,
+            EncodeString(uuid), slot, TerrariaConnectionState.ProtocolAccepted, null);
+        Forward(5);
+        var old = Task.Run(() => Admit(5, "slow"));
+        try
+        {
+            Assert.That(entered.Wait(TimeSpan.FromSeconds(3)), Is.True);
+            await Task.Run(() =>
+            {
+                Assert.That(registry.ValidateWorldAdmission(5).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+                Forward(6);
+                Assert.That(Admit(6, "independent").Decision.Kind, Is.EqualTo(PacketDecisionKind.Allow));
+                Assert.That(registry.Snapshot(6, null, TerrariaConnectionState.ProtocolAccepted).TrustedTransferAccountId, Is.EqualTo("independent"));
+                if (disconnectFirst) registry.Remove(5);
+                else registry.ObserveInbound((byte)PacketTypes.ConnectRequest, [], 5, TerrariaConnectionState.ProtocolAccepted);
+                Forward(5);
+                Assert.That(Admit(5, "replacement").Decision.Kind, Is.EqualTo(PacketDecisionKind.Allow));
+            }).WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        finally { release.Set(); }
+        var completion = await old.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That(completion.Decision.Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(completion.Consumed, Is.True);
+        Assert.That(registry.Snapshot(5, null, TerrariaConnectionState.ProtocolAccepted).TrustedTransferAccountId, Is.EqualTo("replacement"));
+    }
+
     private sealed class RecordingAdmissionService : ISandboxTransferAdmissionService
     {
         public void Withdraw(Guid ticketId) => throw new NotSupportedException();
+        public Func<string, string>? AccountForUuid { get; init; }
         public SandboxTransferAdmissionResult? ConsumeResult { get; init; }
         public int ConsumeCount { get; private set; }
         public WorldId WorldId { get; private set; }
@@ -470,7 +520,7 @@ public sealed class ConnectionMetadataRegistryTests
 
             var ticket = new SandboxTransferTicket(
                 Guid.NewGuid(),
-                "42",
+                AccountForUuid?.Invoke(clientUuid) ?? "42",
                 WorldId.Primary,
                 receivingWorldId,
                 now,

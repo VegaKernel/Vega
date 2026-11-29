@@ -21,8 +21,11 @@ public sealed record SandboxOptions(
     /// <summary>Sandbox listeners are local by default; a separately deployed proxy may opt into another bind address.</summary>
     public string BackendBindAddress { get; init; } = "127.0.0.1";
 
+    /// <summary>Fresh installations use the configured Vega database. Existing configurations retain their JSON store.</summary>
+    public bool UseDatabaseForSsc { get; init; }
+
     public static SandboxOptions Default { get; } = new(
-        true, 7780, 8, 1, 60, 15, 15, 3, 5, 100, 2048, 4096, 30);
+        true, 7780, 8, 1, 60, 15, 15, 3, 5, 100, 2048, 4096, 30) { UseDatabaseForSsc = true };
 }
 
 public static class SandboxOptionsStore

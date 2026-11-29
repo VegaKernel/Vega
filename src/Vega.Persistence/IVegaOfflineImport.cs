@@ -1,3 +1,4 @@
+using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Regions;
 using Vega.Contracts.Players;
@@ -11,6 +12,8 @@ namespace Vega.Persistence;
 /// empty destination sets, while bans preserve existing and revoked identifiers.</summary>
 public interface IVegaOfflineImport
 {
+    void ImportLegacyCharacters(long sequence, IReadOnlyList<SandboxSscStateSnapshot> characters);
+    (int Imported, int AlreadyPresent) ImportPrimaryCharacters(IReadOnlyDictionary<string, string> characters, DateTimeOffset now);
     ValueTask<int> ImportAccountsAsync(IReadOnlyList<LegacyAccountImport> imports, CancellationToken token = default);
     ValueTask<int> ImportBansAsync(IReadOnlyList<GlobalBanCreated> bans, CancellationToken token = default);
     ValueTask<int> ImportPrimaryRegionsAsync(IReadOnlyList<RegionSnapshot> regions, CancellationToken token = default);

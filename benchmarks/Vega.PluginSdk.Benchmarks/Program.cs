@@ -9,6 +9,12 @@ using Vega.Core.Events;
 using Vega.Core.Modules;
 using Vega.PluginSdk;
 
+if (args.Contains("--task-pressure", StringComparer.Ordinal))
+{
+    await PluginTaskPressure.RunAsync();
+    return;
+}
+
 const int iterations = 5_000_000;
 const int warmupIterations = 100_000;
 var directRegistry = new RecordingRegistry();
@@ -45,6 +51,12 @@ ICommandHandler directCommandHandler = directRegistry.Handler!;
 ICommandHandler facadeCommandHandler = facadeRegistry.Handler!;
 var directCommand = MeasureCommand(directCommandHandler);
 var facadeCommand = MeasureCommand(facadeCommandHandler);
+var inventory = plugin.Players.Inventory;
+var capabilityAccess = Measure(() =>
+{
+    if (plugin.World.Current != WorldId.Primary || !ReferenceEquals(inventory, plugin.Players.Inventory))
+        throw new InvalidOperationException("World and inventory must stay bound to the activation.");
+});
 var opened = new PlayerSessionOpened(PlayerSessionId.New(), new PlayerId(1), "player", DateTimeOffset.UtcNow);
 var directHook = MeasureHook(directLifecycle);
 var facadeHook = MeasureHook(facadeLifecycle);
@@ -76,6 +88,7 @@ Console.WriteLine(JsonSerializer.Serialize(new
     Command = new { Direct = directCommand, Facade = facadeCommand },
     PlayerJoinHook = new { Direct = directHook, Facade = facadeHook },
     WorldEvent = new { EmptyProbe = worldEventProbe, GuardedDispatch = worldEventDispatch, GuardedPolicy = worldPolicyDispatch },
+    CapabilityAccess = capabilityAccess,
     DispatchWrapperInserted = true,
     GuardedSuccessPathsVerified = true,
     ManualLifetimeCallsRequired = 0,

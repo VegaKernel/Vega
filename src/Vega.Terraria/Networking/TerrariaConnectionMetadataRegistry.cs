@@ -15,9 +15,8 @@ public sealed class TerrariaConnectionMetadataRegistry
     private readonly Dictionary<int, MutableMetadata> connections = [];
     private bool dimensionsEnabled;
     private HashSet<IPAddress> trustedDimensionsPeers = [];
-    private ISandboxTransferAdmissionService? sandboxAdmission;
-    private WorldId sandboxAdmissionWorldId = WorldId.Primary;
-    private bool sandboxAdmissionRequired;
+    private sealed record AdmissionPolicy(ISandboxTransferAdmissionService? Service, WorldId World, bool Required);
+    private AdmissionPolicy admission = new(null, WorldId.Primary, false);
 
     public void ConfigureDimensions(bool enabled, IEnumerable<string> trustedPeers)
     {
@@ -47,9 +46,7 @@ public sealed class TerrariaConnectionMetadataRegistry
     {
         lock (sync)
         {
-            sandboxAdmission = admission;
-            sandboxAdmissionWorldId = receivingWorldId;
-            sandboxAdmissionRequired = required;
+            this.admission = new(admission, receivingWorldId, required);
         }
     }
 
@@ -89,9 +86,12 @@ public sealed class TerrariaConnectionMetadataRegistry
 
         PacketView packet = PacketView.FromPayload(rawPacketId, payload);
 
+        MutableMetadata metadata;
+        AdmissionPolicy policy;
+        string endpoint, uuid;
         lock (sync)
         {
-            if (!connections.TryGetValue(senderSlot, out MutableMetadata? metadata))
+            if (!connections.TryGetValue(senderSlot, out metadata!))
             {
                 metadata = new MutableMetadata();
                 connections.Add(senderSlot, metadata);
@@ -100,16 +100,38 @@ public sealed class TerrariaConnectionMetadataRegistry
             PacketProcessingDecision decision = packet.PacketType == PacketTypes.ClientUUID
                 ? ObserveUuid(packet, connectionState, metadata)
                 : ObservePlatform(packet, senderSlot, connectionState, metadata);
-            if (decision.Kind == PacketDecisionKind.Allow &&
-                packet.PacketType == PacketTypes.ClientUUID &&
-                sandboxAdmission is not null &&
-                (sandboxAdmissionRequired ||
-                 metadata.ForwardingProvenance == ConnectionForwardingProvenance.TrustedForwarder))
-            {
-                decision = ConsumeSandboxAdmission(metadata, sandboxAdmissionRequired);
-            }
+            policy = admission;
+            if (decision.Kind != PacketDecisionKind.Allow || packet.PacketType != PacketTypes.ClientUUID || policy.Service is null ||
+                !policy.Required && metadata.ForwardingProvenance != ConnectionForwardingProvenance.TrustedForwarder)
+                return new(decision, false);
+            if (string.IsNullOrWhiteSpace(metadata.EffectiveEndpoint) || string.IsNullOrWhiteSpace(metadata.ClientUuid))
+                return new(policy.Required ? Reject("sandbox.transfer.admission_required") : Allow(), false);
 
-            return new ConnectionMetadataObservation(decision, false);
+            endpoint = metadata.EffectiveEndpoint;
+            uuid = metadata.ClientUuid;
+            metadata.AdmissionBlocked = true;
+        }
+
+        // The file rendezvous and SSC transaction can wait for another process. Only this
+        // handshake waits. Remove/ConnectRequest replace the slot's metadata object on reuse.
+        SandboxTransferAdmissionResult result;
+        try { result = policy.Service.Consume(policy.World, endpoint, uuid, DateTimeOffset.UtcNow); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            result = new(false, ErrorCode: "sandbox.ssc.store_unavailable");
+        }
+
+        lock (sync)
+        {
+            if (!connections.TryGetValue(senderSlot, out var current) || !ReferenceEquals(current, metadata))
+                return new(Allow(), true); // Drop the retired packet without attributing a rejection to the new connection.
+            if (!ReferenceEquals(policy, admission))
+                return new(Reject("sandbox.transfer.admission_rejected"), false);
+            if (!result.Accepted && (policy.Required || result.ErrorCode != "sandbox.transfer.admission_required"))
+                return new(Reject(result.ErrorCode ?? "sandbox.transfer.admission_rejected"), false);
+            metadata.TrustedTransferAccountId = result.Ticket?.AccountId;
+            metadata.AdmissionBlocked = false;
+            return new(Allow(), false);
         }
     }
 
@@ -194,7 +216,10 @@ public sealed class TerrariaConnectionMetadataRegistry
                     connections.Add(senderSlot, metadata);
                 }
 
-                metadata.EffectiveEndpoint = effective.ToString();
+                string address = effective.ToString();
+                if (metadata.ClientUuid is not null && metadata.EffectiveEndpoint != address)
+                    return new(Reject("connection_metadata.dimensions_invalid_address"), true);
+                metadata.EffectiveEndpoint = address;
                 metadata.ForwardingProvenance = ConnectionForwardingProvenance.TrustedForwarder;
                 return new ConnectionMetadataObservation(Allow(), true);
             }
@@ -237,8 +262,8 @@ public sealed class TerrariaConnectionMetadataRegistry
     {
         lock (sync)
         {
-            return sandboxAdmissionRequired &&
-                (!connections.TryGetValue(slot, out var metadata) || string.IsNullOrWhiteSpace(metadata.TrustedTransferAccountId))
+            connections.TryGetValue(slot, out var metadata);
+            return metadata?.AdmissionBlocked == true || admission.Required && string.IsNullOrWhiteSpace(metadata?.TrustedTransferAccountId)
                 ? Reject("sandbox.transfer.admission_required") : Allow();
         }
     }
@@ -302,36 +327,6 @@ public sealed class TerrariaConnectionMetadataRegistry
         }
     }
 
-    private PacketProcessingDecision ConsumeSandboxAdmission(MutableMetadata metadata, bool required)
-    {
-        if (sandboxAdmission is null ||
-            string.IsNullOrWhiteSpace(metadata.EffectiveEndpoint) ||
-            string.IsNullOrWhiteSpace(metadata.ClientUuid))
-        {
-            return required
-                ? Reject("sandbox.transfer.admission_required")
-                : Allow();
-        }
-
-        SandboxTransferAdmissionResult result = sandboxAdmission.Consume(
-            sandboxAdmissionWorldId,
-            metadata.EffectiveEndpoint,
-            metadata.ClientUuid,
-            DateTimeOffset.UtcNow);
-        if (!result.Accepted)
-        {
-            if (!required && result.ErrorCode == "sandbox.transfer.admission_required")
-            {
-                return Allow();
-            }
-
-            return Reject(result.ErrorCode ?? "sandbox.transfer.admission_rejected");
-        }
-
-        metadata.TrustedTransferAccountId = result.Ticket?.AccountId;
-        return Allow();
-    }
-
     private static ClientPlatformKind ToPlatform(PlayerPlatform value) => value switch
     {
         PlayerPlatform.None => ClientPlatformKind.Unknown,
@@ -368,6 +363,7 @@ public sealed class TerrariaConnectionMetadataRegistry
         public string? EffectiveEndpoint { get; set; }
         public ConnectionForwardingProvenance ForwardingProvenance { get; set; } = ConnectionForwardingProvenance.Direct;
         public string? TrustedTransferAccountId { get; set; }
+        public bool AdmissionBlocked { get; set; }
     }
 }
 

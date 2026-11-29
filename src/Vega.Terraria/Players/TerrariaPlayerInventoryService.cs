@@ -22,6 +22,15 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
             () => Capture(player),
             cancellationToken);
 
+    public ValueTask<InventoryMutationResult> ReplaceSlotAsync(PlayerInventorySnapshot expected, InventorySlotReplacement replacement,
+        CancellationToken cancellationToken = default)
+    {
+        if (expected.SessionId is null || !players.TryGet(expected.PlayerId, out var current) || current is null ||
+            current.SessionId != expected.SessionId || current.WorldId != expected.WorldId)
+            return ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.RevisionConflict));
+        return ReplaceSlotAsync(current, expected.Revision, replacement, cancellationToken);
+    }
+
     public ValueTask<InventoryMutationResult> ReplaceSlotAsync(
         PlayerId playerId,
         long expectedRevision,

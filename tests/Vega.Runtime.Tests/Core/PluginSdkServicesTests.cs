@@ -24,8 +24,10 @@ public sealed class PluginSdkServicesTests
         var registry = new PluginServiceRegistry();
         await using var consumer = Scope("consumer", registry);
         var address = new PluginServiceAddress("Provider", "balance", 1);
+        IPluginServices previousServices;
         await using (var provider = Scope("provider", registry))
         {
+            previousServices = provider.Services;
             provider.Services.Register("balance", 1, TypeInfo<ProviderRequest>(), TypeInfo<ProviderResponse>(),
                 (request, _) => ValueTask.FromResult(new ProviderResponse(request.Account + 10)));
             Assert.That(consumer.Services.Snapshot(), Has.Count.EqualTo(1));
@@ -42,6 +44,7 @@ public sealed class PluginSdkServicesTests
         Assert.That((await consumer.Services.CallAsync(address, 42, TypeInfo<int>(), TypeInfo<int>())).Status, Is.EqualTo(PluginServiceStatus.Unavailable));
         await using var replacement = Scope("provider", registry);
         replacement.Services.Register("balance", 1, TypeInfo<int>(), TypeInfo<int>(), (value, _) => ValueTask.FromResult(value + 100));
+        Assert.That(previousServices.Snapshot(), Is.Empty);
         Assert.That((await consumer.Services.CallAsync(address, 42, TypeInfo<int>(), TypeInfo<int>())).Value, Is.EqualTo(142));
     }
 

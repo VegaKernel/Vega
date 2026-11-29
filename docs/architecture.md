@@ -164,6 +164,55 @@ The runtime times each stage/module and warns when configured budgets are exceed
 
 `TZ.Multiplicity` remains the typed Terraria wire-protocol dependency where applicable. Protocol parsing and pure validation should remain separable from enforcement and mutable game state.
 
+## RC1 runtime boundaries
+
+The game-thread dispatcher keeps ordinary posts and cooperative steps in their original FIFO. An independent host control lane reserves up to 32 additional entries (one per 16 normal entries, minimum one). Ban enforcement rechecks the target session and any account binding when its control action executes. With both lanes backlogged the scheduler serves one control action for every three ordinary steps, including across ticks. Both lanes share the existing step and time budget. A running callback must return cooperatively. The scheduler endpoint exposes pending work, capacity and the age of the oldest queued entry in each lane. [Dispatcher](../src/Vega.Terraria/Threading/TerrariaRuntimeGameThreadDispatcher.cs)
+
+The server injects world, inventory and sandbox capabilities into each plugin activation. Retirement closes admission, cancels the activation and drains accepted work before releasing registrations. A facade retained across hot reload still refers to its original activation. The host shares one task budget among all activations in its process. Plugins can use `TryRunIo` and `TryRunCpu` to respond to backpressure. A worker holds its admission slot through game-thread application. Retirement detaches pending callbacks and their payloads. Timer ticks coalesce while the previous tick is queued. [SDK task contract](../src/Vega.PluginSdk/PluginContext.cs) · [Task implementation](../src/Vega.Core/Modules/HotModuleRegistrationScope.Tasks.cs)
+
+| Resource | Per activation | Per server process |
+|---|---:|---:|
+| Admitted I/O operations | 8 | 64 |
+| Admitted CPU operations | 4 | 32 |
+| Queued plugin callbacks | 32 | 256 |
+| Repeating timers | 16 | 128 |
+
+A delayed sandbox admission holds only its own handshake while the ticket and SSC transaction complete. The result can enter the native pipeline only if the connection still owns the slot and the admission policy is current.
+
+New sandbox configurations use the selected database for SSC. SQLite, MySQL and PostgreSQL persist character payloads by account and world. The database transaction couples revision checks, lease consumption and changes to both ends of a transfer. Identical checkpoints avoid the shared revision counter. Existing JSON installations retain their backend until an explicit offline migration. [SSC migration and operational details](sandboxes.md)
+
+A permission check uses a single published snapshot of online memberships, group inheritance and temporary roles. The refresh worker reads all three through one database transaction every 450 ms. Privilege checks fail closed once the observed snapshot is one second old. Lease expiry is also checked against the time of the individual decision. The `Vega.Authorization` meter exposes `vega.authorization.snapshot.age` in seconds and `vega.authorization.refresh.failures`. [Authorization refresh](../src/Vega.Persistence/Relational/AuthorizationSnapshotRefresh.cs)
+
+SceneRuntime serializes visible overlay selection and virtual container mutations under the world scene lock. Gesture state and entity visibility already have dedicated owners. Virtual sign sessions own pending reads, edits and client index reservations. Removing a provider releases its active presentation while the old client index stays reserved until a canonical sign read confirms reuse or the player disconnects. [Sign sessions](../src/Vega.Core/Scenes/SceneSignSessions.cs)
+
+### Comparative measurements
+
+Windows Release measurements used the same driver, warmed-up code and alternating baseline/candidate runs. Each comparison below measures its named operation. The SSC comparison uses the same two processes, eight writers per process, 2,048-byte payloads and full readback with each backend.
+
+| Operation | Baseline | RC1 candidate |
+|---|---:|---:|
+| Control action with 4,095 ordinary actions ahead, 64 steps per tick | 64 ticks | 1 tick |
+| Post and drain an empty ordinary callback, median | 38.54 ns | 41.48 ns |
+| I/O accepted from one plugin while 2,048 requests wait on a closed gate | 2,048 | 8, all 8 applied |
+| SDK world and inventory facade access, median | 43.46 ns | 22.37 ns |
+| Native inventory capture of a connected player, median | 2.619 µs | 2.638 µs |
+| SDK call into an empty inventory backend, median | 25.63 ns | 66.73 ns |
+| Permission check for a logged-in account, median | 159.55 ns | 151.65 ns |
+| Same check with a temporary role, median | 164.20 ns | 154.75 ns |
+| Changed SSC checkpoints, 32 players, median of slower process | 24.20 ms (JSON) | 20.33 ms (SQLite) |
+| Changed SSC checkpoints, 255 players, same statistic | 454.61 ms (JSON) | 145.64 ms (SQLite) |
+| Unchanged SSC checkpoints, 255 players, same statistic | 82.86 ms (JSON) | 11.54 ms (SQLite) |
+
+The ordinary dispatcher callback cost 2.94 ns more in the isolated single-producer run, with zero measured managed allocations on either build. A second series using four simultaneous producers ranged from 162–229 ns per callback on the baseline and 166–245 ns on the candidate. That series includes thread synchronization and showed substantial run-to-run variation. Native inventory capture allocated 1,824 bytes per snapshot in both builds. The activation lifetime check adds about 41 ns on the empty backend. Both permission checks allocated zero managed bytes per call in both builds. On the delayed UUID admission regression, the baseline blocked the independent session for the test's three-second deadline. The candidate completed both slot-isolation cases in 29 ms combined.
+
+In the full native world A–B–B–A comparison both builds ran 255 synthetic players on the same world with the production ordered TCP transport. Each run covered 600 verified updates after 300 warmup ticks, 25,500 movements, 5,100 boss hits and 1,275 chat messages. The harness verified payload hashes for all 255 connections on each run. The mean of the two run-level p95 busy times per build was 17.42 → 17.28 ms and p99 was 19.60 → 19.59 ms. Busy ticks over 16.67 ms totaled 112 → 86 out of 1,200 per build. Variation across runs exceeded the difference in percentiles. Sustained 60 TPS on this workload remains an open target. [Mixed-gameplay benchmark](../scripts/Measure-MixedGameplay.ps1)
+
+Reproduce the pressure scenarios with Release builds of the benchmark projects and these arguments.
+
+- Run the plugin task burst with `Vega.PluginSdk.Benchmarks --task-pressure`. [Driver](../benchmarks/Vega.PluginSdk.Benchmarks/PluginTaskPressure.cs)
+- Measure dispatcher backlog with `Vega.PacketPipeline.Benchmarks --dispatcher`. [Driver](../benchmarks/Vega.PacketPipeline.Benchmarks/DispatcherBenchmark.cs)
+- Exercise SSC checkpoints with `Vega.Sandbox.Benchmarks --ssc-checkpoints <json|sqlite> <32|255>`. [Driver](../benchmarks/Vega.Sandbox.Benchmarks/SscCheckpointBenchmark.cs)
+
 ## Architectural history
 
 ADRs before 0016 record the TShockNG migration era. They remain useful history, but ADR 0016 supersedes those assumptions and phases 9–10 completed their physical removal.

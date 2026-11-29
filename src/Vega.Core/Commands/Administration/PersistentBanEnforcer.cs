@@ -154,7 +154,7 @@ public sealed class PersistentBanEnforcer : IDisposable
         if (!dispatcher.IsGameThreadKnown) return PlayerOperationResult.DispatcherUnavailable();
         if (dispatcher.IsGameThread) return ApplyOnGameThread(observed, binding, ban, token);
         var completion = new TaskCompletionSource<PlayerOperationResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!dispatcher.TryPost("ban.enforce", () =>
+        if (!dispatcher.TryPostControl("ban.enforce", () =>
         {
             if (token.IsCancellationRequested) { completion.TrySetCanceled(token); return; }
             try { completion.TrySetResult(ApplyOnGameThread(observed, binding, ban, token)); }

@@ -19,22 +19,13 @@ internal sealed class RelationalRoleLeaseService(
     private long cacheGeneration;
     private readonly object refreshSync = new();
 
-    internal bool BackgroundPermissionReads { get; set; }
+    internal AuthorizationSnapshotRefresh? Refresh;
 
     public bool TryFindActiveForPermission(AccountId accountId, DateTimeOffset now, out RoleLeaseSnapshot? lease)
     {
-        if (!BackgroundPermissionReads)
-        {
-            lease = FindActive(accountId, now);
-            return true;
-        }
-        lock (cacheSync)
-        {
-            lease = null;
-            if (activeByAccount is null || Environment.TickCount64 - cacheLoadedAt >= 1000) return false;
-            if (activeByAccount.TryGetValue(accountId, out var candidate) && candidate.IsActive(now)) lease = candidate;
-            return true;
-        }
+        if (Refresh is { } refresh) return refresh.Current.TryFindLease(accountId, now, out lease);
+        lease = FindActive(accountId, now);
+        return true;
     }
     public event Action<RoleLeaseChange>? RoleLeaseChanged;
 
@@ -102,10 +93,10 @@ internal sealed class RelationalRoleLeaseService(
         await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using DbConnection connection = await openAsync(cancellationToken).ConfigureAwait(false);
-            await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken)
-                .ConfigureAwait(false);
-            try
+            RoleLeaseSnapshot? before;
+            RoleLeaseSnapshot after;
+            await using (DbConnection connection = await openAsync(cancellationToken).ConfigureAwait(false))
+            await using (DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
             {
                 await using var accountLock = CreateCommand(connection, transaction, "UPDATE vega_accounts SET revision = revision WHERE id = @account;");
                 accountLock.AddParameter("@account", accountId.Value);
@@ -125,7 +116,7 @@ internal sealed class RelationalRoleLeaseService(
                     return new RoleLeaseMutationResult(false, "group.not-found");
                 }
 
-                RoleLeaseSnapshot? before = await FindCurrentAsync(
+                before = await FindCurrentAsync(
                     connection, transaction, accountId, cancellationToken).ConfigureAwait(false);
                 var active = before?.IsActive(issuedAt) == true ? before : null;
                 if (expectedAccountRevision.HasValue && (active?.Id != expectedActiveLeaseId || active?.Revision != expectedActiveLeaseRevision))
@@ -140,7 +131,7 @@ internal sealed class RelationalRoleLeaseService(
                     await revoke.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                var after = new RoleLeaseSnapshot(
+                after = new RoleLeaseSnapshot(
                     Guid.NewGuid(),
                     accountId,
                     normalizedGroup,
@@ -169,21 +160,17 @@ internal sealed class RelationalRoleLeaseService(
                     after.Revision,
                     cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                lock (cacheSync)
-                {
-                    cacheGeneration++;
-                    activeByAccount ??= [];
-                    activeByAccount[accountId] = after;
-                }
-
-                Publish(new("role-lease.granted", normalizedActor, before, after));
-                return new RoleLeaseMutationResult(true, "role-lease.granted", before, after);
             }
-            catch
+            lock (cacheSync)
             {
-                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                throw;
+                cacheGeneration++;
+                activeByAccount ??= [];
+                activeByAccount[accountId] = after;
             }
+
+            Refresh?.AfterMutation();
+            Publish(new("role-lease.granted", normalizedActor, before, after));
+            return new RoleLeaseMutationResult(true, "role-lease.granted", before, after);
         }
         finally
         {
@@ -205,12 +192,12 @@ internal sealed class RelationalRoleLeaseService(
         await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using DbConnection connection = await openAsync(cancellationToken).ConfigureAwait(false);
-            await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken)
-                .ConfigureAwait(false);
-            try
+            RoleLeaseSnapshot? before;
+            RoleLeaseSnapshot after;
+            await using (DbConnection connection = await openAsync(cancellationToken).ConfigureAwait(false))
+            await using (DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
             {
-                RoleLeaseSnapshot? before = await FindByIdAsync(
+                before = await FindByIdAsync(
                     connection, transaction, leaseId, cancellationToken).ConfigureAwait(false);
                 if (before is null)
                 {
@@ -239,7 +226,7 @@ internal sealed class RelationalRoleLeaseService(
                     return new RoleLeaseMutationResult(false, "role-lease.revision-conflict", before);
                 }
 
-                RoleLeaseSnapshot after = before with { Revision = before.Revision + 1, Revoked = true };
+                after = before with { Revision = before.Revision + 1, Revoked = true };
                 await WriteAuditAsync(
                     connection,
                     transaction,
@@ -250,24 +237,20 @@ internal sealed class RelationalRoleLeaseService(
                     after.Revision,
                     cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                lock (cacheSync)
-                {
-                    cacheGeneration++;
-                    if (activeByAccount?.TryGetValue(before.AccountId, out RoleLeaseSnapshot? current) == true &&
-                        current.Id == before.Id)
-                    {
-                        activeByAccount.Remove(before.AccountId);
-                    }
-                }
-
-                Publish(new("role-lease.revoked", normalizedActor, before, after));
-                return new RoleLeaseMutationResult(true, "role-lease.revoked", before, after);
             }
-            catch
+            lock (cacheSync)
             {
-                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                throw;
+                cacheGeneration++;
+                if (activeByAccount?.TryGetValue(before.AccountId, out RoleLeaseSnapshot? current) == true &&
+                    current.Id == before.Id)
+                {
+                    activeByAccount.Remove(before.AccountId);
+                }
             }
+
+            Refresh?.AfterMutation();
+            Publish(new("role-lease.revoked", normalizedActor, before, after));
+            return new RoleLeaseMutationResult(true, "role-lease.revoked", before, after);
         }
         finally
         {
@@ -291,18 +274,7 @@ internal sealed class RelationalRoleLeaseService(
             lock (cacheSync) generation = cacheGeneration;
             long observed = Environment.TickCount64;
             using DbConnection connection = open();
-            using DbCommand command = connection.CreateCommand();
-            command.CommandText =
-                "SELECT id, account_id, group_name, issued_by, issued_at_utc, expires_at_utc, revision, revoked " +
-                "FROM vega_role_leases WHERE revoked = @active ORDER BY issued_at_utc, id;";
-            command.AddParameter("@active", false);
-            using DbDataReader reader = command.ExecuteReader();
-            var refreshed = new Dictionary<AccountId, RoleLeaseSnapshot>();
-            while (reader.Read())
-            {
-                RoleLeaseSnapshot lease = Read(reader);
-                refreshed[lease.AccountId] = lease;
-            }
+            var refreshed = ReadActive(connection, null);
             lock (cacheSync)
             {
                 if (generation != cacheGeneration) return;
@@ -310,6 +282,24 @@ internal sealed class RelationalRoleLeaseService(
                 cacheLoadedAt = observed;
             }
         }
+    }
+
+    internal static Dictionary<AccountId, RoleLeaseSnapshot> ReadActive(DbConnection connection, DbTransaction? transaction)
+    {
+        using DbCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText =
+            "SELECT id, account_id, group_name, issued_by, issued_at_utc, expires_at_utc, revision, revoked " +
+            "FROM vega_role_leases WHERE revoked = @active ORDER BY issued_at_utc, id;";
+        command.AddParameter("@active", false);
+        using DbDataReader reader = command.ExecuteReader();
+        var refreshed = new Dictionary<AccountId, RoleLeaseSnapshot>();
+        while (reader.Read())
+        {
+            RoleLeaseSnapshot lease = Read(reader);
+            refreshed[lease.AccountId] = lease;
+        }
+        return refreshed;
     }
 
     private static async ValueTask<RoleLeaseSnapshot?> FindCurrentAsync(

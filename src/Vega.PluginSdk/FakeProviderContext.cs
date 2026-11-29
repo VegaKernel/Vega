@@ -142,23 +142,25 @@ public interface IPluginVisibilityLayer : IDisposable
 internal static partial class VegaPluginRuntime
 {
     // One tracked owner per plugin generation, not one tracked registration per temporary preview.
-    private sealed partial class PluginFakeProvider(IVegaPluginContext context) : IPluginFakeProvider, IDisposable
+    private sealed partial class PluginFakeProvider(IPluginWorldContext context) : IPluginFakeProvider, IDisposable
     {
+        private bool IsActive => context.IsActive;
+        private VegaPluginRuntimeServices WorldServices => context.WorldServices;
         private readonly object sync = new();
         private readonly HashSet<OwnedLease> active = [];
         private bool tracked;
         private bool disposed;
 
-        public bool IsAvailable { get { lock (sync) return !disposed && Services.Scenes is not null; } }
-        public bool SupportsVirtualChests { get { lock (sync) return !disposed && Services.Scenes?.SupportsVirtualChests == true; } }
-        public bool SupportsVirtualChestTransfers { get { lock (sync) return !disposed && Services.Scenes is IVirtualChestTransferAuthority && Services.Inventory is IVirtualChestInventoryTransfer; } }
-        public bool SupportsManagedVirtualChestGui { get { lock (sync) return !disposed && Services.Scenes is IVirtualChestGuiAuthority && Services.Inventory is IVirtualChestGuiHost; } }
-        public bool SupportsManagedDisplayInteractions { get { lock (sync) return !disposed && Services.Scenes is IManagedDisplayAuthority && Services.Inventory is IManagedDisplayInventoryHost; } }
-        public bool SupportsVirtualSigns { get { lock (sync) return !disposed && Services.Scenes?.SupportsVirtualSigns == true; } }
-        public bool SupportsVirtualSignEdits { get { lock (sync) return !disposed && Services.Scenes?.SupportsVirtualSignEdits == true; } }
-        public bool SupportsVirtualSignUi { get { lock (sync) return !disposed && Services.Scenes?.SupportsVirtualSignUi == true; } }
-        public bool SupportsVirtualItemFrames { get { lock (sync) return !disposed && Services.Scenes?.SupportsVirtualItemFrames == true; } }
-        public bool SupportsVirtualDisplays { get { lock (sync) return !disposed && Services.Scenes?.SupportsVirtualDisplays == true; } }
+        public bool IsAvailable { get { lock (sync) return !disposed && WorldServices.Scenes is not null; } }
+        public bool SupportsVirtualChests { get { lock (sync) return !disposed && WorldServices.Scenes?.SupportsVirtualChests == true; } }
+        public bool SupportsVirtualChestTransfers { get { lock (sync) return !disposed && WorldServices.Scenes is IVirtualChestTransferAuthority && WorldServices.Inventory is IVirtualChestInventoryTransfer; } }
+        public bool SupportsManagedVirtualChestGui { get { lock (sync) return !disposed && WorldServices.Scenes is IVirtualChestGuiAuthority && WorldServices.Inventory is IVirtualChestGuiHost; } }
+        public bool SupportsManagedDisplayInteractions { get { lock (sync) return !disposed && WorldServices.Scenes is IManagedDisplayAuthority && WorldServices.Inventory is IManagedDisplayInventoryHost; } }
+        public bool SupportsVirtualSigns { get { lock (sync) return !disposed && WorldServices.Scenes?.SupportsVirtualSigns == true; } }
+        public bool SupportsVirtualSignEdits { get { lock (sync) return !disposed && WorldServices.Scenes?.SupportsVirtualSignEdits == true; } }
+        public bool SupportsVirtualSignUi { get { lock (sync) return !disposed && WorldServices.Scenes?.SupportsVirtualSignUi == true; } }
+        public bool SupportsVirtualItemFrames { get { lock (sync) return !disposed && WorldServices.Scenes?.SupportsVirtualItemFrames == true; } }
+        public bool SupportsVirtualDisplays { get { lock (sync) return !disposed && WorldServices.Scenes?.SupportsVirtualDisplays == true; } }
 
         public IPluginTileProvider CreateGlobal(string name, SceneBounds bounds, SceneTileArea tiles, int layer = 0) =>
             Create(name, bounds, tiles, SceneObserverScope.Global, layer);
@@ -179,7 +181,7 @@ internal static partial class VegaPluginRuntime
             lock (sync)
             {
                 EnsureTracked();
-                var current = Services;
+                var current = WorldServices;
                 var runtime = current.Scenes ?? throw new InvalidOperationException("FakeProvider tile capability is unavailable in this host.");
                 ISceneLease lease = runtime.CreateScene(current.WorldId, name, Actor(context));
                 try
@@ -203,7 +205,7 @@ internal static partial class VegaPluginRuntime
             lock (sync)
             {
                 EnsureTracked();
-                var current = Services;
+                var current = WorldServices;
                 var runtime = current.Visibility ?? throw new InvalidOperationException("FakeProvider visibility capability is unavailable in this host.");
                 var lease = runtime.CreateSessionLayer(current.WorldId, name, Actor(context), selected);
                 var layer = new VisibilityLayer(this, lease);
@@ -214,12 +216,10 @@ internal static partial class VegaPluginRuntime
 
         private void EnsureTracked()
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
+            ObjectDisposedException.ThrowIf(disposed || !IsActive, this);
             if (tracked) return;
-            if (context is not IHotModuleContext owner)
-                throw new InvalidOperationException("Plugin host does not expose a tracked hot-module lifetime.");
             // Track before creating any scene or layer. A concurrently disposed scope cannot leak one.
-            owner.Track(this);
+            context.Track(this);
             tracked = true;
         }
 
@@ -252,7 +252,7 @@ internal static partial class VegaPluginRuntime
                     return action();
                 }
             }
-            protected void AssertAlive() => ObjectDisposedException.ThrowIf(disposed || Owner.disposed, this);
+            protected void AssertAlive() => ObjectDisposedException.ThrowIf(disposed || Owner.disposed || !Owner.IsActive, this);
             protected void Mutate(Action action) => Read(() => { action(); return true; });
             public void Dispose()
             {
@@ -379,7 +379,7 @@ internal static partial class VegaPluginRuntime
                 if (request.Open.Chest.SceneId != Scene.Id || request.Open.Chest.OverlayId != Id ||
                     request.Open.Chest.Definition?.Id != id || !definition.VirtualChests.Any(chest => chest.Id == id))
                     return new SceneVirtualChestTransferResult(VirtualChestTransferStatus.StaleInteraction);
-                if (Services.Inventory is not IVirtualChestInventoryTransfer transfer)
+                if (Owner.WorldServices.Inventory is not IVirtualChestInventoryTransfer transfer)
                     return new SceneVirtualChestTransferResult(VirtualChestTransferStatus.Unavailable);
                 var result = transfer.TransferVirtualChest(sceneRuntime, request);
                 ApplyCommittedChestResult(id, result);

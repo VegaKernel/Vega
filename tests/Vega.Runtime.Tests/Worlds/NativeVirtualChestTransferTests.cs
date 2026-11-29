@@ -65,9 +65,9 @@ public sealed class NativeVirtualChestTransferTests
             boundary.Opened += opened => scenes.OpenSession(world,opened);
             TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
             Assert.That(boundary.TryGet(new PlayerId(slot),out var snapshot),Is.True);
-            VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world,null,null,null,null,scenes,inventory));
+            var nativeWorld = new VegaPluginRuntimeServices(world,null,null,null,null,scenes,inventory);
             await using var scope = new HotModuleRegistrationScope(
-                new(new NullRegistry(), new QuietLogger()) { Players = new(Directory: boundary) },
+                new(new NullRegistry(), new QuietLogger()) { NativeWorld = nativeWorld, Players = new(Directory: boundary) },
                 new("Plugin.GUIView", Path.GetTempPath()));
             var fake = ((IVegaPluginContext)scope).World.FakeProvider;
             Assert.That(fake.SupportsManagedVirtualChestGui,Is.True);
@@ -155,7 +155,7 @@ public sealed class NativeVirtualChestTransferTests
         }
         finally
         {
-            VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty);
+
             global::Terraria.Main.player[slot]=oldPlayer;
             Array.Copy(oldClients,global::Terraria.Netplay.Clients,oldClients.Length);
             Array.Copy(oldBuffers,global::Terraria.NetMessage.buffer,oldBuffers.Length);
@@ -221,9 +221,9 @@ public sealed class NativeVirtualChestTransferTests
             Assert.That(snapshot!.SessionId, Is.Not.Null);
             // Native server output is counted by an in-process recording socket.
 
-            VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, scenes, inventory));
+            var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, scenes, inventory);
             await using var scope = new HotModuleRegistrationScope(
-                new(new NullRegistry(), new QuietLogger()) { Players = new(Directory: boundary) },
+                new(new NullRegistry(), new QuietLogger()) { NativeWorld = nativeWorld, Players = new(Directory: boundary) },
                 new("Plugin.NativeChest", Path.GetTempPath()));
             var fake = ((IVegaPluginContext)scope).World.FakeProvider;
             Assert.That(fake.SupportsVirtualChestTransfers, Is.True);
@@ -240,6 +240,11 @@ public sealed class NativeVirtualChestTransferTests
 
             var initial = await inventory.CaptureAsync(snapshot);
             Assert.That(initial, Is.Not.Null);
+            var replacement = new InventorySlotReplacement(0, ItemID.Torch, 1);
+            Assert.That((await inventory.ReplaceSlotAsync(initial! with { SessionId = PlayerSessionId.New() }, replacement)).Status,
+                Is.EqualTo(InventoryMutationStatus.RevisionConflict));
+            Assert.That((await inventory.ReplaceSlotAsync(initial! with { WorldId = new("elsewhere") }, replacement)).Status,
+                Is.EqualTo(InventoryMutationStatus.RevisionConflict));
             var first = new SceneVirtualChestTransferRequest(Open(), initial!.Revision, 0, 0, 4, VirtualChestTransferDirection.Withdraw);
             global::Terraria.Main.ServerSideCharacter = false;
             Assert.That(chest.Transfer(first).Status, Is.EqualTo(VirtualChestTransferStatus.AuthorityRequired));
@@ -299,7 +304,7 @@ public sealed class NativeVirtualChestTransferTests
         }
         finally
         {
-            VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty);
+
             global::Terraria.Main.player[slot] = oldPlayer;
             Array.Copy(oldClients, global::Terraria.Netplay.Clients, oldClients.Length);
             global::Terraria.Main.netMode = oldMode;

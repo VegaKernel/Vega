@@ -10,8 +10,9 @@ namespace Vega.PluginSdk;
 
 internal static partial class VegaPluginRuntime
 {
-    private sealed class PluginNpcs(IVegaPluginContext context) : IPluginWorldNpcs, IDisposable
+    private sealed class PluginNpcs(IPluginWorldContext context) : IPluginWorldNpcs, IDisposable
     {
+        private IPluginWorldContext Context => context;
         private readonly object actorSync = new();
         private readonly HashSet<OwnedActor> actors = [];
         private bool tracked;
@@ -20,10 +21,10 @@ internal static partial class VegaPluginRuntime
         public async ValueTask<NpcActorCreationResult> CreateActorAsync(NpcActorDefinition definition, PlayerPosition position,
             CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
-            if (current.NpcActors is null || context is not IHotModuleContext owner)
+            VegaPluginRuntimeServices current = context.WorldServices;
+            if (current.NpcActors is null)
                 return new(NpcOperationStatus.DispatcherUnavailable, ErrorCode: "npc.actors_unavailable");
-            var result = await current.NpcActors.CreateAsync(current.WorldId, definition, position, cancellationToken).ConfigureAwait(false);
+            var result = await context.RunWorldOperation(bound => current.NpcActors.CreateAsync(current.WorldId, definition, position, bound), cancellationToken).ConfigureAwait(false);
             if (result.Actor is { } actor)
             {
                 try
@@ -32,7 +33,7 @@ internal static partial class VegaPluginRuntime
                     {
                         ObjectDisposedException.ThrowIf(disposed, this);
                         // One aggregate registration per plugin, not one retained registration per retired NPC.
-                        if (!tracked) { owner.Track(this); tracked = true; }
+                        if (!tracked) { context.Track(this); tracked = true; }
                         actors.RemoveWhere(static lease => lease.IsRetired);
                         var lease = new OwnedActor(this, actor);
                         actors.Add(lease);
@@ -61,48 +62,47 @@ internal static partial class VegaPluginRuntime
         {
             private INpcActor? inner = actor;
             public NpcActorId Id { get; } = actor.Id;
-            public bool IsRetired => Volatile.Read(ref inner)?.IsRetired != false;
+            private INpcActor? Current => owner.Context.IsActive ? Volatile.Read(ref inner) : null;
+            public bool IsRetired => Current?.IsRetired != false;
+            private ValueTask<T> Run<T>(Func<INpcActor, CancellationToken, ValueTask<T>> action, CancellationToken token, T unavailable) =>
+                Current is { } live ? owner.Context.RunWorldOperation(bound => action(live, bound), token) : ValueTask.FromResult(unavailable);
+
+
             public ValueTask<NpcActorSnapshot?> CaptureAsync(CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.CaptureAsync(cancellationToken) ?? ValueTask.FromResult<NpcActorSnapshot?>(null);
+                Run((live, bound) => live.CaptureAsync(bound), cancellationToken, null);
             public ValueTask<bool> RenameAsync(string name, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.RenameAsync(name, cancellationToken) ?? ValueTask.FromResult(false);
+                Run((live, bound) => live.RenameAsync(name, bound), cancellationToken, false);
             public ValueTask<bool> TeleportAsync(PlayerPosition position, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.TeleportAsync(position, cancellationToken) ?? ValueTask.FromResult(false);
+                Run((live, bound) => live.TeleportAsync(position, bound), cancellationToken, false);
             public ValueTask<bool> SetIntentAsync(NpcActorIntent intent, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.SetIntentAsync(intent, cancellationToken) ?? ValueTask.FromResult(false);
+                Run((live, bound) => live.SetIntentAsync(intent, bound), cancellationToken, false);
             public ValueTask<bool> SetShopAsync(NpcShopCatalog? shop, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.SetShopAsync(shop, cancellationToken) ?? ValueTask.FromResult(false);
+                Run((live, bound) => live.SetShopAsync(shop, bound), cancellationToken, false);
             public ValueTask<NpcShopPresentationStatus> PresentShopAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.PresentShopAsync(player, cancellationToken) ?? ValueTask.FromResult(NpcShopPresentationStatus.ActorGone);
+                Run((live, bound) => live.PresentShopAsync(player, bound), cancellationToken, NpcShopPresentationStatus.ActorGone);
             public ValueTask<NpcShopPurchaseResult> PurchaseAsync(PlayerSnapshot player, string offerId, long expectedShopRevision, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.PurchaseAsync(player, offerId, expectedShopRevision, cancellationToken) ??
-                    ValueTask.FromResult(new NpcShopPurchaseResult(NpcShopPurchaseStatus.ActorGone));
+                Run((live, bound) => live.PurchaseAsync(player, offerId, expectedShopRevision, bound), cancellationToken, new NpcShopPurchaseResult(NpcShopPurchaseStatus.ActorGone));
             public ValueTask<NpcShopPurchaseResult> PurchaseCurrencyAsync(PlayerSnapshot player, string offerId, long expectedShopRevision,
-                Guid operationId, CancellationToken cancellationToken = default) => Volatile.Read(ref inner)?.PurchaseCurrencyAsync(player, offerId,
-                    expectedShopRevision, operationId, cancellationToken) ?? ValueTask.FromResult(new NpcShopPurchaseResult(NpcShopPurchaseStatus.ActorGone));
+                Guid operationId, CancellationToken cancellationToken = default) => Run((live, bound) => live.PurchaseCurrencyAsync(player, offerId,
+                    expectedShopRevision, operationId, bound), cancellationToken, new NpcShopPurchaseResult(NpcShopPurchaseStatus.ActorGone));
             public ValueTask<bool> SetDialogueAsync(NpcDialogueDefinition? dialogue, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.SetDialogueAsync(dialogue, cancellationToken) ?? ValueTask.FromResult(false);
+                Run((live, bound) => live.SetDialogueAsync(dialogue, bound), cancellationToken, false);
             public ValueTask<NpcDialogueResult> BeginDialogueAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.BeginDialogueAsync(player, cancellationToken) ?? ValueTask.FromResult(new NpcDialogueResult(NpcDialogueStatus.ActorGone));
+                Run((live, bound) => live.BeginDialogueAsync(player, bound), cancellationToken, new NpcDialogueResult(NpcDialogueStatus.ActorGone));
             public ValueTask<NpcDialogueResult> ChooseDialogueAsync(PlayerSnapshot player, long expectedViewRevision, string choiceId, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.ChooseDialogueAsync(player, expectedViewRevision, choiceId, cancellationToken) ??
-                    ValueTask.FromResult(new NpcDialogueResult(NpcDialogueStatus.ActorGone));
+                Run((live, bound) => live.ChooseDialogueAsync(player, expectedViewRevision, choiceId, bound), cancellationToken, new NpcDialogueResult(NpcDialogueStatus.ActorGone));
             public ValueTask<bool> SetQuestsAsync(NpcQuestCatalog? quests, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.SetQuestsAsync(quests, cancellationToken) ?? ValueTask.FromResult(false);
+                Run((live, bound) => live.SetQuestsAsync(quests, bound), cancellationToken, false);
             public ValueTask<IReadOnlyList<NpcQuestView>> GetQuestsAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.GetQuestsAsync(player, cancellationToken) ?? ValueTask.FromResult<IReadOnlyList<NpcQuestView>>([]);
+                Run((live, bound) => live.GetQuestsAsync(player, bound), cancellationToken, []);
             public ValueTask<NpcQuestResult> AcceptQuestAsync(PlayerSnapshot player, string questId, long expectedCatalogRevision, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.AcceptQuestAsync(player, questId, expectedCatalogRevision, cancellationToken) ??
-                    ValueTask.FromResult(new NpcQuestResult(NpcQuestStatus.ActorGone));
+                Run((live, bound) => live.AcceptQuestAsync(player, questId, expectedCatalogRevision, bound), cancellationToken, new NpcQuestResult(NpcQuestStatus.ActorGone));
             public ValueTask<NpcQuestResult> TurnInQuestAsync(PlayerSnapshot player, string questId, long expectedCatalogRevision, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.TurnInQuestAsync(player, questId, expectedCatalogRevision, cancellationToken) ??
-                    ValueTask.FromResult(new NpcQuestResult(NpcQuestStatus.ActorGone));
+                Run((live, bound) => live.TurnInQuestAsync(player, questId, expectedCatalogRevision, bound), cancellationToken, new NpcQuestResult(NpcQuestStatus.ActorGone));
             public ValueTask<NpcEconomyBalanceResult> GetCurrencyBalanceAsync(PlayerSnapshot player, string currencyId, CancellationToken cancellationToken = default) =>
-                Volatile.Read(ref inner)?.GetCurrencyBalanceAsync(player, currencyId, cancellationToken) ??
-                    ValueTask.FromResult(new NpcEconomyBalanceResult(NpcEconomyStatus.Unavailable));
+                Run((live, bound) => live.GetCurrencyBalanceAsync(player, currencyId, bound), cancellationToken, new NpcEconomyBalanceResult(NpcEconomyStatus.Unavailable));
             public ValueTask<NpcEconomyBalanceResult> CreditCurrencyAsync(PlayerSnapshot player, NpcEconomyPrice amount, Guid operationId,
-                CancellationToken cancellationToken = default) => Volatile.Read(ref inner)?.CreditCurrencyAsync(player, amount, operationId, cancellationToken) ??
-                    ValueTask.FromResult(new NpcEconomyBalanceResult(NpcEconomyStatus.Unavailable));
+                CancellationToken cancellationToken = default) => Run((live, bound) => live.CreditCurrencyAsync(player, amount, operationId, bound), cancellationToken, new NpcEconomyBalanceResult(NpcEconomyStatus.Unavailable));
             public void Dispose()
             {
                 INpcActor? current = Interlocked.Exchange(ref inner, null);
@@ -114,8 +114,9 @@ internal static partial class VegaPluginRuntime
 
         public ValueTask<IReadOnlyList<NpcSnapshot>> SnapshotAsync(CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
-            return current.Npcs?.SnapshotAsync(current.WorldId, cancellationToken) ??
+            VegaPluginRuntimeServices current = context.WorldServices;
+            return current.Npcs is { } npcs
+                ? context.RunWorldOperation(bound => npcs.SnapshotAsync(current.WorldId, bound), cancellationToken) :
                 ValueTask.FromResult<IReadOnlyList<NpcSnapshot>>([]);
         }
 
@@ -123,13 +124,14 @@ internal static partial class VegaPluginRuntime
             NpcHandle handle,
             CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (handle.WorldId != current.WorldId)
             {
                 return ValueTask.FromResult<NpcSnapshot?>(null);
             }
 
-            return current.Npcs?.CaptureAsync(handle, cancellationToken) ??
+            return current.Npcs is { } npcs
+                ? context.RunWorldOperation(bound => npcs.CaptureAsync(handle, bound), cancellationToken) :
                 ValueTask.FromResult<NpcSnapshot?>(null);
         }
 
@@ -139,10 +141,11 @@ internal static partial class VegaPluginRuntime
             int? targetPlayerSlot = null,
             CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
-            return current.Npcs?.SpawnAsync(
+            VegaPluginRuntimeServices current = context.WorldServices;
+            return current.Npcs is { } npcs
+                ? context.RunWorldOperation(bound => npcs.SpawnAsync(
                 new NpcSpawnRequest(current.WorldId, type, position, Actor(context), targetPlayerSlot),
-                cancellationToken) ?? Unavailable();
+                bound), cancellationToken) : Unavailable();
         }
 
         public ValueTask<NpcOperationResult> TeleportAsync(
@@ -150,7 +153,7 @@ internal static partial class VegaPluginRuntime
             PlayerPosition position,
             CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (expected.WorldId != current.WorldId)
             {
                 return ValueTask.FromResult(new NpcOperationResult(
@@ -158,16 +161,17 @@ internal static partial class VegaPluginRuntime
                     ErrorCode: "npc.wrong_world"));
             }
 
-            return current.Npcs?.TeleportAsync(
+            return current.Npcs is { } npcs
+                ? context.RunWorldOperation(bound => npcs.TeleportAsync(
                 new NpcTeleportRequest(expected, position, Actor(context)),
-                cancellationToken) ?? Unavailable();
+                bound), cancellationToken) : Unavailable();
         }
 
         public ValueTask<NpcOperationResult> DespawnAsync(
             NpcHandle expected,
             CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (expected.WorldId != current.WorldId)
             {
                 return ValueTask.FromResult(new NpcOperationResult(
@@ -175,9 +179,10 @@ internal static partial class VegaPluginRuntime
                     ErrorCode: "npc.wrong_world"));
             }
 
-            return current.Npcs?.DespawnAsync(
+            return current.Npcs is { } npcs
+                ? context.RunWorldOperation(bound => npcs.DespawnAsync(
                 new NpcDespawnRequest(expected, Actor(context)),
-                cancellationToken) ?? Unavailable();
+                bound), cancellationToken) : Unavailable();
         }
 
         private static ValueTask<NpcOperationResult> Unavailable() => ValueTask.FromResult(

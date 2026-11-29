@@ -6,7 +6,7 @@ internal static partial class VegaPluginRuntime
 {
     private sealed partial class PluginFakeProvider
     {
-        public bool SupportsVirtualButtons { get { lock (sync) return !disposed && Services.Scenes is ISceneButtonRuntime; } }
+        public bool SupportsVirtualButtons { get { lock (sync) return !disposed && WorldServices.Scenes is ISceneButtonRuntime; } }
 
         private sealed partial class TileProvider
         {

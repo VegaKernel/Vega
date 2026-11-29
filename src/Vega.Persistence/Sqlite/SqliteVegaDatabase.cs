@@ -9,6 +9,7 @@ using Vega.Contracts.Worlds;
 using Vega.Contracts.Players;
 using Vega.Persistence.Relational;
 using Vega.Contracts.Modules;
+using Vega.Contracts.Sandboxes;
 
 namespace Vega.Persistence.Sqlite;
 
@@ -54,6 +55,9 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
         groups.LeaseGroupRenamed += ((RelationalRoleLeaseService)RoleLeases).OnGroupRenamed;
         Playtime = new RelationalPlaytimeStore(
             async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false), EnsureReady);
+        // Private page caches let concurrent character reads use WAL snapshots while another connection writes.
+        var sscConnections = new SqliteConnectionFactory(options, Microsoft.Data.Sqlite.SqliteCacheMode.Private);
+        SandboxCharacters = new RelationalSandboxSscStore(sscConnections.Open, EnsureReady, sqlite: true);
         Homes = new RelationalHomeStore(async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false), EnsureReady);
         PluginData = new RelationalPluginDocumentStore(
             async cancellationToken => await connections.OpenAsync(cancellationToken).ConfigureAwait(false), EnsureReady);
@@ -72,7 +76,7 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
 
     public int SchemaVersion => Volatile.Read(ref schemaVersion);
 
-    public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this);
+    public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this, connections.Open);
 
     public bool IsReady => SchemaVersion > 0;
 
@@ -88,6 +92,11 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
 
     public IRegionService Regions { get; }
     public IPlayerPlaytimeStore Playtime { get; }
+    public ISandboxSscStore SandboxCharacters { get; }
+    public void ImportLegacyCharacters(long sequence, IReadOnlyList<SandboxSscStateSnapshot> characters) =>
+        ((RelationalSandboxSscStore)SandboxCharacters).ImportLegacy(sequence, characters);
+    public (int Imported, int AlreadyPresent) ImportPrimaryCharacters(IReadOnlyDictionary<string, string> characters, DateTimeOffset now) =>
+        ((RelationalSandboxSscStore)SandboxCharacters).ImportPrimary(characters, now);
     public IPlayerHomeStore Homes { get; }
 
     public ValueTask<int> ImportHomesAsync(WorldId world, Guid worldFile, IReadOnlyList<PlayerHome> homes, CancellationToken token = default) =>
@@ -165,9 +174,7 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
                 .InitializeAsync(connections, cancellationToken)
                 .ConfigureAwait(false);
             Volatile.Write(ref schemaVersion, version);
-            ((RelationalAccountService)Accounts).RefreshOnlineAccounts();
-            ((RelationalGroupService)Authorization).RefreshPermissionGroups();
-            RoleLeases.SnapshotActive(DateTimeOffset.UtcNow);
+            AuthorizationSnapshotRefresh.Initialize(this);
             Mutes.SnapshotActive(DateTimeOffset.UtcNow);
             Regions.SnapshotRegions(WorldId.Primary);
         }

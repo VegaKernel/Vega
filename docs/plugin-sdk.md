@@ -484,6 +484,8 @@ The facade exposes `Snapshot`, `CreateAsync`, `StartAsync`, `StopAsync`, `Restar
 
 Use `Tasks.RunIo` only for genuine database, HTTP or file I/O. The operation runs without Terraria access; the `apply` callback is posted to the authoritative game thread:
 
+The host admits 8 I/O operations per activation and 64 across plugins. Use `Tasks.TryRunIo(name, operation, apply)` when load can exceed those limits. A `false` result lets the caller defer or report the request. `RunIo` throws if admission fails. A queued result holds admission until the game thread handles it. Each activation can queue 32 callbacks and own 16 recurring timers. The server limits are 256 callbacks and 128 timers.
+
 ```csharp
 plugin.Tasks.RunIo(
     "load-motd",

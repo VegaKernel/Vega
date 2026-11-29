@@ -10,7 +10,8 @@ internal sealed partial class HotModuleRegistrationScope
     private sealed class PluginPackets(HotModuleRegistrationScope owner, IInboundPacketRateReader? rates,
         IWorldGameplayEvents? events) : IPluginPackets
     {
-        public InboundPacketRate? Read(ConnectionId connection, byte packetId) => rates?.Read(connection, packetId);
+        public InboundPacketRate? Read(ConnectionId connection, byte packetId) =>
+            owner.executionGuard.AcceptsCallbacks ? rates?.Read(connection, packetId) : null;
 
         public void AllowInbound(Func<InboundPacketRate, bool> allow)
         {

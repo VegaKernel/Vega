@@ -100,10 +100,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
         gestures.ForgetPlayer(world, player);
         pendingVirtualChestOpens.Remove((world, player));
         RemoveManagedChestPlayer(world, player);
-        pendingVirtualSignReads.Remove((world, player));
-        virtualSignEditors.Remove((world, player));
-        pendingVirtualSignEdits.Remove((world, player));
-        virtualSignPresentations.Remove((world, player));
+        signSessions.ForgetPlayer(world, player);
         foreach (var scene in scenes.Values)
         {
             if (scene.WorldId != world) continue;
@@ -316,7 +313,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
             if ((HasVirtualObjects(stored) || HasVirtualObjects(current.Definition)) &&
                 SameVisualProvider(current.Definition, stored)) return true;
             RemoveVirtualChestOpens(sceneId, overlayId);
-            RemoveVirtualSignReads(sceneId, overlayId);
+            signSessions.ForgetOverlay(sceneId, overlayId);
             RecordDirty(scene, current.Definition.Bounds);
             if (current.Definition.Bounds == stored.Bounds)
             {
@@ -372,7 +369,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
                 return false;
             }
             RemoveVirtualChestOpens(sceneId, overlayId);
-            RemoveVirtualSignReads(sceneId, overlayId);
+            signSessions.ForgetOverlay(sceneId, overlayId);
             RemoveButtons(sceneId, overlayId);
             gestures.Remove(sceneId, removed.Definition);
             Volatile.Write(ref lookup, null);
@@ -422,7 +419,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
                 return;
             }
             RemoveVirtualChestOpens(sceneId);
-            RemoveVirtualSignReads(sceneId);
+            signSessions.ForgetOverlay(sceneId);
             RemoveButtons(sceneId);
             gestures.Remove(sceneId);
             Volatile.Write(ref lookup, null);

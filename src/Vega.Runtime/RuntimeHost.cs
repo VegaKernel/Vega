@@ -59,16 +59,17 @@ internal static partial class RuntimeHost
 
         // Every successfully created resource is released in the original reverse construction order.
         var foundation = CreateFoundation(resources, launch, processStartedAt, localization);
-        if (CreateAdmission(resources, launch, foundation) is not { } admission) return 2;
+        if (CreateDatabase(foundation) is not { } database) return 1;
+        if (CreateAdmission(resources, launch, foundation, database) is not { } admission) return 2;
         if (CreateWorld(resources, launch, foundation, admission) is not { } world) return 2;
         if (StartModules(resources, launch, foundation, world, configuredWorldPath) is not { } softRestart) return 1;
-        if (CreateIdentity(resources, foundation, world) is not { } identity) return 1;
+        if (CreateIdentity(resources, foundation, world, database) is not { } identity) return 1;
         if (CreateCharacters(resources, launch, foundation, admission, world, identity) is not { } characters) return 2;
         var packetPolicies = CreatePacketPolicies(resources, foundation, admission, world, identity, characters);
         var playerTransfer = RegisterSandboxCommands(resources, foundation, admission, identity);
         RegisterAdministration(resources, foundation, admission, world, identity);
         if (CreateOperations(resources, launch, foundation, admission, world, identity) is not { } operations) return 2;
-        if (StartPlugins(resources, launch, foundation, world, identity, characters, operations, softRestart) is not { } plugins) return 2;
+        if (StartPlugins(resources, launch, foundation, world, identity, characters, operations, admission, softRestart) is not { } plugins) return 2;
         StartDashboard(resources, launch, foundation, admission, world, identity, operations, plugins, playerTransfer);
         return RunNative(launch, foundation, admission, world, identity, characters, packetPolicies, operations, serverArgs);
     }

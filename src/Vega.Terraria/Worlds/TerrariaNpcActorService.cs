@@ -34,7 +34,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
     private int count;
     private bool attached;
     private bool disposed;
-    private int[]? coinStackLimits;
+    private readonly NpcInventoryExchange inventory = new();
     internal Func<int, int, int, int> SpawnNative { get; init; } = static (x, y, type) =>
         global::Terraria.NPC.NewNPC(new EntitySource_DebugCommand(), x, y, type);
 
@@ -47,7 +47,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         dispatcher.AssertGameThread();
         if (disposed || requestedWorld != ownedWorld) return new(NpcOperationStatus.DispatcherUnavailable);
         if (definition is null || definition.BaseType <= 0 || definition.BaseType >= NPCID.Count ||
-            !ValidName(definition.Name) || !ValidPosition(position) || !ValidShop(definition.Shop) || !ValidQuests(definition.Quests) ||
+            !ValidName(definition.Name) || !ValidPosition(position) || !NpcInventoryExchange.ValidShop(definition.Shop) || !NpcInventoryExchange.ValidQuests(definition.Quests) ||
             definition.PersistentQuestScope is { } questScope && (!NpcAccountScope.IsValidName(questScope) || accounts is null || persistentQuests is null) ||
             definition.EconomyScope is { } economyScope && (!NpcAccountScope.IsValidName(economyScope) || accounts is null || economyProvider is null) ||
             definition.EconomyProvider is { } externalEconomy && (!externalEconomy.IsValid || definition.EconomyScope is null || economyProvider?.SupportsNamedProviders != true) ||
@@ -88,28 +88,8 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         return new(NpcOperationStatus.Applied, actor);
     }
 
-    private static bool ValidShop(NpcShopCatalog? shop) => shop is null ||
-        shop.Offers.All(offer => TryCreateOfferPrototype(offer, out _) &&
-            (offer.ItemPrice is not { } currency || TryCreateItemPrototype(currency.ItemType, currency.Prefix, out _)));
     private static bool UsesEconomy(NpcShopCatalog? shop) => shop?.Offers.Any(offer => offer.EconomyPrice is not null) == true;
 
-    private static bool ValidQuests(NpcQuestCatalog? quests) => quests is null || quests.Quests.All(quest =>
-        TryCreateItemPrototype(quest.Required.ItemType, quest.Required.Prefix, out _) &&
-        TryCreateItemPrototype(quest.Reward.ItemType, quest.Reward.Prefix, out var reward) && quest.Reward.Amount <= reward.maxStack);
-
-    private static bool TryCreateOfferPrototype(NpcShopOffer offer, out global::Terraria.Item prototype)
-        => TryCreateItemPrototype(offer.ItemType, offer.Prefix, out prototype) && offer.Stack > 0 && offer.Stack <= prototype.maxStack;
-
-    private static bool TryCreateItemPrototype(int itemType, byte prefix, out global::Terraria.Item prototype)
-    {
-        prototype = new global::Terraria.Item();
-        if (itemType <= 0 || itemType >= ItemID.Count || prefix >= PrefixID.Count) return false;
-        prototype.SetDefaults(itemType);
-        if (prefix != 0) prototype.Prefix(prefix);
-        // One presentation slot must describe a real native item, not a stack or prefix that the
-        // stock decoder would accept into its UI but could never deliver as specified.
-        return prototype.type == itemType && prototype.prefix == prefix && prototype.maxStack > 0;
-    }
     private static bool ValidName(string name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 200 && !name.Any(char.IsControl);
     private static bool ValidPosition(PlayerPosition position) => float.IsFinite(position.X) && float.IsFinite(position.Y) &&
         position.X >= 0 && position.Y >= 0 && position.X < global::Terraria.Main.rightWorld && position.Y < global::Terraria.Main.bottomWorld;
@@ -261,14 +241,14 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
     private NpcShopPresentationStatus PresentShop(Actor actor, PlayerSnapshot expected)
     {
         if (!IsCurrent(actor)) return NpcShopPresentationStatus.ActorGone;
-        if (actor.Shop is null) return NpcShopPresentationStatus.NoCatalog;
+        if (actor.Shop.Catalog is null) return NpcShopPresentationStatus.NoCatalog;
         if (expected.WorldId != ownedWorld || players?.TryGetSessionPlayer(expected, out var live) != true || live.dead)
             return NpcShopPresentationStatus.InvalidSession;
         if (!IsInteracting(actor, expected, live)) return NpcShopPresentationStatus.NotInteracting;
         if ((uint)expected.Id.Slot >= (uint)global::Terraria.Netplay.Clients.Length ||
             global::Terraria.Netplay.Clients[expected.Id.Slot] is not { IsActive: true, Socket: { } socket } client)
             return NpcShopPresentationStatus.InvalidSession;
-        byte[] data = actor.EncodedShop ??= EncodeShop(actor.Shop, actor.SoldOut);
+        byte[] data = actor.Shop.Presentation!;
         if (!IsCurrent(actor) || !client.IsActive || !ReferenceEquals(client.Socket, socket) ||
             !players.TryGetSessionPlayer(expected, out live) || live.talkNPC != actor.Slot) return NpcShopPresentationStatus.InvalidSession;
         try
@@ -358,19 +338,18 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
 
     private NpcShopPurchaseResult Purchase(Actor actor, PlayerSnapshot expected, string offerId, long revision)
     {
-        NpcShopPurchaseResult Failure(NpcShopPurchaseStatus status) => new(status, actor.ShopRevision);
+        NpcShopPurchaseResult Failure(NpcShopPurchaseStatus status) => new(status, actor.Shop.Revision);
         if (!IsCurrent(actor)) return Failure(NpcShopPurchaseStatus.ActorGone);
-        if (actor.Shop is not { } catalog || actor.ShopRevision != revision) return Failure(NpcShopPurchaseStatus.CatalogChanged);
+        if (actor.Shop.Catalog is null || actor.Shop.Revision != revision) return Failure(NpcShopPurchaseStatus.CatalogChanged);
         if (players is null || !players.TryGetSessionPlayer(expected, out var live) || !IsInteracting(actor, expected, live))
             return Failure(NpcShopPurchaseStatus.NotInteracting);
-        NpcShopOffer offer = catalog.Offers.FirstOrDefault(o => o.Id == offerId);
-        if (offer.Id is null || offer.CoinPrice is null && offer.ItemPrice is null || actor.SoldOut.Contains(offer.Id))
+        if (!actor.Shop.TryGetOffer(offerId, out var offer) || offer.CoinPrice is null && offer.ItemPrice is null)
             return Failure(NpcShopPurchaseStatus.OfferUnavailable);
         var status = Exchange(actor, expected, live, offer,
-            () => actor.ShopRevision == revision && !actor.SoldOut.Contains(offer.Id),
-            () => { if (offer.BuyOnce) { actor.SoldOut.Add(offer.Id); actor.InvalidateShopPresentation(); } });
+            () => actor.Shop.IsAvailable(offer.Id, revision),
+            () => actor.Shop.RecordPurchase(offer));
         if (status != NpcShopPurchaseStatus.Committed) return Failure(status);
-        var committed = new NpcShopPurchaseResult(status, actor.ShopRevision, offer.CoinPrice ?? 0, offer.ItemType, offer.Stack)
+        var committed = new NpcShopPurchaseResult(status, actor.Shop.Revision, offer.CoinPrice ?? 0, offer.ItemType, offer.Stack)
             { ItemPaid = offer.ItemPrice };
         PublishSafe(new NpcActorPurchasedEvent(actor.Id, expected, offer.Id, committed), GetText("Committed shop purchase observer failed."));
         return committed;
@@ -383,82 +362,16 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         // unless the server advertised SSC. Do not debit or consume stock when the client owns it.
         if (!HasInventoryAuthority(expected))
             return NpcShopPurchaseStatus.InventoryAuthorityRequired;
-        if (live.inventory.Length < NpcShopPurchasePlan.Slots) return NpcShopPurchaseStatus.InvalidInventory;
-        var original = new NpcShopPurchasePlan.Slot[NpcShopPurchasePlan.Slots];
-        for (int i = 0; i < original.Length; i++) original[i] = NpcShopPurchasePlan.Snapshot(live.inventory[i]);
-
-        if (!TryCreateOfferPrototype(offer, out var prototype) || offer.ItemPrice is { } itemCost &&
-            !TryCreateItemPrototype(itemCost.ItemType, itemCost.Prefix, out _))
-            return NpcShopPurchaseStatus.InvalidOffer;
-        var status = NpcShopPurchasePlan.Prepare(original, offer, prototype.maxStack,
-            offer.ItemPrice is null ? coinStackLimits ??= NpcShopPurchasePlan.ReadCoinStackLimits() : [], out var planned);
-        if (status != NpcShopPurchaseStatus.Committed || planned is null) return status;
-
-        // Prepare every replacement before committing any native slot. Preserve extra item fields
-        // on an existing stack; newly created stacks use normal Terraria item defaults/prefixes.
-        var replacements = new List<(int Slot, global::Terraria.Item Item)>();
-        for (int i = 0; i < original.Length; i++)
-        {
-            if (original[i] == planned[i]) continue;
-            var target = planned[i];
-            global::Terraria.Item item;
-            if (target.Type == original[i].Type && target.Prefix == original[i].Prefix) item = live.inventory[i].Clone();
-            else
-            {
-                item = new global::Terraria.Item();
-                item.SetDefaults(target.Type);
-                if (target.Prefix != 0) item.Prefix(target.Prefix);
-            }
-            if (item.type != target.Type || item.prefix != target.Prefix || target.Stack > item.maxStack)
-                return NpcShopPurchaseStatus.InvalidOffer;
-            item.stack = target.Stack;
-            replacements.Add((i, item));
-        }
+        var status = inventory.Prepare(live, offer, out var changes);
+        if (status != NpcShopPurchaseStatus.Committed) return status;
         if (!IsCurrent(actor) || !HasInventoryAuthority(expected) || players?.TryGetSessionPlayer(expected, out var current) != true ||
-            !ReferenceEquals(live, current) || !HasConversation(actor, expected, live) || !stillCurrent()) return NpcShopPurchaseStatus.InventoryChanged;
-        for (int i = 0; i < original.Length; i++)
-            if (NpcShopPurchasePlan.Snapshot(live.inventory[i]) != original[i]) return NpcShopPurchaseStatus.InventoryChanged;
-
-        foreach (var (slot, item) in replacements) live.inventory[slot] = item;
-        committed();
-        // Publication is post-commit. A delivery/observer exception must never invite a second debit.
-        foreach (var (slot, item) in replacements)
-        {
-            try
-            {
-                if (global::Terraria.Main.netMode == 2)
-                {
-                    global::Terraria.NetMessage.SendData(MessageID.SyncEquipment, expected.Id.Slot, -1, null, expected.Id.Slot, slot, item.prefix);
-                    global::Terraria.NetMessage.SendData(MessageID.SyncEquipment, -1, expected.Id.Slot, null, expected.Id.Slot, slot, item.prefix);
-                }
-            }
-            catch (Exception ex) { LogSafe(GetText("Committed shop inventory sync failed."), ex); }
-        }
-        return NpcShopPurchaseStatus.Committed;
+            !ReferenceEquals(live, current) || !HasConversation(actor, expected, live) || !stillCurrent())
+            return NpcShopPurchaseStatus.InventoryChanged;
+        return changes.Commit(expected.Id.Slot, committed, LogSafe);
     }
 
     private bool HasInventoryAuthority(PlayerSnapshot expected) => global::Terraria.Main.netMode != 2 ||
         global::Terraria.Main.ServerSideCharacter && (sscReady?.Invoke(expected) ?? true);
-
-    internal static byte[] EncodeShop(NpcShopCatalog catalog, IReadOnlySet<string>? soldOut = null)
-    {
-        using var stream = new MemoryStream(NpcShopCatalog.MaximumOffers * 14);
-        // Native shop override addresses the current local UI. Empty slots clear leftover stock.
-        var packet = new NpcShopItem();
-        for (byte i = 0; i < NpcShopCatalog.MaximumOffers; i++)
-        {
-            NpcShopOffer offer = i < catalog.Offers.Count ? catalog.Offers[i] : default;
-            if (offer.ItemPrice is not null || offer.EconomyPrice is not null || offer.Id is not null && soldOut?.Contains(offer.Id) == true) offer = default;
-            packet.Slot = i;
-            packet.ItemType = offer.ItemType;
-            packet.Stack = offer.Stack;
-            packet.Prefix = offer.Prefix;
-            packet.Value = offer.BaseValue;
-            packet.Flags = offer.BuyOnce ? NpcShopItemFlags.BuyOnce : NpcShopItemFlags.None;
-            packet.ToStream(stream);
-        }
-        return stream.ToArray();
-    }
 
     private void Sync(global::Terraria.NPC npc, int slot, bool name)
     {
@@ -524,22 +437,14 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         public int PatrolIndex;
         public int AiVisits;
         public NpcActorInteractionState Interactions { get; } = new(definition.Dialogue, definition.Quests);
-        public NpcShopCatalog? Shop = definition.Shop;
-        public long ShopRevision = 1;
-        public byte[]? EncodedShop;
-        public void InvalidateShopPresentation()
-        {
-            EncodedShop = null;
-            ShopRevision++;
-        }
+        public NpcActorShop Shop { get; } = new(definition.Shop);
         public Dictionary<PlayerId, PlayerSessionId> Conversations { get; } = new();
-        public HashSet<string> SoldOut { get; } = new(StringComparer.Ordinal);
         public bool RetirementRequested => Volatile.Read(ref retirement) != 0;
         public bool IsRetired => RetirementRequested || Volatile.Read(ref owner.disposed);
         public void MarkRetired() => Interlocked.Exchange(ref retirement, 1);
         public ValueTask<NpcActorSnapshot?> CaptureAsync(CancellationToken cancellationToken = default) => owner.Dispatch<NpcActorSnapshot?>(() =>
-            owner.IsCurrent(this) ? new NpcActorSnapshot(Id, owner.Snapshot(this), Native.GivenName, Intent.Kind, Shop, ShopRevision)
-                { SoldOutOffers = Array.AsReadOnly(SoldOut.ToArray()), Dialogue = Interactions.Dialogue,
+            owner.IsCurrent(this) ? new NpcActorSnapshot(Id, owner.Snapshot(this), Native.GivenName, Intent.Kind, Shop.Catalog, Shop.Revision)
+                { SoldOutOffers = Shop.SnapshotSoldOut(), Dialogue = Interactions.Dialogue,
                     Quests = Interactions.Quests, QuestRevision = Interactions.QuestRevision,
                     PersistentQuestScope = Definition.PersistentQuestScope, EconomyScope = Definition.EconomyScope, EconomyProvider = Definition.EconomyProvider } : null,
             null, cancellationToken);
@@ -576,11 +481,9 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         }, false, cancellationToken);
         public ValueTask<bool> SetShopAsync(NpcShopCatalog? shop, CancellationToken cancellationToken = default) => owner.Dispatch(() =>
         {
-            if (!owner.IsCurrent(this) || !ValidShop(shop) || shop is not null && !Native.townNPC ||
+            if (!owner.IsCurrent(this) || !NpcInventoryExchange.ValidShop(shop) || shop is not null && !Native.townNPC ||
                 Definition.EconomyScope is null && UsesEconomy(shop)) return false;
-            Shop = shop;
-            SoldOut.Clear();
-            InvalidateShopPresentation();
+            Shop.Replace(shop);
             return true;
         }, false, cancellationToken);
         public ValueTask<NpcShopPresentationStatus> PresentShopAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
@@ -607,7 +510,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
                 new NpcDialogueResult(NpcDialogueStatus.Unavailable), cancellationToken);
         public ValueTask<bool> SetQuestsAsync(NpcQuestCatalog? quests, CancellationToken cancellationToken = default) => owner.Dispatch(() =>
         {
-            if (!owner.IsCurrent(this) || !ValidQuests(quests)) return false;
+            if (!owner.IsCurrent(this) || !NpcInventoryExchange.ValidQuests(quests)) return false;
             Interactions.SetQuests(quests);
             return true;
         }, false, cancellationToken);

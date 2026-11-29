@@ -39,8 +39,7 @@ must succeed after schema initialization and before imported rows are written.
 It is stored under `data/migration-backups/<unique-import-directory>/`.
 Install the proper dump tool on PATH and grant sufficient backup rights before
 importing; retain a full external DB backup **before schema initialization**
-as well. Backups contain authentication data. SSC, warps and whitelist remain
-in their normal atomic Vega file stores regardless of relational provider.
+as well. Backups contain authentication data. SSC imports use the same storage configured for the primary and sandbox processes. With `useDatabaseForSsc` enabled, characters are imported in a single database transaction. Existing file-mode installations retain the JSON import and backup. Warps and whitelist use their normal atomic file stores. See [sandbox SSC migration](sandboxes.md) to move an existing Vega JSON store to the database.
 
 To roll back, stop all worlds and restore the appropriate full database and
 file-store backups together with the matching deployment version. Never

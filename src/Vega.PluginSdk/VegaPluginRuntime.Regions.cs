@@ -10,13 +10,13 @@ namespace Vega.PluginSdk;
 
 internal static partial class VegaPluginRuntime
 {
-    private sealed class PluginRegions(IVegaPluginContext context) : IPluginRegions
+    private sealed class PluginRegions(IPluginWorldContext context) : IPluginRegions
     {
-        public bool IsAvailable => Services.Regions is not null;
+        public bool IsAvailable => context.WorldServices.Regions is not null;
 
         public IReadOnlyList<RegionSnapshot> Snapshot()
         {
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             IRegionService regions = current.Regions ?? throw new NotSupportedException("Region snapshots are unavailable in this host.");
             return Array.AsReadOnly(regions.SnapshotRegions(current.WorldId)
                 .Where(region => region.WorldId == current.WorldId).Select(Detach).ToArray());
@@ -24,7 +24,7 @@ internal static partial class VegaPluginRuntime
 
         public RegionSnapshot? FindTop(int tileX, int tileY)
         {
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             IRegionService regions = current.Regions ?? throw new NotSupportedException("Region snapshots are unavailable in this host.");
             RegionSnapshot? region = regions.FindTopRegion(current.WorldId, tileX, tileY);
             return region is not null && region.WorldId == current.WorldId ? Detach(region) : null;
@@ -33,19 +33,19 @@ internal static partial class VegaPluginRuntime
         public async ValueTask<RegionMutationResult> CreateAsync(string name, int x, int y, int width, int height, int priority = 0,
             string? owner = null, CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (current.Regions is null) return Unavailable();
             if (!await ValidBoundsAsync(current, x, y, width, height, cancellationToken).ConfigureAwait(false))
                 return new(false, "region.invalid-bounds");
-            return DetachResult(current.WorldId, await current.Regions.CreateAsync(current.WorldId, name, x, y, width, height, priority,
-                owner, Actor(context), cancellationToken).ConfigureAwait(false));
+            return DetachResult(current.WorldId, await context.RunWorldOperation(bound => current.Regions.CreateAsync(current.WorldId, name, x, y, width, height, priority,
+                owner, Actor(context), bound), cancellationToken).ConfigureAwait(false));
         }
 
         public async ValueTask<RegionMutationResult> UpdateAsync(RegionSnapshot expected, RegionUpdate update, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(expected);
             ArgumentNullException.ThrowIfNull(update);
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (current.Regions is null) return Unavailable();
             if (expected.WorldId != current.WorldId) return WrongWorld();
             if ((update.Flag is null) != (update.FlagValue is null) || (update.ClearOwner && update.Owner is not null))
@@ -60,41 +60,41 @@ internal static partial class VegaPluginRuntime
                 if (!await ValidBoundsAsync(current, update.X ?? actual.X, update.Y ?? actual.Y, update.Width ?? actual.Width,
                         update.Height ?? actual.Height, cancellationToken).ConfigureAwait(false)) return new(false, "region.invalid-bounds");
             }
-            return DetachResult(current.WorldId, await current.Regions.UpdateAsync(expected, update, Actor(context), cancellationToken).ConfigureAwait(false));
+            return DetachResult(current.WorldId, await context.RunWorldOperation(bound => current.Regions.UpdateAsync(expected, update, Actor(context), bound), cancellationToken).ConfigureAwait(false));
         }
 
         public async ValueTask<RegionMutationResult> RenameAsync(RegionSnapshot expected, string newName, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(expected);
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (current.Regions is null) return Unavailable();
             if (expected.WorldId != current.WorldId) return WrongWorld();
-            return DetachResult(current.WorldId, await current.Regions.RenameAsync(expected, newName, Actor(context), cancellationToken).ConfigureAwait(false));
+            return DetachResult(current.WorldId, await context.RunWorldOperation(bound => current.Regions.RenameAsync(expected, newName, Actor(context), bound), cancellationToken).ConfigureAwait(false));
         }
 
         public async ValueTask<RegionMutationResult> SetAccessAsync(RegionSnapshot expected, RegionAccessKind kind, string subject, bool enabled,
             CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(expected);
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (current.Regions is null) return Unavailable();
             if (expected.WorldId != current.WorldId) return WrongWorld();
-            return DetachResult(current.WorldId, await current.Regions.SetAccessAsync(expected, kind, subject, enabled, Actor(context), cancellationToken).ConfigureAwait(false));
+            return DetachResult(current.WorldId, await context.RunWorldOperation(bound => current.Regions.SetAccessAsync(expected, kind, subject, enabled, Actor(context), bound), cancellationToken).ConfigureAwait(false));
         }
 
         public async ValueTask<RegionMutationResult> DeleteAsync(RegionSnapshot expected, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(expected);
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (current.Regions is null) return Unavailable();
             if (expected.WorldId != current.WorldId) return WrongWorld();
-            return DetachResult(current.WorldId, await current.Regions.DeleteAsync(expected, Actor(context), cancellationToken).ConfigureAwait(false));
+            return DetachResult(current.WorldId, await context.RunWorldOperation(bound => current.Regions.DeleteAsync(expected, Actor(context), bound), cancellationToken).ConfigureAwait(false));
         }
 
-        private static async ValueTask<bool> ValidBoundsAsync(VegaPluginRuntimeServices current, int x, int y, int width, int height, CancellationToken token)
+        private async ValueTask<bool> ValidBoundsAsync(VegaPluginRuntimeServices current, int x, int y, int width, int height, CancellationToken token)
         {
             if (x < 0 || y < 0 || width <= 0 || height <= 0) return false;
-            var world = current.Environment is null ? null : await current.Environment.CaptureAsync(current.WorldId, token).ConfigureAwait(false);
+            var world = current.Environment is null ? null : await context.RunWorldOperation(bound => current.Environment.CaptureAsync(current.WorldId, bound), token).ConfigureAwait(false);
             return world is not null && world.WorldId == current.WorldId && (long)x + width <= world.WidthTiles && (long)y + height <= world.HeightTiles;
         }
 

@@ -7,27 +7,52 @@ namespace Vega.Core.Modules;
 
 internal sealed partial class HotModuleRegistrationScope
 {
-    private sealed class PluginTasks(HotModuleRegistrationScope owner, IGameThreadDispatcher? gameThread) : IPluginTasks
+    private sealed class PluginTasks(HotModuleRegistrationScope owner, IGameThreadDispatcher? gameThread, PluginTaskBudget budget) : IPluginTasks
     {
-        // One Vega native world per process. Reserve a core for its authoritative
-        // simulation, bound admitted work globally and per activation.
-        private static readonly SemaphoreSlim CpuLanes = new(Math.Clamp(Environment.ProcessorCount - 1, 1, 4));
-        private const int WorldCpuCapacity = 32;
-        private const int PluginCpuCapacity = 4;
-        private static int worldCpuPending;
-        private int pluginCpuPending;
+        private readonly CancellationToken stopping = owner.lifetime.Token;
+        private readonly PluginTaskLimit io = new(8);
+        private readonly PluginTaskLimit cpu = new(4);
+        private readonly PluginTaskLimit timers = new(16);
+        private readonly PluginTaskLimit posts = new(32);
 
         public bool Post(string name, Action action)
         {
             Validate(name, action);
-            if (!owner.executionGuard.AcceptsCallbacks) return false;
-            return gameThread?.TryPost(name, () =>
+            return TryPost(name, () => owner.executionGuard.TryInvoke($"task:{name}", action));
+        }
+
+        private bool TryPost(string name, Action callback)
+        {
+            if (gameThread is null || !owner.executionGuard.AcceptsCallbacks || !posts.TryReserve(budget.Posts)) return false;
+            var queued = new PostedAction(callback, posts, budget.Posts);
+            try
             {
-                if (!owner.lifetime.IsCancellationRequested)
-                {
-                    owner.executionGuard.TryInvoke($"task:{name}", action);
-                }
-            }) ?? false;
+                queued.CancelOnRetirement(stopping);
+                if (gameThread.TryPost(name, queued.Invoke)) return true;
+            }
+            catch { queued.Cancel(); throw; }
+            queued.Cancel();
+            return false;
+        }
+
+        // A queued dispatcher delegate can outlive unload. Cancellation releases the quota and
+        // detaches the callback so the queue cannot retain the plugin assembly or its result.
+        private sealed class PostedAction(Action action, PluginTaskLimit local, PluginTaskLimit shared)
+        {
+            private Action? pending = action;
+            private CancellationTokenRegistration retirement;
+            internal void CancelOnRetirement(CancellationToken lifetime) =>
+                retirement = lifetime.UnsafeRegister(static value => ((PostedAction)value!).Cancel(), this);
+            internal void Cancel() => Finish(false);
+            internal void Invoke() => Finish(true);
+            private void Finish(bool execute)
+            {
+                var callback = Interlocked.Exchange(ref pending, null);
+                if (callback is null) return;
+                retirement.Unregister();
+                try { if (execute) callback(); }
+                finally { local.Release(shared); }
+            }
         }
 
         public void Every(string name, TimeSpan interval, Action action)
@@ -38,15 +63,22 @@ internal sealed partial class HotModuleRegistrationScope
                 throw new ArgumentOutOfRangeException(nameof(interval), GetText("The interval must be positive."));
             }
 
-            owner.executionGuard.TryInvoke($"schedule:{name}", () => owner.TrackTask(() => RepeatAsync(name, interval, action)));
+            if (!TryStart(name, timers, budget.Timers, () => RepeatAsync(name, interval, action)))
+                throw new InvalidOperationException(GetText("Plugin task capacity is unavailable."));
         }
 
         public void RunIo<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply)
         {
+            if (!TryRunIo(name, operation, apply))
+                throw new InvalidOperationException(GetText("Plugin task capacity is unavailable."));
+        }
+
+        public bool TryRunIo<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply)
+        {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(operation);
             ArgumentNullException.ThrowIfNull(apply);
-            owner.executionGuard.TryInvoke($"schedule:{name}", () => owner.TrackTask(() => Task.Run(() => RunIoCoreAsync(name, operation, apply))));
+            return TryStart(name, io, budget.Io, () => RunIoCoreAsync(name, operation, apply));
         }
 
         public bool TryRunCpu<T>(string name, Func<CancellationToken, T> compute, Action<T> apply)
@@ -54,32 +86,27 @@ internal sealed partial class HotModuleRegistrationScope
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(compute);
             ArgumentNullException.ThrowIfNull(apply);
-            if (gameThread is null || !owner.executionGuard.AcceptsCallbacks) return false;
-            bool accepted = false;
-            owner.executionGuard.TryInvoke($"schedule:{name}", () =>
-            {
-                if (!Reserve(ref pluginCpuPending, PluginCpuCapacity)) return;
-                if (!Reserve(ref worldCpuPending, WorldCpuCapacity)) { Interlocked.Decrement(ref pluginCpuPending); return; }
-                try
-                {
-                    owner.TrackTask(() => Task.Run(() => RunCpuCoreAsync(name, compute, apply)));
-                    accepted = true;
-                }
-                catch
-                {
-                    Interlocked.Decrement(ref worldCpuPending);
-                    Interlocked.Decrement(ref pluginCpuPending);
-                    throw;
-                }
-            });
-            return accepted;
+            return gameThread is not null && TryStart(name, cpu, budget.Cpu, () => RunCpuCoreAsync(name, compute, apply));
         }
 
-        private static bool Reserve(ref int pending, int capacity)
+        private bool TryStart(string name, PluginTaskLimit local, PluginTaskLimit shared, Func<Task> work)
         {
-            if (Interlocked.Increment(ref pending) <= capacity) return true;
-            Interlocked.Decrement(ref pending);
-            return false;
+            if (!owner.executionGuard.AcceptsCallbacks || !local.TryReserve(shared)) return false;
+            bool started = false;
+            try
+            {
+                owner.executionGuard.TryInvoke($"schedule:{name}", () =>
+                {
+                    owner.TrackTask(() => Task.Run(async () =>
+                    {
+                        try { await work().ConfigureAwait(false); }
+                        finally { local.Release(shared); }
+                    }));
+                    started = true;
+                });
+                return started;
+            }
+            finally { if (!started) local.Release(shared); }
         }
 
         private async Task RunCpuCoreAsync<T>(string name, Func<CancellationToken, T> compute, Action<T> apply)
@@ -87,21 +114,16 @@ internal sealed partial class HotModuleRegistrationScope
             CancellationToken token = owner.lifetime.Token;
             try
             {
-                await CpuLanes.WaitAsync(token).ConfigureAwait(false);
+                await budget.CpuLanes.WaitAsync(token).ConfigureAwait(false);
                 T result;
                 try { token.ThrowIfCancellationRequested(); result = compute(token); }
-                finally { CpuLanes.Release(); }
+                finally { budget.CpuLanes.Release(); }
                 token.ThrowIfCancellationRequested();
-                if (!Post(name, () => apply(result)))
+                if (!await ApplyAsync(name, result, apply).ConfigureAwait(false))
                     owner.logger.Log(OperationsLogLevel.Warning, owner.logSource, ServerText($"CPU plugin result '{name}' could not be posted to the game thread."));
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex) { owner.executionGuard.Record($"cpu:{name}", ex); }
-            finally
-            {
-                Interlocked.Decrement(ref worldCpuPending);
-                Interlocked.Decrement(ref pluginCpuPending);
-            }
         }
 
         private async Task RepeatAsync(string name, TimeSpan interval, Action action)
@@ -109,13 +131,16 @@ internal sealed partial class HotModuleRegistrationScope
             try
             {
                 using var timer = new PeriodicTimer(interval);
+                int pending = 0;
+                void Tick()
+                {
+                    try { action(); }
+                    finally { Volatile.Write(ref pending, 0); }
+                }
                 while (await timer.WaitForNextTickAsync(owner.lifetime.Token).ConfigureAwait(false))
                 {
-                    if (!Post(name, action))
-                    {
-                        owner.logger.Log(OperationsLogLevel.Warning, owner.logSource,
-                            ServerText($"Scheduled plugin action '{name}' could not be posted to the game thread."));
-                    }
+                    if (Interlocked.Exchange(ref pending, 1) == 0 && !Post(name, Tick))
+                        Volatile.Write(ref pending, 0);
                 }
             }
             catch (OperationCanceledException) when (owner.lifetime.IsCancellationRequested)
@@ -137,7 +162,7 @@ internal sealed partial class HotModuleRegistrationScope
             {
                 owner.lifetime.Token.ThrowIfCancellationRequested();
                 T result = await operation(owner.lifetime.Token).ConfigureAwait(false);
-                if (!Post(name, () => apply(result)))
+                if (!await ApplyAsync(name, result, apply).ConfigureAwait(false))
                 {
                     owner.logger.Log(OperationsLogLevel.Warning, owner.logSource,
                         ServerText($"Async plugin result '{name}' could not be posted to the game thread."));
@@ -150,6 +175,19 @@ internal sealed partial class HotModuleRegistrationScope
             {
                 owner.executionGuard.Record($"io:{name}", ex);
             }
+        }
+
+        // Keep the worker's admission slot until its result actually runs (or retirement cancels it).
+        private async ValueTask<bool> ApplyAsync<T>(string name, T result, Action<T> apply)
+        {
+            var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (!TryPost(name, () =>
+            {
+                try { owner.executionGuard.TryInvoke($"task:{name}", apply, result); }
+                finally { applied.TrySetResult(); }
+            })) return false;
+            await applied.Task.WaitAsync(stopping).ConfigureAwait(false);
+            return true;
         }
 
         private static void Validate(string name, Action action)

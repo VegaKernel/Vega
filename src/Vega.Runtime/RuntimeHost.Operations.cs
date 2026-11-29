@@ -80,7 +80,7 @@ internal static partial class RuntimeHost
         return new(pluginRest, worldImages, backups);
     }
 
-    private static Plugins? StartPlugins(RuntimeResourceScope resources, Launch launch, Foundation foundation, World world, Identity identity, Characters characters, Operations operations, SoftRestartCoordinator softRestart)
+    private static Plugins? StartPlugins(RuntimeResourceScope resources, Launch launch, Foundation foundation, World world, Identity identity, Characters characters, Operations operations, Admission admission, SoftRestartCoordinator softRestart)
     {
         var runtimeWorldId = foundation.RuntimeWorldId;
         var playerBoundary = foundation.PlayerBoundary;
@@ -120,7 +120,7 @@ internal static partial class RuntimeHost
         }, logger));
         resources.Own(new Vega.Regions.RegionObservations(database.Regions, playerBoundary, worldEvents,
             runtimeWorldId, foundation.GameThreadDispatcher, logger));
-        VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(
+        var nativeWorld = new VegaPluginRuntimeServices(
             runtimeWorldId,
             world.WorldEnvironment,
             world.WorldTiles,
@@ -128,10 +128,13 @@ internal static partial class RuntimeHost
             world.WorldNpcs,
             world.Scenes,
             identity.InventoryService,
-            world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions));
+            world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions);
         var windows = new PluginWindowRegistry(TerrariaInspectionPages.Create(foundation.GameThreadDispatcher));
         var pluginServices = new ServerPluginHostServices(commandDispatcher, logger)
         {
+            NativeWorld = nativeWorld,
+            DebugRegistry = VegaDebugRegistry.Open(logger),
+            SandboxControl = admission.SandboxControl,
             PacketRates = world.PacketRates,
             Localization = foundation.Localization,
             Players = new(playerBoundary, playerBoundary, playerBoundary, playerBoundary, foundation.GameThreadDispatcher),

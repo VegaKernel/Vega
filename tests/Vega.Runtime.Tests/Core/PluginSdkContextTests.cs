@@ -390,7 +390,8 @@ public sealed class PluginSdkContextTests
         public bool Defer { get; set; }
         public int Accepted { get; private set; }
         public List<string> Delivered { get; } = [];
-        private readonly Queue<Action> pending = new();
+        private readonly System.Collections.Concurrent.ConcurrentQueue<Action> pending = new();
+        internal int Count => pending.Count;
         public void Flush() { while (pending.TryDequeue(out Action? deliver)) deliver(); }
         private ValueTask<PlayerOperationResult> Deliver(PlayerSnapshot player, string name, CancellationToken token, bool valid = true)
         {
@@ -561,7 +562,8 @@ public sealed class PluginSdkContextTests
 
     private sealed class QueuedDispatcher : IGameThreadDispatcher
     {
-        private readonly Queue<Action> pending = new();
+        private readonly System.Collections.Concurrent.ConcurrentQueue<Action> pending = new();
+        internal int Count => pending.Count;
         public bool IsGameThreadKnown => true;
         public bool IsGameThread => false;
         public void AssertGameThread() => throw new NotSupportedException();
@@ -874,7 +876,8 @@ public sealed class PluginSdkContextTests
         int applied = 0;
 
         for (int index = 0; index < 2000; index++)
-            scope.Tasks.RunIo("completed", _ => ValueTask.FromResult(1), _ => Interlocked.Increment(ref applied));
+            while (!scope.Tasks.TryRunIo("completed", _ => ValueTask.FromResult(1), _ => Interlocked.Increment(ref applied)))
+                await Task.Yield();
         await WaitUntilAsync(() => Volatile.Read(ref applied) == 2000 && scope.TrackedTaskCount == 0);
 
         scope.Tasks.RunIo("async-completed", _ => new ValueTask<int>(io.Task), _ => Interlocked.Increment(ref applied));
@@ -895,6 +898,58 @@ public sealed class PluginSdkContextTests
     }
 
     [Test]
+    public async Task UndeliveredIoResultsRetainAdmissionUntilTheGameThreadDrains()
+    {
+        var dispatcher = new QueuedDispatcher();
+        var host = new ServerPluginHostServices(new RecordingCommandRegistry(), new RecordingLogger())
+            { Players = new(GameThread: dispatcher) };
+        await using var scope = new HotModuleRegistrationScope(host, new("Backpressure", Path.GetTempPath()));
+        int applied = 0;
+        for (int i = 0; i < 8; i++)
+            Assert.That(scope.Tasks.TryRunIo("result", _ => ValueTask.FromResult(1), v => applied += v), Is.True);
+        await WaitUntilAsync(() => dispatcher.Count == 8);
+        Assert.That(scope.Tasks.TryRunIo("overflow", _ => ValueTask.FromResult(1), _ => { }), Is.False);
+        dispatcher.Drain();
+        await WaitUntilAsync(() => scope.TrackedTaskCount == 0);
+        Assert.That(applied, Is.EqualTo(8));
+        Assert.That(scope.Tasks.TryRunIo("resumed", _ => ValueTask.FromResult(1), _ => { }), Is.True);
+    }
+
+    [Test]
+    public async Task IoAndResultQueuesHaveBothActivationAndHostLimits()
+    {
+        var dispatcher = new QueuedDispatcher();
+        var host = new ServerPluginHostServices(new RecordingCommandRegistry(), new RecordingLogger())
+            { Players = new(GameThread: dispatcher) };
+        var scopes = Enumerable.Range(0, 9).Select(i => new HotModuleRegistrationScope(
+            host, new($"Budget{i}", Path.GetTempPath()))).ToArray();
+        int calls = 0;
+        async ValueTask<int> Wait(CancellationToken token)
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            return 1;
+        }
+        try
+        {
+            foreach (var scope in scopes.Take(8))
+            {
+                for (int i = 0; i < 8; i++) Assert.That(scope.Tasks.TryRunIo("io", Wait, _ => { }), Is.True);
+                Assert.That(scope.Tasks.TryRunIo("io", Wait, _ => { }), Is.False);
+                for (int i = 0; i < 32; i++) Assert.That(scope.Tasks.Post("apply", () => calls++), Is.True);
+                Assert.That(scope.Tasks.Post("apply", () => calls++), Is.False);
+            }
+            Assert.That(scopes[8].Tasks.TryRunIo("io", Wait, _ => { }), Is.False);
+            Assert.That(scopes[8].Tasks.Post("apply", () => calls++), Is.False);
+            await scopes[0].DisposeAsync();
+            Assert.That(scopes[8].Tasks.TryRunIo("io", Wait, _ => { }), Is.True);
+            Assert.That(scopes[8].Tasks.Post("apply", () => calls++), Is.True);
+            dispatcher.Drain();
+            Assert.That(calls, Is.EqualTo(7 * 32 + 1));
+        }
+        finally { foreach (var scope in scopes) await scope.DisposeAsync(); }
+    }
+
+    [Test]
     public async Task CompletedFaultedTaskRemainsVisibleToUnload()
     {
         string dataDirectory = Path.Combine(Path.GetTempPath(), "vega-plugin-task-fault-tests", Guid.NewGuid().ToString("N"));
@@ -906,9 +961,10 @@ public sealed class PluginSdkContextTests
             new("Vega.Test.TaskFault", dataDirectory));
         // Plugin operation exceptions are normally logged inside the task. A logging fault is
         // an example of the remaining task fault that existing unload aggregation must retain.
-        scope.Tasks.RunIo("fault", _ => ValueTask.FromException<int>(new InvalidOperationException("io")), _ => { });
+        for (int i = 0; i < 2; i++)
+            scope.Tasks.RunIo("fault", _ => ValueTask.FromException<int>(new InvalidOperationException("io")), _ => { });
         scope.Tasks.RunIo("completed", _ => ValueTask.FromResult(1), _ => { });
-        await WaitUntilAsync(() => scope.Faults.Count == 1 && scope.TrackedTaskCount == 1);
+        await WaitUntilAsync(() => scope.Faults.Count == 2 && scope.TrackedTaskCount == 1);
         var failure = await Assert.ThrowsAsync<AggregateException>(async () => await scope.DisposeAsync());
         Assert.That(failure!.InnerExceptions, Has.Some.TypeOf<IOException>());
     }

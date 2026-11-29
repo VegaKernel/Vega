@@ -41,44 +41,40 @@ public sealed class ServerPluginHotReloadHostTests
     {
         var scenes = new SceneRuntime();
         var visibility = new SceneVisibilityRuntime();
-        VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(WorldId.Primary, null, null, null, null, scenes, null, visibility));
-        try
-        {
-            string pluginPath = FindTestPlugin();
-            File.Copy(pluginPath, Path.Combine(directory, Path.GetFileName(pluginPath)));
-            using var host = new ServerPluginHotReloadHost(directory, new ServerPluginHotReloadOptions(true, 100, 5000),
-                new ServerPluginHostServices(new CommandDispatcher([]), new RecordingLogger()));
-            host.Start();
-            var originalScene = scenes.SnapshotScenes().Single();
-            var original = originalScene.Id;
-            var originalOverlay = originalScene.Overlays.Single();
-            var originalChest = originalOverlay.VirtualChests.Single().Id;
-            var originalSign = originalOverlay.VirtualSigns.Single().Id;
-            var opened = new PlayerSessionOpened(PlayerSessionId.New(), new(1), "viewer", DateTimeOffset.UtcNow);
-            scenes.OpenSession(WorldId.Primary, opened);
-            var player = new PlayerSnapshot(opened.PlayerId, opened.PlayerName, false, 100, 100, 20, 20, new(160, 160), false, 0)
-                { WorldId = WorldId.Primary, SessionId = opened.SessionId };
-            Assert.That(scenes.TryRequestVirtualChestOpen(player, 10, 10), Is.True);
-            Assert.That(scenes.TryRequestVirtualSignRead(player, 12, 10), Is.True);
-            Assert.That(visibility.SnapshotLayers(), Has.Count.EqualTo(1));
-            var reload = await host.ReloadAsync("Vega.Test.HotPlugin");
-            Assert.That(reload.Succeeded, Is.True, reload.Message);
-            Assert.That(reload.RestartRequired, Is.False);
-            Assert.That(scenes.SnapshotScenes().Single().Id, Is.Not.EqualTo(original));
-            Assert.That(scenes.TryTakeVirtualChestOpen(original, originalOverlay.Id, originalChest, out _), Is.False);
-            Assert.That(scenes.TryTakeVirtualSignRead(original, originalOverlay.Id, originalSign, out _), Is.False);
-            Assert.That(scenes.TryResolveVirtualSign(WorldId.Primary, SceneSessionObserver.From(opened), 12, 10, out var replacementSign), Is.True);
-            Assert.That(replacementSign!.Value.Definition.Id, Is.Not.EqualTo(originalSign));
-            Assert.That(scenes.TryResolveVirtualChest(WorldId.Primary, SceneSessionObserver.From(opened), 10, 10, out var replacement), Is.True);
-            Assert.That(replacement!.Value.Definition.Id, Is.Not.EqualTo(originalChest));
-            Assert.That(visibility.SnapshotLayers(), Has.Count.EqualTo(1));
-            var unload = await host.UnloadAsync("Vega.Test.HotPlugin");
-            Assert.That(unload.Succeeded, Is.True, unload.Message);
-            Assert.That(unload.RestartRequired, Is.False);
-            Assert.That(scenes.SnapshotScenes(), Is.Empty);
-            Assert.That(visibility.SnapshotLayers(), Is.Empty);
-        }
-        finally { VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty); }
+        var nativeWorld = new VegaPluginRuntimeServices(WorldId.Primary, null, null, null, null, scenes, null, visibility);
+        string pluginPath = FindTestPlugin();
+        File.Copy(pluginPath, Path.Combine(directory, Path.GetFileName(pluginPath)));
+        using var host = new ServerPluginHotReloadHost(directory, new ServerPluginHotReloadOptions(true, 100, 5000),
+            new ServerPluginHostServices(new CommandDispatcher([]), new RecordingLogger()) { NativeWorld = nativeWorld });
+        host.Start();
+        var originalScene = scenes.SnapshotScenes().Single();
+        var original = originalScene.Id;
+        var originalOverlay = originalScene.Overlays.Single();
+        var originalChest = originalOverlay.VirtualChests.Single().Id;
+        var originalSign = originalOverlay.VirtualSigns.Single().Id;
+        var opened = new PlayerSessionOpened(PlayerSessionId.New(), new(1), "viewer", DateTimeOffset.UtcNow);
+        scenes.OpenSession(WorldId.Primary, opened);
+        var player = new PlayerSnapshot(opened.PlayerId, opened.PlayerName, false, 100, 100, 20, 20, new(160, 160), false, 0)
+            { WorldId = WorldId.Primary, SessionId = opened.SessionId };
+        Assert.That(scenes.TryRequestVirtualChestOpen(player, 10, 10), Is.True);
+        Assert.That(scenes.TryRequestVirtualSignRead(player, 12, 10), Is.True);
+        Assert.That(visibility.SnapshotLayers(), Has.Count.EqualTo(1));
+        var reload = await host.ReloadAsync("Vega.Test.HotPlugin");
+        Assert.That(reload.Succeeded, Is.True, reload.Message);
+        Assert.That(reload.RestartRequired, Is.False);
+        Assert.That(scenes.SnapshotScenes().Single().Id, Is.Not.EqualTo(original));
+        Assert.That(scenes.TryTakeVirtualChestOpen(original, originalOverlay.Id, originalChest, out _), Is.False);
+        Assert.That(scenes.TryTakeVirtualSignRead(original, originalOverlay.Id, originalSign, out _), Is.False);
+        Assert.That(scenes.TryResolveVirtualSign(WorldId.Primary, SceneSessionObserver.From(opened), 12, 10, out var replacementSign), Is.True);
+        Assert.That(replacementSign!.Value.Definition.Id, Is.Not.EqualTo(originalSign));
+        Assert.That(scenes.TryResolveVirtualChest(WorldId.Primary, SceneSessionObserver.From(opened), 10, 10, out var replacement), Is.True);
+        Assert.That(replacement!.Value.Definition.Id, Is.Not.EqualTo(originalChest));
+        Assert.That(visibility.SnapshotLayers(), Has.Count.EqualTo(1));
+        var unload = await host.UnloadAsync("Vega.Test.HotPlugin");
+        Assert.That(unload.Succeeded, Is.True, unload.Message);
+        Assert.That(unload.RestartRequired, Is.False);
+        Assert.That(scenes.SnapshotScenes(), Is.Empty);
+        Assert.That(visibility.SnapshotLayers(), Is.Empty);
     }
 
     [Test]

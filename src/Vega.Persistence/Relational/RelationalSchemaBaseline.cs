@@ -7,7 +7,7 @@ namespace Vega.Persistence.Relational;
 /// <summary>The single release baseline shared by all three relational providers. Provider locks are held by callers.</summary>
 internal static class RelationalSchemaBaseline
 {
-    internal const int Version = 2;
+    internal const int Version = 3;
     internal const string Name = "vega-initial";
     internal const string HistoryTableSql = """
         CREATE TABLE IF NOT EXISTS vega_schema_history (
@@ -55,10 +55,10 @@ internal static class RelationalSchemaBaseline
     private static string Utf8Binary(string sql, string column) => sql.Replace(column, column + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin", StringComparison.Ordinal);
 
     internal static async ValueTask<int> InitializeLockedAsync(DbConnection connection, DbTransaction? transaction,
-        IEnumerable<string> sections, CancellationToken token)
+        IEnumerable<string> sections, bool mysql, CancellationToken token)
     {
         await ExecuteAsync(connection, transaction, HistoryTableSql, token).ConfigureAwait(false);
-        bool upgrade = false;
+        int previous = 0;
         await using (var read = connection.CreateCommand())
         {
             read.Transaction = transaction;
@@ -68,27 +68,29 @@ internal static class RelationalSchemaBaseline
             {
                 int existing = Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture);
                 if (existing > Version) throw NewerSchema(existing);
-                bool supported = existing is 1 or Version && reader.GetString(1) == Name;
+                bool supported = existing is >= 1 and <= Version && reader.GetString(1) == Name;
                 bool extra = await reader.ReadAsync(token).ConfigureAwait(false);
                 if (supported && extra && Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture) > Version)
                     throw NewerSchema(Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture));
                 if (!supported || extra)
                     throw new InvalidDataException(GetText("This database uses a pre-release or unsupported Vega schema. Its schema and data were not changed. Create a fresh release database or retain the matching development binary to export its data."));
                 if (existing == Version) return Version;
-                upgrade = true;
+                previous = existing;
             }
         }
-        if (!upgrade)
+        if (previous == 0)
             foreach (string sql in sections) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
+        foreach (string sql in RelationalSandboxSscStore.Schema(mysql)) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
         // On MySQL the schema DDL ran under its named lock. Keep the data seed and marker atomic.
         await using var seedTransaction = transaction is null ? await connection.BeginTransactionAsync(token).ConfigureAwait(false) : null;
         var activeTransaction = transaction ?? seedTransaction!;
-        await DefaultGroups.ApplyAsync(connection, activeTransaction, token).ConfigureAwait(false);
+        if (previous <= 1) await DefaultGroups.ApplyAsync(connection, activeTransaction, token).ConfigureAwait(false);
         await using var write = connection.CreateCommand();
         write.Transaction = activeTransaction;
-        write.CommandText = upgrade
-            ? "UPDATE vega_schema_history SET version = @version, name = @name, applied_at_utc = @appliedAt WHERE version = 1"
+        write.CommandText = previous != 0
+            ? "UPDATE vega_schema_history SET version = @version, name = @name, applied_at_utc = @appliedAt WHERE version = @previous"
             : "INSERT INTO vega_schema_history (version, name, applied_at_utc) VALUES (@version, @name, @appliedAt);";
+        if (previous != 0) write.AddParameter("@previous", previous);
         write.AddParameter("@version", Version);
         write.AddParameter("@name", Name);
         write.AddParameter("@appliedAt", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));

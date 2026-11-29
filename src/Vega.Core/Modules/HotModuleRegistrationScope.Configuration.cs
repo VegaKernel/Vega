@@ -28,13 +28,14 @@ internal sealed partial class HotModuleRegistrationScope
             string logicalName = fileName.Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/');
             lock (sync)
             {
+                ObjectDisposedException.ThrowIf(owner.disposed, owner);
                 if (configs.TryGetValue(path, out object? existing))
                 {
                     return existing as IPluginConfig<T> ?? throw new InvalidOperationException(
                         GetText($"Plugin configuration '{fileName}' is already registered with another value type."));
                 }
 
-                var config = new PluginConfig<T>(logicalName, path, defaults, validate);
+                var config = new PluginConfig<T>(owner, logicalName, path, defaults, validate);
                 owner.RegisterOwned(() => VegaManagedConfigurationDiagnostics.Register(
                     pluginName,
                     logicalName,
@@ -92,8 +93,11 @@ internal sealed partial class HotModuleRegistrationScope
         private readonly Func<T, string?>? validate;
         private T current;
 
-        public PluginConfig(string fileName, string path, Func<T> defaults, Func<T, string?>? validate)
+        private readonly HotModuleRegistrationScope owner;
+
+        public PluginConfig(HotModuleRegistrationScope owner, string fileName, string path, Func<T> defaults, Func<T, string?>? validate)
         {
+            this.owner = owner;
             FileName = fileName;
             this.path = path;
             this.defaults = defaults;
@@ -128,7 +132,7 @@ internal sealed partial class HotModuleRegistrationScope
             lock (sync)
             {
                 Validate(value);
-                WriteAtomic(value);
+                owner.WritePluginJson(path, value);
                 current = value;
             }
         }
@@ -138,7 +142,7 @@ internal sealed partial class HotModuleRegistrationScope
             lock (sync)
             {
                 Validate(current);
-                WriteAtomic(current);
+                owner.WritePluginJson(path, current);
             }
         }
 
@@ -178,6 +182,7 @@ internal sealed partial class HotModuleRegistrationScope
 
         private T Load(bool writeDefaults)
         {
+            ObjectDisposedException.ThrowIf(owner.disposed, owner);
             T value;
             if (File.Exists(path))
             {
@@ -190,7 +195,7 @@ internal sealed partial class HotModuleRegistrationScope
                 Validate(value);
                 if (writeDefaults)
                 {
-                    WriteAtomic(value);
+                    owner.WritePluginJson(path, value);
                 }
             }
 
@@ -204,29 +209,6 @@ internal sealed partial class HotModuleRegistrationScope
             if (!string.IsNullOrWhiteSpace(error))
             {
                 throw new InvalidDataException(GetText($"Plugin configuration '{path}' is invalid: {error}"));
-            }
-        }
-
-        private void WriteAtomic(T value)
-        {
-            string? directory = Path.GetDirectoryName(path);
-            if (directory is not null)
-            {
-                System.IO.Directory.CreateDirectory(directory);
-            }
-
-            string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
-            try
-            {
-                File.WriteAllText(temporary, JsonSerializer.Serialize(value, JsonOptions));
-                File.Move(temporary, path, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(temporary))
-                {
-                    File.Delete(temporary);
-                }
             }
         }
     }

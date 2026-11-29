@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using NUnit.Framework;
+using Vega.Contracts.Accounts;
 using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Regions;
@@ -33,6 +34,41 @@ public sealed class SqliteVegaDatabaseTests
         {
             Directory.Delete(testDirectory, recursive: true);
         }
+    }
+
+    [Test]
+    public async Task RefreshFailureReportsLastSuccessfulAgeAndRecovers()
+    {
+        var db = await OpenAsync();
+        using var meter = new System.Diagnostics.Metrics.MeterListener();
+        long failures = 0;
+        double age = -1;
+        meter.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == "Vega.Authorization") listener.EnableMeasurementEvents(instrument);
+        };
+        meter.SetMeasurementEventCallback<long>((instrument, value, tags, state) =>
+        {
+            if (instrument.Name == "vega.authorization.refresh.failures") Interlocked.Add(ref failures, value);
+        });
+        meter.SetMeasurementEventCallback<double>((instrument, value, tags, state) =>
+        {
+            if (instrument.Name == "vega.authorization.snapshot.age") age = value;
+        });
+        meter.Start();
+        using var refresh = db.StartAuthorizationRefresh();
+        var source = (IOnlineAccountRefreshSource)db.Accounts;
+        static IReadOnlyList<AccountSnapshot> FailingSource() => throw new InvalidOperationException("fixture");
+        source.OnlineAccountsRequested += FailingSource;
+        try
+        {
+            Assert.That(() => Interlocked.Read(ref failures) > 0 && !db.Authorization.HasPermission("superadmin", "test.permission"),
+                Is.True.After(5000, 50));
+            meter.RecordObservableInstruments();
+            Assert.That(age, Is.GreaterThanOrEqualTo(1d));
+        }
+        finally { source.OnlineAccountsRequested -= FailingSource; }
+        Assert.That(() => db.Authorization.HasPermission("superadmin", "test.permission"), Is.True.After(5000, 50));
     }
 
     [Test]
@@ -99,8 +135,8 @@ public sealed class SqliteVegaDatabaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(first.SchemaVersion, Is.EqualTo(2));
-            Assert.That(second.SchemaVersion, Is.EqualTo(2));
+            Assert.That(first.SchemaVersion, Is.EqualTo(3));
+            Assert.That(second.SchemaVersion, Is.EqualTo(3));
             Assert.That(first.DatabasePath, Is.EqualTo(Path.GetFullPath(databasePath)));
             Assert.That(File.Exists(databasePath), Is.True);
             Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_schema_history;"), Is.EqualTo(1));
@@ -160,7 +196,7 @@ public sealed class SqliteVegaDatabaseTests
         var created = await original.Authorization.CreateGroupAsync("builders", "default", "Server");
         Assert.That(created.Succeeded, Is.True);
         var migrated = await OpenAsync();
-        Assert.That(migrated.SchemaVersion, Is.EqualTo(2));
+        Assert.That(migrated.SchemaVersion, Is.EqualTo(3));
         Assert.That(migrated.Authorization.TryGetGroup("builders", out var before), Is.True);
         Assert.That(before!.Presentation, Is.EqualTo(GroupChatPresentation.Default));
         var style = new GroupChatPresentation("[Builder] ", "!", "12ab34");
@@ -320,6 +356,9 @@ public sealed class SqliteVegaDatabaseTests
             now,
             now.AddHours(1),
             "Server");
+        Assert.That(database.RoleLeases.FindActive(account.After.Id, now.AddTicks(-1)), Is.Null);
+        Assert.That(database.RoleLeases.FindActive(account.After.Id, now)?.Id, Is.EqualTo(first.After!.Id));
+        Assert.That(database.RoleLeases.FindActive(account.After.Id, now.AddHours(1)), Is.Null);
         var second = await database.RoleLeases.GrantAsync(
             account.After.Id,
             "moderator",

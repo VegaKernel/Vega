@@ -531,9 +531,9 @@ public sealed class PluginSdkWorldContextTests
         { WorldId = world, Members = members, Groups = groups, Flags = flags };
         var foreign = legitimate with { Id = 2, WorldId = new("other") };
         var service = new RegionReadFixture([legitimate, foreign], legitimate);
-        VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, null, null, Regions: service));
+        var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, null, null, Regions: service);
         await using var scope = new HotModuleRegistrationScope(
-            new(new NullCommandRegistry(), new NullLogger()),
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
             new("Plugin.Regions", Path.GetTempPath()));
         IVegaPluginContext plugin = scope;
         var regions = plugin.World.Regions;
@@ -584,9 +584,9 @@ public sealed class PluginSdkWorldContextTests
                 return 0;
             }
         };
-        VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, null, null, NpcActors: actors));
+        var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, null, null, NpcActors: actors);
         var scope = new HotModuleRegistrationScope(
-            new(new NullCommandRegistry(), new NullLogger()),
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
             new("Plugin.Actor", Path.GetTempPath()));
         try
         {
@@ -1233,9 +1233,9 @@ public sealed class PluginSdkWorldContextTests
         var dispatcher = new EventGameThread { OnThread = false };
         var source = new TestSchematicSource(dispatcher);
         var service = new SchematicSnapshotService(world, source, dispatcher);
-        VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, null, null, Schematics: service));
+        var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, null, null, Schematics: service);
         await using var scope = new HotModuleRegistrationScope(
-            new(new NullCommandRegistry(), new NullLogger()),
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
             new("Plugin.Schematic", Path.GetTempPath()));
         var api = ((IVegaPluginContext)scope).World.Schematics;
         var pending = api.CaptureAsync(new SceneBounds(10, 20, 2, 2));
@@ -1293,24 +1293,18 @@ public sealed class PluginSdkWorldContextTests
         Assert.That(placed, Is.EqualTo(1));
     }
 
-    [SetUp]
-    public void ResetRuntime() => VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty);
-
-    [TearDown]
-    public void ClearRuntime() => VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty);
-
     [Test]
     public async Task PluginVirtualChestOwnsRevisionedContentsAndProviderLifetime()
     {
         var world = new WorldId("plugin-chests");
         var scenes = new SceneRuntime();
-        VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, scenes, null));
+        var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, scenes, null);
         var opened = new PlayerSessionOpened(PlayerSessionId.New(), new(1), "viewer", DateTimeOffset.UtcNow);
         scenes.OpenSession(world, opened);
         var player = new PlayerSnapshot(opened.PlayerId, opened.PlayerName, false, 100, 100, 20, 20, new(160, 160), false, 0)
         { WorldId = world, SessionId = opened.SessionId };
         var scope = new HotModuleRegistrationScope(
-            new(new NullCommandRegistry(), new NullLogger()),
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
             new("Plugin.Chests", Path.GetTempPath()));
         try
         {
@@ -1368,16 +1362,16 @@ public sealed class PluginSdkWorldContextTests
         var world = new WorldId("sandbox-fake");
         var scenes = new SceneRuntime();
         var visibility = new SceneVisibilityRuntime();
-        VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world, null, null, null, null, scenes, null, visibility));
+        var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, scenes, null, visibility);
         var first = new PlayerSessionOpened(PlayerSessionId.New(), new PlayerId(1), "first", DateTimeOffset.UtcNow);
         var second = new PlayerSessionOpened(PlayerSessionId.New(), new PlayerId(2), "second", DateTimeOffset.UtcNow);
         scenes.OpenSession(world, first); scenes.OpenSession(world, second);
         visibility.OpenSession(world, first); visibility.OpenSession(world, second);
         var a = new HotModuleRegistrationScope(
-            new(new NullCommandRegistry(), new NullLogger()),
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
             new("Plugin.A", Path.GetTempPath()));
         var b = new HotModuleRegistrationScope(
-            new(new NullCommandRegistry(), new NullLogger()),
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
             new("Plugin.B", Path.GetTempPath()));
         try
         {
@@ -1450,6 +1444,40 @@ public sealed class PluginSdkWorldContextTests
         Assert.That(visibility.SnapshotLayers(), Is.Empty);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task CapturedWorldAndInventoryBelongToOneActivation(bool callerSuppliesToken)
+    {
+        var release = new TaskCompletionSource<PlayerInventorySnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken nativeToken = default;
+        var previousServices = new VegaPluginRuntimeServices(new("old"), new RecordingEnvironment(), null, null, null, null,
+            new RecordingInventory(token => { nativeToken = token; return new(release.Task); }));
+        var host = new ServerPluginHostServices(new NullCommandRegistry(), new NullLogger()) { NativeWorld = previousServices };
+        var activation = new PluginActivation("SamePlugin", Path.GetTempPath());
+        await using var previous = new HotModuleRegistrationScope(host, activation);
+        var oldWorld = previous.World;
+        var oldInventory = previous.Players.Inventory;
+        using var caller = new CancellationTokenSource();
+        var read = oldInventory.CaptureAsync(new PlayerId(1), callerSuppliesToken ? caller.Token : default);
+        Task drained = previous.DrainForRetirementAsync(default);
+        try
+        {
+            Assert.That(nativeToken.IsCancellationRequested, Is.True);
+            Assert.That(caller.IsCancellationRequested, Is.False);
+            Assert.That(drained.IsCompleted, Is.False);
+            var nextHost = host with { NativeWorld = previousServices with { WorldId = new("new"), Inventory = new RecordingInventory() } };
+            await using var next = new HotModuleRegistrationScope(nextHost, activation);
+            Assert.That((await next.World.Environment.CaptureAsync())?.WorldId, Is.EqualTo(new WorldId("new")));
+            Assert.That(await next.Players.Inventory.CaptureAsync(new PlayerId(1)), Is.Not.Null);
+            Assert.That(oldWorld.Current, Is.EqualTo(new WorldId("old")));
+            Assert.That(await oldWorld.Environment.CaptureAsync(), Is.Null);
+            Assert.That(await oldInventory.CaptureAsync(new PlayerId(1)), Is.Null);
+        }
+        finally { release.TrySetResult(null); }
+        await read;
+        await drained.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     [Test]
     public async Task WorldAndInventoryFacadesUseTypedRuntimeCapabilitiesAndTrackSceneLifetime()
     {
@@ -1460,18 +1488,18 @@ public sealed class PluginSdkWorldContextTests
         var chests = new RecordingChests();
         var npcs = new RecordingNpcs();
         var scenes = new RecordingScenes();
-        var inventory = new RecordingInventory();
-        VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(
+        var inventory = new RecordingInventory(world: new("sandbox-a"));
+        var nativeWorld = new VegaPluginRuntimeServices(
             new WorldId("sandbox-a"),
             environment,
             tiles,
             chests,
             npcs,
             scenes,
-            inventory));
+            inventory);
 
         var scope = new HotModuleRegistrationScope(
-            new(new NullCommandRegistry(), new NullLogger()),
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
             new("Vega.Test.World", dataDirectory));
         IVegaPluginContext plugin = scope;
 
@@ -1510,6 +1538,10 @@ public sealed class PluginSdkWorldContextTests
         InventoryMutationResult inventoryMutation = await plugin.Players.Inventory.ReplaceSlotAsync(
             inventorySnapshot!,
             new InventorySlotReplacement(0, 1, 1));
+
+        var wrongWorld = await plugin.Players.Inventory.ReplaceSlotAsync(inventorySnapshot! with { WorldId = new("elsewhere") }, new InventorySlotReplacement(0, 1, 1));
+        Assert.That(wrongWorld.Status, Is.EqualTo(InventoryMutationStatus.RevisionConflict));
+        Assert.That(inventory.ExactWrites, Is.EqualTo(1));
 
         Assert.Multiple(() =>
         {
@@ -1698,17 +1730,25 @@ public sealed class PluginSdkWorldContextTests
         public void Dispose() => Disposed = true;
     }
 
-    private sealed class RecordingInventory : IPlayerInventoryService
+    private sealed class RecordingInventory(Func<CancellationToken, ValueTask<PlayerInventorySnapshot?>>? capture = null, WorldId? world = null) : IPlayerInventoryService
     {
+        public int ExactWrites { get; private set; }
+
+        public ValueTask<InventoryMutationResult> ReplaceSlotAsync(PlayerInventorySnapshot expected, InventorySlotReplacement replacement, CancellationToken cancellationToken = default)
+        {
+            ExactWrites++;
+            return ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.Applied));
+        }
+
         public ValueTask<PlayerInventorySnapshot?> CaptureAsync(
             PlayerId playerId,
             CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<PlayerInventorySnapshot?>(new PlayerInventorySnapshot(
+            capture?.Invoke(cancellationToken) ?? ValueTask.FromResult<PlayerInventorySnapshot?>(new PlayerInventorySnapshot(
                 playerId,
                 "player",
                 3,
                 [new InventoryItemSnapshot(0, 1, 1, 0, false, "Stone")],
-                DateTimeOffset.UtcNow));
+                DateTimeOffset.UtcNow) { SessionId = PlayerSessionId.New(), WorldId = world ?? WorldId.Primary });
 
         public ValueTask<InventoryMutationResult> ReplaceSlotAsync(
             PlayerId playerId,

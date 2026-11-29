@@ -325,7 +325,14 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
     private ValueTask<AccountMutationResult> WriteAccountAsync(string actor,
         Func<DbConnection, DbTransaction, ValueTask<AccountMutationResult>> write, CancellationToken token) =>
         store.WriteAsync(write, static result => result.Succeeded,
-            result => Publish(AccountChanged, new AccountChange(result.Code, actor, result.Before, result.After)), token);
+            result =>
+            {
+                if (result.Code == "account.login" && result.After is { } login)
+                    Refresh?.IncludeLogin(login);
+                else if (result.Before is { } before && before.GroupName != result.After?.GroupName)
+                    Refresh?.AfterMutation(result.After ?? before);
+                Publish(AccountChanged, new AccountChange(result.Code, actor, result.Before, result.After));
+            }, token);
 
     private static async ValueTask<AccountSnapshot?> FindAccountAsync(
         DbConnection connection,
@@ -431,15 +438,22 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
             CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 
-    internal void RefreshOnlineAccounts()
+    internal AuthorizationSnapshotRefresh? Refresh;
+    internal Dictionary<AccountId, AccountSnapshot?> GetOnlineAccounts()
     {
-        if (OnlineAccountsRequested is not { } readers) return;
-        var online = new Dictionary<AccountId, AccountSnapshot>();
+        if (OnlineAccountsRequested is not { } readers) return [];
+        var online = new Dictionary<AccountId, AccountSnapshot?>();
         foreach (Func<IReadOnlyList<AccountSnapshot>> read in readers.GetInvocationList())
             foreach (var account in read()) online.TryAdd(account.Id, account);
-        if (online.Count == 0) return;
-        using var db = store.Open();
-        using var query = db.CreateCommand();
+        return online;
+    }
+
+    internal static List<AccountChange> ReadOnlineChanges(DbConnection db, DbTransaction tx,
+        Dictionary<AccountId, AccountSnapshot?> online, out Dictionary<AccountId, string> membership)
+    {
+        membership = new(online.Count);
+        if (online.Count == 0) return [];
+        using var query = CreateCommand(db, tx, "");
         var parameters = new List<string>(online.Count);
         foreach (var id in online.Keys)
         {
@@ -453,10 +467,20 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
             while (rows.Read())
             {
                 var current = ReadAccount(rows);
-                if (online.Remove(current.Id, out var before) && current.Revision > before.Revision)
+                membership[current.Id] = current.GroupName;
+                if (online.Remove(current.Id, out var before) && before is not null && current.Revision > before.Revision)
                     changes.Add(new("account.refreshed", "database", before, current));
             }
-        foreach (var before in online.Values) changes.Add(new("account.deleted", "database", before, null));
+        foreach (var before in online.Values)
+        {
+            if (before is null) continue;
+            changes.Add(new("account.deleted", "database", before, null));
+        }
+        return changes;
+    }
+
+    internal void PublishOnlineChanges(List<AccountChange> changes)
+    {
         foreach (var change in changes) Publish(AccountChanged, change);
     }
 

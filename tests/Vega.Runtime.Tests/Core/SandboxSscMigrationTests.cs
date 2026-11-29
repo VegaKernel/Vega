@@ -38,6 +38,41 @@ public sealed class SandboxSscMigrationTests
         }
     }
 
+    [Test]
+    public async Task OfflineDatabaseMigrationPreservesWorldsAndRevisionsAndKeepsSourceOnFailure()
+    {
+        string input = Path.Combine(root, "data", "sandboxes", "ssc.json");
+        var file = new SandboxSscStore(input);
+        var database = Vega.Persistence.VegaDatabaseFactory.Create(Vega.Persistence.VegaDatabaseOptions.Default, root);
+        await database.InitializeAsync();
+        var primary = file.Save("A", WorldId.Primary, SandboxSscMode.Inherit, "character", 0, now).State!;
+        var arena = file.Save("A", new("Arena"), SandboxSscMode.Isolated, "private", 0, now).State!;
+        file.Save("A", new("expired-world"), SandboxSscMode.Isolated, "old", 0, now);
+        file.DeleteWorldState(new("expired-world"));
+        Assert.Throws<InvalidDataException>(() => Vega.Runtime.RuntimeSscStorage.Open(SandboxOptions.Default, database, input));
+
+        var lease = file.PrepareTransfer("A", WorldId.Primary, new("Arena"), SandboxSscMode.Inherit, SandboxSscMode.Isolated,
+            now, TimeSpan.FromHours(1));
+        Assert.That(lease.Accepted, Is.True);
+        Assert.That(Vega.Runtime.OfflineMigrationCommands.TryRun(["--vega-migrate-ssc-to-database"], root), Is.EqualTo(2));
+        Assert.That(File.Exists(input), Is.True);
+        Assert.That(database.SandboxCharacters.Read("A", WorldId.Primary, SandboxSscMode.Inherit), Is.Null);
+        file.DeleteWorldState(new("Arena")); // invalidates the lease with its destination
+        arena = file.Save("A", new("Arena"), SandboxSscMode.Isolated, arena.Payload, 0, now).State!;
+        file.Save("A", new("expired-world"), SandboxSscMode.Isolated, "old", 0, now);
+        file.DeleteWorldState(new("expired-world"));
+        Assert.That(Vega.Runtime.OfflineMigrationCommands.TryRun(["--vega-migrate-ssc-to-database"], root), Is.Zero);
+        Assert.That(File.Exists(input), Is.False);
+        Assert.That(SandboxSscStore.HasDatabaseMigrationBackup(input), Is.True);
+        Assert.Throws<InvalidDataException>(() => Vega.Runtime.RuntimeSscStorage.Open(SandboxOptions.Default with { UseDatabaseForSsc = false }, database, input));
+        var result = Vega.Runtime.RuntimeSscStorage.Open(SandboxOptions.Default, database, input);
+        Assert.That(result.Read("a", WorldId.Primary, SandboxSscMode.Inherit), Is.EqualTo(primary));
+        Assert.That(result.Read("a", new("arena"), SandboxSscMode.Isolated), Is.EqualTo(arena));
+        Assert.That(result.Save("A", new("Arena"), SandboxSscMode.Isolated, "next", arena.Revision, now).State!.Revision,
+            Is.EqualTo(arena.Revision + 2), "deleted characters still consumed sequence numbers");
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    }
+
     [TearDown]
     public void TearDown()
     {

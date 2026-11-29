@@ -6,7 +6,7 @@ internal static partial class VegaPluginRuntime
 {
     private sealed partial class PluginFakeProvider
     {
-        public bool SupportsVirtualGestures { get { lock (sync) return !disposed && Services.Scenes is ISceneGestureRuntime; } }
+        public bool SupportsVirtualGestures { get { lock (sync) return !disposed && WorldServices.Scenes is ISceneGestureRuntime; } }
 
         private sealed partial class TileProvider
         {

@@ -16,12 +16,13 @@ internal sealed partial class HotModuleRegistrationScope
         IPlayerOperations? operations,
         IPlayerSessionLifecycle? lifecycle, WorldId? worldId) : IPluginPlayers
     {
-        public IReadOnlyList<PlayerSnapshot> Online => directory?.SnapshotOnlinePlayers() ?? [];
+        public IReadOnlyList<PlayerSnapshot> Online => owner.executionGuard.AcceptsCallbacks && directory is not null ? directory.SnapshotOnlinePlayers() : [];
+        public IPluginPlayerInventory Inventory { get; } = VegaPluginRuntime.CreateInventory(owner);
         public IPluginPlayerActions Actions { get; } = new PluginPlayerActions(owner, directory, worldId, operations);
 
         public bool TryGet(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player)
         {
-            if (directory is not null)
+            if (owner.executionGuard.AcceptsCallbacks && directory is not null)
             {
                 return directory.TryGet(id, out player) && player is not null;
             }
@@ -33,7 +34,7 @@ internal sealed partial class HotModuleRegistrationScope
         public bool TryFindExact(string name, [NotNullWhen(true)] out PlayerSnapshot? player)
         {
             ArgumentNullException.ThrowIfNull(name);
-            if (directory is not null)
+            if (owner.executionGuard.AcceptsCallbacks && directory is not null)
             {
                 return directory.TryFindExact(name, out player) && player is not null;
             }
@@ -45,22 +46,22 @@ internal sealed partial class HotModuleRegistrationScope
         public void Message(PlayerId id, string message)
         {
             ArgumentNullException.ThrowIfNull(message);
-            owner.TrackTask(SendMessageCoreAsync(id, message));
+            owner.TrackTask(() => SendMessageCoreAsync(id, message));
         }
 
         public void Message(PlayerSnapshot player, string message)
         {
             ArgumentNullException.ThrowIfNull(player);
             ArgumentNullException.ThrowIfNull(message);
-            owner.TrackTask(SendMessageCoreAsync(player.Id, message, player));
+            owner.TrackTask(() => SendMessageCoreAsync(player.Id, message, player));
         }
 
         public ValueTask<PlayerOperationResult> MessageAsync(
             PlayerId id,
             string message,
             CancellationToken cancellationToken = default) =>
-            messenger?.SendMessageAsync(id, message, cancellationToken) ??
-            ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
+            messenger is null ? ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()) :
+            RunAsync(token => messenger.SendMessageAsync(id, message, token), cancellationToken);
 
         public ValueTask<PlayerOperationResult> MessageAsync(PlayerSnapshot player, string message, CancellationToken cancellationToken = default)
         {
@@ -97,8 +98,8 @@ internal sealed partial class HotModuleRegistrationScope
             PlayerId id,
             string reason,
             CancellationToken cancellationToken = default) =>
-            operations?.KickAsync(id, reason, cancellationToken) ??
-            ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
+            operations is null ? ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()) :
+            RunAsync(token => operations.KickAsync(id, reason, token), cancellationToken);
 
         public ValueTask<PlayerOperationResult> KickAsync(PlayerSnapshot player, string reason, CancellationToken cancellationToken = default) =>
             RunExactAsync(player, operations?.SupportsSessionBoundKicks == true, token => operations!.KickAsync(player, reason, token), cancellationToken);
@@ -107,8 +108,8 @@ internal sealed partial class HotModuleRegistrationScope
             PlayerId id,
             PlayerPosition destination,
             CancellationToken cancellationToken = default) =>
-            operations?.TeleportAsync(id, destination, cancellationToken) ??
-            ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
+            operations is null ? ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()) :
+            RunAsync(token => operations.TeleportAsync(id, destination, token), cancellationToken);
 
         public ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default) =>
             RunExactAsync(player, operations is IPlayerNavigation, token => ((IPlayerNavigation)operations!).ToPositionAsync(player, destination, token), cancellationToken);
@@ -121,6 +122,11 @@ internal sealed partial class HotModuleRegistrationScope
             if (player.SessionId is not { } session || (worldId is { } hosted && player.WorldId != hosted) ||
                 directory is null || !directory.TryGet(player.Id, out var current) || current is null || current.SessionId != session || current.WorldId != player.WorldId)
                 return PlayerOperationResult.NotFound();
+            return await RunAsync(operation, token).ConfigureAwait(false);
+        }
+
+        private async ValueTask<PlayerOperationResult> RunAsync(Func<CancellationToken, ValueTask<PlayerOperationResult>> operation, CancellationToken token)
+        {
             try { return await owner.RunTrackedOperationAsync(operation, token, offload: false, discardAfterRetirement: false).ConfigureAwait(false); }
             catch (OperationCanceledException) { return PlayerOperationResult.Cancelled(); }
             catch (PluginScopeBusyException) { return PlayerOperationResult.DispatcherUnavailable(); }

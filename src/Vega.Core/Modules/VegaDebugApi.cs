@@ -83,6 +83,15 @@ public sealed class VegaDebugRegistry
     public VegaDebugRegistry(VegaDebugOptions options) =>
         this.options = VegaDebugOptions.Normalize(options);
 
+    internal static VegaDebugRegistry Open(IOperationsLogger logger)
+    {
+        var options = VegaDebugOptionsStore.Load(Path.Combine(AppContext.BaseDirectory, "config", "debug-api.json"), logger);
+        logger.Log(OperationsLogLevel.Information, "debug-api",
+            ServerText($"DEBUG API is {(options.Enabled ? "enabled" : "disabled")}; ") +
+            ServerText($"trusted plugins: {(options.AllowedPlugins.Length == 0 ? "none" : string.Join(", ", options.AllowedPlugins))}."));
+        return new(options);
+    }
+
     public VegaDebugOptions Options => options;
 
     public void Register(string name, object root)
@@ -101,11 +110,28 @@ public sealed class VegaDebugRegistry
         }
     }
 
-    public IVegaDebugContext CreateContext(string pluginName)
+    internal IDisposable RegisterOwned(string name, object value)
+    {
+        Func<object?> provider = () => value;
+        Register(name, provider);
+        return new RootRegistration(this, name, provider);
+    }
+
+    private sealed class RootRegistration(VegaDebugRegistry owner, string name, Func<object?> provider) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (owner.sync)
+                if (owner.roots.TryGetValue(name, out var current) && ReferenceEquals(current, provider))
+                    owner.roots.Remove(name);
+        }
+    }
+
+    public IVegaDebugContext CreateContext(string pluginName, CancellationToken lifetime = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginName);
         return options.Enabled && options.AllowedPlugins.Contains(pluginName, StringComparer.OrdinalIgnoreCase)
-            ? new Context(this, options)
+            ? new Context(this, options, lifetime)
             : VegaDebug.Disabled;
     }
 
@@ -143,11 +169,11 @@ public sealed class VegaDebugRegistry
         return Array.AsReadOnly(result);
     }
 
-    private sealed class Context(VegaDebugRegistry registry, VegaDebugOptions options) : IVegaDebugContext
+    private sealed class Context(VegaDebugRegistry registry, VegaDebugOptions options, CancellationToken lifetime) : IVegaDebugContext
     {
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-        public VegaDebugCapabilities Capabilities =>
+        public VegaDebugCapabilities Capabilities => lifetime.IsCancellationRequested ? VegaDebugCapabilities.None :
             VegaDebugCapabilities.Runtime |
             VegaDebugCapabilities.Assemblies |
             VegaDebugCapabilities.Threads |
@@ -165,6 +191,7 @@ public sealed class VegaDebugRegistry
 
         public VegaDebugRuntimeSnapshot CaptureRuntime()
         {
+            lifetime.ThrowIfCancellationRequested();
             using Process process = Process.GetCurrentProcess();
             process.Refresh();
             ThreadPool.GetMaxThreads(out int maxWorker, out int maxIo);
@@ -195,6 +222,7 @@ public sealed class VegaDebugRegistry
 
         public IReadOnlyList<VegaDebugAssemblySnapshot> SnapshotAssemblies()
         {
+            lifetime.ThrowIfCancellationRequested();
             Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
             var result = new VegaDebugAssemblySnapshot[assemblies.Length];
             Array.Sort(assemblies, static (left, right) => StringComparer.OrdinalIgnoreCase.Compare(
@@ -232,6 +260,7 @@ public sealed class VegaDebugRegistry
 
         public IReadOnlyList<VegaDebugThreadSnapshot> SnapshotThreads()
         {
+            lifetime.ThrowIfCancellationRequested();
             using Process process = Process.GetCurrentProcess();
             var result = new List<VegaDebugThreadSnapshot>(process.Threads.Count);
             foreach (ProcessThread thread in process.Threads)
@@ -250,10 +279,15 @@ public sealed class VegaDebugRegistry
             return Array.AsReadOnly(result.OrderBy(static thread => thread.Id).ToArray());
         }
 
-        public IReadOnlyList<VegaDebugRootSnapshot> SnapshotRoots() => registry.GetRoots();
+        public IReadOnlyList<VegaDebugRootSnapshot> SnapshotRoots()
+        {
+            lifetime.ThrowIfCancellationRequested();
+            return registry.GetRoots();
+        }
 
         public VegaDebugObjectSnapshot Inspect(string root, string? path = null, int maxMembers = 128)
         {
+            lifetime.ThrowIfCancellationRequested();
             ArgumentException.ThrowIfNullOrWhiteSpace(root);
             (object target, Type type) = Resolve(root, path);
             int limit = Math.Clamp(maxMembers, 1, options.MaxMembers);
@@ -290,6 +324,7 @@ public sealed class VegaDebugRegistry
             VegaDebugInvocationRequest request,
             CancellationToken cancellationToken = default)
         {
+            lifetime.ThrowIfCancellationRequested();
             ArgumentNullException.ThrowIfNull(request);
             if (!options.AllowMethodInvoke)
             {
@@ -342,6 +377,7 @@ public sealed class VegaDebugRegistry
 
         public VegaDebugMutationResult SetValue(VegaDebugMutationRequest request)
         {
+            lifetime.ThrowIfCancellationRequested();
             ArgumentNullException.ThrowIfNull(request);
             if (!options.AllowStateMutation)
             {
@@ -390,6 +426,7 @@ public sealed class VegaDebugRegistry
 
         public void CollectGarbage(int generation = -1, bool compact = false)
         {
+            lifetime.ThrowIfCancellationRequested();
             if (!options.AllowGarbageCollection)
             {
                 throw new InvalidOperationException(GetText("Garbage collection control is disabled."));

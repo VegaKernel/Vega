@@ -64,6 +64,106 @@ public sealed class PlayerAccountSessionServiceTests
     }
 
     [Test]
+    public async Task MissingAccountMembershipNeverUsesPrivilegedGroupFromSession()
+    {
+        var db = await OpenAsync();
+        using var refresh = db.StartAuthorizationRefresh();
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        var slot = new PlayerId(1);
+        permissions.ReplaceAccountGroup(slot, "superadmin", db.Authorization, new AccountId(999), db.RoleLeases);
+        Assert.That(db.Authorization.HasPermission("superadmin", "private.permission"), Is.True);
+        Assert.That(permissions.GetEffectiveGroupName(slot), Is.Null);
+        Assert.That(permissions.HasPermission(slot, "private.permission"), Is.False);
+    }
+
+    [Test]
+    public async Task FailedLoginRevisionCheckNeverEstablishesAnAuthenticatedSession()
+    {
+        var db = await OpenAsync();
+        await db.Accounts.CreateAsync("member", "fixture password", "superadmin", "server");
+        using var sql = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.DatabasePath }.ToString());
+        sql.Open();
+        using var reject = sql.CreateCommand();
+        // Zero rows updated, just like a revision conflict between credential verification and login.
+        reject.CommandText = """
+            CREATE TRIGGER reject_login BEFORE UPDATE OF last_seen_utc ON vega_accounts
+            BEGIN SELECT RAISE(IGNORE); END;
+            """;
+        reject.ExecuteNonQuery();
+
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions,
+            new LocalizationService("en-US"), lifecycle, roleLeases: db.RoleLeases);
+        var slot = new PlayerId(1);
+        var session = lifecycle.Open(slot);
+        var result = await sessions.LoginAsync(slot, "member", "fixture password", expectedSession: session);
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(sessions.TryGetAccount(slot, out _), Is.False);
+        Assert.That(permissions.HasPermission(slot, "private.permission"), Is.False);
+    }
+
+    [Test]
+    public async Task RemoteRevocationReachesPermissionChecksBeforeSessionObserversReturn()
+    {
+        var db = await OpenAsync();
+        var account = (await db.Accounts.CreateAsync("member", "fixture password", "superadmin", "server")).After!;
+        var now = DateTimeOffset.UtcNow;
+        var lease = await db.RoleLeases.GrantAsync(account.Id, "guest", now, now.AddMinutes(10), "server");
+        Assert.That(lease.Succeeded, Is.True);
+
+        using var observed = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        var source = (IAccountChangeSource)db.Accounts;
+        void PauseNotification(AccountChange change)
+        {
+            if (change.Operation != "account.refreshed") return;
+            observed.Set();
+            resume.Wait(TimeSpan.FromSeconds(10));
+        }
+
+        source.AccountChanged += PauseNotification;
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions,
+            new LocalizationService("en-US"), lifecycle, roleLeases: db.RoleLeases);
+        using var refresh = db.StartAuthorizationRefresh();
+        var slot = new PlayerId(1);
+        var session = lifecycle.Open(slot);
+        try
+        {
+            Assert.That((await sessions.LoginAsync(slot, "member", "fixture password", expectedSession: session)).Succeeded, Is.True);
+            Assert.That(permissions.GetEffectiveGroupName(slot), Is.EqualTo("guest"));
+            using var writer = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.DatabasePath }.ToString());
+            writer.Open();
+            using (var transaction = writer.BeginTransaction())
+            using (var command = writer.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = """
+                    UPDATE vega_accounts SET group_name = 'default', revision = revision + 1 WHERE id = @id;
+                    UPDATE vega_role_leases SET revoked = 1, revision = revision + 1 WHERE account_id = @id;
+                    """;
+                command.Parameters.AddWithValue("@id", account.Id.Value);
+                command.ExecuteNonQuery();
+                transaction.Commit();
+            }
+            Assert.That(observed.Wait(TimeSpan.FromSeconds(5)), Is.True);
+            Assert.That(sessions.TryGetAccount(slot, out var oldSession), Is.True);
+            Assert.That(oldSession!.GroupName, Is.EqualTo("superadmin"));
+            Assert.That(permissions.GetEffectiveGroupName(slot), Is.EqualTo("default"));
+            Assert.That(permissions.HasPermission(slot, "vega.group.default"), Is.True);
+            Assert.That(permissions.HasPermission(slot, "private.permission"), Is.False);
+        }
+        finally
+        {
+            resume.Set();
+            source.AccountChanged -= PauseNotification;
+        }
+    }
+
+    [Test]
     public async Task ConnectedAccountFollowsLocalAndRemoteGroupRenames()
     {
         var local = await OpenAsync();

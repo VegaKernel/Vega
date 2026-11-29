@@ -64,6 +64,10 @@ public interface IPlayerInventoryService
 
     ValueTask<InventoryMutationResult> ReplaceSlotAsync(PlayerSnapshot player, long expectedRevision, InventorySlotReplacement replacement,
         CancellationToken cancellationToken = default) => ReplaceSlotAsync(player.Id, expectedRevision, replacement, cancellationToken);
+
+    /// <summary>Mutates only the observed inventory in its original world and player session.</summary>
+    ValueTask<InventoryMutationResult> ReplaceSlotAsync(PlayerInventorySnapshot expected, InventorySlotReplacement replacement,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.DispatcherUnavailable));
 }
 
 public enum PlayerInspectionExposure

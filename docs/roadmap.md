@@ -1,5 +1,19 @@
 # Vega roadmap
 
+## RC1 targeted architecture audit
+
+- [x] Reserve game-thread capacity for independently revalidated ban enforcement. Preserve normal FIFO order and cooperative tick boundaries. Exercise contention, nested posts and single-step tick budgets.
+- [x] Bind world, inventory, sandbox, debug registrations and owned disk writes to the plugin activation. Test overlapping hosts, stale contexts and retirement during an operation.
+- [x] Bound plugin I/O, CPU work, timers and queued game-thread results at activation and host level. Verify that another activation can use released capacity before retired callbacks drain.
+- [x] Store SSC in the configured SQLite, MySQL or PostgreSQL database. Preserve revision checks, transfer leases, JSON migration and old configuration behavior. Test slot reuse during a delayed admission.
+- [x] Read memberships, inherited permissions and temporary roles from one database snapshot. Cover expiration, local revocation, a concurrent login change and database outage. Expose snapshot age and refresh failures.
+- [x] Give virtual sign sessions one cleanup owner. Verify that a replacement sign works at the same position while the retired client index remains intercepted.
+- [ ] Reduce ordinary dispatcher overhead while retaining latency telemetry and control admission. The isolated single-producer benchmark measured 38.54 → 41.48 ns per callback.
+- [ ] Verify sustained 60 TPS and investigate slow ticks in the 255-player native-world fixture. The candidate exceeded budget on 86 of 1,200 measured updates across two runs.
+- [ ] Exercise cross-world SSC with an unmodified Terraria client and a remote database during a network interruption. Current automated coverage uses native server hooks and real local database processes.
+
+Release measurements and reproduction commands are recorded in the [architecture review](architecture.md#rc1-runtime-boundaries).
+
 ## Phase 0 — freeze the target architecture
 
 - [x] Establish .NET 10 baseline.

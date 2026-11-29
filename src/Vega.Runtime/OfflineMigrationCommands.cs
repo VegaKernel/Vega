@@ -15,6 +15,7 @@ internal static class OfflineMigrationCommands
     private const string SourceUsage = "<TShock SQLite file|@mysql>";
     public static int? TryRun(string[] args, string baseDirectory)
     {
+        if (args.Contains("--vega-migrate-ssc-to-database", StringComparer.Ordinal)) return MigrateSsc(args, baseDirectory);
         if (args.Contains("--vega-import-tshock-homes", StringComparer.Ordinal)) return ImportHomes(args, baseDirectory);
         if (args.Contains("--vega-import-tshock-whitelist", StringComparer.Ordinal)) return ImportWhitelist(args, baseDirectory);
         if (args.Contains("--vega-import-tshock-regions", StringComparer.Ordinal)) return ImportRegions(args, baseDirectory);
@@ -23,6 +24,26 @@ internal static class OfflineMigrationCommands
         if (args.Contains("--vega-import-tshock-bans", StringComparer.Ordinal)) return ImportBans(args, baseDirectory);
         if (args.Contains("--vega-import-tshock-warps", StringComparer.Ordinal)) return ImportWarps(args, baseDirectory);
         return null;
+    }
+
+    private static int MigrateSsc(string[] args, string baseDirectory)
+    {
+        if (args.Length != 1) return 2;
+        try
+        {
+            var options = VegaDatabaseOptionsStore.Load(Path.Combine(baseDirectory, "config", "database.json"));
+            var database = VegaDatabaseFactory.Create(options, baseDirectory);
+            database.InitializeAsync().AsTask().GetAwaiter().GetResult();
+            var source = new SandboxSscStore(Path.Combine(baseDirectory, "data", "sandboxes", "ssc.json"));
+            source.MigrateToDatabase(OfflineImporter(database).ImportLegacyCharacters, DateTimeOffset.UtcNow);
+            Console.WriteLine(ServerText("SSC migration complete. The source is archived as ssc.json.before-database. Set useDatabaseForSsc to true in sandboxes.json."));
+            return 0;
+        }
+        catch (Exception ex) when (IsTShockMigrationFailure(ex))
+        {
+            ReportMigrationFailure("SSC", ex);
+            return 2;
+        }
     }
 
     private static int ImportHomes(string[] args, string baseDirectory)
@@ -123,11 +144,21 @@ internal static class OfflineMigrationCommands
             if (File.Exists(Path.Combine(data, "primary-characters.json")))
                 throw new InvalidDataException(GetText("A pre-release primary SSC file exists. Preserve it and export it with its matching development binary before importing TShock characters."));
             var source = TShockMigrationSource.Parse(args[1]);
-            var database = OpenMigrationDatabase(source, "tshock-ssc", baseDirectory, accountsOnly: true);
+            var settings = SandboxOptionsStore.Load(Path.Combine(baseDirectory, "config", "sandboxes.json"));
+            var database = OpenMigrationDatabase(source, "tshock-ssc", baseDirectory, accountsOnly: true, backupExisting: settings.UseDatabaseForSsc);
             var payloads = TShockCharacterMigration.Read(source, database.Accounts.SnapshotAccounts(), args[2] == "journey" ? (byte)3 : (byte)0);
             if (payloads.Count == 0) { Console.WriteLine(ServerText("No TShock characters to import.")); return 0; }
-            var result = new SandboxSscStore(Path.Combine(data, "sandboxes", "ssc.json")).ImportPrimary(payloads, DateTimeOffset.UtcNow);
-            Console.WriteLine(ServerText($"TShock SSC: imported {result.Imported}, already present {result.AlreadyPresent}. Previous shared store: {result.SharedBackup ?? ServerText("(did not exist)")}"));
+            var store = RuntimeSscStorage.Open(settings, database, Path.Combine(data, "sandboxes", "ssc.json"));
+            if (store is SandboxSscStore file)
+            {
+                var result = file.ImportPrimary(payloads, DateTimeOffset.UtcNow);
+                Console.WriteLine(ServerText($"TShock SSC: imported {result.Imported}, already present {result.AlreadyPresent}. Previous shared store: {result.SharedBackup ?? ServerText("(did not exist)")}"));
+            }
+            else
+            {
+                var result = OfflineImporter(database).ImportPrimaryCharacters(payloads, DateTimeOffset.UtcNow);
+                Console.WriteLine(ServerText($"TShock SSC: imported {result.Imported}, already present {result.AlreadyPresent}."));
+            }
             return 0;
         }
         catch (Exception ex) when (IsTShockMigrationFailure(ex))
@@ -219,7 +250,7 @@ internal static class OfflineMigrationCommands
         }
     }
 
-    private static IVegaDatabase OpenMigrationDatabase(TShockMigrationSource source, string migration, string baseDirectory, bool accountsOnly = false)
+    private static IVegaDatabase OpenMigrationDatabase(TShockMigrationSource source, string migration, string baseDirectory, bool accountsOnly = false, bool? backupExisting = null)
     {
         var options = VegaDatabaseOptionsStore.Load(Path.Combine(baseDirectory, "config", "database.json"));
         VegaDatabaseProvider provider = options.ParseProvider();
@@ -234,7 +265,7 @@ internal static class OfflineMigrationCommands
         var database = VegaDatabaseFactory.Create(options, baseDirectory);
         bool existed = target is null || File.Exists(target);
         database.InitializeAsync().AsTask().GetAwaiter().GetResult();
-        if (existed && !accountsOnly)
+        if (existed && (backupExisting ?? !accountsOnly))
         {
             string backup = target is not null ? target + $".before-{migration}.{Guid.NewGuid():N}"
                 : Path.Combine(baseDirectory, "data", "migration-backups", $"{migration}.{Guid.NewGuid():N}", database.BackupFileName);

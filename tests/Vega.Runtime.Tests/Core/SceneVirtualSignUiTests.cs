@@ -42,6 +42,18 @@ public sealed class SceneVirtualSignUiTests
         Assert.That(runtime.TryRefreshVirtualSign(player,edit.Value),Is.True);
         Assert.That(sink.Sent.Last(),Is.EqualTo(("New",false)));
         scene.Dispose();
+        // The stale client index remains reserved, but the old UI must not shadow a new
+        // provider offering SDK-managed editing at the same coordinates.
+        using (var next = runtime.CreateScene(WorldId.Primary, "next", "test"))
+        {
+            var replacement = new SceneVirtualSignDefinition(VirtualSignId.New(), 0, 0, "Replacement", 1, true);
+            var nextOverlay = next.AddOverlay(new SceneOverlayDefinition(default, "next", new(100,100,2,2), 1, SceneObserverScope.Global,
+                SceneTileArea.Fill(2,2,new SceneTile(55, Flags:SceneTileFlags.Active))) { VirtualSigns = [replacement] });
+            Assert.That(runtime.TryRequestVirtualSignRead(player, 100, 100), Is.True);
+            Assert.That(runtime.TryTakeVirtualSignRead(next.Id, nextOverlay, replacement.Id, out _), Is.True);
+            Assert.That(runtime.TryRequestPresentedVirtualSignEdit(player, 999, 100, 100, "stale"), Is.False);
+            Assert.That(runtime.TryRequestVirtualSignEdit(player, 100, 100, "new provider"), Is.True);
+        }
         directory.Canonical = new WorldTilePosition(100,100);
         Assert.That(Process(policy,changed,PacketTypes.SignNew,player),Is.EqualTo(PacketProcessingDecision.Reject("scene.phantom_interaction")),"A disposed virtual UI never becomes a canonical edit.");
         Assert.That(Process(policy,new SignRead { X = 100,Y = 100 },PacketTypes.SignRead,player),Is.EqualTo(PacketProcessingDecision.Allow));

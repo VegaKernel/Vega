@@ -73,9 +73,9 @@ public sealed class NativeManagedDisplayInteractionTests
             boundary.Attach();boundary.Opened+=opened=>scenes.OpenSession(world,opened);
             TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
             Assert.That(boundary.TryGet(new PlayerId(slot),out var snapshot),Is.True);
-            VegaPluginRuntime.Configure(new VegaPluginRuntimeServices(world,null,null,null,null,scenes,inventory));
+            var nativeWorld = new VegaPluginRuntimeServices(world,null,null,null,null,scenes,inventory);
             await using var scope=new HotModuleRegistrationScope(
-                new(new NullRegistry(), new QuietLogger()) { Players = new(Directory: boundary) },
+                new(new NullRegistry(), new QuietLogger()) { NativeWorld = nativeWorld, Players = new(Directory: boundary) },
                 new("Plugin.DisplayInteraction", Path.GetTempPath()));
             var fake=((IVegaPluginContext)scope).World.FakeProvider;
             Assert.That(fake.SupportsManagedDisplayInteractions,Is.True);
@@ -136,7 +136,7 @@ public sealed class NativeManagedDisplayInteractionTests
         }
         finally
         {
-            VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty);
+
             global::Terraria.Main.player[slot]=oldPlayer;Array.Copy(oldClients,global::Terraria.Netplay.Clients,oldClients.Length);Array.Copy(oldBuffers,global::Terraria.NetMessage.buffer,oldBuffers.Length);
             global::Terraria.Main.netMode=oldMode;global::Terraria.Main.maxTilesX=oldWidth;global::Terraria.Main.maxTilesY=oldHeight;
             global::Terraria.Main.dedServ=oldDedicated;global::Terraria.Main.ServerSideCharacter=oldSsc;

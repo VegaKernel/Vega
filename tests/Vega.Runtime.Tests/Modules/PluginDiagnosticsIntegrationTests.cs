@@ -8,7 +8,6 @@ using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
 using Vega.Core.Modules;
 using Vega.PluginSdk;
-using Vega.Sandboxes;
 
 namespace Vega.Runtime.Tests.Modules;
 
@@ -70,14 +69,13 @@ public sealed class PluginDiagnosticsIntegrationTests
     }
 
     [Test]
-    public async Task Plugin_scope_receives_primary_sandbox_control_through_runtime_bridge()
+    public async Task Plugin_scope_receives_primary_sandbox_control_from_its_own_host()
     {
         var control = new FakeSandboxControl();
-        using var command = new SandboxCommand(control, new FakeSandboxRouting(), NullLogger.Instance);
         string pluginName = $"Test.Sandbox.{Guid.NewGuid():N}";
         string dataDirectory = Path.Combine(Path.GetTempPath(), $"vega-plugin-data-{Guid.NewGuid():N}");
         var scope = new HotModuleRegistrationScope(
-            new(new CommandDispatcher([]), NullLogger.Instance),
+            new(new CommandDispatcher([]), NullLogger.Instance) { SandboxControl = control },
             new(pluginName, dataDirectory));
 
         try
@@ -93,6 +91,67 @@ public sealed class PluginDiagnosticsIntegrationTests
             await scope.DisposeAsync();
             if (Directory.Exists(dataDirectory)) Directory.Delete(dataDirectory, recursive: true);
         }
+    }
+
+    [Test]
+    public async Task RetiredWriterCannotPublishOverTheNextGenerationsData()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var host = new ServerPluginHostServices(new CommandDispatcher([]), NullLogger.Instance);
+        var activation = new PluginActivation("writer", directory);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            await using var old = new HotModuleRegistrationScope(host, activation);
+            var writing = Task.Run(() => old.Storage.SaveJson("state.json", new DelayedDocument(started, release)));
+            try
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await old.DisposeAsync();
+                await using var next = new HotModuleRegistrationScope(host, activation);
+                next.Storage.SaveJson("state.json", 17);
+                release.Set();
+                await Assert.ThatAsync(async () => await writing, Throws.TypeOf<ObjectDisposedException>());
+                Assert.That(next.Storage.LoadJson("state.json", () => 0), Is.EqualTo(17));
+                Assert.That(Directory.GetFiles(directory, "*.tmp"), Is.Empty);
+            }
+            finally { release.Set(); }
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+
+    private sealed class DelayedDocument(TaskCompletionSource started, ManualResetEventSlim release)
+    {
+        public int Value
+        {
+            get
+            {
+                started.TrySetResult();
+                if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+                return 1;
+            }
+        }
+    }
+
+    [Test]
+    public async Task RetiringDebugContextDropsItsGrantsAndCannotRemoveTheNextActivationsRoots()
+    {
+        const string name = "VegaToolsMCP";
+        var registry = new VegaDebugRegistry(Options());
+        var host = new ServerPluginHostServices(new CommandDispatcher([]), NullLogger.Instance) { DebugRegistry = registry };
+        var activation = new PluginActivation(name, Path.GetTempPath());
+        await using var old = new HotModuleRegistrationScope(host, activation);
+        var cached = old.Debug;
+        Assert.That(cached.Capabilities, Is.Not.EqualTo(VegaDebugCapabilities.None));
+        await old.DrainForRetirementAsync(default);
+        await using var next = new HotModuleRegistrationScope(host, activation);
+        await old.DisposeAsync();
+        Assert.That(cached.Capabilities, Is.EqualTo(VegaDebugCapabilities.None));
+        Assert.Throws<OperationCanceledException>(() => cached.SnapshotRoots());
+        Assert.That(next.Debug.SnapshotRoots().Select(root => root.Name), Does.Contain($"plugin:{name}"));
+        await next.DisposeAsync();
+        Assert.That(registry.CreateContext(name).SnapshotRoots(), Is.Empty);
     }
 
     [Test]
@@ -252,29 +311,5 @@ public sealed class PluginDiagnosticsIntegrationTests
 
         private ValueTask<SandboxOperationResult> Applied() => ValueTask.FromResult(
             new SandboxOperationResult(SandboxOperationStatus.Applied, status));
-    }
-
-    private sealed class FakeSandboxRouting : ISandboxRoutingService
-    {
-        public SandboxTransferResult PrepareEnter(
-            string accountId,
-            IReadOnlySet<string> permissions,
-            WorldId originWorldId,
-            WorldId targetWorldId) => Rejected(targetWorldId);
-
-        public SandboxTransferResult PrepareLeave(string accountId, WorldId originWorldId) =>
-            Rejected(WorldId.Primary);
-
-        public SandboxTransferResult PrepareTransfer(
-            string accountId,
-            IReadOnlySet<string> permissions,
-            WorldId originWorldId,
-            WorldId targetWorldId) => Rejected(targetWorldId);
-
-        public SandboxTransferResult AcceptTransfer(SandboxTransferTicket ticket, WorldId receivingWorldId) =>
-            Rejected(receivingWorldId);
-
-        private static SandboxTransferResult Rejected(WorldId worldId) =>
-            new(false, worldId, null, null, "test", "not used");
     }
 }

@@ -7,6 +7,7 @@ using Vega.Contracts.Moderation;
 using Vega.Contracts.Backups;
 using Vega.Contracts.Players;
 using Vega.Contracts.Modules;
+using Vega.Contracts.Sandboxes;
 
 namespace Vega.Persistence;
 
@@ -28,6 +29,7 @@ public interface IVegaDatabase : IRuntimeStartupParticipant, IDatabaseBackupSour
 
     IRegionService Regions { get; }
     IPlayerPlaytimeStore Playtime { get; }
+    ISandboxSscStore SandboxCharacters { get; }
     IPlayerHomeStore Homes { get; }
     IPluginDocumentStore PluginData { get; }
 }

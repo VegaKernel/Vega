@@ -9,11 +9,13 @@ using Vega.Contracts.Players;
 using System.Diagnostics;
 using Vega.Persistence.Sqlite;
 using Vega.Contracts.Modules;
+using Vega.Contracts.Sandboxes;
 
 namespace Vega.Persistence.Relational;
 
 public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
 {
+    private readonly Func<System.Data.Common.DbConnection> openPermissions;
     private readonly ExternalSchemaInitializer schemaInitializer;
     private readonly RelationalOfflineImport offlineImport;
     private readonly SemaphoreSlim initialization = new(1, 1);
@@ -30,6 +32,7 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
         string moderationSchemaSql,
         RelationalGlobalBanSql globalBanSql)
     {
+        openPermissions = connections.Open;
         Provider = provider;
         Name = name;
         schemaInitializer = new ExternalSchemaInitializer(
@@ -63,6 +66,7 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
         groups.RegionGroupRenamed += ((RelationalRegionService)Regions).OnGroupRenamed;
         groups.LeaseGroupRenamed += ((RelationalRoleLeaseService)RoleLeases).OnGroupRenamed;
         Playtime = new RelationalPlaytimeStore(connections.OpenAsync, EnsureReady, relationalProvider == RelationalProvider.MySql);
+        SandboxCharacters = new RelationalSandboxSscStore(connections.Open, EnsureReady, sqlite: false);
         Homes = new RelationalHomeStore(connections.OpenAsync, EnsureReady);
         PluginData = new RelationalPluginDocumentStore(connections.OpenAsync, EnsureReady, relationalProvider == RelationalProvider.MySql);
         offlineImport = new(connections.OpenAsync, EnsureReady,
@@ -75,7 +79,7 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
 
     public int SchemaVersion => Volatile.Read(ref schemaVersion);
 
-    public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this);
+    public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this, openPermissions);
 
     public bool IsReady => SchemaVersion > 0;
 
@@ -93,6 +97,11 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
 
     public IRegionService Regions { get; }
     public IPlayerPlaytimeStore Playtime { get; }
+    public ISandboxSscStore SandboxCharacters { get; }
+    public void ImportLegacyCharacters(long sequence, IReadOnlyList<SandboxSscStateSnapshot> characters) =>
+        ((RelationalSandboxSscStore)SandboxCharacters).ImportLegacy(sequence, characters);
+    public (int Imported, int AlreadyPresent) ImportPrimaryCharacters(IReadOnlyDictionary<string, string> characters, DateTimeOffset now) =>
+        ((RelationalSandboxSscStore)SandboxCharacters).ImportPrimary(characters, now);
     public IPlayerHomeStore Homes { get; }
 
     public ValueTask<int> ImportHomesAsync(WorldId world, Guid worldFile, IReadOnlyList<PlayerHome> homes, CancellationToken token = default) =>
@@ -127,9 +136,7 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
                 .InitializeAsync(cancellationToken)
                 .ConfigureAwait(false);
             Volatile.Write(ref schemaVersion, version);
-            ((RelationalAccountService)Accounts).RefreshOnlineAccounts();
-            ((RelationalGroupService)Authorization).RefreshPermissionGroups();
-            RoleLeases.SnapshotActive(DateTimeOffset.UtcNow);
+            AuthorizationSnapshotRefresh.Initialize(this);
             Mutes.SnapshotActive(DateTimeOffset.UtcNow);
             Regions.SnapshotRegions(WorldId.Primary);
         }

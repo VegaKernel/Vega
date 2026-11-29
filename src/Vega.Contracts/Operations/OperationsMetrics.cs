@@ -18,7 +18,13 @@ public sealed record RuntimeMetricsSnapshot(
     public double TotalGcPauseMilliseconds { get; init; }
 }
 
-public readonly record struct GameThreadQueueSnapshot(int Pending, int Capacity, long Dropped, int MaximumStepsPerTick, double BudgetMilliseconds);
+public readonly record struct GameThreadQueueSnapshot(int Pending, int Capacity, long Dropped, int MaximumStepsPerTick, double BudgetMilliseconds)
+{
+    public int ControlPending { get; init; }
+    public int ControlCapacity { get; init; }
+    public double OldestPendingMilliseconds { get; init; }
+    public double OldestControlMilliseconds { get; init; }
+}
 
 public interface IRuntimeMetricsReader
 {

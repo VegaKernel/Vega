@@ -1,36 +1,162 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Data;
 using System.Data.Common;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using Microsoft.Data.Sqlite;
+using Vega.Contracts.Accounts;
+using Vega.Contracts.Authorization;
 
 namespace Vega.Persistence.Relational;
 
-/// <summary>Refresh cross-process permission changes away from packet processing.</summary>
+/// <summary>Publishes one database transaction to every permission check in this world.</summary>
 internal sealed class AuthorizationSnapshotRefresh : IDisposable
 {
-    private readonly CancellationTokenSource stopping = new();
-    private readonly Task worker;
-
-    public AuthorizationSnapshotRefresh(IVegaDatabase database)
+    internal sealed class Snapshot(RelationalGroupService.GroupIndex rules, Dictionary<AccountId, string> membership,
+        Dictionary<AccountId, RoleLeaseSnapshot> leases, long observed) : IPlayerPermissionSnapshot
     {
-        var accounts = (RelationalAccountService)database.Accounts;
+        internal static readonly Snapshot Empty = new(new([], 0), [], [], -1);
+        public bool Available => observed >= 0;
+        internal IReadOnlyList<GroupSnapshot> Groups => rules.List;
+        internal bool IsFresh => observed >= 0 && Environment.TickCount64 - observed < 1000;
+
+        public string? ResolveGroup(AccountId? account, string sessionGroup, bool includeLeases, DateTimeOffset now)
+        {
+            if (observed < 0) return null;
+            if (account is not { } id) return sessionGroup;
+            if (!membership.TryGetValue(id, out var storedGroup)) return null;
+            return includeLeases && leases.TryGetValue(id, out var lease) && lease.IsActive(now) ? lease.GroupName : storedGroup;
+        }
+
+        public bool TryFindLease(AccountId account, DateTimeOffset now, out RoleLeaseSnapshot? lease)
+        {
+            lease = null;
+            if (observed < 0) return false;
+            if (leases.TryGetValue(account, out var candidate) && candidate.IsActive(now)) lease = candidate;
+            return true;
+        }
+
+        public bool HasPermission(string groupName, string permission) => rules.HasPermission(groupName, permission);
+
+        public bool TryGetGroup(string groupName, out GroupSnapshot? group) => rules.TryGetGroup(groupName, out group);
+    }
+
+    private readonly IVegaDatabase database;
+    private readonly Func<DbConnection> open;
+    private readonly RelationalAccountService accounts;
+    private readonly object sync = new();
+    // Bridge the short interval between a committed login and publication of its online session.
+    private readonly Dictionary<AccountId, long> recentLogins = [];
+    private readonly CancellationTokenSource stopping = new();
+    private readonly Meter meter = new("Vega.Authorization");
+    private readonly Counter<long> failures;
+    private readonly Task worker;
+    private long lastObservation = -1;
+    private Snapshot current = Snapshot.Empty;
+
+    internal Snapshot Current
+    {
+        get
+        {
+            var view = Volatile.Read(ref current);
+            return view.IsFresh ? view : Snapshot.Empty;
+        }
+    }
+
+    public AuthorizationSnapshotRefresh(IVegaDatabase database, Func<DbConnection> open)
+    {
+        this.database = database;
+        this.open = open;
+        accounts = (RelationalAccountService)database.Accounts;
         var groups = (RelationalGroupService)database.Authorization;
         var leases = (RelationalRoleLeaseService)database.RoleLeases;
-        groups.BackgroundPermissionReads = true;
-        leases.BackgroundPermissionReads = true;
-        worker = Task.Run(async () =>
+        failures = meter.CreateCounter<long>("vega.authorization.refresh.failures");
+        meter.CreateObservableGauge("vega.authorization.snapshot.age", () =>
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(450));
-            while (await timer.WaitForNextTickAsync(stopping.Token).ConfigureAwait(false))
+            long at = Volatile.Read(ref lastObservation);
+            return at < 0 ? double.NaN : (Environment.TickCount64 - at) / 1000d;
+        }, "s");
+        var previous = Volatile.Read(ref groups.Refresh);
+        if (previous?.stopping.IsCancellationRequested == false ||
+            Interlocked.CompareExchange(ref groups.Refresh, this, previous) != previous)
+        {
+            meter.Dispose();
+            stopping.Dispose();
+            throw new InvalidOperationException("Authorization refresh already started.");
+        }
+        accounts.Refresh = leases.Refresh = this;
+        if (database.IsReady) Reload();
+        worker = Task.Run(RunAsync);
+    }
+
+    internal static void Initialize(IVegaDatabase database)
+    {
+        var groups = (RelationalGroupService)database.Authorization;
+        if (groups.Refresh is { } refresh)
+            refresh.AfterMutation();
+        else
+        {
+            groups.RefreshPermissionGroups();
+            database.RoleLeases.SnapshotActive(DateTimeOffset.UtcNow);
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(450));
+        while (await timer.WaitForNextTickAsync(stopping.Token).ConfigureAwait(false))
+            if (database.IsReady) Reload();
+    }
+
+    internal void IncludeLogin(AccountSnapshot account) => Reload(changedAccount: account);
+
+    internal void AfterMutation(AccountSnapshot? changedAccount = null)
+    {
+        // A locally committed revocation must never fall back to the previous generation on error.
+        Reload(invalidate: true, changedAccount);
+    }
+
+    private void Reload(bool invalidate = false, AccountSnapshot? changedAccount = null)
+    {
+        List<AccountChange> changes;
+        if (invalidate) Volatile.Write(ref current, Snapshot.Empty);
+        try
+        {
+            long observed = Environment.TickCount64;
+            var online = accounts.GetOnlineAccounts();
+            lock (sync)
             {
-                if (!database.IsReady) continue;
-                try
+                if (stopping.IsCancellationRequested) return;
+                if (changedAccount is not null && !invalidate)
+                    recentLogins[changedAccount.Id] = observed;
+                foreach (var (id, since) in recentLogins)
                 {
-                    accounts.RefreshOnlineAccounts();
-                    groups.RefreshPermissionGroups();
-                    leases.RefreshCache();
+                    if (observed - since >= 1000) recentLogins.Remove(id);
+                    else online.TryAdd(id, null);
                 }
-                catch (DbException ex) { System.Diagnostics.Trace.TraceWarning(ServerText("Permission snapshot reload failed: {0}"), ex.Message); }
+                if (changedAccount is not null) online.TryAdd(changedAccount.Id, null);
+                using var connection = open();
+                // A deferred SQLite read avoids taking the writer reservation every 450 ms.
+                using var tx = connection is SqliteConnection sqlite ? sqlite.BeginTransaction(deferred: true)
+                    : connection.BeginTransaction(IsolationLevel.RepeatableRead);
+                changes = RelationalAccountService.ReadOnlineChanges(connection, tx, online, out var membership);
+                var rules = new RelationalGroupService.GroupIndex(RelationalGroupService.ReadGroups(connection, tx), observed);
+                var leases = RelationalRoleLeaseService.ReadActive(connection, tx);
+                tx.Commit();
+                Volatile.Write(ref current, new(rules, membership, leases, observed));
+                Volatile.Write(ref lastObservation, observed);
             }
-        });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (invalidate)
+                lock (sync) Volatile.Write(ref current, Snapshot.Empty);
+            failures.Add(1);
+            Trace.TraceWarning(ServerText("Permission snapshot reload failed: {0}"), ex.Message);
+            return;
+        }
+        // Session notifications may call back into the database. They run after publication and outside its lock.
+        if (!invalidate && changedAccount is null) accounts.PublishOnlineChanges(changes);
     }
 
     public void Dispose()
@@ -38,6 +164,8 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         stopping.Cancel();
         try { worker.GetAwaiter().GetResult(); }
         catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
-        finally { stopping.Dispose(); }
+        lock (sync) Volatile.Write(ref current, Snapshot.Empty);
+        meter.Dispose();
+        stopping.Dispose();
     }
 }

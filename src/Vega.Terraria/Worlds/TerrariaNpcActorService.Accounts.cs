@@ -171,12 +171,11 @@ public sealed partial class TerrariaNpcActorService
 
     private EconomyPreparation PrepareEconomyPurchase(Actor actor, PlayerSnapshot player, string offerId, long revision, bool walletOnly)
     {
-        EconomyPreparation Failure(NpcShopPurchaseStatus status) => new(new(status, actor.ShopRevision));
+        EconomyPreparation Failure(NpcShopPurchaseStatus status) => new(new(status, actor.Shop.Revision));
         if (!IsCurrent(actor)) return Failure(NpcShopPurchaseStatus.ActorGone);
-        if (actor.Shop is not { } catalog || actor.ShopRevision != revision) return Failure(NpcShopPurchaseStatus.CatalogChanged);
+        if (actor.Shop.Catalog is null || actor.Shop.Revision != revision) return Failure(NpcShopPurchaseStatus.CatalogChanged);
         if (!TryConversation(actor, player, out _) || !actor.Native.townNPC) return Failure(NpcShopPurchaseStatus.NotInteracting);
-        var offer = catalog.Offers.FirstOrDefault(value => value.Id == offerId);
-        if (offer.Id is null || actor.SoldOut.Contains(offerId)) return Failure(NpcShopPurchaseStatus.OfferUnavailable);
+        if (!actor.Shop.TryGetOffer(offerId, out var offer)) return Failure(NpcShopPurchaseStatus.OfferUnavailable);
         if (offer.EconomyPrice is null) return walletOnly ? Failure(NpcShopPurchaseStatus.InvalidOffer) : new(Purchase(actor, player, offerId, revision));
         if (!TryAccount(actor, player, actor.Definition.EconomyScope, true, out var account, actor.Definition.EconomyProvider)) return Failure(NpcShopPurchaseStatus.AccountRequired);
         if (!HasInventoryAuthority(player)) return Failure(NpcShopPurchaseStatus.InventoryAuthorityRequired);
@@ -207,14 +206,14 @@ public sealed partial class TerrariaNpcActorService
         {
             native = await Dispatch(() =>
             {
-                if (actor.ShopRevision != revision || actor.SoldOut.Contains(offerId) || !SameAccount(actor, player, operation.Account, true) ||
-                    !TryConversation(actor, player, out var live)) return (NpcShopPurchaseStatus.InventoryChanged, actor.ShopRevision);
+                if (!actor.Shop.IsAvailable(offerId, revision) || !SameAccount(actor, player, operation.Account, true) ||
+                    !TryConversation(actor, player, out var live)) return (NpcShopPurchaseStatus.InventoryChanged, actor.Shop.Revision);
                 var grant = operation.Offer with { EconomyPrice = null, CoinPrice = 0 };
                 var status = accounts!.TryRunWithBinding(operation.Account.Binding, () => Exchange(actor, player, live, grant,
-                    () => actor.ShopRevision == revision && !actor.SoldOut.Contains(offerId) && SameAccount(actor, player, operation.Account, true),
-                    () => { if (grant.BuyOnce) { actor.SoldOut.Add(offerId); actor.InvalidateShopPresentation(); } }), out var result)
+                    () => actor.Shop.IsAvailable(offerId, revision) && SameAccount(actor, player, operation.Account, true),
+                    () => actor.Shop.RecordPurchase(grant)), out var result)
                     ? result : NpcShopPurchaseStatus.AccountRequired;
-                return (status, actor.ShopRevision);
+                return (status, actor.Shop.Revision);
             }, (NpcShopPurchaseStatus.Unavailable, revision), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) { LogSafe(GetText($"Native wallet purchase outcome is uncertain (operation {id})."), ex); return Recovery(id); }

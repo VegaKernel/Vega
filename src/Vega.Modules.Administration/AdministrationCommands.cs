@@ -15,7 +15,8 @@ public sealed class AccountCommand(
     IAuthorizationService authorization,
     IRoleLeaseService? roleLeases = null,
     TimeProvider? timeProvider = null,
-    IReadOnlyDictionary<string, HashSet<string>>? groupAssignments = null) : ICommandHandler
+    IReadOnlyDictionary<string, HashSet<string>>? groupAssignments = null,
+    IPlayerAuthorizationService? playerAuthorization = null) : ICommandHandler
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
@@ -339,10 +340,8 @@ public sealed class AccountCommand(
     private bool CanAssignGroup(ICommandPrincipal principal, params string[] targetGroups)
     {
         if (groupAssignments is null || principal.IsServer) return true;
-        if (principal is not IPlayerCommandPrincipal { AccountName: { } name }) return false;
-        var account = accounts.SnapshotAccounts().FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (account is null) return false;
-        string source = roleLeases?.FindActive(account.Id, clock.GetUtcNow())?.GroupName ?? account.GroupName;
+        if (principal is not IPlayerCommandPrincipal { AccountName: not null, SessionId: { } session } player ||
+            playerAuthorization?.GetAssignedGroupName(player.PlayerId, session) is not { } source) return false;
         var allowed = groupAssignments.FirstOrDefault(entry => entry.Key.Equals(source, StringComparison.OrdinalIgnoreCase)).Value;
         return allowed is not null && (allowed.Contains("*") || targetGroups.All(target => allowed.Contains(target, StringComparer.OrdinalIgnoreCase)));
     }

@@ -43,6 +43,7 @@ public sealed class ServerPluginHotReloadHost :
         this.directory = Path.GetFullPath(directory);
         this.options = ServerPluginHotReloadOptions.Normalize(options);
         this.services = services;
+        services.RegisterDebugRoots();
         logger = services.Logger;
         this.pluginDataRoot = Path.GetFullPath(pluginDataRoot ?? Path.Combine(this.directory, ".data"));
         this.pluginConfigurationRoot = pluginConfigurationRoot is null ? null : Path.GetFullPath(pluginConfigurationRoot);

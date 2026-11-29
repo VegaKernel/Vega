@@ -12,7 +12,7 @@ internal sealed partial class HotModuleRegistrationScope
 
     private sealed class PluginNpcEconomy(HotModuleRegistrationScope owner, string pluginName, PluginNpcEconomyRegistry? registry) : IPluginNpcEconomy
     {
-        public IReadOnlyList<NpcEconomyProviderAddress> Snapshot() => registry?.Snapshot() ?? [];
+        public IReadOnlyList<NpcEconomyProviderAddress> Snapshot() => owner.executionGuard.AcceptsCallbacks && registry is not null ? registry.Snapshot() : [];
 
         public void Register(string name, int version, INpcEconomyProvider provider)
         {

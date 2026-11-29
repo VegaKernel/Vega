@@ -47,17 +47,24 @@ public sealed class PlayerSessionAuthorizationService :
 				return false;
 			}
 
-			string? effectiveGroup = GetEffectiveGroup(session);
+			string? effectiveGroup = GetEffectiveGroup(session, out var rules);
 			if (effectiveGroup is null) return false;
-			return IsGroupMarker(permission, effectiveGroup, session.Authorization) ||
-				session.Authorization.HasPermission(effectiveGroup, permission);
+			return IsGroupMarker(permission, effectiveGroup, rules!) ||
+				rules!.HasPermission(effectiveGroup, permission);
 		}
 	}
 
 	public string? GetEffectiveGroupName(PlayerId playerId)
 	{
 		lock (sync)
-			return !disposed && permissions.TryGetValue(playerId, out var session) ? GetEffectiveGroup(session) : null;
+			return !disposed && permissions.TryGetValue(playerId, out var session) ? GetEffectiveGroup(session, out _) : null;
+	}
+
+	public string? GetAssignedGroupName(PlayerId playerId, PlayerSessionId sessionId)
+	{
+		lock (sync)
+			return !disposed && permissions.TryGetValue(playerId, out var session) && session.SessionId == sessionId
+				? GetEffectiveGroup(session, out _, allowElevation: false) : null;
 	}
 
 	/// <summary>Presentation of the same current effective group used by permission resolution.</summary>
@@ -67,21 +74,30 @@ public sealed class PlayerSessionAuthorizationService :
 		{
 			if (disposed || !permissions.TryGetValue(playerId, out SessionPermissions? session) ||
 				session.Authorization is null || session.GroupName is null) return null;
-			string? effectiveGroup = GetEffectiveGroup(session);
+			string? effectiveGroup = GetEffectiveGroup(session, out var rules);
 			if (effectiveGroup is null) return null;
-			return session.Authorization.TryGetGroup(effectiveGroup, out GroupSnapshot? group) ? group?.Presentation : null;
+			return rules!.TryGetGroup(effectiveGroup, out GroupSnapshot? group) ? group?.Presentation : null;
 		}
 	}
 
-	private string? GetEffectiveGroup(SessionPermissions session)
+	private string? GetEffectiveGroup(SessionPermissions session, out IGroupPermissionReader? rules, bool allowElevation = true)
 	{
 		var now = timeProvider.GetUtcNow();
-		RoleLeaseSnapshot? lease = null;
-		if (session.AccountId is { } account && session.RoleLeases is not null &&
-			!session.RoleLeases.TryFindActiveForPermission(account, now, out lease)) return null;
-		string? group = lease?.GroupName ?? session.GroupName;
-		if (session.ElevatedUntil is not { } until) return group;
-		if (until > now && group is not null && session.Authorization!.HasPermission(group, "tshock.su")) return "superadmin";
+		var snapshot = (session.Authorization as IPlayerPermissionSnapshotSource)?.PlayerPermissionSnapshot;
+		rules = (IGroupPermissionReader?)snapshot ?? session.Authorization;
+		if (session.GroupName is null) return null;
+		string? group;
+		if (snapshot is not null)
+			group = snapshot.ResolveGroup(session.AccountId, session.GroupName, session.RoleLeases is not null, now);
+		else
+		{
+			RoleLeaseSnapshot? lease = null;
+			if (session.AccountId is { } account && session.RoleLeases is not null &&
+				!session.RoleLeases.TryFindActiveForPermission(account, now, out lease)) return null;
+			group = lease?.GroupName ?? session.GroupName;
+		}
+		if (!allowElevation || session.ElevatedUntil is not { } until) return group;
+		if (until > now && group is not null && rules!.HasPermission(group, "tshock.su")) return "superadmin";
 		session.ElevatedUntil = null;
 		return group;
 	}
@@ -173,7 +189,7 @@ public sealed class PlayerSessionAuthorizationService :
 	private static bool IsGroupMarker(
 		string permission,
 		string groupName,
-		IAuthorizationService authorization)
+		IGroupPermissionReader authorization)
 	{
 		const string prefix = "vega.group.";
 		if (!permission.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))

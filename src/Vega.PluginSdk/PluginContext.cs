@@ -24,7 +24,7 @@ public interface IVegaPluginContext
     IPluginPackets Packets => throw new NotSupportedException("Inbound packet accounting is unavailable in this host.");
 
     /// <summary>Curated immutable-snapshot access to the world hosted by this process.</summary>
-    IPluginWorld World => VegaPluginRuntime.World(this);
+    IPluginWorld World => throw new NotSupportedException("World access is unavailable in this host.");
 
     /// <summary>Game-thread notifications. Subscriptions detach automatically on unload.</summary>
     IPluginWorldEvents WorldEvents => throw new NotSupportedException("World gameplay events are unavailable in this host.");
@@ -96,7 +96,7 @@ public interface IPluginPlayers
     IReadOnlyList<PlayerSnapshot> Online { get; }
 
     /// <summary>Optimistic, game-thread-dispatched access to player inventory.</summary>
-    IPluginPlayerInventory Inventory => VegaPluginRuntime.Inventory;
+    IPluginPlayerInventory Inventory => throw new NotSupportedException("Player inventory is unavailable in this host.");
 
     /// <summary>Gets native player actions for the observed session.</summary>
     IPluginPlayerActions Actions => throw new NotSupportedException("Player actions are unavailable in this host.");
@@ -202,10 +202,15 @@ public interface IPluginTasks
     /// Starts genuine asynchronous I/O outside the game thread and applies its result on the game thread.
     /// The host cancels and joins the operation during unload.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The host could not admit the operation. Use TryRunIo to handle backpressure.</exception>
     void RunIo<T>(
         string name,
         Func<CancellationToken, ValueTask<T>> operation,
         Action<T> apply);
+
+    /// <summary>Attempts to start I/O using the activation and server budgets. Returns false when
+    /// either budget is full or the activation is retiring. Results run on the game thread.</summary>
+    bool TryRunIo<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply);
 
     /// <summary>Admits bounded CPU work on a detached input; publishes the result on the game thread.
     /// Returns false under load or retirement. Do not capture mutable Terraria state. Respect cancellation.</summary>

@@ -28,18 +28,13 @@ namespace Vega.Runtime;
 
 internal static partial class RuntimeHost
 {
-    private static Identity? CreateIdentity(RuntimeResourceScope resources, Foundation foundation, World world)
+    private static IVegaDatabase? CreateDatabase(Foundation foundation)
     {
-        var playerBoundary = foundation.PlayerBoundary;
-        var commandDispatcher = foundation.CommandDispatcher;
-        var worldEnvironment = world.WorldEnvironment;
-        IVegaDatabase database;
         try
         {
             VegaDatabaseOptions databaseOptions = VegaDatabaseOptionsStore.Load(
                 Path.Combine(AppContext.BaseDirectory, "config", "database.json"));
-            database = VegaDatabaseFactory.Create(databaseOptions, AppContext.BaseDirectory);
-            world.RegionReset.Bind(new RegionWorldResetParticipant(database.Regions));
+            return VegaDatabaseFactory.Create(databaseOptions, AppContext.BaseDirectory);
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
         {
@@ -50,7 +45,14 @@ internal static partial class RuntimeHost
                 ex);
             return null;
         }
+    }
 
+    private static Identity? CreateIdentity(RuntimeResourceScope resources, Foundation foundation, World world, IVegaDatabase database)
+    {
+        var playerBoundary = foundation.PlayerBoundary;
+        var commandDispatcher = foundation.CommandDispatcher;
+        var worldEnvironment = world.WorldEnvironment;
+        world.RegionReset.Bind(new RegionWorldResetParticipant(database.Regions));
         resources.Own(database.StartAuthorizationRefresh());
         var banService = new GlobalBanService(database.GlobalBans);
         var accountSessions = resources.Own(new PlayerAccountSessionService(
@@ -300,7 +302,7 @@ internal static partial class RuntimeHost
             : null;
         if (groupOptions is not null && (groupOptions.Groups is null || groupOptions.Groups.Any(entry => entry.Value is null)))
             throw new InvalidDataException(GetText("ControlGroupOption.json must contain a valid Groups object."));
-        var accountCommand = new AccountCommand(database.Accounts, database.Authorization, database.RoleLeases, groupAssignments: groupOptions?.Groups);
+        var accountCommand = new AccountCommand(database.Accounts, database.Authorization, database.RoleLeases, groupAssignments: groupOptions?.Groups, playerAuthorization: foundation.PlayerAuthorization);
         resources.Own(commandDispatcher.Register(new SetupCommand(database.Accounts)));
         resources.Own(commandDispatcher.Register(accountCommand));
         resources.Own(commandDispatcher.Register(new AccountInfoCommand(accountCommand)));

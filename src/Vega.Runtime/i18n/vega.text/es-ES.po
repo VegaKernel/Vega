@@ -5267,3 +5267,27 @@ msgstr "Usar el idioma del servidor"
 
 msgid "Could not save the interface language."
 msgstr "No se pudo guardar el idioma de la interfaz."
+
+msgid "Plugin task capacity is unavailable."
+msgstr "Se ha alcanzado el límite de tareas del complemento o el planificador no está disponible."
+
+msgid "The destination SSC database already contains transfer leases."
+msgstr "La base de datos SSC de destino ya contiene reservas de transferencia."
+
+msgid "The destination SSC database already contains different character data."
+msgstr "La base de datos SSC de destino ya contiene datos de personajes diferentes."
+
+msgid "A previous SSC migration backup already exists."
+msgstr "Ya existe una copia de seguridad de una migración SSC anterior."
+
+msgid "SSC characters were migrated to the database. Set useDatabaseForSsc to true in sandboxes.json."
+msgstr "Los personajes SSC se han migrado a la base de datos. Configure useDatabaseForSsc como true en sandboxes.json."
+
+msgid "An existing SSC JSON store was found. Set useDatabaseForSsc to false in sandboxes.json to keep using those characters."
+msgstr "Se ha encontrado un archivo JSON con personajes SSC. Configure useDatabaseForSsc como false en sandboxes.json para seguir usando esos personajes."
+
+msgid "SSC migration complete. The source is archived as ssc.json.before-database. Set useDatabaseForSsc to true in sandboxes.json."
+msgstr "La migración SSC ha finalizado. El archivo de origen se ha guardado como ssc.json.before-database. Configure useDatabaseForSsc como true en sandboxes.json."
+
+msgid "TShock SSC: imported {0}, already present {1}."
+msgstr "SSC de TShock: {0} importados, {1} ya existentes."

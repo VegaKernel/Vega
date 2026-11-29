@@ -23,7 +23,7 @@ public sealed class PluginCallbackBoundaryTests
             "IPluginActivity.BeforePlayerCommand", "IPluginActivity.BeforePublicChat",
             "IPluginIdentity.OnAccountChanged", "IPluginIdentity.OnGroupChanged", "IPluginIdentity.OnTemporaryGroupChanged",
             "IPluginResources.OnCleanup", "IPluginTasks.Post", "IPluginTasks.Every",
-            "IPluginTasks.RunIo", "IPluginTasks.TryRunCpu", "IPluginConfiguration.Use", "IPluginStorage.LoadJson",
+            "IPluginTasks.RunIo", "IPluginTasks.TryRunIo", "IPluginTasks.TryRunCpu", "IPluginConfiguration.Use", "IPluginStorage.LoadJson",
             "IPluginServices.Register",
             "IPluginCluster.Subscribe",
             "IPluginPackets.AllowInbound",

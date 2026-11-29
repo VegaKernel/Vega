@@ -1,4 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
+using Vega.PluginSdk;
+
 namespace Vega.Core.Modules;
 
 internal sealed partial class HotModuleRegistrationScope
@@ -11,6 +13,7 @@ internal sealed partial class HotModuleRegistrationScope
     private Task BeginRetirementCancellationLocked()
     {
         if (retirementCancellation is not null) return retirementCancellation;
+        Volatile.Write(ref worldServices, Vega.PluginSdk.VegaPluginRuntimeServices.Empty);
         var cancellations = new List<Task>(pendingActionTokens.Count + 1);
         foreach (CancellationTokenSource source in pendingActionTokens.Keys.ToArray())
         {
@@ -19,12 +22,66 @@ internal sealed partial class HotModuleRegistrationScope
             cancellations.Add(cancellation);
         }
         cancellations.Add(lifetime.CancelAsync());
+        if (Volatile.Read(ref worldOperations) > 0)
+        {
+            var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref worldDrained, waiter);
+            // The last operation may have finished before the waiter was published.
+            if (Volatile.Read(ref worldOperations) > 0) cancellations.Add(waiter.Task);
+        }
         return retirementCancellation = Task.WhenAll(cancellations);
     }
 
     private int scopedOperations;
     private const int MaximumScopedOperations = 64;
     private sealed class PluginScopeBusyException() : InvalidOperationException(GetText("Plugin service/database work queue is full."));
+
+    private int worldOperations;
+    private TaskCompletionSource? worldDrained;
+
+    ValueTask<T> IPluginWorldContext.RunWorldOperation<TState, T>(TState state,
+        Func<TState, CancellationToken, ValueTask<T>> operation, CancellationToken caller)
+    {
+        // Independent caller cancellation requires a linked lease. The usual game-thread read
+        // uses the bounded activation counter and shares the activation token without allocation.
+        if (caller.CanBeCanceled) return WithCallerCancellation(state, operation, caller);
+        if (Interlocked.Increment(ref worldOperations) > MaximumScopedOperations)
+        {
+            EndWorldOperation();
+            throw new PluginScopeBusyException();
+        }
+        if (!executionGuard.AcceptsCallbacks)
+        {
+            EndWorldOperation();
+            return ValueTask.FromCanceled<T>(new(true));
+        }
+        try
+        {
+            var pending = operation(state, lifetime.Token);
+            if (!pending.IsCompleted) return AwaitWorldOperation(pending);
+            EndWorldOperation();
+            return pending;
+        }
+        catch
+        {
+            EndWorldOperation();
+            throw;
+        }
+    }
+
+    private ValueTask<T> WithCallerCancellation<TState, T>(TState state, Func<TState, CancellationToken, ValueTask<T>> operation, CancellationToken token) =>
+        RunTrackedOperationAsync(bound => operation(state, bound), token, offload: false, discardAfterRetirement: false);
+
+    private async ValueTask<T> AwaitWorldOperation<T>(ValueTask<T> pending)
+    {
+        try { return await pending.ConfigureAwait(false); }
+        finally { EndWorldOperation(); }
+    }
+
+    private void EndWorldOperation()
+    {
+        if (Interlocked.Decrement(ref worldOperations) == 0) Volatile.Read(ref worldDrained)?.TrySetResult();
+    }
 
     // Service/data/REST/cluster work starts on a worker. Snapshot reads may initiate native
     // dispatch synchronously but discard results after retirement. Both use one bounded drain.
@@ -49,7 +106,7 @@ internal sealed partial class HotModuleRegistrationScope
             pendingActionTokens.Add(source, null);
             settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
             // Track settlement rather than the caller-visible result; handled operation failures do not fail unload.
-            TrackTask(settled.Task);
+            TrackStartedTaskLocked(settled.Task);
         }
         return RunTrackedCoreAsync(operation, source, settled, offload, discardAfterRetirement);
     }

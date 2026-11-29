@@ -279,6 +279,26 @@ public sealed class NpcShopTests
         { Check(); return committed && FailCommit ? ValueTask.FromResult(false) : inner.FinalizeDebitAsync(scope, operationId, committed, cancellationToken); }
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    [NonParallelizable]
+    public void PreparedExchangeRejectsInventoryChangesBeforeGrantingItems(bool shortenInventory)
+    {
+        var buyer = new global::Terraria.Player();
+        var exchange = new NpcInventoryExchange();
+        var offer = new NpcShopOffer("stone", ItemID.StoneBlock, 1, 0, CoinPrice: 0);
+        Assert.That(exchange.Prepare(buyer, offer, out var changes), Is.EqualTo(NpcShopPurchaseStatus.Committed));
+
+        if (shortenInventory) buyer.inventory = buyer.inventory[..10];
+        else buyer.inventory[NpcShopPurchasePlan.Slots - 1].SetDefaults(ItemID.Torch);
+
+        bool committed = false;
+        var status = changes.Commit(0, () => committed = true, (_, error) => throw error);
+        Assert.That(status, Is.EqualTo(NpcShopPurchaseStatus.InventoryChanged));
+        Assert.That(committed, Is.False);
+        Assert.That(buyer.inventory.Any(item => item.type == ItemID.StoneBlock), Is.False);
+    }
+
     [Test]
     [NonParallelizable]
     public async Task NativePurchaseCommitsOnceForTheExactConversationAndSession()
@@ -563,7 +583,7 @@ public sealed class NpcShopTests
         source[0] = default;
         Assert.That(catalog.Offers[0].Id, Is.EqualTo("torch"));
         Assert.Throws<ArgumentException>(() => new NpcShopCatalog([catalog.Offers[0], catalog.Offers[0]]));
-        byte[] data = TerrariaNpcActorService.EncodeShop(catalog, new HashSet<string> { "stone" });
+        byte[] data = NpcActorShop.Encode(catalog, new HashSet<string> { "stone" });
         int offset = 0;
         for (int i = 0; i < NpcShopCatalog.MaximumOffers; i++)
         {
@@ -613,7 +633,7 @@ public sealed class NpcShopTests
                 new("stone", ItemID.StoneBlock, 2, 125, BuyOnce: true),
                 new("sword", ItemID.CopperShortsword, 1, 100, Prefix: PrefixID.Large),
                 new("sold", ItemID.Wood, 1, 25)]);
-            byte[] output = TerrariaNpcActorService.EncodeShop(catalog, new HashSet<string> { "sold" });
+            byte[] output = NpcActorShop.Encode(catalog, new HashSet<string> { "sold" });
             var buffer = new global::Terraria.MessageBuffer { whoAmI = 256 };
             void Decode()
             {

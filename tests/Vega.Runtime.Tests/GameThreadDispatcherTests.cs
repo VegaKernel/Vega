@@ -55,6 +55,38 @@ public sealed class GameThreadDispatcherTests
     }
 
     [Test]
+    public void ControlWorkHasReservedCapacityAndOrdinaryWorkProgressesAcrossSingleStepTicks()
+    {
+        using var dispatcher = new TerrariaRuntimeGameThreadDispatcher(4, 1, TimeSpan.FromSeconds(1));
+        List<int> order = [];
+        for (int i = 0; i < 4; i++)
+        {
+            int value = i;
+            Assert.That(dispatcher.TryPost("normal", () => order.Add(value)), Is.True);
+        }
+        Assert.That(dispatcher.TryPostControl("ban", () => order.Add(-1)), Is.True);
+        Assert.That(dispatcher.TryPostControl("overflow", () => { }), Is.False);
+        Assert.That(dispatcher.ReadQueueMetrics().ControlPending, Is.EqualTo(1));
+        dispatcher.RunTick();
+        Assert.That(dispatcher.TryPostControl("ban", () => order.Add(-2)), Is.True);
+        for (int i = 0; i < 5; i++) dispatcher.RunTick();
+        Assert.That(order, Is.EqualTo(new[] { -1, 0, 1, 2, -2, 3 }));
+    }
+
+    [Test]
+    public void OrdinaryCallbacksThatExhaustTheTickStillCountTowardsTheControlQuota()
+    {
+        using var dispatcher = new TerrariaRuntimeGameThreadDispatcher(32, 8, TimeSpan.FromMilliseconds(10));
+        int normal = 0, seen = -1;
+        for (int i = 0; i < 6; i++)
+            dispatcher.TryPost("slow", () => { normal++; Thread.Sleep(15); });
+        dispatcher.TryPostControl("first", () => { });
+        dispatcher.TryPostControl("second", () => seen = normal);
+        for (int i = 0; i < 12 && seen < 0; i++) dispatcher.RunTick();
+        Assert.That(seen, Is.EqualTo(3));
+    }
+
+    [Test]
     public void EmptyTickCapturesAuthoritativeThreadAndOtherThreadsDoNotDrain()
     {
         using var dispatcher = new TerrariaRuntimeGameThreadDispatcher(4, 4, TimeSpan.FromSeconds(1));
@@ -66,6 +98,26 @@ public sealed class GameThreadDispatcherTests
         Assert.That(calls, Is.Zero);
         dispatcher.RunTick();
         Assert.That(calls, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void RacingProducersCannotOverbookEitherLane()
+    {
+        using var dispatcher = new TerrariaRuntimeGameThreadDispatcher(64, 128, TimeSpan.FromSeconds(1));
+        int normal = 0, control = 0, applied = 0;
+        Action apply = () => applied++;
+        for (int round = 1; round <= 3; round++)
+        {
+            Parallel.For(0, 128, _ =>
+            {
+                if (dispatcher.TryPost("normal", apply)) Interlocked.Increment(ref normal);
+                if (dispatcher.TryPostControl("control", apply)) Interlocked.Increment(ref control);
+            });
+            Assert.That(normal, Is.EqualTo(64 * round));
+            Assert.That(control, Is.EqualTo(4 * round));
+            dispatcher.RunTick();
+            Assert.That(applied, Is.EqualTo(normal + control));
+        }
     }
 
     [Test]

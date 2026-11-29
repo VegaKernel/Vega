@@ -12,7 +12,7 @@ namespace Vega.Terraria.Threading;
 /// </summary>
 public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher, IDisposable
 {
-    private readonly record struct WorkItem(string Name, Delegate Callback)
+    private readonly record struct WorkItem(string Name, Delegate Callback, int EnqueuedAtMilliseconds)
     {
         public bool Step()
         {
@@ -21,16 +21,41 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
                 action();
                 return true;
             }
-
             return ((Func<bool>)Callback)();
         }
     }
 
-    private readonly ConcurrentQueue<WorkItem> pending = new();
-    private readonly int queueCapacity;
+    private sealed class Lane(int capacity)
+    {
+        internal readonly ConcurrentQueue<WorkItem> Items = new();
+        internal int Capacity => capacity;
+        private long admitted;
+        private long retired;
+        internal int Pending => (int)Math.Clamp(Volatile.Read(ref admitted) - Volatile.Read(ref retired), 0, capacity);
+
+        internal bool TryPost(string name, Delegate callback)
+        {
+            // Read completions before reserving: a concurrent retirement can only make this
+            // estimate conservative. Rejected reservations never enter the FIFO.
+            long completed = Volatile.Read(ref retired);
+            if (Interlocked.Increment(ref admitted) - completed > capacity)
+            {
+                Interlocked.Decrement(ref admitted);
+                return false;
+            }
+            Items.Enqueue(new(name, callback, Environment.TickCount));
+            return true;
+        }
+
+        // Only the authoritative consumer retires reservations. A yielded step keeps its slot.
+        internal void Complete() => Volatile.Write(ref retired, retired + 1);
+    }
+
+    private readonly Lane pending;
+    private readonly Lane control;
+    private int ordinaryStepsUntilControl;
     private readonly int maxStepsPerTick;
     private readonly long budgetTicks;
-    private int pendingCount;
     private long droppedCount;
     private int gameThreadId;
     private int threadMismatchReported;
@@ -57,7 +82,8 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
             throw new ArgumentOutOfRangeException(nameof(budget));
         }
 
-        this.queueCapacity = queueCapacity;
+        pending = new(queueCapacity);
+        control = new(Math.Clamp(queueCapacity / 16, 1, 32));
         this.maxStepsPerTick = maxStepsPerTick;
         budgetTicks = Math.Max(1, (long)Math.Ceiling(effectiveBudget.TotalSeconds * Stopwatch.Frequency));
     }
@@ -65,8 +91,17 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
     public bool IsGameThreadKnown => Volatile.Read(ref gameThreadId) != 0;
 
     public GameThreadQueueSnapshot ReadQueueMetrics() => new(
-        Math.Clamp(Volatile.Read(ref pendingCount), 0, queueCapacity), queueCapacity, Volatile.Read(ref droppedCount),
-        maxStepsPerTick, budgetTicks * 1000d / Stopwatch.Frequency);
+        pending.Pending, pending.Capacity, Volatile.Read(ref droppedCount),
+        maxStepsPerTick, budgetTicks * 1000d / Stopwatch.Frequency)
+    {
+        ControlPending = control.Pending,
+        ControlCapacity = control.Capacity,
+        OldestPendingMilliseconds = OldestMilliseconds(pending.Items),
+        OldestControlMilliseconds = OldestMilliseconds(control.Items)
+    };
+
+    private static double OldestMilliseconds(ConcurrentQueue<WorkItem> queue) =>
+        queue.TryPeek(out var item) ? unchecked((uint)(Environment.TickCount - item.EnqueuedAtMilliseconds)) : 0;
 
     public bool IsGameThread
     {
@@ -107,30 +142,31 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
     public bool TryPost(string name, Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return TryEnqueue(name, action);
+        return TryEnqueue(name, action, pending);
     }
 
     public bool TrySchedule(string name, Func<bool> step)
     {
         ArgumentNullException.ThrowIfNull(step);
-        return TryEnqueue(name, step);
+        return TryEnqueue(name, step, pending);
     }
 
-    private bool TryEnqueue(string name, Delegate callback)
+    public bool TryPostControl(string name, Action action)
     {
-        var size = Interlocked.Increment(ref pendingCount);
-        if (size <= queueCapacity)
-        {
-            pending.Enqueue(new WorkItem(NormalizeName(name), callback));
-            return true;
-        }
+        ArgumentNullException.ThrowIfNull(action);
+        return TryEnqueue(name, action, control);
+    }
 
-        Interlocked.Decrement(ref pendingCount);
+    private bool TryEnqueue(string name, Delegate callback, Lane lane) =>
+        lane.TryPost(name, callback) || ReportDrop(lane.Capacity);
+
+    private bool ReportDrop(int capacity)
+    {
         var dropped = Interlocked.Increment(ref droppedCount);
         if ((dropped & 0xFF) == 1)
         {
             Console.Error.WriteLine(
-                ServerText($"Vega game-thread queue is full. dropped={dropped}, capacity={queueCapacity}."));
+                ServerText($"Vega game-thread queue is full. dropped={dropped}, capacity={capacity}."));
         }
 
         return false;
@@ -194,43 +230,64 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
     private void Drain()
     {
         AssertGameThread();
-        if (Volatile.Read(ref pendingCount) == 0)
+        if (pending.Items.IsEmpty && control.Items.IsEmpty)
         {
             return;
         }
 
-        var startedAt = Stopwatch.GetTimestamp();
-        var processed = 0;
-        // A cooperative step that yields must wait until the next tick. Do not repeatedly
-        // invoke it (or immediately consume newly posted work) within the same drain.
-        int stepsThisTick = Math.Min(maxStepsPerTick, pending.Count);
-
-        while (processed < stepsThisTick &&
-               Stopwatch.GetTimestamp() - startedAt < budgetTicks &&
-               pending.TryDequeue(out var item))
+        long startedAt = Stopwatch.GetTimestamp();
+        // Capture each lane's ready work once. A yielding step or a newly posted callback
+        // must wait for another tick, even when the other lane is empty.
+        int ordinaryLeft = Math.Min(maxStepsPerTick, pending.Items.Count);
+        if (control.Items.IsEmpty)
         {
-            var completed = true;
-            try
+            ordinaryStepsUntilControl = 0;
+            DrainOrdinary(ordinaryLeft, startedAt);
+            return;
+        }
+
+        int controlLeft = control.Items.Count;
+        int stepsLeft = maxStepsPerTick;
+        while (stepsLeft > 0 && (ordinaryLeft > 0 || controlLeft > 0))
+        {
+            if (controlLeft > 0 && (ordinaryLeft == 0 || ordinaryStepsUntilControl == 0))
             {
-                completed = item.Step();
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine(ServerText($"Vega game-thread work '{item.Name}' failed: {ex}"));
+                if (Stopwatch.GetTimestamp() - startedAt >= budgetTicks || !control.Items.TryDequeue(out var item)) return;
+                try { item.Step(); }
+                catch (Exception ex) { ReportFailure(item, ex); }
+                control.Complete();
+                controlLeft--;
+                stepsLeft--;
+                ordinaryStepsUntilControl = 3;
+                continue;
             }
 
-            processed++;
-
-            if (completed)
-            {
-                Interlocked.Decrement(ref pendingCount);
-            }
-            else
-            {
-                pending.Enqueue(item);
-            }
+            int count = Math.Min(ordinaryLeft, stepsLeft);
+            if (controlLeft > 0) count = Math.Min(count, ordinaryStepsUntilControl);
+            int processed = DrainOrdinary(count, startedAt);
+            ordinaryStepsUntilControl = Math.Max(0, ordinaryStepsUntilControl - processed);
+            if (processed < count) return;
+            ordinaryLeft -= processed;
+            stepsLeft -= processed;
         }
     }
+
+    private int DrainOrdinary(int count, long startedAt)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (Stopwatch.GetTimestamp() - startedAt >= budgetTicks || !pending.Items.TryDequeue(out var item)) return i;
+            bool completed;
+            try { completed = item.Step(); }
+            catch (Exception ex) { ReportFailure(item, ex); completed = true; }
+            if (completed) pending.Complete();
+            else pending.Items.Enqueue(item with { EnqueuedAtMilliseconds = Environment.TickCount });
+        }
+        return count;
+    }
+
+    private static void ReportFailure(WorkItem item, Exception ex) =>
+        Console.Error.WriteLine(ServerText($"Vega game-thread work '{NormalizeName(item.Name)}' failed: {ex}"));
 
     private static string NormalizeName(string name) =>
         string.IsNullOrWhiteSpace(name) ? "unnamed" : name.Trim();

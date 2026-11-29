@@ -13,5 +13,9 @@ public interface IGameThreadDispatcher
 
     bool TryPost(string name, Action action);
 
+    /// <summary>Schedules independent host control work. It may overtake ordinary work.
+    /// Submit dependent mutations to the same lane and validate their target on execution.</summary>
+    bool TryPostControl(string name, Action action) => TryPost(name, action);
+
     bool TrySchedule(string name, Func<bool> step);
 }

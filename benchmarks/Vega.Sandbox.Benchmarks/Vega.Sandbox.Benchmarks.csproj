@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Vega.Contracts\Vega.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Vega.Persistence\Vega.Persistence.csproj" />
     <ProjectReference Include="..\..\src\Vega.Sandboxes\Vega.Sandboxes.csproj" />
   </ItemGroup>
 </Project>

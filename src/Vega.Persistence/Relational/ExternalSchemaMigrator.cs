@@ -29,7 +29,7 @@ internal sealed class ExternalSchemaInitializer(
             // MySQL commits DDL implicitly. All table definitions and seeds are idempotent,
             // and the named lock covers the entire baseline until its one history row is written.
             await AcquireMySqlLockAsync(connection, cancellationToken).ConfigureAwait(false);
-            try { return await RelationalSchemaBaseline.InitializeLockedAsync(connection, null, sections, cancellationToken).ConfigureAwait(false); }
+            try { return await RelationalSchemaBaseline.InitializeLockedAsync(connection, null, sections, mysql, cancellationToken).ConfigureAwait(false); }
             finally { await ReleaseMySqlLockAsync(connection).ConfigureAwait(false); }
         }
 
@@ -38,7 +38,7 @@ internal sealed class ExternalSchemaInitializer(
         try
         {
             await RelationalSchemaBaseline.ExecuteAsync(connection, transaction, "SELECT pg_advisory_xact_lock(621980319401);", cancellationToken).ConfigureAwait(false);
-            int version = await RelationalSchemaBaseline.InitializeLockedAsync(connection, transaction, sections, cancellationToken).ConfigureAwait(false);
+            int version = await RelationalSchemaBaseline.InitializeLockedAsync(connection, transaction, sections, mysql, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return version;
         }

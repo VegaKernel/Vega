@@ -10,36 +10,40 @@ namespace Vega.PluginSdk;
 
 internal static partial class VegaPluginRuntime
 {
-    private sealed class PluginSchematics : IPluginWorldSchematics
+    private sealed class PluginSchematics(IPluginWorldContext context) : IPluginWorldSchematics
     {
         public ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
-            (Services.Schematics ?? throw new NotSupportedException()).ReadClipboardAsync(data, cancellationToken);
+            context.RunWorldOperation(bound => (context.WorldServices.Schematics ?? throw new NotSupportedException()).ReadClipboardAsync(data, bound), cancellationToken);
 
         public ValueTask<WorldSchematicCaptureResult> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
-            return current.Schematics?.CaptureAsync(current.WorldId, bounds, cancellationToken) ??
+            VegaPluginRuntimeServices current = context.WorldServices;
+            return current.Schematics is { } schematics
+                ? context.RunWorldOperation(bound => schematics.CaptureAsync(current.WorldId, bounds, bound), cancellationToken) :
                 ValueTask.FromResult(new WorldSchematicCaptureResult(WorldSchematicCaptureStatus.Unavailable));
         }
         public ValueTask<WorldSchematicPlacementResult> PlaceAsync(ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
-            return current.Schematics?.PlaceAsync(current.WorldId, data, x, y, cancellationToken) ??
+            VegaPluginRuntimeServices current = context.WorldServices;
+            return current.Schematics is { } schematics
+                ? context.RunWorldOperation(bound => schematics.PlaceAsync(current.WorldId, data, x, y, bound), cancellationToken) :
                 ValueTask.FromResult(new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable));
         }
     }
 
-    private sealed class PluginEnvironment(IVegaPluginContext context) : IPluginWorldEnvironment
+    private sealed class PluginEnvironment(IPluginWorldContext context) : IPluginWorldEnvironment
     {
         public ValueTask<int?> GetBestiaryKillCountAsync(int npcNetId, CancellationToken cancellationToken = default)
         {
-            var current = Services;
-            return current.Environment?.GetBestiaryKillCountAsync(current.WorldId, npcNetId, cancellationToken) ?? ValueTask.FromResult<int?>(null);
+            var current = context.WorldServices;
+            return current.Environment is { } environment
+                ? context.RunWorldOperation(bound => environment.GetBestiaryKillCountAsync(current.WorldId, npcNetId, bound), cancellationToken) : ValueTask.FromResult<int?>(null);
         }
         public ValueTask<WorldEnvironmentSnapshot?> CaptureAsync(CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
-            return current.Environment?.CaptureAsync(current.WorldId, cancellationToken) ??
+            VegaPluginRuntimeServices current = context.WorldServices;
+            return current.Environment is { } environment
+                ? context.RunWorldOperation(bound => environment.CaptureAsync(current.WorldId, bound), cancellationToken) :
                 ValueTask.FromResult<WorldEnvironmentSnapshot?>(null);
         }
 
@@ -48,59 +52,65 @@ internal static partial class VegaPluginRuntime
             CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(patch);
-            VegaPluginRuntimeServices current = Services;
-            return current.Environment?.PatchAsync(
+            VegaPluginRuntimeServices current = context.WorldServices;
+            return current.Environment is { } environment
+                ? context.RunWorldOperation(bound => environment.PatchAsync(
                 new WorldEnvironmentMutationRequest(current.WorldId, patch, Actor(context)),
-                cancellationToken) ??
+                bound), cancellationToken) :
                 ValueTask.FromResult(new WorldEnvironmentMutationResult(
                     WorldEnvironmentMutationStatus.DispatcherUnavailable,
                     ErrorCode: "world.environment.unavailable"));
         }
     }
 
-    private sealed class PluginTiles(IVegaPluginContext context) : IPluginWorldTiles
+    private sealed class PluginTiles(IPluginWorldContext context) : IPluginWorldTiles
     {
         public ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(PlayerSnapshot editor, WorldTileAreaSnapshot expected,
             int tileType, int style = 0, CancellationToken token = default)
         {
-            var current = Services;
+            var current = context.WorldServices;
             if (expected.WorldId != current.WorldId || editor.WorldId != current.WorldId)
                 return ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Invalid, ErrorCode: "world.tiles.wrong_world"));
-            return current.Tiles?.PlaceStyledTileAsync(editor, expected, tileType, style, token) ??
+            return current.Tiles is { } tiles
+                ? context.RunWorldOperation(bound => tiles.PlaceStyledTileAsync(editor, expected, tileType, style, bound), token) :
                 ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));
         }
         public ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(SceneBounds bounds, CancellationToken token = default)
         {
-            var current = Services;
-            return current.Tiles?.CaptureSectionAsync(current.WorldId, bounds, token) ?? ValueTask.FromResult<WorldSectionSnapshot?>(null);
+            var current = context.WorldServices;
+            return current.Tiles is { } tiles
+                ? context.RunWorldOperation(bound => tiles.CaptureSectionAsync(current.WorldId, bounds, bound), token) : ValueTask.FromResult<WorldSectionSnapshot?>(null);
         }
 
         public ValueTask<WorldSectionEditResult> ReplaceSectionAsync(PlayerSnapshot editor, WorldSectionSnapshot expected,
             WorldSectionImage replacement, CancellationToken token = default)
         {
-            var current = Services;
+            var current = context.WorldServices;
             if (expected.WorldId != current.WorldId || editor.WorldId != current.WorldId)
                 return ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Invalid, ErrorCode: "world.sections.wrong_world"));
-            return current.Tiles?.ReplaceSectionAsync(editor, expected, replacement, token) ??
+            return current.Tiles is { } tiles
+                ? context.RunWorldOperation(bound => tiles.ReplaceSectionAsync(editor, expected, replacement, bound), token) :
                 ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
         }
         public ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(edit);
-            var current = Services;
+            var current = context.WorldServices;
             if (edit.WorldId != current.WorldId)
                 return ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Invalid, ErrorCode: "world.tiles.wrong_world"));
-            return current.Tiles?.ReplayTilesAsync(edit, undo, cancellationToken) ??
+            return current.Tiles is { } tiles
+                ? context.RunWorldOperation(bound => tiles.ReplayTilesAsync(edit, undo, bound), cancellationToken) :
                 ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));
         }
 
         public ValueTask<WorldObjectReplayResult> ReplayObjectAsync(WorldObjectEdit edit, bool undo, CancellationToken token = default)
         {
             ArgumentNullException.ThrowIfNull(edit);
-            var current = Services;
+            var current = context.WorldServices;
             if (edit.WorldId != current.WorldId)
                 return ValueTask.FromResult(new WorldObjectReplayResult(WorldTileMutationStatus.Invalid, "world.objects.wrong_world"));
-            return current.Tiles?.ReplayObjectAsync(edit, undo, token) ??
+            return current.Tiles is { } tiles
+                ? context.RunWorldOperation(bound => tiles.ReplayObjectAsync(edit, undo, bound), token) :
                 ValueTask.FromResult(new WorldObjectReplayResult(WorldTileMutationStatus.Failed, "world.objects.unavailable"));
         }
 
@@ -108,8 +118,9 @@ internal static partial class VegaPluginRuntime
             SceneBounds bounds,
             CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
-            return current.Tiles?.CaptureAsync(current.WorldId, bounds, cancellationToken) ??
+            VegaPluginRuntimeServices current = context.WorldServices;
+            return current.Tiles is { } tiles
+                ? context.RunWorldOperation(bound => tiles.CaptureAsync(current.WorldId, bounds, bound), cancellationToken) :
                 ValueTask.FromResult<WorldTileAreaSnapshot?>(null);
         }
 
@@ -120,7 +131,7 @@ internal static partial class VegaPluginRuntime
         {
             ArgumentNullException.ThrowIfNull(expected);
             ArgumentNullException.ThrowIfNull(replacement);
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (expected.WorldId != current.WorldId)
             {
                 return ValueTask.FromResult(new WorldTileMutationResult(
@@ -128,31 +139,33 @@ internal static partial class VegaPluginRuntime
                     ErrorCode: "world.tiles.wrong_world"));
             }
 
-            return current.Tiles?.ReplaceAsync(
+            return current.Tiles is { } tiles
+                ? context.RunWorldOperation(bound => tiles.ReplaceAsync(
                 new WorldTileMutationRequest(
                     current.WorldId,
                     expected.Bounds,
                     expected.Revision,
                     replacement,
                     Actor(context)) { ExpectedTiles = expected.Tiles, ExpectedWorldInstanceId = expected.WorldInstanceId },
-                cancellationToken) ??
+                bound), cancellationToken) :
                 ValueTask.FromResult(new WorldTileMutationResult(
                     WorldTileMutationStatus.Failed,
                     ErrorCode: "world.tiles.unavailable"));
         }
     }
 
-    private sealed class PluginChests(IVegaPluginContext context) : IPluginWorldChests
+    private sealed class PluginChests(IPluginWorldContext context) : IPluginWorldChests
     {
         public ValueTask<ChestSnapshot?> CaptureAsync(
             int x,
             int y,
             CancellationToken cancellationToken = default)
         {
-            VegaPluginRuntimeServices current = Services;
-            return current.Chests?.CaptureAsync(
+            VegaPluginRuntimeServices current = context.WorldServices;
+            return current.Chests is { } chests
+                ? context.RunWorldOperation(bound => chests.CaptureAsync(
                 new ChestIdentity(current.WorldId, x, y),
-                cancellationToken) ?? ValueTask.FromResult<ChestSnapshot?>(null);
+                bound), cancellationToken) : ValueTask.FromResult<ChestSnapshot?>(null);
         }
 
         public ValueTask<ChestMutationResult> ReplaceAsync(
@@ -163,7 +176,7 @@ internal static partial class VegaPluginRuntime
         {
             ArgumentNullException.ThrowIfNull(expected);
             ArgumentNullException.ThrowIfNull(items);
-            VegaPluginRuntimeServices current = Services;
+            VegaPluginRuntimeServices current = context.WorldServices;
             if (expected.Identity.WorldId != current.WorldId)
             {
                 return ValueTask.FromResult(new ChestMutationResult(
@@ -171,14 +184,15 @@ internal static partial class VegaPluginRuntime
                     ErrorCode: "chest.wrong_world"));
             }
 
-            return current.Chests?.ReplaceAsync(
+            return current.Chests is { } chests
+                ? context.RunWorldOperation(bound => chests.ReplaceAsync(
                 new ChestMutationRequest(
                     expected.Identity,
                     expected.Revision,
                     items,
                     Actor(context),
                     Name: name),
-                cancellationToken) ??
+                bound), cancellationToken) :
                 ValueTask.FromResult(new ChestMutationResult(
                     ChestMutationStatus.Failed,
                     ErrorCode: "chest.unavailable"));

@@ -103,7 +103,7 @@ internal sealed partial class HotModuleRegistrationScope
                 completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 // The activation's drain sees the operation before any service work starts;
                 // service dispatch and native callbacks never execute under this activation lock.
-                owner.TrackTask(completion.Task);
+                owner.TrackStartedTaskLocked(completion.Task);
             }
             _ = ExecuteAsync(player, action, linked, completion);
             return new(completion.Task);

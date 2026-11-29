@@ -8,6 +8,7 @@ using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Moderation;
 using Vega.Contracts.Regions;
 using Vega.Contracts.Worlds;
+using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Players;
 using Vega.Persistence;
 using Vega.Persistence.Sqlite;
@@ -117,6 +118,7 @@ public sealed class ExternalVegaDatabaseContractTests
 
         IVegaDatabase reopened = VegaDatabaseFactory.Create(options, baseDirectory);
         await reopened.InitializeAsync();
+        await VerifySandboxCharacters(first, reopened);
         Assert.That((await reopened.Homes.FindAsync(accountId, WorldId.Primary, homeWorld, "BASE"))?.Position, Is.EqualTo(new PlayerPosition(1400, 1600)));
         Assert.That((await reopened.PluginData.ReadAsync("Contract-Plugin", "wallets", "account-1"))?.Json, Is.EqualTo("100"));
         Assert.That(await reopened.PluginData.ReadAsync("other-plugin", "wallets", "account-1"), Is.Null);
@@ -132,8 +134,8 @@ public sealed class ExternalVegaDatabaseContractTests
             await reopened.WriteBackupAsync(dump);
             Assert.Multiple(() =>
             {
-                Assert.That(first.SchemaVersion, Is.EqualTo(2));
-                Assert.That(reopened.SchemaVersion, Is.EqualTo(2));
+                Assert.That(first.SchemaVersion, Is.EqualTo(3));
+                Assert.That(reopened.SchemaVersion, Is.EqualTo(3));
                 Assert.That(created.Succeeded, Is.True);
                 Assert.That(reopened.Authorization.HasPermission("vip", "vega.world.renamenpc"), Is.False);
                 Assert.That(reopened.Authorization.SnapshotGroups().Any(group => group.Name == "builders"), Is.True);
@@ -161,6 +163,15 @@ public sealed class ExternalVegaDatabaseContractTests
         {
             if (Directory.Exists(directory)) Directory.Delete(directory, true);
         }
+        // A post-commit snapshot refresh must also work with a single pooled connection.
+        if (options.ConnectionString is { } connectionString)
+        {
+            var singleConnection = new DbConnectionStringBuilder { ConnectionString = connectionString };
+            singleConnection["Maximum Pool Size"] = 1;
+            reopened = VegaDatabaseFactory.Create(options with { ConnectionString = singleConnection.ConnectionString }, baseDirectory);
+            await reopened.InitializeAsync();
+        }
+        using var permissions = reopened.StartAuthorizationRefresh();
         await AssertGroupEditingAsync(reopened, now);
     }
 
@@ -213,6 +224,53 @@ public sealed class ExternalVegaDatabaseContractTests
         Assert.That(leaseAfter.GroupName, Is.EqualTo("architects"));
         foreach (var region in database.Regions.SnapshotRegions(WorldId.Primary))
             Assert.That(region.Groups, Is.EquivalentTo(new[] { "architects" }));
+    }
+
+    private static async Task VerifySandboxCharacters(IVegaDatabase first, IVegaDatabase second)
+    {
+        ISandboxSscStore a = first.SandboxCharacters, b = second.SandboxCharacters;
+        string account = "SSC-" + Guid.NewGuid().ToString("N");
+        var arena = new WorldId("Arena-" + account);
+        var now = DateTimeOffset.UtcNow;
+        var lifetime = TimeSpan.FromMinutes(1);
+        const SandboxSscMode shared = SandboxSscMode.Inherit, copied = SandboxSscMode.CopyOnEnter;
+        // Race two separate database objects. Both writers expect the absence of a character.
+        var writers = await Task.WhenAll(Task.Run(() => a.Save(account, WorldId.Primary, shared, "start", 0, now)),
+            Task.Run(() => b.Save(account.ToLowerInvariant(), WorldId.Primary, shared, "start", 0, now)));
+        Assert.That(writers.Count(w => w.IsSuccess), Is.EqualTo(1));
+        Assert.That(writers.Count(w => w.Status == SandboxSscWriteStatus.Conflict), Is.EqualTo(1));
+        long revision = writers.Single(w => w.IsSuccess).State!.Revision;
+        Assert.That(b.SaveCheckpoint(account, arena, shared, "start", revision, now.AddSeconds(1)).State!.Revision, Is.EqualTo(revision));
+
+        Guid Prepare() => a.PrepareTransfer(account, WorldId.Primary, arena, shared, copied, now, lifetime).Lease!.LeaseId;
+        Guid stale = Prepare();
+        Assert.That(b.StageTransferState(stale, account, "staged", now).Accepted, Is.True);
+        Assert.That(a.Save(account, arena, copied, "other", 0, now).IsSuccess, Is.True);
+        Assert.That(b.CommitTransfer(stale, account, arena, now).ErrorCode, Is.EqualTo("sandbox.ssc.revision_conflict"));
+        Assert.That(a.Read(account, WorldId.Primary, shared)!.Payload, Is.EqualTo("start"));
+        Guid lease = Prepare();
+        Assert.That(b.StageTransferState(lease, account, "arrived", now).Accepted, Is.True);
+        Assert.That(a.CommitTransfer(lease, account, new("other"), now).ErrorCode, Is.EqualTo("sandbox.ssc.lease_mismatch"));
+        Assert.That(a.CommitTransfer(lease, account, arena, now).Accepted, Is.True);
+        Assert.That(b.CommitTransfer(lease, account, arena, now).ErrorCode, Is.EqualTo("sandbox.ssc.lease_missing"));
+        Assert.That(b.Read(account, arena, copied)!.Payload, Is.EqualTo("arrived"));
+        Assert.That(b.Read(account, WorldId.Primary, shared)!.Payload, Is.EqualTo("arrived"));
+        var local = b.Read(account, arena, copied)!;
+        var leave = b.PrepareTransfer(account, arena, WorldId.Primary, copied, shared, now, lifetime).Lease!;
+        Assert.That(a.StageTransferState(leave.LeaseId, account, "private", now).Accepted, Is.True);
+        Assert.That(a.Save(account, arena, copied, "private", local.Revision, now).IsSuccess, Is.True);
+        Assert.That(b.CommitTransfer(leave.LeaseId, account, WorldId.Primary, now).Accepted, Is.True);
+        Assert.That(a.Read(account, WorldId.Primary, shared)!.Payload, Is.EqualTo("arrived"));
+        Assert.That(b.StageTransferState(stale, account, "late", now + lifetime).ErrorCode, Is.EqualTo("sandbox.ssc.lease_missing"));
+        Assert.That(a.DeleteWorldState(new(arena.Value.ToLowerInvariant())), Is.EqualTo(1));
+        Assert.That(b.Read(account, arena, copied), Is.Null);
+        Assert.That(b.DeleteWorldState(new("PRIMARY")), Is.Zero);
+
+        // An import conflict must roll back earlier inserts in the same batch.
+        string other = "SSC-import-" + account;
+        Assert.Throws<InvalidDataException>(() => ((IVegaOfflineImport)first).ImportPrimaryCharacters(
+            new Dictionary<string, string> { [other] = "new", [account] = "conflict" }, now));
+        Assert.That(b.Read(other, WorldId.Primary, shared), Is.Null);
     }
 
     internal static async Task AssertOfflineImportFamiliesAsync(IVegaDatabase database)

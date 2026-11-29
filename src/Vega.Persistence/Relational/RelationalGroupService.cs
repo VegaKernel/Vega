@@ -9,16 +9,39 @@ using Vega.Contracts.Authorization;
 namespace Vega.Persistence.Relational;
 
 internal sealed partial class RelationalGroupService(RelationalIdentityStore store, RelationalAccountService accountService)
-    : IAuthorizationService, IGroupChangeSource
+    : IAuthorizationService, IGroupChangeSource, IPlayerPermissionSnapshotSource
 {
     private readonly object groupCacheSync = new();
-    private sealed record GroupIndex(IReadOnlyList<GroupSnapshot> List, long LoadedAt)
+    internal sealed record GroupIndex(IReadOnlyList<GroupSnapshot> List, long LoadedAt) : IGroupPermissionReader
     {
         public FrozenDictionary<string, GroupRules> ByName { get; } =
             List.ToFrozenDictionary(group => group.Name, group => new GroupRules(group), StringComparer.OrdinalIgnoreCase);
+        public bool TryGetGroup(string groupName, out GroupSnapshot? group)
+        {
+            bool found = ByName.TryGetValue(groupName, out var rules);
+            group = rules?.Group;
+            return found;
+        }
+
+        public bool HasPermission(string groupName, string permission)
+        {
+            if (string.IsNullOrWhiteSpace(groupName) || string.IsNullOrWhiteSpace(permission))
+            {
+                return false;
+            }
+
+            string? current = groupName;
+            for (int depth = 0; depth < 64 && current is not null && ByName.TryGetValue(current, out var rules); depth++)
+            {
+                if (rules.Allows(permission) is bool decision) return decision;
+                current = rules.Group.ParentName;
+            }
+
+            return false;
+        }
     }
 
-    private sealed class GroupRules(GroupSnapshot group)
+    internal sealed class GroupRules(GroupSnapshot group)
     {
         public GroupSnapshot Group { get; } = group;
         private readonly bool denyAll = group.DeniedPermissions.Contains("*");
@@ -43,17 +66,14 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
     private GroupIndex? groupCache;
     public event Action<GroupChange>? GroupChanged;
 
-    public IReadOnlyList<GroupSnapshot> SnapshotGroups() => ReadGroupIndex(forPermission: false).List;
+    public IReadOnlyList<GroupSnapshot> SnapshotGroups() => Refresh?.Current.Groups ?? ReadGroupIndex().List;
 
-    private static readonly GroupIndex EmptyGroups = new([], 0);
-    internal bool BackgroundPermissionReads { get; set; }
-
-    private GroupIndex ReadGroupIndex(bool forPermission = true)
+    private GroupIndex ReadGroupIndex()
     {
         store.EnsureReady();
         var snapshot = Volatile.Read(ref groupCache);
         if (snapshot is not null && Environment.TickCount64 - snapshot.LoadedAt < 1000) return snapshot;
-        return BackgroundPermissionReads && forPermission ? EmptyGroups : RefreshGroups();
+        return RefreshGroups();
     }
 
     internal void RefreshPermissionGroups() => RefreshGroups();
@@ -71,30 +91,11 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
         }
     }
 
-    public bool TryGetGroup(string groupName, out GroupSnapshot? group)
-    {
-        bool found = ReadGroupIndex().ByName.TryGetValue(groupName, out var rules);
-        group = rules?.Group;
-        return found;
-    }
-
-    public bool HasPermission(string groupName, string permission)
-    {
-        if (string.IsNullOrWhiteSpace(groupName) || string.IsNullOrWhiteSpace(permission))
-        {
-            return false;
-        }
-
-        var groups = ReadGroupIndex().ByName;
-        string? current = groupName;
-        for (int depth = 0; depth < 64 && current is not null && groups.TryGetValue(current, out var rules); depth++)
-        {
-            if (rules.Allows(permission) is bool decision) return decision;
-            current = rules.Group.ParentName;
-        }
-
-        return false;
-    }
+    public bool TryGetGroup(string groupName, out GroupSnapshot? group) => PermissionRules.TryGetGroup(groupName, out group);
+    public bool HasPermission(string groupName, string permission) => PermissionRules.HasPermission(groupName, permission);
+    private IGroupPermissionReader PermissionRules => (IGroupPermissionReader?)PlayerPermissionSnapshot ?? ReadGroupIndex();
+    public IPlayerPermissionSnapshot? PlayerPermissionSnapshot => Refresh?.Current;
+    internal AuthorizationSnapshotRefresh? Refresh;
 
     public ValueTask<GroupMutationResult> CreateGroupAsync(
         string name,
@@ -316,7 +317,7 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
             else Publish(GroupChanged, new GroupChange(result.Code, actor, result.Before, result.After));
         }, token, isolation);
 
-    private static IReadOnlyList<GroupSnapshot> ReadGroups(
+    internal static IReadOnlyList<GroupSnapshot> ReadGroups(
         DbConnection connection,
         DbTransaction? transaction = null)
     {
@@ -383,14 +384,7 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
 
     private void InvalidateGroups()
     {
-        lock (groupCacheSync)
-        {
-            Volatile.Write(ref groupCache, null);
-            if (BackgroundPermissionReads)
-            {
-                try { RefreshGroups(); }
-                catch (DbException ex) { System.Diagnostics.Trace.TraceWarning(ServerText("Group snapshot reload failed: {0}"), ex.Message); }
-            }
-        }
+        lock (groupCacheSync) Volatile.Write(ref groupCache, null);
+        Refresh?.AfterMutation();
     }
 }

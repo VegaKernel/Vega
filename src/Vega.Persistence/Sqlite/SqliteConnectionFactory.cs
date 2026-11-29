@@ -7,7 +7,7 @@ internal sealed class SqliteConnectionFactory
     private readonly string connectionString;
     private readonly int busyTimeoutMilliseconds;
 
-    public SqliteConnectionFactory(SqliteVegaDatabaseOptions options)
+    public SqliteConnectionFactory(SqliteVegaDatabaseOptions options, SqliteCacheMode cache = SqliteCacheMode.Shared)
     {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -15,7 +15,7 @@ internal sealed class SqliteConnectionFactory
         {
             DataSource = options.DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared,
+            Cache = cache,
             Pooling = true
         };
         connectionString = builder.ToString();

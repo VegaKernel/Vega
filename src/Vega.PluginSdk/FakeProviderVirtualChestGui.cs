@@ -12,7 +12,7 @@ internal static partial class VegaPluginRuntime
                 open.Chest.OverlayId == Id && open.Chest.Definition?.Id == id && definition.VirtualChests.Any(chest => chest.Id == id);
 
             private bool PresentManagedChest(VirtualChestId id, SceneVirtualChestOpenRequest open) => Read(() =>
-                OwnsChest(id, open) && Services.Inventory is IVirtualChestGuiHost host && host.TryPresentManagedGui(sceneRuntime, open));
+                OwnsChest(id, open) && Owner.WorldServices.Inventory is IVirtualChestGuiHost host && host.TryPresentManagedGui(sceneRuntime, open));
 
             private (bool Found, SceneVirtualChestGuiTransferIntent? Intent) TakeManagedChestTransfer(VirtualChestId id)
             {
@@ -34,7 +34,7 @@ internal static partial class VegaPluginRuntime
             private SceneVirtualChestTransferResult AcceptManagedChest(VirtualChestId id, SceneVirtualChestGuiTransferIntent intent) => Read(() =>
             {
                 if (!OwnsChest(id, intent.Transfer.Open)) return new SceneVirtualChestTransferResult(VirtualChestTransferStatus.StaleInteraction);
-                if (Services.Inventory is not IVirtualChestGuiHost host) return new SceneVirtualChestTransferResult(VirtualChestTransferStatus.Unavailable);
+                if (Owner.WorldServices.Inventory is not IVirtualChestGuiHost host) return new SceneVirtualChestTransferResult(VirtualChestTransferStatus.Unavailable);
                 var result = host.AcceptManagedGuiTransfer(sceneRuntime, intent);
                 ApplyCommittedChestResult(id, result);
                 return result;

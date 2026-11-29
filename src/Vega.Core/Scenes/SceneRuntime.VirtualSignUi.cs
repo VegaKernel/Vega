@@ -7,18 +7,6 @@ namespace Vega.Core.Scenes;
 public sealed partial class SceneRuntime
 {
     private const int MaximumVirtualSignIndicesPerSession = 32;
-    private readonly Dictionary<(WorldId World, PlayerId Player), VirtualSignPresentation> virtualSignPresentations = [];
-
-    private sealed class VirtualSignPresentation
-    {
-        // Keep assigned client indices reserved for interception after a provider moves or
-        // unloads. An actual canonical read/response can reclaim one, or session closure clears them.
-        public HashSet<short> Indices { get; } = [];
-        public short ActiveIndex = -1;
-        public SceneVirtualSignReadRequest? Active;
-        public (int X, int Y, DateTimeOffset Time)? CanonicalRead;
-    }
-
     public bool SupportsVirtualSignUi => sink is ISceneVirtualSignUiSink;
 
     public bool TryPresentVirtualSign(PlayerSnapshot player, SceneVirtualSignReadRequest read)
@@ -34,22 +22,22 @@ public sealed partial class SceneRuntime
                 !TryResolveVirtualSignLocked(player.WorldId, observer, position.X, position.Y, out var resolved) ||
                 resolved is not { } current || !SameSign(read.Sign, current)) return false;
             var key = (player.WorldId, player.Id);
-            if (!virtualSignPresentations.TryGetValue(key, out var presentation))
-                virtualSignPresentations[key] = presentation = new VirtualSignPresentation();
+            if (!signSessions.Presentations.TryGetValue(key, out var presentation))
+                signSessions.Presentations[key] = presentation = new SceneSignSessions.Presentation();
             if (presentation.Indices.Count >= MaximumVirtualSignIndicesPerSession && !presentation.Indices.Contains(index)) return false;
             presentation.Indices.Add(index); // Reserve before handing bytes to the native socket.
             presentation.ActiveIndex = index;
             presentation.Active = read;
             presentation.CanonicalRead = null;
-            if (current.Definition.AllowEdits) virtualSignEditors[key] = read;
-            else virtualSignEditors.Remove(key);
+            if (current.Definition.AllowEdits) signSessions.Editors[key] = read;
+            else signSessions.Editors.Remove(key);
         }
         return presenter.TrySendVirtualSign(player, read.Sign, index, open: true);
     }
 
     public bool IsVirtualSignIndex(PlayerSnapshot player, short index)
     {
-        lock (sync) return IsCurrentObserver(player) && virtualSignPresentations.TryGetValue((player.WorldId, player.Id), out var state) && state.Indices.Contains(index);
+        lock (sync) return IsCurrentObserver(player) && signSessions.Presentations.TryGetValue((player.WorldId, player.Id), out var state) && state.Indices.Contains(index);
     }
 
     public bool TryRequestPresentedVirtualSignEdit(PlayerSnapshot player, short index, int x, int y, string text)
@@ -57,9 +45,9 @@ public sealed partial class SceneRuntime
         lock (sync)
         {
             var key = (player.WorldId, player.Id);
-            if (!IsCurrentObserver(player) || !virtualSignPresentations.TryGetValue(key, out var state) ||
+            if (!IsCurrentObserver(player) || !signSessions.Presentations.TryGetValue(key, out var state) ||
                 state.ActiveIndex != index || state.Active is not { } active || active.Observer.Session != player.SessionId ||
-                active.Sign.Position.X != x || active.Sign.Position.Y != y || !virtualSignEditors.TryGetValue(key, out var editor) ||
+                active.Sign.Position.X != x || active.Sign.Position.Y != y || !signSessions.Editors.TryGetValue(key, out var editor) ||
                 !SameSign(active.Sign, editor.Sign)) return false;
             return TryRequestVirtualSignEditCore(player, x, y, text, presented: true);
         }
@@ -75,7 +63,7 @@ public sealed partial class SceneRuntime
             var sign = edit.Sign;
             if (!TryGetInteractionObserver(player, sign.Position.X, sign.Position.Y, out var observer) || observer != edit.Observer ||
                 player.WorldId != sign.WorldId || !WithinObjectReach(player, sign.Position.X, sign.Position.Y) ||
-                !virtualSignPresentations.TryGetValue((player.WorldId, player.Id), out var state) || state.Active is not { } active ||
+                !signSessions.Presentations.TryGetValue((player.WorldId, player.Id), out var state) || state.Active is not { } active ||
                 !SameSign(active.Sign, sign) || !TryResolveVirtualSignLocked(player.WorldId, observer, sign.Position.X, sign.Position.Y, out var resolved) ||
                 resolved is not { } found || found.SceneId != sign.SceneId || found.OverlayId != sign.OverlayId || found.Definition.Id != sign.Definition.Id)
                 return false;
@@ -88,7 +76,7 @@ public sealed partial class SceneRuntime
     public void ObserveCanonicalSignRead(PlayerSnapshot player, int x, int y)
     {
         lock (sync)
-            if (IsCurrentObserver(player) && virtualSignPresentations.TryGetValue((player.WorldId, player.Id), out var state))
+            if (IsCurrentObserver(player) && signSessions.Presentations.TryGetValue((player.WorldId, player.Id), out var state))
                 state.CanonicalRead = (x, y, DateTimeOffset.UtcNow);
     }
 
@@ -97,7 +85,7 @@ public sealed partial class SceneRuntime
         lock (sync)
         {
             var key = (player.WorldId, player.Id);
-            if (!IsCurrentObserver(player) || !virtualSignPresentations.TryGetValue(key, out var state) || state.CanonicalRead is not { } read ||
+            if (!IsCurrentObserver(player) || !signSessions.Presentations.TryGetValue(key, out var state) || state.CanonicalRead is not { } read ||
                 DateTimeOffset.UtcNow - read.Time > VirtualInteractionLifetime || read.X < x || read.X >= x + 2 || read.Y < y || read.Y >= y + 2) return;
             state.CanonicalRead = null;
             if (!state.Indices.Remove(index)) return;
@@ -105,9 +93,9 @@ public sealed partial class SceneRuntime
             {
                 state.ActiveIndex = -1;
                 state.Active = null;
-                virtualSignEditors.Remove(key);
+                signSessions.Editors.Remove(key);
             }
-            if (state.Indices.Count == 0) virtualSignPresentations.Remove(key);
+            if (state.Indices.Count == 0) signSessions.Presentations.Remove(key);
         }
     }
 

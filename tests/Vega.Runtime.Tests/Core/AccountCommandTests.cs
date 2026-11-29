@@ -146,16 +146,21 @@ public sealed class AccountCommandTests
         await database.Authorization.CreateGroupAsync("moderator", "default", "Server");
         await database.Accounts.CreateAsync("Op", "correct horse battery staple", "moderator", "Server");
         await database.Accounts.CreateAsync("Alice", "correct horse battery staple", "default", "Server");
+        var principal = new DelegatingPrincipal();
         var command = new AccountCommand(database.Accounts, database.Authorization, database.RoleLeases,
-            groupAssignments: new Dictionary<string, HashSet<string>> { ["moderator"] = ["default"] });
-        var invocation = new CommandInvocation("account", ["group", "Alice", "vip"], new DelegatingPrincipal(), NullOutput.Instance);
+            playerAuthorization: principal, groupAssignments: new Dictionary<string, HashSet<string>> { ["moderator"] = ["default"] });
+        var invocation = new CommandInvocation("account", ["group", "Alice", "vip"], principal, NullOutput.Instance);
         Assert.That((await command.ExecuteAsync(invocation, default)).ErrorCode, Is.EqualTo("command.account.delegation-denied"));
         Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["temp", "Alice", "vip", "1h"] }, default)).ErrorCode, Is.EqualTo("command.account.delegation-denied"));
         Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["temp", "Alice", "default", "1h"] }, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
     }
 
-    private sealed class DelegatingPrincipal : IPlayerCommandPrincipal
+    private sealed class DelegatingPrincipal : IPlayerCommandPrincipal, IPlayerAuthorizationService
     {
+        public Vega.Contracts.Players.PlayerSessionId? SessionId { get; } = Vega.Contracts.Players.PlayerSessionId.New();
+        public string? GetAssignedGroupName(Vega.Contracts.Players.PlayerId player, Vega.Contracts.Players.PlayerSessionId session) =>
+            session == SessionId ? "moderator" : null;
+        public bool HasPermission(Vega.Contracts.Players.PlayerId player, string permission) => HasPermission(permission);
         public string Name => "Op";
         public bool IsServer => false;
         public bool HasPermission(string permission) => true;

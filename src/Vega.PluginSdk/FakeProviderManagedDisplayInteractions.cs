@@ -43,7 +43,7 @@ internal static partial class VegaPluginRuntime
                 intent.Target.SceneId == Scene.Id && intent.Target.OverlayId == Id && intent.Target.EntityId == entity && intent.Target.Kind == kind && OwnsManagedDisplay(entity,kind);
 
             private bool ArmDisplay(Guid entity, ManagedDisplayKind kind, PlayerSnapshot player) => Read(() =>
-                OwnsManagedDisplay(entity,kind) && Services.Inventory is IManagedDisplayInventoryHost host &&
+                OwnsManagedDisplay(entity,kind) && Owner.WorldServices.Inventory is IManagedDisplayInventoryHost host &&
                 host.TryArmManagedDisplay(sceneRuntime,player,Scene.Id,Id,entity,kind));
 
             private (bool Found, SceneManagedDisplayTransferIntent? Intent) TakeDisplayTransfer(Guid entity, ManagedDisplayKind kind)
@@ -60,7 +60,7 @@ internal static partial class VegaPluginRuntime
             private SceneManagedDisplayTransferResult AcceptDisplayTransfer(Guid entity, ManagedDisplayKind kind, SceneManagedDisplayTransferIntent intent) => Read(() =>
             {
                 if (!OwnsManagedDisplay(entity,kind,intent)) return new SceneManagedDisplayTransferResult(ManagedDisplayTransferStatus.StaleInteraction);
-                if (Services.Inventory is not IManagedDisplayInventoryHost host) return new SceneManagedDisplayTransferResult(ManagedDisplayTransferStatus.Unavailable);
+                if (Owner.WorldServices.Inventory is not IManagedDisplayInventoryHost host) return new SceneManagedDisplayTransferResult(ManagedDisplayTransferStatus.Unavailable);
                 var result = host.AcceptManagedDisplayTransfer(sceneRuntime,intent);
                 if (result.Status == ManagedDisplayTransferStatus.Applied)
                 {

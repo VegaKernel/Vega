@@ -44,7 +44,7 @@ public sealed record RoleLeaseSnapshot(
     long Revision,
     bool Revoked)
 {
-    public bool IsActive(DateTimeOffset now) => !Revoked && ExpiresAt > now;
+    public bool IsActive(DateTimeOffset now) => !Revoked && IssuedAt <= now && now < ExpiresAt;
 }
 
 public sealed record RoleLeaseMutationResult(

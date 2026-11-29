@@ -1,11 +1,29 @@
+using Vega.Contracts.Accounts;
+
 namespace Vega.Contracts.Authorization;
 
-public interface IAuthorizationService
+/// <summary>Immutable permission rules when obtained from a player permission snapshot.</summary>
+public interface IGroupPermissionReader
 {
     bool HasPermission(string groupName, string permission);
 
     bool TryGetGroup(string groupName, out GroupSnapshot? group);
+}
 
+/// <summary>One committed database view of membership, temporary roles and inherited permissions.</summary>
+internal interface IPlayerPermissionSnapshot : IGroupPermissionReader
+{
+    bool Available { get; }
+    string? ResolveGroup(AccountId? account, string sessionGroup, bool includeLeases, DateTimeOffset now);
+}
+
+internal interface IPlayerPermissionSnapshotSource
+{
+    IPlayerPermissionSnapshot? PlayerPermissionSnapshot { get; }
+}
+
+public interface IAuthorizationService : IGroupPermissionReader
+{
     IReadOnlyList<GroupSnapshot> SnapshotGroups();
 
     ValueTask<GroupMutationResult> CreateGroupAsync(

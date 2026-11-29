@@ -26,6 +26,7 @@ using Vega.Modules.Wipe;
 using Vega.Operations.Metrics;
 using Vega.Regions;
 using Vega.Sandboxes;
+using Vega.Persistence;
 using Vega.Terraria;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Operations;
@@ -37,7 +38,7 @@ namespace Vega.Runtime;
 
 internal static partial class RuntimeHost
 {
-    private static Admission? CreateAdmission(RuntimeResourceScope resources, Launch launch, Foundation foundation)
+    private static Admission? CreateAdmission(RuntimeResourceScope resources, Launch launch, Foundation foundation, IVegaDatabase database)
     {
         var backendLaunch = launch.BackendLaunch;
         var playerBoundary = foundation.PlayerBoundary;
@@ -66,7 +67,13 @@ internal static partial class RuntimeHost
         string sandboxSscPath = backendLaunch.IsBackend && !string.IsNullOrWhiteSpace(backendLaunch.SscStorePath)
             ? backendLaunch.SscStorePath
             : Path.Combine(sandboxDataRoot, "ssc.json");
-        var sandboxSscStore = new SandboxSscStore(sandboxSscPath);
+        ISandboxSscStore sandboxSscStore;
+        try { sandboxSscStore = RuntimeSscStorage.Open(sandboxOptions, database, sandboxSscPath); }
+        catch (InvalidDataException ex)
+        {
+            logger.Log(OperationsLogLevel.Critical, "character-persistence", ex.Message, ex);
+            return null;
+        }
         var sandboxCharacterAdapter = new TerrariaSandboxSscCharacterAdapter(foundation.GameThreadDispatcher, playerBoundary);
         int primaryPort = backendLaunch.IsBackend ? backendLaunch.PrimaryPort :
             int.TryParse(launch.ServerConfiguration.Current.Values["port"].DisplayValue, out int port) ? port : 7777;
@@ -267,7 +274,7 @@ internal static partial class RuntimeHost
         RestrictionStore Restrictions,
         ContentRestrictionPolicy RestrictionPolicy,
         string SandboxDataRoot,
-        SandboxSscStore SandboxSscStore,
+        ISandboxSscStore SandboxSscStore,
         TerrariaSandboxSscCharacterAdapter SandboxCharacterAdapter,
         SandboxControlService? SandboxControl,
         ISandboxDirectory SandboxDirectory,

@@ -27,14 +27,16 @@ internal sealed class RelationalIdentityStore(
         await mutations.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            await using var connection = await OpenAsync(token).ConfigureAwait(false);
-            await using var transaction = await connection.BeginTransactionAsync(isolation, token).ConfigureAwait(false);
-            T result = await write(connection, transaction).ConfigureAwait(false);
-            if (succeeded(result))
+            T result;
+            await using (var connection = await OpenAsync(token).ConfigureAwait(false))
+            await using (var transaction = await connection.BeginTransactionAsync(isolation, token).ConfigureAwait(false))
             {
+                result = await write(connection, transaction).ConfigureAwait(false);
+                if (!succeeded(result)) return result;
                 await transaction.CommitAsync(token).ConfigureAwait(false);
-                committed(result);
             }
+            // Refresh and observers may need the same pool, including a pool of size one.
+            committed(result);
             return result;
         }
         finally

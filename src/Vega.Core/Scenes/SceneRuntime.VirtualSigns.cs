@@ -6,12 +6,10 @@ namespace Vega.Core.Scenes;
 
 public sealed partial class SceneRuntime
 {
-    private readonly Dictionary<(WorldId World, PlayerId Player), SceneVirtualSignReadRequest> pendingVirtualSignReads = [];
-    private readonly Dictionary<(WorldId World, PlayerId Player), SceneVirtualSignReadRequest> virtualSignEditors = [];
-    private readonly Dictionary<(WorldId World, PlayerId Player), SceneVirtualSignEditRequest> pendingVirtualSignEdits = [];
     private static readonly TimeSpan VirtualSignEditorLifetime = TimeSpan.FromMinutes(2);
     public bool SupportsVirtualSigns => true;
     public bool SupportsVirtualSignEdits => true;
+    private readonly SceneSignSessions signSessions = new();
 
     public bool TryResolveVirtualSign(WorldId worldId, SceneSessionObserver observer, int tileX, int tileY,
         out SceneVirtualSignSnapshot? sign)
@@ -49,10 +47,10 @@ public sealed partial class SceneRuntime
                 !WithinObjectReach(player, sign.Position.X, sign.Position.Y)) return false;
             var key = (player.WorldId, player.Id);
             var read = new SceneVirtualSignReadRequest(sign, observer, DateTimeOffset.UtcNow);
-            pendingVirtualSignReads[key] = read;
-            pendingVirtualSignEdits.Remove(key);
-            if (sign.Definition.AllowEdits) virtualSignEditors[key] = read;
-            else virtualSignEditors.Remove(key);
+            signSessions.Reads[key] = read;
+            signSessions.Edits.Remove(key);
+            if (sign.Definition.AllowEdits) signSessions.Editors[key] = read;
+            else signSessions.Editors.Remove(key);
             return true;
         }
     }
@@ -65,11 +63,11 @@ public sealed partial class SceneRuntime
             while (true)
             {
                 SceneVirtualSignReadRequest? pending = null;
-                foreach (var value in pendingVirtualSignReads.Values)
+                foreach (var value in signSessions.Reads.Values)
                     if (value.Sign.SceneId == scene && value.Sign.OverlayId == overlay && value.Sign.Definition.Id == sign)
                     { pending = value; break; }
                 if (pending is not { } intent) break;
-                pendingVirtualSignReads.Remove((intent.Sign.WorldId, intent.Observer.Player));
+                signSessions.Reads.Remove((intent.Sign.WorldId, intent.Observer.Player));
                 var position = intent.Sign.Position;
                 if (DateTimeOffset.UtcNow - intent.RequestedAt > VirtualInteractionLifetime ||
                     !TryResolveVirtualSignLocked(intent.Sign.WorldId, intent.Observer, position.X, position.Y, out var resolved) ||
@@ -83,28 +81,6 @@ public sealed partial class SceneRuntime
         }
     }
 
-    private void RemoveVirtualSignReads(SceneId scene, OverlayId? overlay = null)
-    {
-        List<(WorldId World, PlayerId Player)>? removed = null;
-        foreach (var pair in pendingVirtualSignReads)
-            if (pair.Value.Sign.SceneId == scene && (overlay is null || pair.Value.Sign.OverlayId == overlay.Value))
-                (removed ??= []).Add(pair.Key);
-        if (removed is not null)
-            foreach (var key in removed) pendingVirtualSignReads.Remove(key);
-        removed = null;
-        foreach (var pair in virtualSignEditors)
-            if (pair.Value.Sign.SceneId == scene && (overlay is null || pair.Value.Sign.OverlayId == overlay.Value))
-                (removed ??= []).Add(pair.Key);
-        if (removed is not null)
-            foreach (var key in removed) virtualSignEditors.Remove(key);
-        removed = null;
-        foreach (var pair in pendingVirtualSignEdits)
-            if (pair.Value.Sign.SceneId == scene && (overlay is null || pair.Value.Sign.OverlayId == overlay.Value))
-                (removed ??= []).Add(pair.Key);
-        if (removed is not null)
-            foreach (var key in removed) pendingVirtualSignEdits.Remove(key);
-    }
-
     public bool TryRequestVirtualSignEdit(PlayerSnapshot player, int tileX, int tileY, string text)
         => TryRequestVirtualSignEditCore(player, tileX, tileY, text, presented: false);
 
@@ -114,16 +90,16 @@ public sealed partial class SceneRuntime
         lock (sync)
         {
             var key = (player.WorldId, player.Id);
-            if (!presented && virtualSignPresentations.TryGetValue(key, out var presentation) && presentation.Active is { } active &&
+            if (!presented && signSessions.Presentations.TryGetValue(key, out var presentation) && presentation.Active is { } active &&
                 tileX >= active.Sign.Position.X && tileX < active.Sign.Position.X + 2 && tileY >= active.Sign.Position.Y && tileY < active.Sign.Position.Y + 2)
                 return false;
-            if (!virtualSignEditors.TryGetValue(key, out var read) || read.Observer != observer ||
+            if (!signSessions.Editors.TryGetValue(key, out var read) || read.Observer != observer ||
                 DateTimeOffset.UtcNow - read.RequestedAt > VirtualSignEditorLifetime ||
                 !TryResolveVirtualSignLocked(player.WorldId, observer, tileX, tileY, out var resolved) ||
                 resolved is not { } current || !SameEditableSign(read.Sign, current) ||
                 !WithinObjectReach(player, current.Position.X, current.Position.Y)) return false;
-            virtualSignEditors.Remove(key); // one edit intent per read
-            pendingVirtualSignEdits[key] = new(current, observer, text, DateTimeOffset.UtcNow);
+            signSessions.Editors.Remove(key); // one edit intent per read
+            signSessions.Edits[key] = new(current, observer, text, DateTimeOffset.UtcNow);
             return true;
         }
     }
@@ -139,11 +115,11 @@ public sealed partial class SceneRuntime
             while (true)
             {
                 SceneVirtualSignEditRequest? pending = null;
-                foreach (var candidate in pendingVirtualSignEdits.Values)
+                foreach (var candidate in signSessions.Edits.Values)
                     if (candidate.Sign.SceneId == scene && candidate.Sign.OverlayId == overlay && candidate.Sign.Definition.Id == sign)
                     { pending = candidate; break; }
                 if (pending is not { } intent) break;
-                pendingVirtualSignEdits.Remove((intent.Sign.WorldId, intent.Observer.Player));
+                signSessions.Edits.Remove((intent.Sign.WorldId, intent.Observer.Player));
                 if (DateTimeOffset.UtcNow - intent.RequestedAt > VirtualInteractionLifetime ||
                     !TryResolveVirtualSignLocked(intent.Sign.WorldId, intent.Observer, intent.Sign.Position.X, intent.Sign.Position.Y, out var resolved) ||
                     resolved is not { } current || !SameEditableSign(intent.Sign, current)) continue;

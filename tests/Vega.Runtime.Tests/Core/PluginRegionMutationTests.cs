@@ -33,10 +33,10 @@ public sealed class PluginRegionMutationTests
             var players = new Players();
             var logger = new Logger();
             using var observations = new RegionObservations(database.Regions, players, events, world, dispatcher, logger);
-            VegaPluginRuntime.Configure(new(world, new EnvironmentFixture(), null, null, null, null, null, Regions: database.Regions));
+            var nativeWorld = new VegaPluginRuntimeServices(world, new EnvironmentFixture(), null, null, null, null, null, Regions: database.Regions);
             await using var scope = new HotModuleRegistrationScope(
                 new(new Registry(), logger)
-                {
+                { NativeWorld = nativeWorld,
                     Players = new(GameThread: dispatcher),
                     World = new(Id: world, Events: events)
                 },
@@ -80,7 +80,7 @@ public sealed class PluginRegionMutationTests
         }
         finally
         {
-            VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty);
+
             SqliteConnection.ClearAllPools();
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
@@ -177,9 +177,9 @@ public sealed class PluginRegionMutationTests
                 return grid;
             }
             global::Terraria.Main.tile = Load();
-            VegaPluginRuntime.Configure(new(world, null, service, null, null, null, null));
+            var nativeWorld = new VegaPluginRuntimeServices(world, null, service, null, null, null, null);
             await using var scope = new HotModuleRegistrationScope(
-                new(new Registry(), new Logger()),
+                new(new Registry(), new Logger()) { NativeWorld = nativeWorld },
                 new("Plugin.History", Path.GetTempPath()));
             var api = ((IVegaPluginContext)scope).World.Tiles;
             var bounds = new SceneBounds(1, 1, 3, 1);
@@ -212,7 +212,7 @@ public sealed class PluginRegionMutationTests
         }
         finally
         {
-            VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty);
+
             global::Terraria.Main.tile = oldGrid;
             global::Terraria.Main.ActiveWorldFileData = oldFile;
             global::Terraria.Main.maxTilesX = oldW; global::Terraria.Main.maxTilesY = oldH;
@@ -236,9 +236,9 @@ public sealed class PluginRegionMutationTests
             global::Terraria.Main.tile = grid;
             global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = 4;
             global::Terraria.Main.netMode = 0;
-            VegaPluginRuntime.Configure(new(world, null, tiles, null, null, null, null));
+            var nativeWorld = new VegaPluginRuntimeServices(world, null, tiles, null, null, null, null);
             await using var scope = new HotModuleRegistrationScope(
-                new(new Registry(), new Logger()),
+                new(new Registry(), new Logger()) { NativeWorld = nativeWorld },
                 new("Plugin.TileFixture", Path.GetTempPath()));
             var api = ((IVegaPluginContext)scope).World.Tiles;
             var bounds = new SceneBounds(1, 1, 2, 2);
@@ -277,7 +277,7 @@ public sealed class PluginRegionMutationTests
         }
         finally
         {
-            VegaPluginRuntime.Configure(VegaPluginRuntimeServices.Empty);
+
             global::Terraria.Main.tile = oldGrid;
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;

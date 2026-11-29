@@ -272,7 +272,13 @@ public sealed class MuteCommand(
     {
         if (principal.IsServer || groups is null) return true;
         const string root = "extendedbans.mute";
-        string? group = account is null ? null : roleLeases?.FindActive(account.Id, time.GetUtcNow())?.GroupName ?? account.GroupName;
+        if (groups is IPlayerPermissionSnapshotSource { PlayerPermissionSnapshot: { Available: false } }) return false;
+        if (player is not null && playerAuthorization is not null && playerAuthorization.GetEffectiveGroupName(player.Id) is null)
+            return false;
+        RoleLeaseSnapshot? lease = null;
+        if (account is not null && roleLeases is not null &&
+            !roleLeases.TryFindActiveForPermission(account.Id, time.GetUtcNow(), out lease)) return false;
+        string? group = lease?.GroupName ?? account?.GroupName;
         bool TargetHas(string permission) => player is not null && playerAuthorization is not null
             ? playerAuthorization.HasPermission(player.Id, permission)
             : group is not null && groups.HasPermission(group, permission);

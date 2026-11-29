@@ -9,6 +9,12 @@ using Vega.Contracts.Players;
 using Vega.Core.Networking;
 using Vega.Terraria.Networking;
 
+if (args.Contains("--dispatcher", StringComparer.Ordinal))
+{
+    DispatcherBenchmark.Run();
+    return;
+}
+
 const int sessionCount = 200;
 const int packetsPerTick = 256;
 const int measuredTicks = 4_000;

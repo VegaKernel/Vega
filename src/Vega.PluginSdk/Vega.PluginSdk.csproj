@@ -18,6 +18,5 @@
     <InternalsVisibleTo Include="Vega.Core" />
     <InternalsVisibleTo Include="Vega.Server" />
     <InternalsVisibleTo Include="Vega.Runtime.Tests" />
-    <InternalsVisibleTo Include="Vega.Sandboxes" />
   </ItemGroup>
 </Project>
