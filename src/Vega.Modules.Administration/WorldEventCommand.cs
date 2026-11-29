@@ -2,30 +2,15 @@ using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
+using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Modules.Administration;
 
-public sealed class WorldEventCommand : ICommandHandler
+public sealed class WorldEventCommand(IWorldEnvironmentService world, IPlayerDirectory? players = null, IPlayerMessenger? messenger = null) : ICommandHandler
 {
-    private const string Syntax = "worldevent <meteor|fullmoon|bloodmoon|eclipse|sandstorm|lanternsnight|meteorshower> [on|off] | worldevent rain [slime|coin] | worldevent invasion [type] [wave]";
-    private readonly IWorldEnvironmentService world;
-    private readonly NativeWorldEvent? shortcut;
-
-    public WorldEventCommand(IWorldEnvironmentService world, NativeWorldEvent? shortcut = null)
-    {
-        this.world = world;
-        this.shortcut = shortcut;
-        if (shortcut is not { } kind)
-            Descriptor = new("worldevent", [], ["vega.world.events", "tshock.world.events"], Syntax: Syntax);
-        else
-        {
-            string name = kind == NativeWorldEvent.Meteor ? "dropmeteor" : kind.ToString().ToLowerInvariant();
-            Descriptor = new(name, [], Permissions(kind), Syntax: name + (kind is NativeWorldEvent.Meteor or NativeWorldEvent.FullMoon ? "" : " [on|off]"));
-        }
-    }
-
-    public CommandDescriptor Descriptor { get; }
+    public CommandDescriptor Descriptor { get; } = new("worldevent", [], ["vega.world.events", "tshock.world.events"],
+        Syntax: "worldevent <event type>") { HelpText = "Enables starting and stopping various world events." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -34,7 +19,7 @@ public sealed class WorldEventCommand : ICommandHandler
                 [MessageDescriptor.Error("worldevent.usage", Descriptor.Syntax).WithDefaultText("Usage: {0}.")]);
         if (!Permissions(change.Event).Any(invocation.Principal.HasPermission)) return new(CommandExecutionStatus.Forbidden,
             "command.permission_denied", [MessageDescriptor.Error("command.permission_denied").WithDefaultText("Permission denied.")]);
-        if (shortcut is null && IsInvasionSelector(invocation.Arguments[0]) &&
+        if (IsInvasionSelector(invocation.Arguments[0]) &&
             change.Event != NativeWorldEvent.CurrentInvasion && Permissions(NativeWorldEvent.CurrentInvasion).Any(invocation.Principal.HasPermission))
             change = change with { EndCurrentInvasionIfActive = true };
         var result = await world.PatchAsync(new(invocation.WorldId, new(NativeEvent: change), invocation.Principal.Name), cancellationToken).ConfigureAwait(false);
@@ -53,46 +38,71 @@ public sealed class WorldEventCommand : ICommandHandler
                 _ => GetText($"World event failed ({code}).")
             }));
         }
-        if (result.EndedCurrentInvasion)
-            return CommandExecutionResult.WithMessages(MessageDescriptor.Success("worldevent.invasion_stopped").WithDefaultText("Stopped the current invasion."));
-        if (change.Event == NativeWorldEvent.Meteor)
-            return CommandExecutionResult.WithMessages(MessageDescriptor.Success("worldevent.meteor").WithDefaultText("A meteor has been triggered."));
-        bool enabled = result.Snapshot?.NativeEvents.Contains(change.Event) ?? change.Enabled;
-        return CommandExecutionResult.WithMessages(enabled
-            ? MessageDescriptor.Success("worldevent.started", change.Event).WithDefaultText("Started {0}.")
-            : MessageDescriptor.Success("worldevent.stopped", change.Event).WithDefaultText("Stopped {0}."));
+        var kind = result.EndedCurrentInvasion ? NativeWorldEvent.CurrentInvasion : change.Event;
+        bool enabled = result.Snapshot?.NativeEvents.Contains(kind) ?? change.Enabled;
+        bool personal = invocation.Silent && kind is NativeWorldEvent.Meteor or NativeWorldEvent.FullMoon
+            or NativeWorldEvent.BloodMoon or NativeWorldEvent.Eclipse or NativeWorldEvent.LanternNight;
+        string actor = invocation.Principal is IPlayerCommandPrincipal sender ? sender.PlayerName : invocation.Principal.Name;
+        FormattableString announcement = System.Runtime.CompilerServices.FormattableStringFactory.Create(
+            Announcement(kind, enabled, personal), actor, change.Wave ?? 1);
+        if (!personal && players is not null && messenger is not null)
+        {
+            foreach (var player in players.SnapshotOnlinePlayers())
+            {
+                if (player.WorldId != invocation.WorldId || invocation.Principal is IPlayerCommandPrincipal source &&
+                    source.PlayerId == player.Id) continue;
+                await messenger.SendMessageAsync(player, ForPlayer(player.Id, announcement), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        return CommandExecutionResult.WithMessages(MessageDescriptor.Info("worldevent.announcement", announcement.GetArguments())
+            .WithDefaultText(announcement.Format));
     }
 
-    private NativeWorldEventChange? Parse(IReadOnlyList<string> args)
+    private static string Announcement(NativeWorldEvent kind, bool enabled, bool personal) => kind switch
     {
-        if (shortcut is { } kind)
-            return args.Count <= 1 ? ParseToggle(kind, args.Count == 0 ? null : args[0]) : null;
+        NativeWorldEvent.Meteor => personal ? "A meteor has been triggered." : "{0} triggered a meteor.",
+        NativeWorldEvent.FullMoon => personal ? "Started a full moon event." : "{0} started a full moon event.",
+        NativeWorldEvent.BloodMoon when personal => enabled ? "Started a blood moon event." : "Stopped the current blood moon event.",
+        NativeWorldEvent.BloodMoon => enabled ? "{0} started a blood moon event." : "{0} stopped the current blood moon.",
+        NativeWorldEvent.Eclipse when personal => enabled ? "Started an eclipse." : "Stopped the current eclipse.",
+        NativeWorldEvent.Eclipse => enabled ? "{0} started an eclipse." : "{0} stopped an eclipse.",
+        NativeWorldEvent.LanternNight when personal => enabled ? "Lanterns are now up." : "Lanterns are now down.",
+        NativeWorldEvent.LanternNight => enabled ? "{0} started a lantern night." : "{0} stopped the lantern night.",
+        NativeWorldEvent.MeteorShower => enabled ? "{0} started a meteor shower." : "{0} stopped the meteor shower.",
+        NativeWorldEvent.Sandstorm => enabled ? "{0} started a sandstorm event." : "{0} stopped the current sandstorm event.",
+        NativeWorldEvent.Rain => enabled ? "{0} caused it to rain." : "{0} ended the rain.",
+        NativeWorldEvent.CoinRain => enabled ? "{0} caused it to coin rain." : "{0} ended the coin rain.",
+        NativeWorldEvent.SlimeRain => enabled ? "{0} caused it to rain slime." : "{0} ended the slime rain.",
+        NativeWorldEvent.GoblinArmy => "{0} has started a goblin army invasion.",
+        NativeWorldEvent.SnowLegion => "{0} has started a snow legion invasion.",
+        NativeWorldEvent.PirateInvasion => "{0} has started a pirate invasion.",
+        NativeWorldEvent.MartianMadness => "{0} has started a martian invasion.",
+        NativeWorldEvent.PumpkinMoon => "{0} started the pumpkin moon at wave {1}!",
+        NativeWorldEvent.FrostMoon => "{0} started the frost moon at wave {1}!",
+        _ => "{0} has ended the current invasion event."
+    };
+
+    private static NativeWorldEventChange? Parse(IReadOnlyList<string> args)
+    {
         if (args.Count == 0) return null;
         if (IsInvasionSelector(args[0])) return ParseInvasion(args);
-        if (args.Count > 2) return null;
-
-        string name = args[0].ToLowerInvariant() switch
+        return args[0].ToLowerInvariant() switch
         {
-            "dropmeteor" => "meteor",
-            "full moon" => "fullmoon",
-            "blood moon" => "bloodmoon",
-            "lanterns" or "lanternsnight" => "lanternnight",
-            var other => other
+            "meteor" => new(NativeWorldEvent.Meteor, true),
+            "fullmoon" or "full moon" => new(NativeWorldEvent.FullMoon, true),
+            "bloodmoon" or "blood moon" => new(NativeWorldEvent.BloodMoon, true, Toggle: true),
+            "eclipse" => new(NativeWorldEvent.Eclipse, true, Toggle: true),
+            "sandstorm" => new(NativeWorldEvent.Sandstorm, true, Toggle: true),
+            "lanterns" or "lanternsnight" => new(NativeWorldEvent.LanternNight, true, Toggle: true),
+            "meteorshower" => new(NativeWorldEvent.MeteorShower, true, Toggle: true),
+            "rain" => new(args.Count > 1 ? args[1].ToLowerInvariant() switch
+            {
+                "slime" => NativeWorldEvent.SlimeRain,
+                "coin" => NativeWorldEvent.CoinRain,
+                _ => NativeWorldEvent.Rain
+            } : NativeWorldEvent.Rain, true, Toggle: true),
+            _ => null
         };
-        if (!Enum.TryParse<NativeWorldEvent>(name, true, out var selected) ||
-            !string.Equals(selected.ToString(), name, StringComparison.OrdinalIgnoreCase)) return null;
-        return ParseToggle(selected, args.Count == 2 ? args[1] : null);
-    }
-
-    private static NativeWorldEventChange? ParseToggle(NativeWorldEvent kind, string? argument)
-    {
-        string? arg = argument?.ToLowerInvariant();
-        if (kind == NativeWorldEvent.Rain && arg is "slime" or "coin")
-            return new(arg == "slime" ? NativeWorldEvent.SlimeRain : NativeWorldEvent.CoinRain, true, Toggle: true);
-        if (kind == NativeWorldEvent.CurrentInvasion || arg is not (null or "on" or "off")) return null;
-        bool oneShot = kind is NativeWorldEvent.FullMoon or NativeWorldEvent.Meteor;
-        if (oneShot && arg == "off") return null;
-        return new(kind, arg != "off", Toggle: !oneShot && arg is null);
     }
 
     private static bool IsInvasionSelector(string name) =>
@@ -101,7 +111,6 @@ public sealed class WorldEventCommand : ICommandHandler
     private static NativeWorldEventChange? ParseInvasion(IReadOnlyList<string> args)
     {
         if (args.Count == 1) return new(NativeWorldEvent.CurrentInvasion, false);
-        if (args.Count > 3) return null;
         NativeWorldEvent? invasion = args[1].ToLowerInvariant() switch
         {
             "goblin" or "goblins" => NativeWorldEvent.GoblinArmy,
@@ -114,10 +123,10 @@ public sealed class WorldEventCommand : ICommandHandler
         };
         if (invasion is not { } kind) return null;
         if (kind is not (NativeWorldEvent.PumpkinMoon or NativeWorldEvent.FrostMoon))
-            return args.Count == 2 ? new(kind, true, Toggle: true) : null;
+            return new(kind, true, Toggle: true);
 
         int wave = 1;
-        if (args.Count == 3 && (!int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out wave) || wave < 1))
+        if (args.Count >= 3 && (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out wave) || wave < 1))
             return null;
         return new(kind, true, Wave: wave);
     }

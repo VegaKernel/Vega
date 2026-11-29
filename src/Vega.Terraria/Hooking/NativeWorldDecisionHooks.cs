@@ -11,10 +11,12 @@ namespace Vega.Terraria.Hooking;
 internal sealed class NativeWorldDecisionHooks : IDisposable
 {
     private readonly IEventPipeline<WorldHardmodeStarting> hardmodeStarting;
+    private readonly bool disableHardmode;
     private bool attached;
 
-    public NativeWorldDecisionHooks(IEventPipeline<WorldHardmodeStarting> hardmodeStarting)
+    public NativeWorldDecisionHooks(IEventPipeline<WorldHardmodeStarting> hardmodeStarting, bool disableHardmode)
     {
+        this.disableHardmode = disableHardmode;
         this.hardmodeStarting = hardmodeStarting ?? throw new ArgumentNullException(nameof(hardmodeStarting));
     }
 
@@ -50,7 +52,7 @@ internal sealed class NativeWorldDecisionHooks : IDisposable
         }
 
         var outcome = hardmodeStarting.Dispatch(new WorldHardmodeStarting());
-        if (outcome.IsCancelled)
+        if (disableHardmode || outcome.IsCancelled)
         {
             args.ContinueExecution = false;
         }

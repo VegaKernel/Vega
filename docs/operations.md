@@ -4,12 +4,21 @@ Vega exposes operational state through immutable contracts in `Vega.Contracts` a
 
 ## Runtime modes
 
-Vega includes English, Russian, German, French and Spanish. Set `defaultCulture` in `config/server.json`
+New installations use Russian for server and player messages. Vega includes English, Russian, German, French and Spanish. Set `defaultCulture` in `config/server.json`
 to `en-US`, `ru-RU`, `de-DE`, `fr-FR` or `es-ES` to select the language of Vega diagnostics.
 Open **Language** (Alt+L) to change the terminal interface immediately. Vega saves the choice in `config/tui.json`.
 **Use server language** restores the default from the server configuration.
 Players select their own language with `/lang en`, `/lang ru`, `/lang de`, `/lang fr` or `/lang es`.
 Command names, permissions and structured diagnostic fields keep their original spelling.
+
+In `config/server.json`, `mentionsEnabled` controls public chat mention decoration and notifications.
+Set it to `false` and restart the server to disable both. `mentions.player` allows `@Nick`, a unique name prefix, a slot, or `@"Player Name"`.
+`mentions.group` allows `@!group` and `mentions.everyone` allows `@!everyone`. Matching uses the current world's audience.
+Each eligible target receives at most one effect every five seconds.
+
+`uuidLoginEnabled` enables TSExt-compatible reconnects by default on the primary server. A returning character must match the account login name,
+the exact client UUID and a known IP address. A successful password login enrolls the address. Changing the password clears reconnect credentials.
+Set the option to `false` to require password login. Sandbox transfers authenticate through the existing transfer ticket.
 
 Select the operations mode with `--vega-ui`:
 
@@ -205,7 +214,15 @@ passwords, ban identities and moderation reasons are not copied into the REST ou
 
 Set `defaultSpawnRate` (0–60000, default 600) and `defaultMaximumSpawns` (0–200, default 5) in `config/server.json`. Each world process applies both values when its world is ready. `/reload` rereads them. `/spawnrate` and `/maxspawns` display or change the live values. The argument `default` restores 600 or 5 for the current run. Save persistent choices in the configuration file. A lower spawn-rate denominator increases the frequency of native NPC spawn attempts. Set the maximum to zero to suppress ordinary spawns.
 
-`/worldevent fullmoon` starts a full-moon night. `/worldevent bloodmoon` toggles the blood moon. `/worldevent meteor` attempts native meteor placement and reports a refusal if Terraria cannot place one. The standalone shortcuts are `/fullmoon`, `/bloodmoon` and `/dropmeteor`. `/worldevent invasion frostmoon 5` starts a moon event at wave five. `/worldevent invasion` stops an active conventional invasion or the Old One's Army. A conventional invasion start follows Terraria's eligible-player requirement.
+`/worldevent fullmoon` starts a full-moon night. `/worldevent bloodmoon` toggles the blood moon. `/worldevent meteor` attempts native meteor placement and reports a refusal if Terraria cannot place one. The stock client consumes `/bloodmoon` as emote 18 before it sends chat to the server. `/worldevent invasion frostmoon 5` starts a moon event at wave five. `/worldevent invasion` stops an active conventional invasion or the Old One's Army. A conventional invasion start follows Terraria's eligible-player requirement.
+
+`/hardmode` toggles native hardmode. Turning it off keeps tiles already converted by Terraria. Set `disableHardmode` to `true` in `config/server.json` to prevent native hardmode starts when the server loads the world.
+
+## Command lookup and global bans
+
+Use `/help [page]` for the commands available to the current player. `/help who` opens help for `/playing`. `/aliases who` shows the other names of `/playing`. The server console accepts these commands without the leading slash.
+
+`/ban add Alice "spawn griefing" 2h` bans the connected player's available account, UUID and IP identifiers. Each identifier gets its own numeric ticket. Add `-n` to select the character name explicitly, or use `/ban add name:Alice "spawn griefing" 2h -e` for an exact identifier. Other exact prefixes are `acc:`, `ip:` and `uuid:`. Read a ticket with `/ban details 1` and revoke it with `/ban del 1`. Sandbox processes sharing the same database see the same tickets. Replication between independent databases uses the original global ban ID and assigns an administrative number in each database.
 
 ## GeoIP in player inspection
 

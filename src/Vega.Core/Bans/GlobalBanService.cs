@@ -33,6 +33,16 @@ public sealed class GlobalBanService(
             return false;
         }
 
+        if (subject.AdditionalIp is { } additional)
+        {
+            if (subject.Kind != GlobalBanSubjectKind.PlayerName || !IPAddress.TryParse(additional, out var address))
+            {
+                error = GetText("The IP ban subject is not a valid IPv4 or IPv6 address.");
+                return false;
+            }
+            subject = subject with { AdditionalIp = NormalizeAddress(address).ToString() };
+        }
+
         switch (subject.Kind)
         {
             case GlobalBanSubjectKind.PlayerName:
@@ -101,6 +111,8 @@ public sealed class GlobalBanService(
         return ValueTask.FromResult(MatchActive(SnapshotActive(now), identity, now));
     }
 
+    public BanSnapshot? FindTicket(long number) => replica.FindTicket(number) is { } entry ? ToSnapshot(entry) : null;
+
     public IReadOnlyList<BanSnapshot> SnapshotActive(DateTimeOffset now) =>
         Array.AsReadOnly(replica.SnapshotActive(now).Select(ToSnapshot).ToArray());
 
@@ -137,6 +149,8 @@ public sealed class GlobalBanService(
             GlobalBanSubjectKind.Uuid when TryNormalizeUuid(identity.Uuid, out string? uuid) &&
                 string.Equals(subject.Value, uuid, StringComparison.Ordinal) => 600,
             GlobalBanSubjectKind.PlayerName when EqualsIgnoreCase(subject.Value, identity.PlayerName) => 500,
+            GlobalBanSubjectKind.PlayerName when subject.AdditionalIp is { } additional && identity.IpAddress is { } ip &&
+                IPAddress.Parse(additional).Equals(NormalizeAddress(ip)) => 400,
             GlobalBanSubjectKind.IpAddress when identity.IpAddress is not null &&
                 IPAddress.Parse(subject.Value).Equals(NormalizeAddress(identity.IpAddress)) => 400,
             GlobalBanSubjectKind.Network when identity.IpAddress is not null &&
@@ -154,7 +168,7 @@ public sealed class GlobalBanService(
             created.CreatedBy,
             created.CreatedAt,
             created.ExpiresAt,
-            created.Revision);
+            created.Revision) { TicketNumber = created.LocalTicketNumber };
 
     private static bool EqualsIgnoreCase(string left, string? right) =>
         !string.IsNullOrWhiteSpace(right) &&

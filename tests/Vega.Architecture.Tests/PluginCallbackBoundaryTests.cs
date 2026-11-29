@@ -26,7 +26,7 @@ public sealed class PluginCallbackBoundaryTests
             "IPluginTasks.RunIo", "IPluginTasks.TryRunIo", "IPluginTasks.TryRunCpu", "IPluginTasks.RunIoAsync", "IPluginTasks.RunCpuAsync", "IPluginConfiguration.Use", "IPluginStorage.LoadJson",
             "IPluginServices.Register",
             "IPluginCluster.Subscribe",
-            "IPluginPackets.AllowInbound",
+            "IPluginPackets.AllowInbound", "IPluginPackets.AllowInbound",
             "IPluginRest.RegisterQuery", "IPluginRest.RegisterAction",
             "IPluginWorldEvents.OnTickCompleted", "IPluginWorldEvents.OnSaveCompleted",
             "IPluginWorldEvents.OnHardmodeChanged",

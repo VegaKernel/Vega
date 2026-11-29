@@ -20,5 +20,13 @@ internal sealed partial class HotModuleRegistrationScope
             owner.RegisterOwned(() => events.SubscribePolicy<InboundPacketRate>(packet =>
                 owner.stopping.IsCancellationRequested || owner.executionGuard.Allows("network.packet.inbound", allow, packet)));
         }
+
+        public void AllowInbound(byte packetId, Func<InboundPacketFrame, bool> allow)
+        {
+            ArgumentNullException.ThrowIfNull(allow);
+            if (rates is null || events is null) throw new NotSupportedException(GetText("Inbound packet accounting is unavailable in this host."));
+            owner.RegisterOwned(() => events.SubscribeInboundPolicy(packetId, frame =>
+                owner.stopping.IsCancellationRequested || owner.executionGuard.Allows("network.packet.inbound", allow, frame)));
+        }
     }
 }

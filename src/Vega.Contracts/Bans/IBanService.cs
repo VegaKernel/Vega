@@ -22,6 +22,9 @@ public interface IBanService
         BanIdentity identity,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Looks up a local administrative ticket, including expired or revoked bans.</summary>
+    BanSnapshot? FindTicket(long number);
+
     IReadOnlyList<BanSnapshot> SnapshotActive(DateTimeOffset now);
 }
 

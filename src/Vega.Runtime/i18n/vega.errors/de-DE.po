@@ -598,7 +598,7 @@ msgid "grow.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "grow.native_declined"
-msgstr "Native zurückgegangen."
+msgstr "Die Pflanze konnte hier nicht wachsen. Prüfe Biom und Platz."
 
 msgid "grow.player_unavailable"
 msgstr "Der Spieler ist nicht verfügbar."
@@ -1634,3 +1634,12 @@ msgstr "Diese Operation ist nicht verfügbar."
 
 msgid "worldinfo.usage"
 msgstr "Ungültige Befehlssyntax."
+
+msgid "grow.incompatible_ground"
+msgstr "Diese Pflanze benötigt passenden Boden oder einen vorhandenen Kräutersetzling."
+
+msgid "grow.invalid_target"
+msgstr "Wähle ein Feld zum Anpflanzen."
+
+msgid "grow.outside_world"
+msgstr "Wähle ein Feld weiter vom Weltrand entfernt."

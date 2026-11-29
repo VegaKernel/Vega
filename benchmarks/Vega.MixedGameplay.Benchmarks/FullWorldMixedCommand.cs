@@ -60,7 +60,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private readonly double time = Main.time;
         private readonly PlayerSnapshot[] snapshots = new PlayerSnapshot[Players];
         private readonly PassiveSocket[] sockets = new PassiveSocket[Players];
-        private readonly ChatPipeline chat = new(renderers: [new MentionRenderer()]);
+        private readonly ChatPipeline chat = new(decorateAccepted: new MentionRenderer((_, _) => true, _ => "default", _ => { }));
         private readonly double[] nativeMs = new double[ticks], injectMs = new double[ticks], busyMs = new double[ticks], wallPeriods = new double[ticks], pumpMs = new double[ticks], flushMs = new double[ticks];
         private readonly double[] movementMs = new double[ticks], combatMs = new double[ticks], chatMs = new double[ticks], syncMs = new double[ticks];
         private readonly Process process = Process.GetCurrentProcess();

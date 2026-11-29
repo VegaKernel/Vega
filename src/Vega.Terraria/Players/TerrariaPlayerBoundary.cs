@@ -392,16 +392,17 @@ public sealed partial class TerrariaPlayerBoundary :
 	{
 		if (!global::Terraria.Netplay.HasFullyConnectedClients)
 		{
-			RefreshOnGameThread();
+			RefreshOnGameThread(idle: true);
 		}
 	}
 
-	private void RefreshOnGameThread()
+	private void RefreshOnGameThread(bool idle = false)
 	{
 		try
 		{
 			dispatcher.AssertGameThread();
-			directory.Refresh();
+			if (idle) directory.RefreshIdle();
+			else directory.Refresh();
 		}
 		catch (Exception ex)
 		{

@@ -30,11 +30,12 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             : this with { Second = point, Awaiting = 0, Expires = now + SelectionLifetime };
     }
     private const string Syntax = "region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject> | allow|remove|allowg|removeg <subject> <region> | flag <name> <flag> <true|false> | protect <region> <true|false> | set <1/2> [x y] | clear | define <name> | name [-u] [-z] [-p] | name <x> <y> | tp <name>";
+    private static readonly string[] HelpEntries = Syntax["region ".Length..].Split(" | ");
     public CommandDescriptor Descriptor { get; } = new(
         "region",
-        ["regions"],
+        [],
         ["vega.regions.manage", "tshock.admin.region"],
-        Syntax: Syntax);
+        Syntax: "region help [page]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -42,7 +43,16 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     {
         if (invocation.Arguments.Count == 0 || invocation.Arguments[0].Equals("help", StringComparison.OrdinalIgnoreCase))
         {
-            return Usage();
+            int page = 1;
+            const int size = 5;
+            int pages = (HelpEntries.Length - 1) / size + 1;
+            if (invocation.Arguments.Count > 2 || invocation.Arguments.Count == 2 &&
+                (!TryInt(invocation.Arguments[1], out page) || page < 1 || page > pages)) return Usage();
+            var lines = HelpEntries.Skip((page - 1) * size).Take(size)
+                .Select(entry => MessageDescriptor.Info("command.help.line", "/region " + entry).WithDefaultText("{0}")).ToList();
+            lines.Insert(0, MessageDescriptor.Info("command.help.header", page, pages).WithDefaultText("Commands ({0}/{1}):"));
+            if (page < pages) lines.Add(MessageDescriptor.Info("command.help.line", $"/region help {page + 1}").WithDefaultText("{0}"));
+            return CommandExecutionResult.WithMessages(lines.ToArray());
         }
 
         string action = invocation.Arguments[0].ToLowerInvariant();
@@ -572,5 +582,5 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     private static CommandExecutionResult Usage() => new(
         CommandExecutionStatus.InvalidUsage,
         "command.region.usage",
-        [MessageDescriptor.Error("command.region.usage").WithDefaultText(GetText("Usage: ") + Syntax + ".")]);
+        [MessageDescriptor.Error("command.syntax", "/region help [page]").WithDefaultText("Usage: {0}.")]);
 }

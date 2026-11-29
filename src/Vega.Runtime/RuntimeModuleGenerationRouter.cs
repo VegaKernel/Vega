@@ -13,14 +13,14 @@ namespace Vega.Runtime;
 
 internal sealed record RuntimeModuleGeneration(
     IPacketProcessor<PacketView>? Pvp,
-    IChatRecipientRenderer? Mentions,
+    IChatContentTransform? Mentions,
     IChestInteractionPolicy? Chests,
     IWorldCleanupStatusReader? Cleanup,
     IReadOnlyDictionary<string, ICommandHandler> Commands);
 
 internal sealed class RuntimeModuleGenerationRouter :
     IPacketProcessor<PacketView>,
-    IChatRecipientRenderer,
+    IChatContentTransform,
     IChestInteractionPolicy,
     IWorldCleanupStatusReader
 {
@@ -59,20 +59,19 @@ internal sealed class RuntimeModuleGenerationRouter :
         }
     }
 
-    public ChatRecipientRenderResult Render(
+    public ChatContentTransformResult Transform(
         ChatMessageContext context,
-        PlayerSnapshot recipient,
         string content)
     {
         if (!TryAcquire(out IModuleCallbackLease? lease))
         {
-            return new ChatRecipientRenderResult(content);
+            return new ChatContentTransformResult(content);
         }
 
         using (lease)
         {
-            IChatRecipientRenderer? renderer = Volatile.Read(ref active).Mentions;
-            return renderer?.Render(context, recipient, content) ?? new ChatRecipientRenderResult(content);
+            IChatContentTransform? renderer = Volatile.Read(ref active).Mentions;
+            return renderer?.Transform(context, content) ?? new ChatContentTransformResult(content);
         }
     }
 

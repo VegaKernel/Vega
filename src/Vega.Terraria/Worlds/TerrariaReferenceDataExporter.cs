@@ -20,8 +20,11 @@ public sealed class TerrariaReferenceDataExporter(string runtimeDataRoot, WorldI
         };
         if (catalog is null || string.IsNullOrWhiteSpace(name) || name.Length > 128) return null;
         string key = NormalizeName(name);
-        return UniqueId(catalog.Names.Where(candidate => NormalizeName(candidate).Equals(key, StringComparison.OrdinalIgnoreCase))
+        var match = UniqueId(catalog.Names.Where(candidate => NormalizeName(candidate).Equals(key, StringComparison.OrdinalIgnoreCase))
             .Select(candidate => catalog.GetId(candidate)));
+        if (match is not null || kind != RestrictedContentKind.Item) return match;
+        return UniqueId(Enumerable.Range(1, ItemID.Count - 1)
+            .Where(id => NormalizeName(global::Terraria.Lang.GetItemNameValue(id)).Equals(key, StringComparison.OrdinalIgnoreCase)));
     }
 
     // PrefixID has native symbolic constants rather than an IdDictionary.

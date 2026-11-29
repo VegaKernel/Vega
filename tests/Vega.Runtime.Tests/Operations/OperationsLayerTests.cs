@@ -448,6 +448,7 @@ public sealed class OperationsReadModelTests
         public ValueTask<bool> CreateAsync(GlobalBanCreated created, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<bool> RevokeAsync(GlobalBanRevoked revoked, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<BanSnapshot?> FindActiveBanAsync(BanIdentity identity, CancellationToken cancellationToken = default) => ValueTask.FromResult<BanSnapshot?>(Active);
+        public BanSnapshot? FindTicket(long number) => null;
         public IReadOnlyList<BanSnapshot> SnapshotActive(DateTimeOffset now) => [Active];
     }
 

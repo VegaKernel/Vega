@@ -8,7 +8,7 @@ public sealed partial class GroupCommand(IAuthorizationService authorization) : 
 {
     public CommandDescriptor Descriptor { get; } = new(
         "group",
-        ["groups"],
+        [],
         ["vega.groups.manage", "tshock.admin.group"],
         Syntax: "group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none]");
 

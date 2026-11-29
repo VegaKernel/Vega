@@ -1,3 +1,4 @@
+using Vega.Persistence.Relational;
 using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
@@ -28,13 +29,14 @@ internal sealed class SqliteGlobalBanReplica(
                 """
                 INSERT INTO global_bans (
                     id, subject_kind, subject_value, reason, created_by,
-                    created_at_utc, expires_at_utc, revision, revoked,
+                    created_at_utc, expires_at_utc, revision, revoked, additional_ip,
                     revoked_by, revoked_at_utc)
                 VALUES (
                     $id, $subjectKind, $subjectValue, $reason, $createdBy,
-                    $createdAt, $expiresAt, $revision, 0, NULL, NULL)
+                    $createdAt, $expiresAt, $revision, 0, $additionalIp, NULL, NULL)
                 ON CONFLICT(id) DO UPDATE SET
                     subject_kind = excluded.subject_kind,
+                    additional_ip = excluded.additional_ip,
                     subject_value = excluded.subject_value,
                     reason = excluded.reason,
                     created_by = excluded.created_by,
@@ -72,8 +74,8 @@ internal sealed class SqliteGlobalBanReplica(
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = """
-                    INSERT INTO global_bans (id, subject_kind, subject_value, reason, created_by, created_at_utc, expires_at_utc, revision, revoked)
-                    VALUES ($id, $subjectKind, $subjectValue, $reason, $createdBy, $createdAt, $expiresAt, $revision, 0)
+                    INSERT INTO global_bans (id, subject_kind, subject_value, reason, created_by, created_at_utc, expires_at_utc, revision, revoked, additional_ip)
+                    VALUES ($id, $subjectKind, $subjectValue, $reason, $createdBy, $createdAt, $expiresAt, $revision, 0, $additionalIp)
                     ON CONFLICT(id) DO NOTHING;
                     """;
                 BindCreated(command, ban);
@@ -89,6 +91,7 @@ internal sealed class SqliteGlobalBanReplica(
     {
         command.Parameters.AddWithValue("$id", created.BanId.Value.ToString("D"));
         command.Parameters.AddWithValue("$subjectKind", (int)created.Subject.Kind);
+        command.Parameters.AddWithValue("$additionalIp", (object?)created.Subject.AdditionalIp ?? DBNull.Value);
         command.Parameters.AddWithValue("$subjectValue", created.Subject.Value);
         command.Parameters.AddWithValue("$reason", created.Reason);
         command.Parameters.AddWithValue("$createdBy", created.CreatedBy);
@@ -134,6 +137,13 @@ internal sealed class SqliteGlobalBanReplica(
         }
     }
 
+    public GlobalBanCreated? FindTicket(long number)
+    {
+        ensureReady();
+        using var connection = connections.Open();
+        return GlobalBanReader.FindTicket(connection, number);
+    }
+
     public IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now)
     {
         ensureReady();
@@ -142,7 +152,7 @@ internal sealed class SqliteGlobalBanReplica(
         command.CommandText =
             """
             SELECT id, subject_kind, subject_value, reason, created_by,
-                   created_at_utc, expires_at_utc, revision
+                   created_at_utc, expires_at_utc, revision, additional_ip, ticket_number
             FROM global_bans
             WHERE revoked = 0
               AND subject_kind IS NOT NULL
@@ -153,24 +163,7 @@ internal sealed class SqliteGlobalBanReplica(
 
         using SqliteDataReader reader = command.ExecuteReader();
         var active = new List<GlobalBanCreated>();
-        while (reader.Read())
-        {
-            var kind = (GlobalBanSubjectKind)reader.GetInt32(1);
-            if (!Enum.IsDefined(kind))
-            {
-                throw new InvalidDataException(GetText($"Unknown global ban subject kind '{(int)kind}'."));
-            }
-
-            active.Add(new GlobalBanCreated(
-                new GlobalBanId(Guid.Parse(reader.GetString(0))),
-                new GlobalBanSubject(kind, reader.GetString(2)),
-                reader.GetString(3),
-                reader.GetString(4),
-                Parse(reader.GetString(5)),
-                reader.IsDBNull(6) ? null : Parse(reader.GetString(6)),
-                reader.GetInt64(7)));
-        }
-
+        while (reader.Read()) active.Add(GlobalBanReader.Read(reader));
         return active.AsReadOnly();
     }
 
@@ -206,11 +199,4 @@ internal sealed class SqliteGlobalBanReplica(
 
     private static string Format(DateTimeOffset value) =>
         value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-
-    private static DateTimeOffset Parse(string value) =>
-        DateTimeOffset.ParseExact(
-            value,
-            "O",
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 }

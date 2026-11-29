@@ -270,7 +270,46 @@ public sealed class VegaWorldImageTests
         Assert.That(VegaWorldImageReader.Validate(sourcePath, imagePath).IsValid, Is.True);
     }
 
-    private static byte[] CreateWorld(int maxTilesX, int maxTilesY)
+    [TestCase(true)]
+    [TestCase(false)]
+    [NonParallelizable]
+    public void LoaderReadsLastPartialChunkAtItsFileOffset(bool paged)
+    {
+        const int width = VegaWorldImageFormat.TileChunkColumns + 1, height = 3;
+        using var directory = new TemporaryDirectory();
+        string source = Path.Combine(directory.Path, "world.wld");
+        string image = Path.ChangeExtension(source, ".vworld");
+        File.WriteAllBytes(source, CreateWorld(width, height, wallAtLastColumn: true));
+        VegaWorldImageCompiler.Build(source, image);
+        var manifest = VegaWorldImageReader.Validate(source, image).Manifest!;
+        var oldTiles = global::Terraria.Main.tile;
+        int oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY;
+        try
+        {
+            global::TerrariaRuntime.ICollection<global::Terraria.ITile> tiles = paged
+                ? new PagedNativeTileCollection(width, height)
+                : new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(width, height);
+            for (int x = 0; x < width; x++)
+                for (int y = 0; y < height; y++)
+                    tiles[x, y] = new global::Terraria.Tile();
+            global::Terraria.Main.tile = tiles;
+            global::Terraria.Main.maxTilesX = width;
+            global::Terraria.Main.maxTilesY = height;
+            WorldImageTileLoader.Load(image, manifest);
+            Assert.That(tiles[width - 2, height - 1].wall, Is.Zero);
+            Assert.That(tiles[width - 1, height - 1].wall, Is.EqualTo(2));
+            using (var truncated = File.OpenWrite(image)) truncated.SetLength(manifest.TileRuns.Offset + manifest.TileRuns.Length - 1);
+            Assert.Throws<InvalidDataException>(() => WorldImageTileLoader.Load(image, manifest));
+        }
+        finally
+        {
+            global::Terraria.Main.tile = oldTiles;
+            global::Terraria.Main.maxTilesX = oldWidth;
+            global::Terraria.Main.maxTilesY = oldHeight;
+        }
+    }
+
+    private static byte[] CreateWorld(int maxTilesX, int maxTilesY, bool wallAtLastColumn = false)
     {
         const int version = 279;
         using var stream = new MemoryStream();
@@ -303,15 +342,10 @@ public sealed class VegaWorldImageTests
         int tileStart = (int)stream.Position;
         for (int x = 0; x < maxTilesX; x++)
         {
-            if (maxTilesY == 1)
-            {
-                writer.Write((byte)0);
-            }
-            else
-            {
-                writer.Write((byte)0x40);
-                writer.Write((byte)(maxTilesY - 1));
-            }
+            bool wall = wallAtLastColumn && x == maxTilesX - 1;
+            writer.Write((byte)((wall ? 4 : 0) | (maxTilesY == 1 ? 0 : 0x40)));
+            if (wall) writer.Write((byte)2);
+            if (maxTilesY != 1) writer.Write((byte)(maxTilesY - 1));
         }
 
         int tileEnd = (int)stream.Position;

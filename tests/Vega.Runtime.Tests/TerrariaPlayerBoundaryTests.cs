@@ -11,6 +11,45 @@ public sealed class TerrariaPlayerBoundaryTests
 {
 	[Test]
 	[NonParallelizable]
+	public void EmptyRefreshStillDetectsFirstSessionAndClosesTheLastOne()
+	{
+		var previousPlayers = global::Terraria.Main.player;
+		var previousClient = global::Terraria.Netplay.Clients[0];
+		global::Terraria.Net.Sockets.ISocket socket = new global::Terraria.Net.Sockets.TcpSocket();
+		try
+		{
+			var player = new global::Terraria.Player { whoAmI = 0, name = "idle-probe", active = false };
+			global::Terraria.Main.player = [player];
+			var client = new global::Terraria.RemoteClient { Id = 0 };
+			global::Terraria.Netplay.Clients[0] = client;
+			client.Activate(socket);
+			var directory = new TerrariaPlayerDirectory(new(), WorldId.Primary);
+			var opened = 0;
+			var closed = 0;
+			directory.Opened += _ => opened++;
+			directory.Closed += _ => closed++;
+			directory.RefreshIdle();
+			Assert.That(directory.SnapshotOnlinePlayers(), Is.Empty);
+			player.active = true;
+			directory.RefreshIdle();
+			Assert.That(directory.SnapshotOnlinePlayers().Single().SessionId, Is.Not.Null);
+			player.active = false;
+			directory.RefreshIdle();
+			directory.RefreshIdle();
+			Assert.That((opened, closed), Is.EqualTo((1, 1)));
+			Assert.That(directory.SnapshotOnlinePlayers(), Is.Empty);
+			Assert.That(directory.TryGetCombatSnapshot(new PlayerId(0), out _), Is.False);
+		}
+		finally
+		{
+			global::Terraria.Main.player = previousPlayers;
+			global::Terraria.Netplay.Clients[0] = previousClient;
+			socket.Close();
+		}
+	}
+
+	[Test]
+	[NonParallelizable]
 	public void NativeChestCapacityReadsExactRegisteredStorageOnOwningThread()
 	{
 		var oldChests = global::Terraria.Main.chest;

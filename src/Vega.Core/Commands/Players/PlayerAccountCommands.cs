@@ -32,7 +32,7 @@ public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions)
 public sealed class LoginAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "login", ["auth"], ["tshock.account.login"], AllowServer: false,
+        "login", [], ["tshock.account.login"], AllowServer: false,
         Syntax: "login <password> | login <account> <password>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -80,7 +80,7 @@ public sealed class LogoutAccountCommand(PlayerAccountSessionService sessions) :
 public sealed class PasswordAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "password", ["passwd"], ["tshock.account.changepassword"], AllowServer: false,
+        "password", [], ["tshock.account.changepassword"], AllowServer: false,
         Syntax: "password <current> <new>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -111,7 +111,7 @@ internal static class PlayerAccountCommandResult
     public static CommandExecutionResult Authentication(PlayerAccountSessionResult result, string text) =>
         result.Succeeded
             ? CommandExecutionResult.WithMessages(
-                MessageDescriptor.Success("command.account.authenticated", result.Account!.Name)
+                MessageDescriptor.Success("command.account.authenticated", result.Account!.DisplayName)
                     .WithDefaultText(text))
             : Failure(result.Code);
 

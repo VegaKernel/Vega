@@ -39,6 +39,12 @@ internal sealed class RelationalOfflineImport(
                 """, token, ("@id", row.Id), ("@name", row.Name), ("@hash", row.PasswordHash),
                 ("@group", groups[row.Group]), ("@seen", row.LastSeen?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)))
                 .ConfigureAwait(false);
+            var ips = row.KnownIps.Select(value => System.Net.IPAddress.TryParse(value, out var address) ? address.ToString() : null)
+                .Where(value => value is not null).Distinct().ToArray();
+            await InsertAsync(connection, transaction,
+                "INSERT INTO vega_account_login_profile (account_id, display_name, known_ips, client_uuid) VALUES (@id, @name, @ips, @uuid);",
+                token, ("@id", row.Id), ("@name", row.DisplayName), ("@ips", System.Text.Json.JsonSerializer.Serialize(ips)),
+                ("@uuid", Vega.Contracts.Networking.ClientUuidToken.IsValid(row.LastKnownUuid) ? row.LastKnownUuid : null)).ConfigureAwait(false);
             if (row.RegisteredUtc is not null || row.LastKnownIp is not null || row.LastKnownUuid is not null)
                 await InsertAsync(connection, transaction,
                     "INSERT INTO vega_account_metadata (account_id, registered_utc, last_ip, last_uuid) VALUES (@id, @registered, @ip, @uuid);",

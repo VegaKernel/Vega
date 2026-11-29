@@ -1,6 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Buffers;
 using System.Buffers.Binary;
+using Microsoft.Win32.SafeHandles;
 
 namespace Vega.Terraria.Worlds;
 
@@ -37,32 +38,13 @@ internal static class WorldImageTileLoader
         }
 
         int sectionLength = checked((int)manifest.TileRuns.Length);
-        byte[] section = ArrayPool<byte>.Shared.Rent(sectionLength);
-        try
-        {
-            using (var stream = new FileStream(
-                       imagePath,
-                       FileMode.Open,
-                       FileAccess.Read,
-                       FileShare.Read,
-                       64 * 1024,
-                       FileOptions.SequentialScan))
-            {
-                stream.Position = manifest.TileRuns.Offset;
-                stream.ReadExactly(section.AsSpan(0, sectionLength));
-            }
+        using var file = File.OpenHandle(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        long sectionStart = manifest.TileRuns.Offset;
+        if (sectionLength < sizeof(int) || sectionStart < 0 || sectionStart > RandomAccess.GetLength(file) - sectionLength)
+            throw new InvalidDataException(GetText("Vega world-image tile section is truncated."));
 
-            ChunkDescriptor[] chunks = ParseChunks(
-                section,
-                sectionLength,
-                manifest.MaxTilesX,
-                manifest.MaxTilesY);
-            DecodeChunks(section, chunks, manifest.MaxTilesY);
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(section);
-        }
+        var chunks = ParseChunks(file, sectionStart, sectionLength, manifest.MaxTilesX, manifest.MaxTilesY);
+        DecodeChunks(file, chunks, manifest.MaxTilesY);
 
         global::Terraria.WorldGen.AddUpAlignmentCounts(clearCounts: true);
         if (manifest.TerrariaVersion < 105)
@@ -72,13 +54,16 @@ internal static class WorldImageTileLoader
     }
 
     private static ChunkDescriptor[] ParseChunks(
-        byte[] section,
+        SafeFileHandle file,
+        long sectionStart,
         int sectionLength,
         int maxTilesX,
         int maxTilesY)
     {
-        int offset = 0;
-        int chunkCount = ReadInt32(section, sectionLength, ref offset);
+        Span<byte> header = stackalloc byte[ChunkHeaderSize];
+        ReadExactlyAt(file, header[..sizeof(int)], sectionStart);
+        int chunkCount = BinaryPrimitives.ReadInt32LittleEndian(header);
+        int offset = sizeof(int);
         int expectedChunks = (maxTilesX + VegaWorldImageFormat.TileChunkColumns - 1) /
             VegaWorldImageFormat.TileChunkColumns;
         if (chunkCount != expectedChunks)
@@ -94,9 +79,11 @@ internal static class WorldImageTileLoader
                 throw new InvalidDataException(GetText("Vega world-image tile chunk header is truncated."));
             }
 
-            int startX = ReadInt32(section, sectionLength, ref offset);
-            int columnCount = ReadInt32(section, sectionLength, ref offset);
-            int recordCount = ReadInt32(section, sectionLength, ref offset);
+            ReadExactlyAt(file, header, sectionStart + offset);
+            int startX = BinaryPrimitives.ReadInt32LittleEndian(header);
+            int columnCount = BinaryPrimitives.ReadInt32LittleEndian(header[4..]);
+            int recordCount = BinaryPrimitives.ReadInt32LittleEndian(header[8..]);
+            offset += ChunkHeaderSize;
             int expectedStartX = chunk * VegaWorldImageFormat.TileChunkColumns;
             int expectedColumns = Math.Min(
                 VegaWorldImageFormat.TileChunkColumns,
@@ -120,7 +107,7 @@ internal static class WorldImageTileLoader
                 startX,
                 columnCount,
                 recordCount,
-                offset,
+                sectionStart + offset,
                 recordBytes);
             offset += recordBytes;
         }
@@ -134,7 +121,7 @@ internal static class WorldImageTileLoader
     }
 
     private static void DecodeChunks(
-        byte[] section,
+        SafeFileHandle file,
         ChunkDescriptor[] chunks,
         int maxTilesY)
     {
@@ -143,7 +130,7 @@ internal static class WorldImageTileLoader
         {
             foreach (ChunkDescriptor chunk in chunks)
             {
-                DecodeChunk(section, chunk, maxTilesY, globalCounts);
+                DecodeChunk(file, chunk, maxTilesY, globalCounts);
             }
 
             return;
@@ -166,7 +153,7 @@ internal static class WorldImageTileLoader
                     int[] localCounts = ArrayPool<int>.Shared.Rent(globalCounts.Length);
                     Array.Clear(localCounts, 0, globalCounts.Length);
                     chunkCounts[chunkIndex] = localCounts;
-                    DecodeChunk(section, chunks[chunkIndex], maxTilesY, localCounts);
+                    DecodeChunk(file, chunks[chunkIndex], maxTilesY, localCounts);
                 });
 
             foreach (int[] localCounts in chunkCounts)
@@ -199,7 +186,18 @@ internal static class WorldImageTileLoader
                 StringComparison.Ordinal);
     }
 
-    private static void DecodeChunk(
+    private static void DecodeChunk(SafeFileHandle file, ChunkDescriptor chunk, int maxTilesY, int[] tileCounts)
+    {
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(chunk.RecordBytes);
+        try
+        {
+            ReadExactlyAt(file, buffer.AsSpan(0, chunk.RecordBytes), chunk.RecordOffset);
+            DecodeRuns(buffer, chunk, maxTilesY, tileCounts);
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    private static void DecodeRuns(
         byte[] section,
         ChunkDescriptor chunk,
         int maxTilesY,
@@ -207,8 +205,7 @@ internal static class WorldImageTileLoader
     {
         int x = chunk.StartX;
         int y = 0;
-        int offset = chunk.RecordOffset;
-        int recordEnd = checked(chunk.RecordOffset + chunk.RecordBytes);
+        int offset = 0;
         for (int record = 0; record < chunk.RecordCount; record++)
         {
             TileRun run = ReadTileRun(section, ref offset);
@@ -226,7 +223,7 @@ internal static class WorldImageTileLoader
             }
         }
 
-        if (offset != recordEnd || x != chunk.StartX + chunk.ColumnCount || y != 0)
+        if (offset != chunk.RecordBytes || x != chunk.StartX + chunk.ColumnCount || y != 0)
         {
             throw new InvalidDataException(GetText("Vega world-image tile chunk is incomplete."));
         }
@@ -258,16 +255,15 @@ internal static class WorldImageTileLoader
             runLength);
     }
 
-    private static int ReadInt32(byte[] source, int length, ref int offset)
+    private static void ReadExactlyAt(SafeFileHandle file, Span<byte> destination, long offset)
     {
-        if (offset > length - sizeof(int))
+        while (!destination.IsEmpty)
         {
-            throw new InvalidDataException(GetText("Vega world-image tile section is truncated."));
+            int read = RandomAccess.Read(file, destination, offset);
+            if (read == 0) throw new EndOfStreamException();
+            destination = destination[read..];
+            offset += read;
         }
-
-        int value = BinaryPrimitives.ReadInt32LittleEndian(source.AsSpan(offset, sizeof(int)));
-        offset += sizeof(int);
-        return value;
     }
 
     private static ushort ReadUInt16(byte[] source, ref int offset)
@@ -321,7 +317,7 @@ internal static class WorldImageTileLoader
         int StartX,
         int ColumnCount,
         int RecordCount,
-        int RecordOffset,
+        long RecordOffset,
         int RecordBytes);
 
     private readonly record struct TileRun(

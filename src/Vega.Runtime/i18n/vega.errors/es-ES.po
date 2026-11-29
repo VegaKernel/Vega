@@ -598,7 +598,7 @@ msgid "grow.failed"
 msgstr "La operación falló."
 
 msgid "grow.native_declined"
-msgstr "El nativo se negó."
+msgstr "La planta no pudo crecer aquí. Comprueba el bioma y el espacio disponible."
 
 msgid "grow.player_unavailable"
 msgstr "El jugador no está disponible."
@@ -1634,3 +1634,12 @@ msgstr "Esta operación no está disponible."
 
 msgid "worldinfo.usage"
 msgstr "Sintaxis de comando incorrecta."
+
+msgid "grow.incompatible_ground"
+msgstr "Esta planta necesita suelo compatible o una hierba joven ya plantada."
+
+msgid "grow.invalid_target"
+msgstr "Elige una casilla para plantar."
+
+msgid "grow.outside_world"
+msgstr "Elige una casilla más alejada del borde del mundo."

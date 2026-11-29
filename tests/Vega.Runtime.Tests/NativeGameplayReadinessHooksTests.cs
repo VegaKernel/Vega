@@ -60,13 +60,11 @@ public sealed class NativeGameplayReadinessHooksTests
         Assert.That(NativeGameplayReadinessHooks.ShouldApply(TerrariaConnectionState.FullyConnected, packet), Is.False);
 
     [TestCase("login")]
-    [TestCase("AUTH")]
+    [TestCase("password")]
     [TestCase("register")]
     [TestCase("logout")]
-    [TestCase("passwd")]
     [TestCase("lang")]
     [TestCase("help")]
-    [TestCase("commands")]
     [TestCase("who")]
     [TestCase("online")]
     [TestCase("version")]
@@ -77,6 +75,9 @@ public sealed class NativeGameplayReadinessHooksTests
     public void AuthInformationAndChatCommandsRemainAvailable(string command) =>
         Assert.That(NativePlayerCommandHooks.IsAllowedBeforeReadiness(command), Is.True);
 
+    [TestCase("AUTH")]
+    [TestCase("passwd")]
+    [TestCase("commands")]
     [TestCase("give")]
     [TestCase("warp")]
     [TestCase("worldevent")]

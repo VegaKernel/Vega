@@ -63,7 +63,7 @@ internal static partial class RuntimeHost
         if (CreateAdmission(resources, launch, foundation, database) is not { } admission) return 2;
         if (CreateWorld(resources, launch, foundation, admission) is not { } world) return 2;
         if (StartModules(resources, launch, foundation, world, configuredWorldPath) is not { } softRestart) return 1;
-        if (CreateIdentity(resources, foundation, world, database) is not { } identity) return 1;
+        if (CreateIdentity(resources, foundation, world, database, launch.ServerConfiguration.Current.UuidLoginEnabled && !launch.BackendLaunch.IsBackend) is not { } identity) return 1;
         if (CreateCharacters(resources, launch, foundation, admission, world, identity) is not { } characters) return 2;
         var packetPolicies = CreatePacketPolicies(resources, foundation, admission, world, identity, characters);
         var playerTransfer = RegisterSandboxCommands(resources, foundation, admission, identity);
@@ -237,7 +237,8 @@ internal static partial class RuntimeHost
             Runtime: new(foundation.Lifecycle, foundation.GameThreadDispatcher, foundation.OperationsState,
                 [identity.Database], foundation.Logger),
             World: new(foundation.RuntimeWorldId, foundation.HardmodeStarting, operations.WorldImages,
-                world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults),
+                world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults,
+                launch.ServerConfiguration.Current.DisableHardmode),
             Network: new(foundation.ConnectionMetadata, packetPolicies.PlayerPacketPolicies,
                 foundation.NetworkMetrics, foundation.SecuritySignals, world.PacketRates,
                 ServerNetworkOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "network.json"), foundation.Logger),

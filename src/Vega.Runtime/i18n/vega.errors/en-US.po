@@ -598,7 +598,7 @@ msgid "grow.failed"
 msgstr "Operation failed."
 
 msgid "grow.native_declined"
-msgstr "Native declined."
+msgstr "Terraria could not grow the plant here. Check the biome and available space."
 
 msgid "grow.player_unavailable"
 msgstr "The player is unavailable."
@@ -1634,3 +1634,12 @@ msgstr "This operation is unavailable."
 
 msgid "worldinfo.usage"
 msgstr "Invalid command syntax."
+
+msgid "grow.incompatible_ground"
+msgstr "This plant requires compatible ground or an existing immature herb."
+
+msgid "grow.invalid_target"
+msgstr "Choose a tile to grow on."
+
+msgid "grow.outside_world"
+msgstr "Choose a tile farther from the edge of the world."

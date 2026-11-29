@@ -53,7 +53,8 @@ public sealed record WorldEnvironmentPatch(
     bool ClearAnglerCompletion = false,
     NativeWorldEventChange? NativeEvent = null,
     bool StartHardmode = false,
-    string? ClearAnglerPlayer = null);
+    string? ClearAnglerPlayer = null,
+    bool ToggleHardmode = false);
 
 public enum NativeWorldEvent { SlimeRain, Sandstorm, PumpkinMoon, FrostMoon, GoblinArmy, SnowLegion, PirateInvasion, MartianMadness, Meteor, LanternNight, MeteorShower, CoinRain, FullMoon, BloodMoon, Eclipse, Rain, CurrentInvasion }
 public sealed record NativeWorldEventChange(NativeWorldEvent Event, bool Enabled, bool Toggle = false, int? Wave = null)

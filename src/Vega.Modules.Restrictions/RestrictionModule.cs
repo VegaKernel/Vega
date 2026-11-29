@@ -141,7 +141,7 @@ public sealed class RestrictionCommand(RestrictionStore store, RestrictedContent
     public CommandDescriptor Descriptor { get; } = new(kind switch
     {
         RestrictedContentKind.Item => "itemban", RestrictedContentKind.Projectile => "projban", _ => "tileban"
-    }, [], ["vega.restrictions.manage"], Syntax: "<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help");
+    }, [], ["vega.restrictions.manage", kind switch { RestrictedContentKind.Item => "tshock.admin.itemban", RestrictedContentKind.Projectile => "tshock.admin.projectileban", _ => "tshock.admin.tileban" }], Syntax: "<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -160,9 +160,10 @@ public sealed class RestrictionCommand(RestrictionStore store, RestrictedContent
         if (action == "help" && args.Count == 1)
             return CommandExecutionResult.WithMessages(MessageDescriptor.Info("restriction.help", Descriptor.Syntax).WithDefaultText("{0}"));
         bool groupAction = action is "allow" or "disallow";
-        if (args.Count != (groupAction ? 3 : 2) || action is not ("add" or "del" or "allow" or "disallow")) return Usage();
-        int? resolved = int.TryParse(args[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed)
-            ? parsed : resolveName?.Invoke(args[1]);
+        if (args.Count < (groupAction ? 3 : 2) || action is not ("add" or "del" or "allow" or "disallow")) return Usage();
+        string target = string.Join(" ", args.Skip(1).Take(args.Count - (groupAction ? 2 : 1)));
+        int? resolved = int.TryParse(target, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int parsed)
+            ? parsed : resolveName?.Invoke(target);
         if (resolved is not int type || !store.IsValid(kind, type)) return Usage();
         if (groupAction)
             return await SetGroupAllowanceAsync(invocation, type, action == "allow", token).ConfigureAwait(false);
@@ -184,7 +185,7 @@ public sealed class RestrictionCommand(RestrictionStore store, RestrictedContent
     private async ValueTask<CommandExecutionResult> SetGroupAllowanceAsync(CommandInvocation invocation, int type, bool allow, CancellationToken token)
     {
         string permission = ContentRestrictionPolicy.ContentPermission(kind, type);
-        if (groups is null || !groups.TryGetGroup(invocation.Arguments[2], out var group) || group is null ||
+        if (groups is null || !groups.TryGetGroup(invocation.Arguments[^1], out var group) || group is null ||
             (allow && !store.Contains(kind, type))) return CommandExecutionResult.Failed("restriction.group_or_content_missing");
         if (!invocation.Principal.IsServer &&
             (!invocation.Principal.HasPermission("vega.groups.manage") || !invocation.Principal.HasPermission(permission)))

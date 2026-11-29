@@ -598,7 +598,7 @@ msgid "grow.failed"
 msgstr "Операция провалилась."
 
 msgid "grow.native_declined"
-msgstr "Коренные жители отказались."
+msgstr "Terraria не смогла вырастить растение в этом месте. Проверьте биом и свободное пространство."
 
 msgid "grow.player_unavailable"
 msgstr "Игрок отсутствует."
@@ -1634,3 +1634,12 @@ msgstr "Эта операция недоступна."
 
 msgid "worldinfo.usage"
 msgstr "Неверный синтаксис команды."
+
+msgid "grow.incompatible_ground"
+msgstr "Для этого растения нужен подходящий грунт, а для травы — уже посаженный росток."
+
+msgid "grow.invalid_target"
+msgstr "Выберите тайл для роста."
+
+msgid "grow.outside_world"
+msgstr "Выберите тайл дальше от границы мира."

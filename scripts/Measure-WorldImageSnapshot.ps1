@@ -71,7 +71,7 @@ try {
     $result = [pscustomobject]@{ SourceSha256 = (Get-FileHash -LiteralPath $worldSource -Algorithm SHA256).Hash; InitialLoad = $initialLoad.Text; Capture = $captured.Text; Build = $built.Text; WorldBytes = (Get-Item -LiteralPath $world).Length; ImageBytes = (Get-Item -LiteralPath ([IO.Path]::ChangeExtension($world,'.vworld'))).Length; Artifact = $deploy }
     $result | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $deploy 'snapshot-result.json') -Encoding UTF8
     $result | ConvertTo-Json
-    Send-Command 'shutdown world image snapshot benchmark'
+    Send-Command 'off world image snapshot benchmark'
     if (-not $process.WaitForExit(30000)) { throw 'Server did not shut down.' }
 } finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

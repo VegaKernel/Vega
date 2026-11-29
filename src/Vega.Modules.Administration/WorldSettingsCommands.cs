@@ -122,21 +122,14 @@ public sealed class ClearAnglerCommand(IWorldEnvironmentService world) : IComman
 
 public sealed class HardmodeCommand(IWorldEnvironmentService world) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("hardmode", [], ["vega.world.hardmode"], Syntax: "hardmode [status|start confirm]");
+    public CommandDescriptor Descriptor { get; } = new("hardmode", [], ["vega.world.hardmode", "tshock.world.hardmode"], Syntax: "hardmode");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
-        var args = invocation.Arguments;
-        bool start = args.Count == 2 && args[0].Equals("start", StringComparison.OrdinalIgnoreCase) && args[1].Equals("confirm", StringComparison.OrdinalIgnoreCase);
-        if (!start && !(args.Count == 0 || args.Count == 1 && args[0].Equals("status", StringComparison.OrdinalIgnoreCase)))
-            return new(CommandExecutionStatus.InvalidUsage, "world.hardmode_usage");
-        var snapshot = await world.CaptureAsync(invocation.WorldId, token).ConfigureAwait(false);
-        if (snapshot is null) return CommandExecutionResult.Failed("world.hardmode_unavailable");
-        if (!start || snapshot.Hardmode) return CommandExecutionResult.WithMessages(MessageDescriptor.Info("world.hardmode_status", snapshot.Hardmode)
-            .WithDefaultText("Hardmode: {0}."));
-        var result = await world.PatchAsync(new(invocation.WorldId, new(StartHardmode: true), invocation.Principal.Name), token).ConfigureAwait(false);
-        return result.IsSuccess ? CommandExecutionResult.WithMessages(MessageDescriptor.Warning("world.hardmode_started")
-            .WithDefaultText("Hardmode started; vanilla world transformation runs in the background."))
-            : CommandExecutionResult.Failed(result.ErrorCode ?? "world.hardmode_failed");
+        var result = await world.PatchAsync(new(invocation.WorldId, new(ToggleHardmode: true), invocation.Principal.Name), token).ConfigureAwait(false);
+        if (!result.IsSuccess || result.Snapshot is null) return CommandExecutionResult.Failed(result.ErrorCode ?? "world.hardmode_failed");
+        return CommandExecutionResult.WithMessages(result.Snapshot.Hardmode
+            ? MessageDescriptor.Success("world.hardmode.on").WithDefaultText("Hardmode is now on.")
+            : MessageDescriptor.Success("world.hardmode.off").WithDefaultText("Hardmode is now off."));
     }
 }

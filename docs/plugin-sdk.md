@@ -514,6 +514,31 @@ Generic cancellable gameplay hooks are not fabricated by the SDK. They are added
 
 `samples/Vega.AdvancedPacketPlugin` shows the separate typed validator shape and states its concurrency/buffer rules in code. It is deliberately not referenced by the ordinary template or usability sample.
 
+#### Filtering one inbound message ID
+
+An activation can register a restrictive policy for a single wire message ID. For example, a server that chooses a limit of 120 movement attempts per connection per fixed one-second window can use:
+
+```csharp
+const byte playerControls = 13;
+plugin.Packets.AllowInbound(playerControls, frame => frame.Rate.TypeCount <= 120);
+```
+
+`frame.PayloadLength` counts bytes after the message ID. `frame.Rate` contains the connection slot, message ID and both per-type and total attempt counts, including this frame. The callback may run before login and concurrently for different clients. A slot can be reused after disconnect. Each world indexes subscriptions by message ID. An earlier veto remains effective, and returning true continues normal handling and validation. Retirement detaches the callback. Keep synchronous decisions short and in memory. Submit independent computation to the activation's bounded task API.
+
+#### Low-level extension priorities
+
+Comparison baseline: TerraZ-Team/TShock checkout `81175b93`, its TSAPI checkout `cb3fec2` and the referenced `OTAPI.Upcoming` 3.3.12. TSAPI publishes server lifecycle and network hooks in `HookManager`. TShock adds parsed message events in `GetDataHandlers` (including player controls and inventory slots). The OTAPI 3.3.12 assemblies expose Hooks.MessageBuffer.GetData, Hooks.NetMessage.SendData, On.Terraria and IL.Terraria entry points. The TShock integration also uses named hooks for the TCP listener and player announcements.
+
+| Use case | Vega today | Proposed next addition |
+|---|---|---|
+| Custom movement rules and gameplay telemetry | Per-ID ingress decisions, packet counters and a separate host-side typed validator example | P1: selective typed observations of player controls. Expose validated fields, world and session identity, and distinguish a decoded request from a native state change. Reuse the protocol decoder. |
+| Inspect outbound traffic by recipient | Host transport metrics and gated diagnostic traces | P1: opt-in outbound metadata for selected message IDs and sessions. Distinguish queued data from completed writes. Batch observations off the writer, cap queues per activation, count dropped observations and exclude payloads by default. |
+| Custom projectiles and entities | World-local NPC policies, custom actor behavior, projectile sync and removal events | P1: type-filtered spawn and pre/post-AI observations for requested entities, with slot generation. Route writes through existing game-thread ownership and validate generation again when applying them. |
+| Tick-sensitive mechanics | Post-tick events, game-thread posting, bounded I/O and CPU work | Add a pre-simulation phase when a mechanic needs ordering before native simulation. Define its relationship to idle frames and measure callback cost per activation. |
+| Arbitrary native detours and IL edits | The host owns the native hooks and typed boundaries | Keep arbitrary method replacement in a separately versioned trusted integration. In-process plugin code can block a thread indefinitely. A callback timeout reports a stall but cannot preempt it safely. Use a separate process for code that needs a hard failure boundary. |
+
+Before expanding synchronous hooks, expose sampled callback duration and over-budget counts per activation. Repeated overruns can suppress future calls. The existing fault guard handles exceptions, while a currently blocked callback still requires cooperative return. For new high-frequency hooks, test two worlds, reconnecting players, slot reuse, exceptions and retirement with a callback in flight. Benchmark unopened hooks, unrelated subscriptions, matching subscriptions and an overloaded consumer before enabling them by default.
+
 Typical TShock patterns map by behavior, not API shape:
 
 | TShock-style intent | Vega golden path |

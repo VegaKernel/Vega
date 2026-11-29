@@ -9,6 +9,9 @@ public sealed record CommandDescriptor(
     bool AllowServer = true,
     string Syntax = "")
 {
+    /// <summary>Optional English description shown by /help. The command syntax is used when omitted.</summary>
+    public string? HelpText { get; init; }
+
     public bool AllowPlayer { get; init; } = true;
 
     public bool IsAvailableTo(ICommandPrincipal principal)

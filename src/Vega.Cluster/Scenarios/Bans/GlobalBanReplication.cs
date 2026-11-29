@@ -11,6 +11,7 @@ public sealed class InMemoryGlobalBanReplica : IGlobalBanReplica
 {
     private readonly object sync = new();
     private readonly Dictionary<GlobalBanId, Entry> entries = [];
+    private long lastTicket;
 
     public ValueTask<bool> ApplyCreatedAsync(
         GlobalBanCreated created,
@@ -23,7 +24,7 @@ public sealed class InMemoryGlobalBanReplica : IGlobalBanReplica
                 return ValueTask.FromResult(false);
             }
 
-            entries[created.BanId] = new Entry(created.Revision, created, false);
+            entries[created.BanId] = new Entry(created.Revision, created with { LocalTicketNumber = current?.Created?.LocalTicketNumber ?? checked(++lastTicket) }, false);
             return ValueTask.FromResult(true);
         }
     }
@@ -39,9 +40,14 @@ public sealed class InMemoryGlobalBanReplica : IGlobalBanReplica
                 return ValueTask.FromResult(false);
             }
 
-            entries[revoked.BanId] = new Entry(revoked.Revision, current?.Created, true);
+            entries[revoked.BanId] = new Entry(revoked.Revision, current?.Created is { } ban ? ban with { ExpiresAt = revoked.RevokedAt, Revision = revoked.Revision } : null, true);
             return ValueTask.FromResult(true);
         }
+    }
+
+    public GlobalBanCreated? FindTicket(long number)
+    {
+        lock (sync) return entries.Values.FirstOrDefault(entry => entry.Created?.LocalTicketNumber == number)?.Created;
     }
 
     public IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now)

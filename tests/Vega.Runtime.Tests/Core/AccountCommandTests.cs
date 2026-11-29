@@ -66,10 +66,11 @@ public sealed class AccountCommandTests
     {
         var database = await SqliteVegaDatabase.OpenAsync(new SqliteVegaDatabaseOptions(Path.Combine(directory, "vega.db")));
         var command = new AccountCommand(database.Accounts, database.Authorization);
-        var dispatcher = new CommandDispatcher([command]);
+        var dispatcher = new CommandDispatcher([command, new UserCommand(command)]);
         var create = new CommandInvocation("user", ["add", "Alice", "correct horse battery staple", "default"], ServerPrincipal.Instance, NullOutput.Instance);
         Assert.That((await dispatcher.DispatchAsync(create)).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(await database.Accounts.FindByNameAsync("Alice"), Is.Not.Null);
+        Assert.That((await database.Accounts.FindByNameAsync("Alice"))!.DisplayName, Is.EqualTo("Alice"));
+        Assert.That((await dispatcher.DispatchAsync(create with { Arguments = ["list"] })).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
         Assert.That((await dispatcher.DispatchAsync(create with { Arguments = ["help"] })).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That((await dispatcher.DispatchAsync(create with { Arguments = ["del", "Alice"], Principal = new InspectorPrincipal() })).Status,
             Is.EqualTo(CommandExecutionStatus.Forbidden));
@@ -118,7 +119,8 @@ public sealed class AccountCommandTests
         Assert.That(recorded.After?.LastKnownIp, Is.EqualTo("192.0.2.12"));
         Assert.That((await database.Accounts.FindByNameAsync("Alice"))?.LastKnownUuid, Is.EqualTo("0123456789abcdefghij"));
         var account = new AccountCommand(database.Accounts, database.Authorization, database.RoleLeases, new FixedTimeProvider(now));
-        var dispatcher = new CommandDispatcher([new AccountInfoCommand(account), new TempGroupCommand(account)]);
+        var dispatcher = new CommandDispatcher([new AccountInfoCommand(account), new AccountInfoCommand(account, byId: true),
+            new TempGroupCommand(account), new TempGroupCommand(account, extended: true)]);
         var info = new CommandInvocation("ai", ["Alice"], new InspectorPrincipal(), NullOutput.Instance);
         Assert.That((await dispatcher.DispatchAsync(info)).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That((await dispatcher.DispatchAsync(info with { Name = "tempgroup", Arguments = ["Alice", "moderator", "1h"] })).Status,

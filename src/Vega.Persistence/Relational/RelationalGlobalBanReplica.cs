@@ -35,6 +35,7 @@ internal sealed class RelationalGlobalBanReplica(
             command.AddParameter("@id", created.BanId.Value.ToString("D"));
             command.AddParameter("@subjectKind", (int)created.Subject.Kind);
             command.AddParameter("@subjectValue", created.Subject.Value);
+            command.AddParameter("@additionalIp", created.Subject.AdditionalIp);
             command.AddParameter("@reason", created.Reason);
             command.AddParameter("@createdBy", created.CreatedBy);
             command.AddParameter("@createdAt", Format(created.CreatedAt));
@@ -105,12 +106,13 @@ internal sealed class RelationalGlobalBanReplica(
                 await using DbCommand command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = """
-                    INSERT INTO global_bans (id, subject_kind, subject_value, reason, created_by, created_at_utc, expires_at_utc, revision, revoked)
-                    VALUES (@id, @subjectKind, @subjectValue, @reason, @createdBy, @createdAt, @expiresAt, @revision, FALSE);
+                    INSERT INTO global_bans (id, subject_kind, subject_value, reason, created_by, created_at_utc, expires_at_utc, revision, revoked, additional_ip)
+                    VALUES (@id, @subjectKind, @subjectValue, @reason, @createdBy, @createdAt, @expiresAt, @revision, FALSE, @additionalIp);
                     """;
                 command.AddParameter("@id", id);
                 command.AddParameter("@subjectKind", (int)ban.Subject.Kind);
                 command.AddParameter("@subjectValue", ban.Subject.Value);
+                command.AddParameter("@additionalIp", ban.Subject.AdditionalIp);
                 command.AddParameter("@reason", ban.Reason);
                 command.AddParameter("@createdBy", ban.CreatedBy);
                 command.AddParameter("@createdAt", Format(ban.CreatedAt));
@@ -126,6 +128,13 @@ internal sealed class RelationalGlobalBanReplica(
         finally { writes.Release(); }
     }
 
+    public GlobalBanCreated? FindTicket(long number)
+    {
+        ensureReady();
+        using var connection = connections.Open();
+        return GlobalBanReader.FindTicket(connection, number);
+    }
+
     public IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now)
     {
         ensureReady();
@@ -136,26 +145,7 @@ internal sealed class RelationalGlobalBanReplica(
 
         using DbDataReader reader = command.ExecuteReader();
         var active = new List<GlobalBanCreated>();
-        while (reader.Read())
-        {
-            var kind = (GlobalBanSubjectKind)Convert.ToInt32(
-                reader.GetValue(1),
-                CultureInfo.InvariantCulture);
-            if (!Enum.IsDefined(kind))
-            {
-                throw new InvalidDataException(GetText($"Unknown global ban subject kind '{(int)kind}'."));
-            }
-
-            active.Add(new GlobalBanCreated(
-                new GlobalBanId(Guid.Parse(reader.GetString(0))),
-                new GlobalBanSubject(kind, reader.GetString(2)),
-                reader.GetString(3),
-                reader.GetString(4),
-                Parse(reader.GetString(5)),
-                reader.IsDBNull(6) ? null : Parse(reader.GetString(6)),
-                Convert.ToInt64(reader.GetValue(7), CultureInfo.InvariantCulture)));
-        }
-
+        while (reader.Read()) active.Add(GlobalBanReader.Read(reader));
         return active.AsReadOnly();
     }
 
@@ -187,11 +177,4 @@ internal sealed class RelationalGlobalBanReplica(
 
     private static string Format(DateTimeOffset value) =>
         value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-
-    private static DateTimeOffset Parse(string value) =>
-        DateTimeOffset.ParseExact(
-            value,
-            "O",
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 }

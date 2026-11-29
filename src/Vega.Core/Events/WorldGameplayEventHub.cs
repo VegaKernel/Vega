@@ -1,5 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Concurrent;
+using Vega.Contracts.Networking;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Core.Events;
@@ -8,6 +9,7 @@ namespace Vega.Core.Events;
 public sealed class WorldGameplayEventHub : IWorldGameplayEvents
 {
     private readonly ConcurrentDictionary<Type, object> slots = new();
+    private readonly EventSlot<InboundPacketFrame>?[] inboundPolicies = new EventSlot<InboundPacketFrame>[256];
     private Func<WorldId, NpcScalingCount>? npcScaling;
 
     public IDisposable RegisterNpcScaling(Func<WorldId, NpcScalingCount> provider)
@@ -54,6 +56,16 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
 
     public bool Allows<T>(T value) where T : struct =>
         !slots.TryGetValue(typeof(T), out object? slot) || ((EventSlot<T>)slot).Allows(value);
+
+    public IDisposable SubscribeInboundPolicy(byte packetId, Func<InboundPacketFrame, bool> allow)
+    {
+        ArgumentNullException.ThrowIfNull(allow);
+        var slot = LazyInitializer.EnsureInitialized(ref inboundPolicies[packetId], static () => new EventSlot<InboundPacketFrame>());
+        return slot.SubscribePolicy(allow);
+    }
+
+    public bool AllowsInbound(InboundPacketRate rate, int payloadLength) =>
+        Allows(rate) && (Volatile.Read(ref inboundPolicies[rate.PacketId])?.Allows(new(rate, payloadLength)) ?? true);
 
     private sealed class EventSlot<T>
     {

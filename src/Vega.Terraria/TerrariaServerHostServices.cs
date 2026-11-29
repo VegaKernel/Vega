@@ -44,7 +44,8 @@ public sealed record TerrariaServerHostServices(
         IWorldClockController Clock,
         IChestInteractionPolicy ChestPolicy,
         IWorldGameplayEvents? Events = null,
-        WorldSpawnDefaults? SpawnDefaults = null);
+        WorldSpawnDefaults? SpawnDefaults = null,
+        bool DisableHardmode = false);
 
     public sealed record NetworkServices(
         TerrariaConnectionMetadataRegistry Connections,

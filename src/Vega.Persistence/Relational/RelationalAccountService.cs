@@ -11,7 +11,7 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
     : IAccountService, IAccountChangeSource, IOnlineAccountRefreshSource
 {
     private const int PasswordIterations = 210_000;
-    private const string AccountSelect = "SELECT a.id, a.name, a.group_name, a.last_seen_utc, a.culture, a.revision, m.registered_utc, m.last_ip, m.last_uuid FROM vega_accounts a LEFT JOIN vega_account_metadata m ON a.id = m.account_id";
+    private const string AccountSelect = "SELECT a.id, a.name, a.group_name, a.last_seen_utc, a.culture, a.revision, m.registered_utc, m.last_ip, m.last_uuid, p.display_name FROM vega_accounts a LEFT JOIN vega_account_metadata m ON a.id = m.account_id LEFT JOIN vega_account_login_profile p ON p.account_id = a.id";
 
     public event Action<AccountChange>? AccountChanged;
     public event Func<IReadOnlyList<AccountSnapshot>>? OnlineAccountsRequested;
@@ -31,6 +31,26 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         }
 
         return accounts.AsReadOnly();
+    }
+
+    public async ValueTask<(IReadOnlyList<AccountSnapshot> Accounts, int Total)> ReadPageAsync(int page, int size, CancellationToken token = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        store.EnsureReady();
+        await using var connection = await store.OpenAsync(token).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token).ConfigureAwait(false);
+        await using var count = CreateCommand(connection, transaction, "SELECT COUNT(*) FROM vega_accounts;");
+        int total = Convert.ToInt32(await count.ExecuteScalarAsync(token).ConfigureAwait(false), CultureInfo.InvariantCulture);
+        long offset = (long)(page - 1) * size;
+        if (offset >= total) return ([], total);
+        await using var command = CreateCommand(connection, transaction, AccountSelect + " ORDER BY a.name LIMIT @size OFFSET @offset;");
+        command.AddParameter("@size", size);
+        command.AddParameter("@offset", offset);
+        await using var reader = await command.ExecuteReaderAsync(token).ConfigureAwait(false);
+        var entries = new List<AccountSnapshot>();
+        while (await reader.ReadAsync(token).ConfigureAwait(false)) entries.Add(ReadAccount(reader));
+        return (entries, total);
     }
 
     public async ValueTask<AccountSnapshot?> FindByNameAsync(
@@ -98,9 +118,17 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
                 metadata.AddParameter("@registered", registered.ToString("O", CultureInfo.InvariantCulture));
                 await metadata.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
+            await using (DbCommand profile = CreateCommand(connection, transaction,
+                "INSERT INTO vega_account_login_profile (account_id, display_name) VALUES (@id, @name);"))
+            {
+                profile.AddParameter("@id", id);
+                profile.AddParameter("@name", name.Trim());
+                await profile.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
             AccountSnapshot after = new(new AccountId(id), normalizedName, normalizedGroup, null)
             {
                 Revision = 1,
+                DisplayName = name.Trim(),
                 RegisteredUtc = registered
             };
             await WriteAuditAsync(
@@ -201,7 +229,14 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
                     "WHERE name = @name AND revision = @revision;";
                 command.AddParameter("@password", passwordHash);
             },
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            afterUpdate: async (connection, transaction, account, token) =>
+            {
+                await using var clear = CreateCommand(connection, transaction,
+                    "UPDATE vega_account_login_profile SET known_ips = NULL, client_uuid = NULL WHERE account_id = @id;");
+                clear.AddParameter("@id", account.Id.Value);
+                await clear.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+            });
     }
 
     public ValueTask<AccountMutationResult> RecordLoginAsync(
@@ -239,7 +274,36 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
                 metadata.AddParameter("@ip", System.Net.IPAddress.TryParse(ip, out var address) ? address.ToString() : null);
                 metadata.AddParameter("@uuid", uuid is { Length: > 0 and <= 255 } && !uuid.Any(char.IsControl) ? uuid : null);
                 await metadata.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+                if (address is null || !Vega.Contracts.Networking.ClientUuidToken.IsValid(uuid) || uuid!.Any(char.IsControl)) return;
+                await using var read = CreateCommand(connection, transaction, "SELECT known_ips FROM vega_account_login_profile WHERE account_id = @id;");
+                read.AddParameter("@id", account.Id.Value);
+                object? stored = await read.ExecuteScalarAsync(token).ConfigureAwait(false);
+                var ips = ReadIps(stored).Where(value => value != address.ToString()).Append(address.ToString()).TakeLast(100).ToArray();
+                await using var write = CreateCommand(connection, transaction, stored is null
+                    ? "INSERT INTO vega_account_login_profile (account_id, display_name, known_ips, client_uuid) VALUES (@id, @name, @ips, @uuid);"
+                    : "UPDATE vega_account_login_profile SET known_ips = @ips, client_uuid = @uuid WHERE account_id = @id;");
+                if (stored is null) write.AddParameter("@name", account.DisplayName);
+                write.AddParameter("@id", account.Id.Value);
+                write.AddParameter("@ips", System.Text.Json.JsonSerializer.Serialize(ips));
+                write.AddParameter("@uuid", uuid);
+                await write.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             });
+
+    private static string[] ReadIps(object? raw) => raw is string json
+        ? System.Text.Json.JsonSerializer.Deserialize<string[]>(json) ?? [] : [];
+
+    public async ValueTask<bool> IsKnownConnectionAsync(AccountSnapshot account, string ip, string uuid,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await store.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var read = connection.CreateCommand();
+        read.CommandText = "SELECT p.client_uuid, p.known_ips FROM vega_account_login_profile p JOIN vega_accounts a ON a.id = p.account_id WHERE a.id = @id AND a.revision = @revision;";
+        read.AddParameter("@id", account.Id.Value);
+        read.AddParameter("@revision", account.Revision);
+        await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(0) &&
+            string.Equals(uuid, reader.GetString(0), StringComparison.Ordinal) && ReadIps(reader.GetValue(1)).Contains(ip, StringComparer.Ordinal);
+    }
 
     public async ValueTask<bool> VerifyPasswordAsync(
         string name,
@@ -357,6 +421,7 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
             Culture = reader.IsDBNull(4) ? null : reader.GetString(4),
             Revision = Convert.ToInt64(reader.GetValue(5), CultureInfo.InvariantCulture),
             RegisteredUtc = reader.IsDBNull(6) ? null : ParseTime(reader.GetString(6)),
+            DisplayName = reader.IsDBNull(9) ? reader.GetString(1) : reader.GetString(9),
             LastKnownIp = reader.IsDBNull(7) ? null : reader.GetString(7),
             LastKnownUuid = reader.IsDBNull(8) ? null : reader.GetString(8)
         };

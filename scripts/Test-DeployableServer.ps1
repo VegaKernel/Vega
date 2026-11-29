@@ -111,6 +111,8 @@ try {
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $start.CreateNoWindow = $true
+    # Smoke assertions below use English console output regardless of the package default.
+    $start.EnvironmentVariables["VEGA_DEFAULT_CULTURE"] = "en-US"
     $quotedWorld = '"' + $world.Replace('"', '\"') + '"'
     $primaryPort = Get-LoopbackPort
     do { $restPort = Get-LoopbackPort } while ($restPort -eq $primaryPort)
@@ -247,20 +249,30 @@ try {
 
     # Vanilla uses UTF-16LE for console input on Windows and UTF-8 elsewhere.
     if ($TestParityCommands) {
+        $reference = Join-Path $PSScriptRoot '../docs/server-command-audit.md'
+        $aliasReplies = foreach ($row in (Get-Content -LiteralPath $reference -Encoding UTF8 | Where-Object { $_ -like '| command-*' })) {
+            $columns = $row.Split('|')
+            $name = $columns[2].Trim().Trim([char]96)
+            $aliases = @([regex]::Matches($columns[3], '[a-z0-9][a-z0-9-]*') | ForEach-Object { $_.Value })
+            Send-SmokeCommand "aliases $name"
+            if ($aliases.Count) { "Aliases of /$name" + ': /' + ($aliases -join ', /') }
+            else { "/$name defines no aliases." }
+        }
+        if ($aliasReplies.Count -ne 95) { throw 'Unexpected TShock command registry size.' }
         # All changes target this disposable copied world and its local database.
         foreach ($command in @('group add paritygroup', 'group prefix paritygroup "[P]"',
-            'group suffix paritygroup "!"', 'group color paritygroup 00ff00', 'group show paritygroup',
+            'region help', 'region help 2', 'user help', 'grow unknown-species', 'group suffix paritygroup "!"', 'group color paritygroup 00ff00', 'group show paritygroup',
             'region create parityzone 100 100 10 10', 'region expand parityzone r 5',
             'region rename parityzone parityrenamed', 'region info parityrenamed',
-            'itemban add Torch', 'itemban allow Torch paritygroup', 'itemban disallow Torch paritygroup',
-            'worldevent lanterns on', 'worldevent lanterns off', 'worldevent meteorshower on', 'worldevent meteorshower off',
-            'worldevent rain off', 'worldevent coinrain on', 'worldevent coinrain off')) {
+            'itemban add Copper Shortsword', 'itemban del Copper Shortsword', 'itemban add Torch', 'itemban allow Torch paritygroup', 'itemban disallow Torch paritygroup',
+            'worldevent bloodmoon', 'worldevent bloodmoon', 'worldevent lanterns', 'worldevent lanterns', 'worldevent meteorshower', 'worldevent meteorshower',
+            'worldevent rain coin', 'worldevent rain coin', 'ban add name:ParityBan probe 1h -e', 'ban details 1', 'ban del 1', 'hardmode', 'hardmode')) {
             Send-SmokeCommand $command
             Start-Sleep -Milliseconds 500
         }
     }
     foreach ($command in @('spawnrate 300', 'maxspawns 20', 'forcehalloween on', 'forcehalloween off', 'clearangler',
-        'worldmode expert', 'time noon', 'wind -20', 'shutdown deployment smoke')) {
+        'worldmode expert', 'time noon', 'wind -20', 'off deployment smoke')) {
         Send-SmokeCommand $command
         Start-Sleep -Milliseconds 500
     }
@@ -279,12 +291,18 @@ try {
         throw "Native console hook did not execute Vega world commands:`n$($standardOutput.Result)`n$($standardError.Result)"
     }
     if ($TestParityCommands) {
-        foreach ($expected in @('Prefix: \[P\] \| suffix: ! \| color: 00FF00', 'parityrenamed \| world',
-            'X: 100; Y: 100; W: 15; H: 10', 'Item restriction 8 updated=True',
+        foreach ($reply in $aliasReplies) {
+            if (!$standardOutput.Result.Contains($reply)) { throw "Missing TShock alias response: $reply" }
+        }
+        if ($standardError.Result -notmatch 'Usage: grow <tree-type>') {
+            throw 'Invalid /grow arguments did not produce the command syntax on the console error stream.'
+        }
+        foreach ($expected in @('Prefix: \[P\] \| suffix: ! \| color: 00FF00', 'Information about region parityrenamed \(1/1\)', '/region help 2', '/user add <name> <password> <group>',
+            'X: 100, Y: 100, W: 15, H: 10', 'Item restriction 8 updated=True',
             'vega\.restrictions\.allow\.item\.8 enabled=True', 'vega\.restrictions\.allow\.item\.8 enabled=False',
-            'World event lanternnight: enabled=True', 'World event lanternnight: enabled=False',
-            'World event meteorshower: enabled=True', 'World event meteorshower: enabled=False',
-            'World event coinrain: enabled=True', 'World event coinrain: enabled=False')) {
+            'Ban 1 created for PlayerName:ParityBan', 'Ban 1 was revoked', 'Hardmode is now on', 'Hardmode is now off', 'started a blood moon event\.', 'stopped the current blood moon\.', 'started a lantern night\.', 'stopped the lantern night\.',
+            'started a meteor shower\.', 'stopped the meteor shower\.',
+            'caused it to coin rain\.', 'ended the coin rain\.')) {
             if ($standardOutput.Result -notmatch $expected) {
                 throw "Native parity command result missing ($expected):`n$($standardOutput.Result)`n$($standardError.Result)"
             }

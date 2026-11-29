@@ -15,6 +15,23 @@ namespace Vega.Runtime.Tests;
 public sealed class InboundPacketRateTests
 {
     [Test]
+    public void MessageIdFiltersAreWorldLocalAndCanOnlyRestrict()
+    {
+        var world = new WorldGameplayEventHub();
+        var otherWorld = new WorldGameplayEventHub();
+        var rate = new InboundPacketRate(new(9), 13, 1, 1);
+        int calls = 0;
+        using var filter = world.SubscribeInboundPolicy(13, _ => { calls++; return true; });
+        using (world.SubscribePolicy<InboundPacketRate>(_ => false))
+            Assert.That(world.AllowsInbound(rate, 12), Is.False);
+        Assert.That(otherWorld.AllowsInbound(rate, 12), Is.True);
+        Assert.That(world.AllowsInbound(rate with { PacketId = 14 }, 12), Is.True);
+        Assert.That(calls, Is.Zero);
+        Assert.That(world.AllowsInbound(rate, 12), Is.True);
+        Assert.That(calls, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task NativeIngressCountsEveryIdAndScopesDropsToTheCurrentConnectionAndPlugin()
     {
         var clock = new Clock();
@@ -34,10 +51,10 @@ public sealed class InboundPacketRateTests
         var oldSocket = new TcpSocket();
         var newSocket = new TcpSocket();
         var buffer = new global::Terraria.MessageBuffer();
-        bool Receive(int slot, byte id)
+        bool Receive(int slot, byte id, int payloadLength = 0)
         {
             buffer.whoAmI = slot;
-            int start = 0, readOffset = 1, length = 1, type = id;
+            int start = 0, readOffset = 1, length = 1 + payloadLength, type = id;
             return Hooks.MessageBuffer.InvokeGetData(buffer, ref id, ref readOffset, ref start, ref length, ref type,
                 global::Terraria.ID.MessageID.Count);
         }
@@ -59,6 +76,14 @@ public sealed class InboundPacketRateTests
             Assert.That(plugin.Packets.Read(new(3), movement)!.Value.TypeCount, Is.EqualTo(3));
             Assert.That(Receive(4, movement), Is.True);
             Assert.That(metrics.Read().RejectedInboundPackets, Is.EqualTo(2));
+            const byte chest = global::Terraria.ID.MessageID.RequestChestOpen;
+            var frames = new List<InboundPacketFrame>();
+            plugin.Packets.AllowInbound(chest, frame => { frames.Add(frame); return frame.PayloadLength == 4; });
+            Assert.That(Receive(4, movement), Is.False);
+            Assert.That(Receive(4, chest, 4), Is.True);
+            Assert.That(Receive(4, chest, 5), Is.False);
+            Assert.That(frames.Select(f => (f.Rate.Connection, f.Rate.PacketId, f.Rate.TypeCount, f.PayloadLength)),
+                Is.EqualTo(new[] { (new ConnectionId(4), chest, 1, 4), (new ConnectionId(4), chest, 2, 5) }));
             clock.Milliseconds = 999;
             Assert.That(Receive(3, movement), Is.False);
             clock.Milliseconds = 1000;
@@ -71,6 +96,8 @@ public sealed class InboundPacketRateTests
             Assert.That(Receive(3, movement), Is.True);
             Assert.That(Receive(3, movement), Is.False);
             await plugin.DisposeAsync();
+            Assert.That(Receive(4, chest, 5), Is.True);
+            Assert.That(frames, Has.Count.EqualTo(2));
             Assert.That(Receive(3, movement), Is.True);
             Assert.That(rates.Read(new(3), movement)!.Value.TypeCount, Is.EqualTo(3));
             Hooks.Netplay.NotifyServerConnectionClosed(client, newSocket);

@@ -33,7 +33,7 @@ if (launch.WorldId.Value.StartsWith("crash", StringComparison.OrdinalIgnoreCase)
 
 while (await Console.In.ReadLineAsync() is { } line)
 {
-    if (line.StartsWith("shutdown", StringComparison.OrdinalIgnoreCase))
+    if (line.StartsWith("off", StringComparison.OrdinalIgnoreCase))
     {
         File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "backend-graceful-stop.txt"), line);
         break;

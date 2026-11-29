@@ -19,7 +19,7 @@ public sealed class BanCommandTests
         var bans = new FakeBans();
         var operations = new FakeOperations();
         var command = new BanCommand(new FakeDirectory([replacement]), operations, new GlobalBanService(bans));
-        var invocation = Invocation("ban", ["tsi:4"]) with { ExpectedTargetSession = PlayerSessionId.New() };
+        var invocation = Invocation("ban", ["add", "tsi:4"]) with { ExpectedTargetSession = PlayerSessionId.New() };
         Assert.That((await command.ExecuteAsync(invocation, default)).ErrorCode, Is.EqualTo("command.player.session_ended"));
         Assert.That(bans.Created, Is.Empty);
         Assert.That(operations.KickedSnapshot, Is.Null);
@@ -29,7 +29,7 @@ public sealed class BanCommandTests
     public async Task BanToolsRangeCommandsUseTheGlobalBanStore()
     {
         var replica = new FakeBans();
-        var command = new BanCommand(new FakeDirectory([]), new FakeOperations(), new GlobalBanService(replica));
+        var command = new BanToolsCommand(new BanCommand(new FakeDirectory([]), new FakeOperations(), new GlobalBanService(replica)));
         var invocation = Invocation(["addrange", "192.0.2.0/24", "test", "1h"]) with { Name = "bt" };
         Assert.That((await command.ExecuteAsync(invocation, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(replica.Created.Single().Subject.Kind, Is.EqualTo(GlobalBanSubjectKind.Network));
@@ -47,7 +47,7 @@ public sealed class BanCommandTests
         var other = target with { WorldId = WorldId.Primary, SessionId = PlayerSessionId.New() };
         var replica = new FakeBans();
         var operations = new FakeOperations();
-        var command = new BanCommand(new FakeDirectory([other, target]), operations, new GlobalBanService(replica));
+        var command = new BanToolsCommand(new BanCommand(new FakeDirectory([other, target]), operations, new GlobalBanService(replica)));
         var invocation = Invocation("bt", ["add", "Target", "test", "1h"]) with { WorldId = world };
 
         Assert.That((await command.ExecuteAsync(invocation, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
@@ -71,13 +71,13 @@ public sealed class BanCommandTests
         var replica = new FakeBans();
         var command = new BanCommand(new FakeDirectory([]), new FakeOperations(), new GlobalBanService(replica));
         Assert.That((await command.ExecuteAsync(Invocation(["help"]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await command.ExecuteAsync(Invocation(["identifiers"]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await command.ExecuteAsync(Invocation(["examples"]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await command.ExecuteAsync(Invocation(["add", "name", "Example", "permanent"]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        string id = replica.Created.Single().BanId.Value.ToString("D");
+        Assert.That((await command.ExecuteAsync(Invocation(["help", "identifiers"]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await command.ExecuteAsync(Invocation(["help", "examples"]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await command.ExecuteAsync(Invocation(["add", "name:Example", "-e"]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        string id = replica.Created.Single().LocalTicketNumber!.Value.ToString();
         Assert.That((await command.ExecuteAsync(Invocation(["details", id]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That((await command.ExecuteAsync(Invocation(["del", id]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await command.ExecuteAsync(Invocation(["details", id]), default)).Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That((await command.ExecuteAsync(Invocation(["details", id]), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
     }
 
     [Test]
@@ -92,18 +92,13 @@ public sealed class BanCommandTests
             new GlobalBanService(bans));
 
         CommandExecutionResult result = await command.ExecuteAsync(
-            Invocation(["tsi:4", "griefing", "spawn"]),
+            Invocation(["add", "tsi:4", "griefing spawn", "-n", "-ip"]),
             CancellationToken.None);
 
         Assert.Multiple(() =>
         {
             Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
-            Assert.That(bans.Created.Select(static ban => ban.Subject.Kind),
-                Is.EquivalentTo(new[] { GlobalBanSubjectKind.PlayerName, GlobalBanSubjectKind.IpAddress }));
-            Assert.That(bans.Created.Single(ban => ban.Subject.Kind == GlobalBanSubjectKind.PlayerName).Subject.Value,
-                Is.EqualTo("Trouble"));
-            Assert.That(bans.Created.Single(ban => ban.Subject.Kind == GlobalBanSubjectKind.IpAddress).Subject.Value,
-                Is.EqualTo("203.0.113.7"));
+            Assert.That(bans.Created.Select(b => b.Subject), Is.EquivalentTo(new[] { new GlobalBanSubject(GlobalBanSubjectKind.PlayerName, "Trouble"), new GlobalBanSubject(GlobalBanSubjectKind.IpAddress, "203.0.113.7") }));
             Assert.That(operations.KickedPlayer, Is.EqualTo(target.Id));
             Assert.That(operations.KickReason, Is.EqualTo("Banned: griefing spawn"));
         });
@@ -119,7 +114,7 @@ public sealed class BanCommandTests
             new GlobalBanService(bans));
 
         CommandExecutionResult result = await command.ExecuteAsync(
-            Invocation(["Ali"]),
+            Invocation(["add", "Ali"]),
             CancellationToken.None);
 
         Assert.Multiple(() =>
@@ -144,10 +139,16 @@ public sealed class BanCommandTests
         var replica = new FakeBans();
         var operations = new FakeOperations();
         var command = new BanCommand(new FakeDirectory([other, target]), operations, new GlobalBanService(replica));
-        var result = await command.ExecuteAsync(Invocation(["tsi:4"]) with { WorldId = world }, default);
+        var result = await command.ExecuteAsync(Invocation(["add", "tsi:4"]) with { WorldId = world }, default);
         Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(replica.Created.Single(b => b.Subject.Kind == GlobalBanSubjectKind.IpAddress).Subject.Value, Is.EqualTo("192.0.2.25"));
+        Assert.That(replica.Created.Single().Subject, Is.EqualTo(new GlobalBanSubject(GlobalBanSubjectKind.IpAddress, "192.0.2.25")));
         Assert.That(operations.KickedSnapshot, Is.EqualTo(target));
+        var store = new GlobalBanService(replica);
+        var address = new Vega.Contracts.Bans.BanIdentity("Other", null, null, System.Net.IPAddress.Parse("192.0.2.25"));
+        Assert.That(await store.FindActiveBanAsync(address), Is.Not.Null);
+        var removal = Invocation("ban", ["del", replica.Created.Single().LocalTicketNumber!.Value.ToString()]);
+        Assert.That((await command.ExecuteAsync(removal, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(await store.FindActiveBanAsync(address), Is.Null);
     }
 
     [Test]
@@ -160,21 +161,21 @@ public sealed class BanCommandTests
             new GlobalBanService(replica));
 
         CommandExecutionResult created = await command.ExecuteAsync(
-            Invocation(["add", "cidr", "203.0.113.77/24", "7d", "proxy", "range"]),
+            Invocation(["add", "ip:203.0.113.77", "proxy range", "7d", "-e"]),
             CancellationToken.None);
         GlobalBanCreated stored = replica.Created.Single();
         CommandExecutionResult listed = await command.ExecuteAsync(
             Invocation(["list"]),
             CancellationToken.None);
         CommandExecutionResult revoked = await command.ExecuteAsync(
-            Invocation("unban", [stored.BanId.Value.ToString("D")]),
+            Invocation("ban", ["del", stored.LocalTicketNumber!.Value.ToString()]),
             CancellationToken.None);
 
         Assert.Multiple(() =>
         {
             Assert.That(created.Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That(stored.Subject, Is.EqualTo(
-                new GlobalBanSubject(GlobalBanSubjectKind.Network, "203.0.113.0/24")));
+                new GlobalBanSubject(GlobalBanSubjectKind.IpAddress, "203.0.113.77")));
             Assert.That(stored.ExpiresAt, Is.Not.Null);
             Assert.That(stored.Reason, Is.EqualTo("proxy range"));
             Assert.That(listed.Messages, Has.Count.EqualTo(1));
@@ -236,7 +237,7 @@ public sealed class BanCommandTests
 
         public ValueTask<bool> ApplyCreatedAsync(GlobalBanCreated created, CancellationToken cancellationToken = default)
         {
-            Created.Add(created);
+            Created.Add(created with { LocalTicketNumber = Created.Count + 1 });
             return ValueTask.FromResult(true);
         }
 
@@ -244,6 +245,13 @@ public sealed class BanCommandTests
         {
             Revoked.Add(revoked);
             return ValueTask.FromResult(true);
+        }
+
+        public GlobalBanCreated? FindTicket(long number)
+        {
+            var ban = Created.SingleOrDefault(b => b.LocalTicketNumber == number);
+            var revoked = Revoked.LastOrDefault(r => r.BanId == ban?.BanId);
+            return ban is not null && revoked is not null ? ban with { ExpiresAt = revoked.RevokedAt, Revision = revoked.Revision } : ban;
         }
 
         public IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now) => Created

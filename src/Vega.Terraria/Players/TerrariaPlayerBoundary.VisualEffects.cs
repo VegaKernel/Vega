@@ -35,6 +35,26 @@ public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IP
     public ValueTask<PlayerOperationResult> AnnoyAsync(PlayerSnapshot player, int seconds, CancellationToken cancellationToken = default) =>
         DispatchAsync("player.annoy", () => soundEffects.Start(player, seconds), "annoy.failed", cancellationToken);
 
+    private static readonly int[] MentionFireworks = [ProjectileID.RocketFireworkRed, ProjectileID.RocketFireworkGreen, ProjectileID.RocketFireworkBlue,
+                ProjectileID.RocketFireworkYellow, ProjectileID.RocketFireworksBoxRed, ProjectileID.RocketFireworksBoxGreen,
+                ProjectileID.RocketFireworksBoxBlue, ProjectileID.RocketFireworksBoxYellow];
+
+    public ValueTask<PlayerOperationResult> MentionEffectAsync(PlayerSnapshot player) =>
+        DispatchAsync("player.mention", () =>
+        {
+            if (!TryGetSessionPlayer(player, out var live) || live.dead || live.ghost || live.hostile)
+                return PlayerOperationResult.NotFound();
+            if (live.statLife > 1)
+                global::Terraria.NetMessage.SendPlayerHurt(live.whoAmI, PlayerDeathReason.LegacyDefault(), 1, 0,
+                    critical: false, pvp: false, hitContext: 0, dodgeable: true, remoteClient: live.whoAmI);
+            if (!global::Terraria.Main.projectile.Take(global::Terraria.Main.maxProjectiles).Any(p => !p.active))
+                return PlayerOperationResult.Failed("firework.no_free_slot");
+            int slot = global::Terraria.Projectile.NewProjectile(new EntitySource_DebugCommand(), live.position - new Vector2(0, 64),
+                new Vector2(0, -8), MentionFireworks[Random.Shared.Next(MentionFireworks.Length)], 0, 0);
+            if ((uint)slot < (uint)global::Terraria.Main.maxProjectiles) global::Terraria.Main.projectile[slot].Kill();
+            return PlayerOperationResult.Applied();
+        }, "firework.failed", default);
+
     public ValueTask<PlayerOperationResult> FireworkAsync(PlayerSnapshot player, FireworkStyle style, CancellationToken cancellationToken = default) =>
         DispatchAsync("player.firework", () =>
         {

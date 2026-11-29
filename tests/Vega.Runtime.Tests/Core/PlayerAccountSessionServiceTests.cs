@@ -636,8 +636,41 @@ public sealed class PlayerAccountSessionServiceTests
     private ValueTask<SqliteVegaDatabase> OpenAsync() => SqliteVegaDatabase.OpenAsync(
         new SqliteVegaDatabaseOptions(Path.Combine(testDirectory, "vega.db")));
 
-    private sealed class FakeLifecycle : IPlayerSessionLifecycle
+    [Test]
+    public async Task ReturningPlayerUsesExactUuidAndAnyPreviouslyAuthenticatedIpUntilPasswordReset()
     {
+        var database = await OpenAsync();
+        var account = (await database.Accounts.CreateAsync("Alice", "example password", "default", "server")).After!;
+        const string token = "CaseSensitive-ID";
+        foreach (string ip in new[] { "192.0.2.1", "192.0.2.2" })
+            account = (await database.Accounts.RecordLoginWithConnectionAsync(account.Name, DateTimeOffset.UtcNow, account.Revision,
+                account.Name, ip, token)).After!;
+        Assert.That(await database.Accounts.IsKnownConnectionAsync(account, "192.0.2.1", token), Is.True);
+        Assert.That(await database.Accounts.IsKnownConnectionAsync(account, "192.0.2.3", token), Is.False);
+        Assert.That(await database.Accounts.IsKnownConnectionAsync(account, "192.0.2.1", token.ToLowerInvariant()), Is.False);
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(database.Accounts, database.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        var id = new PlayerId(2);
+        var session = lifecycle.Open(id);
+        var player = new PlayerSnapshot(id, "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
+        {
+            SessionId = session, Connection = new(new(2), "127.0.0.1", "192.0.2.1:10000",
+                Vega.Contracts.Networking.ConnectionForwardingProvenance.TrustedForwarder,
+                Vega.Contracts.Networking.ClientPlatformInfo.Unknown, token, Vega.Contracts.Networking.ConnectionLoginPhase.FullyConnected)
+        };
+        lifecycle.Enter(player);
+        Assert.That(() => sessions.TryGetBinding(player, out _), Is.True.After(5000, 20));
+        var current = (await database.Accounts.FindByNameAsync("alice"))!;
+        var reset = await database.Accounts.ChangePasswordAsync("alice", "different password", current.Revision, "server");
+        Assert.That(reset.Succeeded, Is.True);
+        Assert.That(await database.Accounts.IsKnownConnectionAsync(reset.After!, "192.0.2.1", token), Is.False);
+    }
+
+    private sealed class FakeLifecycle : IPlayerSessionLifecycle, IPlayerSessionEnteredWorld
+    {
+        public event Action<PlayerSnapshot>? EnteredWorld;
+        public void Enter(PlayerSnapshot player) => EnteredWorld?.Invoke(player);
         public event Action<PlayerSessionOpened>? Opened;
         public event Action<PlayerSessionClosed>? Closed;
 

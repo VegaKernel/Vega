@@ -25,6 +25,17 @@ public sealed class VegaServerConfigurationTests
     }
 
     [Test]
+    public void MentionsAndReconnectHaveIndependentSwitches()
+    {
+        var defaults = VegaServerConfigurationStore.Compose(Write("{}"), [], _ => null);
+        Assert.That(defaults.MentionsEnabled && defaults.UuidLoginEnabled, Is.True);
+        Assert.That(defaults.Values["defaultCulture"].DisplayValue, Is.EqualTo("ru-RU"));
+        var config = VegaServerConfigurationStore.Compose(Write("""{"mentionsEnabled": false, "uuidLoginEnabled": true}"""), [], _ => null);
+        Assert.That(config.MentionsEnabled, Is.False);
+        Assert.That(config.UuidLoginEnabled, Is.True);
+    }
+
+    [Test]
     public void ListenerDefaultsSurviveRestartAndPreserveOverridesAndUnrelatedSettings()
     {
         string path = Write("""{"PORT":7000,"maximumPlayers":8,"custom":{"name":"keep"},"password":"private"}""");

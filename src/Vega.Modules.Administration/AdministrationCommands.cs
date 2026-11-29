@@ -22,9 +22,9 @@ public sealed class AccountCommand(
 
     public CommandDescriptor Descriptor { get; } = new(
         "account",
-        ["user"],
+        [],
         ["vega.accounts.manage"],
-        Syntax: "account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration> | temp-clear <name> | temp-list | help");
+        Syntax: "account list [page] | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration> | temp-clear <name> | temp-list | help");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -37,7 +37,7 @@ public sealed class AccountCommand(
 
         return invocation.Arguments[0].ToLowerInvariant() switch
         {
-            "list" => List(),
+            "list" => await ListAsync(invocation.Arguments, cancellationToken).ConfigureAwait(false),
             "show" => await ShowAsync(invocation, cancellationToken).ConfigureAwait(false),
             "create" or "add" => await CreateAsync(invocation, cancellationToken).ConfigureAwait(false),
             "delete" or "del" => await DeleteAsync(invocation, cancellationToken).ConfigureAwait(false),
@@ -52,20 +52,26 @@ public sealed class AccountCommand(
         };
     }
 
-    private CommandExecutionResult List()
+    private async ValueTask<CommandExecutionResult> ListAsync(IReadOnlyList<string> args, CancellationToken token)
     {
-        AccountSnapshot[] snapshot = accounts.SnapshotAccounts().Take(200).ToArray();
-        return snapshot.Length == 0
+        const int size = 8;
+        int page = 1;
+        if (args.Count > 2 || args.Count == 2 && (!int.TryParse(args[1], out page) || page < 1)) return Usage();
+        var (snapshot, total) = await accounts.ReadPageAsync(page, size, token).ConfigureAwait(false);
+        int pages = Math.Max(1, (total - 1) / size + 1);
+        if (page > pages) return Usage();
+        return snapshot.Count == 0
             ? Info("command.account.list-empty", "There are no accounts.")
             : CommandExecutionResult.WithMessages(snapshot.Select(account =>
                 MessageDescriptor.Info(
                         "command.account.list-entry",
                         account.Id.Value,
-                        account.Name,
+                        account.DisplayName,
                         account.GroupName,
                         account.Culture ?? "default",
                         account.Revision)
                     .WithDefaultText("{0} | {1} | group {2} | culture {3} | revision {4}"))
+                .Prepend(MessageDescriptor.Info("command.account.page", page, pages).WithDefaultText("Accounts ({0}/{1}):"))
                 .ToArray());
     }
 
@@ -86,7 +92,7 @@ public sealed class AccountCommand(
                 MessageDescriptor.Info(
                         "command.account.details",
                         account.Id.Value,
-                        account.Name,
+                        account.DisplayName,
                         account.GroupName,
                         account.Culture ?? "default",
                         account.LastSeenUtc?.ToString("u") ?? "never",
@@ -417,7 +423,7 @@ public sealed class AccountCommand(
             ? CommandExecutionResult.WithMessages(
                 MessageDescriptor.Success(
                         "command.account.mutation-applied",
-                        result.After?.Name ?? result.Before?.Name ?? "account",
+                        result.After?.DisplayName ?? result.Before?.DisplayName ?? "account",
                         result.After?.GroupName ?? result.Before?.GroupName ?? "none")
                     .WithDefaultText(successText))
             : Failure("command.account.mutation-failed", "Account operation failed: {0}.", result.Code);
@@ -425,8 +431,7 @@ public sealed class AccountCommand(
     private static CommandExecutionResult Usage() => new(
         CommandExecutionStatus.InvalidUsage,
         "command.account.usage",
-        [MessageDescriptor.Error("command.account.usage")
-            .WithDefaultText("Usage: account list | show <name> | create|add <name> <password> [group] | delete|del <name> | group <name> <group> | password <name> <new-password> | temp <name> <group> <duration: 30m|2h|7d> | temp-clear <name> | temp-list | help.")]);
+        [MessageDescriptor.Error("command.syntax", "account help").WithDefaultText("Usage: {0}.")]);
 
     private static CommandExecutionResult Info(string key, string text) =>
         CommandExecutionResult.WithMessages(MessageDescriptor.Info(key).WithDefaultText(text));
@@ -505,7 +510,7 @@ public sealed class UserInfoCommand(
         if (accounts is null || !accounts.TryGetAccount(binding.PlayerId, out var account) || account is null || account.Id != binding.AccountId)
             return null;
         string group = roleLeases?.FindActive(account.Id, DateTimeOffset.UtcNow)?.GroupName ?? account.GroupName;
-        return (account.Name, group);
+        return (account.DisplayName, group);
     }
 
     private static string IpAddress(string? endpoint) => IPAddress.TryParse(endpoint, out var address) ? address.ToString() :

@@ -205,7 +205,10 @@ internal static partial class RuntimeHost
                 playerBoundary,
                 logger,
                 worldId: foundation.RuntimeWorldId);
-            var mentions = new MentionRenderer();
+            var mentions = new MentionRenderer(
+                (sender, permission) => sender.SessionId is { } session && foundation.PlayerAuthorization.HasPermission(sender.Id, session, permission),
+                recipient => recipient.SessionId is { } session ? foundation.PlayerAuthorization.GetEffectiveGroupName(recipient.Id, session) : null,
+                player => _ = playerBoundary.MentionEffectAsync(player));
             var chests = new ChestPolicyModule(
                 world.ChestService,
                 logger,
@@ -246,7 +249,7 @@ internal static partial class RuntimeHost
                 configured.Select(static module => module.Descriptor.Name).ToArray(),
                 () => moduleRouter.Activate(new RuntimeModuleGeneration(
                     Enabled(pvp) ? pvp.PacketProcessor : null,
-                    Enabled(mentions) ? mentions : null,
+                    Enabled(mentions) && launch.ServerConfiguration.Current.MentionsEnabled ? mentions : null,
                     Enabled(chests) ? chests : null,
                     Enabled(cleaner) ? cleaner : null,
                     commands)));

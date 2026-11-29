@@ -166,8 +166,8 @@ public sealed class OperationsSnapshotProvider(
 
     private static GlobalBanSubject Redact(GlobalBanSubject subject) =>
         subject.Kind is GlobalBanSubjectKind.Uuid or GlobalBanSubjectKind.IpAddress or GlobalBanSubjectKind.Network
-            ? subject with { Value = "<redacted>" }
-            : subject;
+            ? subject with { Value = "<redacted>", AdditionalIp = null }
+            : subject with { AdditionalIp = null };
 
     private static string[] BuildWarnings(
         ServerRuntimeStateSnapshot state,

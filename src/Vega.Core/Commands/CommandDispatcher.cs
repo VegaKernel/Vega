@@ -106,25 +106,26 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
                 return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden, "command.permission_denied", GetText("You do not have permission to use this command.")));
         }
 
-        if (Completed is null) return handler.ExecuteAsync(invocation, cancellationToken);
         var player = invocation.Principal as IPlayerCommandPrincipal;
-        if (!invocation.Principal.IsServer && player?.SessionId is null)
-            return handler.ExecuteAsync(invocation, cancellationToken);
-        var observation = new CommandCompletedObservation(invocation.WorldId, descriptor.Name,
-            player?.PlayerId, player?.SessionId, invocation.Principal.IsServer, default);
-        ValueTask<CommandExecutionResult> pending = handler.ExecuteAsync(invocation, cancellationToken);
-        if (!pending.IsCompletedSuccessfully) return ObserveCompletionAsync(pending, observation);
-        CommandExecutionResult result = pending.Result;
-        NotifyCompleted(observation with { Status = result.Status });
-        return ValueTask.FromResult(result);
+        CommandCompletedObservation? observation = Completed is not null && (invocation.Principal.IsServer || player?.SessionId is not null)
+            ? new CommandCompletedObservation(invocation.WorldId, descriptor.Name, player?.PlayerId, player?.SessionId, invocation.Principal.IsServer, default)
+            : null;
+        var pending = handler.ExecuteAsync(invocation, cancellationToken);
+        return pending.IsCompletedSuccessfully
+            ? ValueTask.FromResult(Finish(pending.Result, descriptor, observation))
+            : AwaitResultAsync(pending, descriptor, observation);
     }
 
-    private async ValueTask<CommandExecutionResult> ObserveCompletionAsync(ValueTask<CommandExecutionResult> pending,
-        CommandCompletedObservation observation)
+    private async ValueTask<CommandExecutionResult> AwaitResultAsync(ValueTask<CommandExecutionResult> pending,
+        CommandDescriptor descriptor, CommandCompletedObservation? observation) =>
+        Finish(await pending.ConfigureAwait(false), descriptor, observation);
+
+    private CommandExecutionResult Finish(CommandExecutionResult result, CommandDescriptor descriptor, CommandCompletedObservation? observation)
     {
-        CommandExecutionResult result = await pending.ConfigureAwait(false);
-        NotifyCompleted(observation with { Status = result.Status });
-        return result;
+        if (observation is { } observed) NotifyCompleted(observed with { Status = result.Status });
+        return result.Status == CommandExecutionStatus.InvalidUsage && result.Messages is not { Count: > 0 }
+            ? result with { Messages = [MessageDescriptor.Error("command.syntax", string.IsNullOrEmpty(descriptor.Syntax) ? descriptor.Name : descriptor.Syntax).WithDefaultText("Usage: {0}.")] }
+            : result;
     }
 
     private void NotifyCompleted(CommandCompletedObservation observation)

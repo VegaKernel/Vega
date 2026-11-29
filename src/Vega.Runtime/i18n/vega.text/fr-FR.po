@@ -5303,3 +5303,144 @@ msgstr "L’opération de préparation en attente du plugin « {0} » a échoué
 
 msgid "Plugin staging timed out for '{0}'."
 msgstr "Le délai de préparation du plugin « {0} » a expiré."
+
+msgid "Accounts ({0}/{1}):"
+msgstr "Comptes ({0}/{1}) :"
+
+msgid "Invalid command."
+msgstr "Commande inconnue."
+
+msgid "You do not have access to this command."
+msgstr "Vous n’avez pas accès à cette commande."
+
+msgid "/{0} help:"
+msgstr "Aide de /{0} :"
+
+msgid "Invalid syntax. Proper syntax: /aliases <command or alias>"
+msgstr "Syntaxe : /aliases <commande ou alias>"
+
+msgid "No command or command alias matching \"{0}\" found."
+msgstr "Aucune commande ni aucun alias nommé « {0} »."
+
+msgid "/{0} defines no aliases."
+msgstr "/{0} n’a aucun alias."
+
+msgid "Aliases of /{0}: /{1}"
+msgstr "Alias de /{0} : /{1}"
+
+msgid "Lists commands or gives help on them."
+msgstr "Affiche les commandes disponibles ou leur aide."
+
+msgid "Shows the aliases for a command."
+msgstr "Affiche les alias d’une commande."
+
+msgid "Enables starting and stopping various world events."
+msgstr "Démarre et arrête les événements du monde."
+
+msgid "Usage: ban del <id>."
+msgstr "Syntaxe : ban del <id>."
+
+msgid "Usage: ban details <id>."
+msgstr "Syntaxe : ban details <id>."
+
+msgid "{0} triggered a meteor."
+msgstr "{0} a déclenché un météore."
+
+msgid "Started a full moon event."
+msgstr "La pleine lune a commencé."
+
+msgid "{0} started a full moon event."
+msgstr "{0} a déclenché la pleine lune."
+
+msgid "Started a blood moon event."
+msgstr "La lune de sang a commencé."
+
+msgid "Stopped the current blood moon event."
+msgstr "La lune de sang est terminée."
+
+msgid "{0} started a blood moon event."
+msgstr "{0} a déclenché la lune de sang."
+
+msgid "{0} stopped the current blood moon."
+msgstr "{0} a mis fin à la lune de sang."
+
+msgid "Started an eclipse."
+msgstr "L’éclipse a commencé."
+
+msgid "Stopped the current eclipse."
+msgstr "L’éclipse est terminée."
+
+msgid "{0} started an eclipse."
+msgstr "{0} a déclenché une éclipse."
+
+msgid "{0} stopped an eclipse."
+msgstr "{0} a mis fin à l’éclipse."
+
+msgid "Lanterns are now up."
+msgstr "Les lanternes sont levées."
+
+msgid "Lanterns are now down."
+msgstr "Les lanternes sont baissées."
+
+msgid "{0} started a lantern night."
+msgstr "{0} a déclenché la nuit des lanternes."
+
+msgid "{0} stopped the lantern night."
+msgstr "{0} a mis fin à la nuit des lanternes."
+
+msgid "{0} started a meteor shower."
+msgstr "{0} a déclenché une pluie de météores."
+
+msgid "{0} stopped the meteor shower."
+msgstr "{0} a arrêté la pluie de météores."
+
+msgid "{0} started a sandstorm event."
+msgstr "{0} a déclenché une tempête de sable."
+
+msgid "{0} stopped the current sandstorm event."
+msgstr "{0} a arrêté la tempête de sable."
+
+msgid "{0} caused it to rain."
+msgstr "{0} a déclenché la pluie."
+
+msgid "{0} ended the rain."
+msgstr "{0} a arrêté la pluie."
+
+msgid "{0} caused it to coin rain."
+msgstr "{0} a déclenché une pluie de pièces."
+
+msgid "{0} ended the coin rain."
+msgstr "{0} a arrêté la pluie de pièces."
+
+msgid "{0} caused it to rain slime."
+msgstr "{0} a déclenché une pluie de slimes."
+
+msgid "{0} ended the slime rain."
+msgstr "{0} a arrêté la pluie de slimes."
+
+msgid "{0} has started a goblin army invasion."
+msgstr "{0} a déclenché une invasion de gobelins."
+
+msgid "{0} has started a snow legion invasion."
+msgstr "{0} a déclenché une invasion de la légion de givre."
+
+msgid "{0} has started a pirate invasion."
+msgstr "{0} a déclenché une invasion de pirates."
+
+msgid "{0} has started a martian invasion."
+msgstr "{0} a déclenché une invasion martienne."
+
+msgid "{0} started the pumpkin moon at wave {1}!"
+msgstr "{0} a déclenché la lune citrouille à la vague {1} !"
+
+msgid "{0} started the frost moon at wave {1}!"
+msgstr "{0} a déclenché la lune de givre à la vague {1} !"
+
+msgid "{0} has ended the current invasion event."
+msgstr "{0} a mis fin à l’invasion."
+
+msgid "Hardmode is now on."
+msgstr "Le mode difficile est activé."
+
+msgid "Hardmode is now off."
+msgstr "Le mode difficile est désactivé."

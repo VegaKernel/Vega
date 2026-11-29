@@ -74,7 +74,7 @@ public static class TerrariaServerHost
                     $"queue entries={entries} bytes={bytes} oldest_send_ms={send.TotalMilliseconds:F2} send_slot={slot} oldest_completion_ms={completion.TotalMilliseconds:F2}"));
             }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)) : null;
         using var connectionLifecycleHooks = new NativeConnectionLifecycleHooks(services.Network.Connections);
-        using var worldDecisionHooks = new NativeWorldDecisionHooks(world.HardmodeStarting);
+        using var worldDecisionHooks = new NativeWorldDecisionHooks(world.HardmodeStarting, world.DisableHardmode);
         using var npcCombatAuthority = new NativeNpcCombatAuthorityHooks(services.Network.Metrics);
         Func<PlayerSnapshot, bool>? validatedReadiness = characters.GameplayReadiness is null ? null : player =>
             gameThreadDispatcher.IsGameThread && NativeGameplayReadinessHooks.IsFullyConnected(player.Id.Slot) &&

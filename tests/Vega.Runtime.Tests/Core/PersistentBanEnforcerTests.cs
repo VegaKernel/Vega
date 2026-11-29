@@ -161,6 +161,8 @@ public sealed class PersistentBanEnforcerTests
         public int Reads { get; private set; }
         public ValueTask<bool> ApplyCreatedAsync(GlobalBanCreated value, CancellationToken token = default) => inner.ApplyCreatedAsync(value, token);
         public ValueTask<bool> ApplyRevokedAsync(GlobalBanRevoked value, CancellationToken token = default) => inner.ApplyRevokedAsync(value, token);
+        public GlobalBanCreated? FindTicket(long number) => inner.FindTicket(number);
+
         public IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now) { Reads++; return inner.SnapshotActive(now); }
     }
 

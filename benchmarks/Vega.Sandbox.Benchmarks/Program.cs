@@ -19,7 +19,7 @@ if (args.Any(static argument => argument.StartsWith("--vega-backend-", StringCom
     Console.InputEncoding = OperatingSystem.IsWindows() ? System.Text.Encoding.Unicode : System.Text.Encoding.UTF8;
     using var reporter = new SandboxBackendReporter(launch, new ReadyLifecycle(), new ReadyServer(), new EmptyPlayers());
     while (await Console.In.ReadLineAsync() is { } line &&
-           !line.StartsWith("shutdown", StringComparison.OrdinalIgnoreCase))
+           !line.StartsWith("off", StringComparison.OrdinalIgnoreCase))
     {
     }
 

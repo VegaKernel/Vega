@@ -1,4 +1,5 @@
 using Vega.Contracts.Players;
+using Vega.Contracts.Networking;
 
 namespace Vega.Contracts.Worlds;
 
@@ -72,4 +73,8 @@ public interface IWorldGameplayEvents
     IDisposable SubscribePolicy<T>(Func<T, bool> allow) where T : struct;
     bool HasPolicies<T>() where T : struct;
     bool Allows<T>(T value) where T : struct;
+    /// <summary>Subscribes a restrictive policy for one inbound message ID in the current world.</summary>
+    IDisposable SubscribeInboundPolicy(byte packetId, Func<InboundPacketFrame, bool> allow);
+    /// <summary>Checks global ingress policies and then the policies for this message ID. Any veto stops evaluation.</summary>
+    bool AllowsInbound(InboundPacketRate rate, int payloadLength);
 }

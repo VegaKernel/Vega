@@ -7,7 +7,7 @@ namespace Vega.Persistence.Relational;
 /// <summary>The single release baseline shared by all three relational providers. Provider locks are held by callers.</summary>
 internal static class RelationalSchemaBaseline
 {
-    internal const int Version = 3;
+    internal const int Version = 5;
     internal const string Name = "vega-initial";
     internal const string HistoryTableSql = """
         CREATE TABLE IF NOT EXISTS vega_schema_history (
@@ -55,7 +55,7 @@ internal static class RelationalSchemaBaseline
     private static string Utf8Binary(string sql, string column) => sql.Replace(column, column + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin", StringComparison.Ordinal);
 
     internal static async ValueTask<int> InitializeLockedAsync(DbConnection connection, DbTransaction? transaction,
-        IEnumerable<string> sections, bool mysql, CancellationToken token)
+        IEnumerable<string> sections, bool mysql, CancellationToken token, bool sqlite = false)
     {
         await ExecuteAsync(connection, transaction, HistoryTableSql, token).ConfigureAwait(false);
         int previous = 0;
@@ -81,10 +81,46 @@ internal static class RelationalSchemaBaseline
         if (previous == 0)
             foreach (string sql in sections) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
         foreach (string sql in RelationalSandboxSscStore.Schema(mysql)) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
+        await ExecuteAsync(connection, transaction, """
+            CREATE TABLE IF NOT EXISTS vega_account_login_profile (
+                account_id INTEGER PRIMARY KEY,
+                display_name VARCHAR(255) NOT NULL,
+                known_ips TEXT NULL,
+                client_uuid VARCHAR(255) NULL,
+                FOREIGN KEY (account_id) REFERENCES vega_accounts(id) ON DELETE CASCADE
+            )
+            """ + (mysql ? " ENGINE=InnoDB;" : ";"), token).ConfigureAwait(false);
+        bool hasBanAddress, hasBanTicket;
+        await using (var probe = connection.CreateCommand())
+        {
+            probe.Transaction = transaction;
+            probe.CommandText = "SELECT * FROM global_bans WHERE 1 = 0;";
+            await using var reader = await probe.ExecuteReaderAsync(token).ConfigureAwait(false);
+            var columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToArray();
+            hasBanAddress = columns.Contains("additional_ip");
+            hasBanTicket = columns.Contains("ticket_number");
+        }
+        if (!hasBanAddress) await ExecuteAsync(connection, transaction, "ALTER TABLE global_bans ADD COLUMN additional_ip VARCHAR(64) NULL;", token).ConfigureAwait(false);
+        if (!hasBanTicket)
+        {
+            string ticketSql = sqlite ? """
+                ALTER TABLE global_bans ADD COLUMN ticket_number INTEGER;
+                UPDATE global_bans SET ticket_number = rowid;
+                CREATE UNIQUE INDEX ix_global_bans_ticket ON global_bans(ticket_number);
+                CREATE TRIGGER global_bans_assign_ticket AFTER INSERT ON global_bans
+                WHEN NEW.ticket_number IS NULL BEGIN
+                    UPDATE global_bans SET ticket_number = (SELECT COALESCE(MAX(ticket_number), 0) + 1 FROM global_bans)
+                    WHERE id = NEW.id;
+                END;
+                """ : mysql
+                ? "ALTER TABLE global_bans ADD COLUMN ticket_number BIGINT NOT NULL AUTO_INCREMENT UNIQUE;"
+                : "ALTER TABLE global_bans ADD COLUMN ticket_number BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE;";
+            await ExecuteAsync(connection, transaction, ticketSql, token).ConfigureAwait(false);
+        }
         // On MySQL the schema DDL ran under its named lock. Keep the data seed and marker atomic.
         await using var seedTransaction = transaction is null ? await connection.BeginTransactionAsync(token).ConfigureAwait(false) : null;
         var activeTransaction = transaction ?? seedTransaction!;
-        if (previous <= 1) await DefaultGroups.ApplyAsync(connection, activeTransaction, token).ConfigureAwait(false);
+        await DefaultGroups.ApplyAsync(connection, activeTransaction, token, existingOnly: previous > 1).ConfigureAwait(false);
         await using var write = connection.CreateCommand();
         write.Transaction = activeTransaction;
         write.CommandText = previous != 0

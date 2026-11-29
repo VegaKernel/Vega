@@ -33,6 +33,7 @@ public sealed partial class TerminalUiHost
         private OperationsSnapshot? latest;
         private OperatorWindow? currentDialog;
         private bool focusPending = true;
+        private long nextIdleCapture;
 
         internal TerminalApp App { get; }
         internal bool LanguageChanged { get; private set; }
@@ -57,6 +58,7 @@ public sealed partial class TerminalUiHost
             App.Root.Style(OperatorTheme.Palette);
             workspace.Changed += () =>
             {
+                Volatile.Write(ref nextIdleCapture, 0);
                 if (IsTerminalSizeUsable(App.Root.Bounds.Width, App.Root.Bounds.Height))
                     root.Content = workspace.View ?? dashboard.Desktop;
             };
@@ -141,6 +143,7 @@ public sealed partial class TerminalUiHost
 
         private void OpenDialog(OperatorWindow dialog)
         {
+            Volatile.Write(ref nextIdleCapture, 0);
             currentDialog = dialog;
             dialog.Show();
             if (latest is not null) dialog.Update(latest);
@@ -152,7 +155,13 @@ public sealed partial class TerminalUiHost
             App.Focus(dashboard.CommandLine);
         }
 
-        private void ToggleLogFollowing() => dashboard.Feedback.Text = host.viewModel.ToggleFollowing() ? GetText("Log following enabled.") : GetText("Log following paused.");
+        private void ToggleLogFollowing()
+        {
+            bool following = host.viewModel.ToggleFollowing();
+            dashboard.Feedback.Text = following ? GetText("Log following enabled.") : GetText("Log following paused.");
+            if (latest is not null) status.Text = BuildStatus(latest, following, host.viewModel.LogFilter);
+            Volatile.Write(ref nextIdleCapture, 0);
+        }
 
         private void SaveLayout() => dashboard.Feedback.Text = host.layoutStore.TrySave(Layout) ? GetText("Window layout saved.") : GetText("Window layout could not be saved.");
 
@@ -214,6 +223,8 @@ public sealed partial class TerminalUiHost
             screenLifetime.Cancel();
         }
 
+        internal bool IsCaptureDue => Environment.TickCount64 >= Volatile.Read(ref nextIdleCapture);
+
         internal void Refresh(OperationsSnapshot captured)
         {
             latest = host.viewModel.Apply(captured);
@@ -237,6 +248,10 @@ public sealed partial class TerminalUiHost
             }
             if (currentDialog?.IsOpen == true) currentDialog.Update(latest);
             else currentDialog = null;
+            // Only the empty primary dashboard can sample telemetry at 1 Hz. Input is event-driven.
+            if (host.layout.RefreshIntervalMilliseconds < 1000 && latest.Server.OnlinePlayers == 0 &&
+                latest.WorldContexts.Count <= 1 && workspace.View is null && currentDialog is null)
+                Volatile.Write(ref nextIdleCapture, Environment.TickCount64 + 1000);
         }
 
         private static string WindowTitle(string name) => name switch

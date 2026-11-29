@@ -169,7 +169,7 @@ public sealed partial class TerminalUiHost : IDisposable
         }
         do
         {
-            if (Interlocked.Exchange(ref refreshPending, 1) != 0) continue;
+            if (!screen.IsCaptureDue || Interlocked.Exchange(ref refreshPending, 1) != 0) continue;
             try
             {
                 var snapshot = viewModel.Capture();

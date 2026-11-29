@@ -20,7 +20,7 @@ internal static class DefaultGroups
         ]),
         new("default", "guest",
         [
-            "tshock.warp", "tshock.account.changepassword", "tshock.account.logout", "tshock.npc.summonboss",
+            "mentions.player", "tshock.warp", "tshock.account.changepassword", "tshock.account.logout", "tshock.npc.summonboss",
             "tshock.npc.spawnpets", "tshock.world.worldupgrades", "tshock.whisper", "tshock.tp.wormhole",
             "tshock.world.paint", "tshock.tp.pylon", "tshock.tp.tppotion", "tshock.tp.magicconch",
             "tshock.tp.demonconch", "vega.chat.whisper", "vega.navigation.warp"
@@ -54,7 +54,7 @@ internal static class DefaultGroups
         ]),
         new("admin", "newadmin",
         [
-            "tshock.admin.ban", "tshock.cfg.whitelist", "tshock.npc.spawnboss", "tshock.npc.spawnmob",
+            "mentions.group", "mentions.everyone", "tshock.admin.ban", "tshock.cfg.whitelist", "tshock.npc.spawnboss", "tshock.npc.spawnmob",
             "tshock.admin.warp", "tshock.world.time.set", "tshock.tp.self", "tshock.slap", "tshock.kill",
             "tshock.admin.viewlogs", "tshock.admin.nokick", "tshock.tp.others", "tshock.accountinfo.details",
             "tshock.admin.broadcast", "tshock.tp.home", "tshock.tp.allothers", "tshock.tp.block",
@@ -106,7 +106,7 @@ internal static class DefaultGroups
 
     // Caller holds the provider's schema lock and a DML transaction. Preserve operator-owned
     // groups (including deleted ones) when upgrading the old three- or nine-group seed.
-    internal static async Task ApplyAsync(DbConnection connection, DbTransaction transaction, CancellationToken token)
+    internal static async Task ApplyAsync(DbConnection connection, DbTransaction transaction, CancellationToken token, bool existingOnly = false)
     {
         var groups = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var edited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -128,6 +128,7 @@ internal static class DefaultGroups
         foreach (Role role in Roles)
         {
             bool exists = groups.TryGetValue(role.Name, out long revision);
+            if (existingOnly && !exists) continue;
             if (edited.Contains(role.Name) || revision > 1 || (role.Name == "superadmin" && exists)) continue;
             if (!exists)
             {

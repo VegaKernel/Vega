@@ -25,13 +25,13 @@ public sealed class ContentRestrictionTests
             var db = await SqliteVegaDatabase.OpenAsync(new SqliteVegaDatabaseOptions(Path.Combine(root, "vega.db")));
             Assert.That((await db.Authorization.CreateGroupAsync("builders", "default", "server")).Succeeded, Is.True);
             var store = new RestrictionStore(Path.Combine(root, "restrictions.json"), 100, 100, 100);
-            var cmd = new RestrictionCommand(store, RestrictedContentKind.Item, name => name == "Torch" ? 8 : null, db.Authorization);
-            CommandInvocation request = new("itemban", ["add", "Torch"], new Principal(true), new Output());
+            var cmd = new RestrictionCommand(store, RestrictedContentKind.Item, name => name == "Blue Torch" ? 8 : null, db.Authorization);
+            CommandInvocation request = new("itemban", ["add", "Blue", "Torch"], new Principal(true), new Output());
             Assert.That((await cmd.ExecuteAsync(request, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That(await store.SetAsync(RestrictedContentKind.Item, 9, true), Is.True);
             var policy = new ContentRestrictionPolicy(store, new GroupAuthorization(db.Authorization), new Selection());
             Assert.That(policy.IsAllowed(new PlayerId(1), RestrictedContentKind.Item, 8), Is.False);
-            var allowance = request with { Arguments = ["allow", "Torch", "builders"] };
+            var allowance = request with { Arguments = ["allow", "Blue", "Torch", "builders"] };
             Assert.That((await cmd.ExecuteAsync(allowance with { Principal = new Principal(false) }, default)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
             Assert.That((await cmd.ExecuteAsync(allowance, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That(policy.IsAllowed(new PlayerId(1), RestrictedContentKind.Item, 8), Is.True);
@@ -39,7 +39,7 @@ public sealed class ContentRestrictionTests
             Assert.That(policy.IsAllowed(new PlayerId(2), RestrictedContentKind.Item, 8), Is.False);
             var reopened = await SqliteVegaDatabase.OpenAsync(new SqliteVegaDatabaseOptions(Path.Combine(root, "vega.db")));
             Assert.That(reopened.Authorization.HasPermission("builders", "vega.restrictions.allow.item.8"), Is.True);
-            Assert.That((await cmd.ExecuteAsync(request with { Arguments = ["disallow", "Torch", "builders"] }, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That((await cmd.ExecuteAsync(request with { Arguments = ["disallow", "Blue Torch", "builders"] }, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That(policy.IsAllowed(new PlayerId(1), RestrictedContentKind.Item, 8), Is.False);
         }
         finally { SqliteConnection.ClearAllPools(); if (Directory.Exists(root)) Directory.Delete(root, true); }

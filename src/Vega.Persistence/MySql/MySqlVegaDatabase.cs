@@ -200,13 +200,14 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
         """
         INSERT INTO global_bans (
             id, subject_kind, subject_value, reason, created_by,
-            created_at_utc, expires_at_utc, revision, revoked,
+            created_at_utc, expires_at_utc, revision, revoked, additional_ip,
             revoked_by, revoked_at_utc)
         VALUES (
             @id, @subjectKind, @subjectValue, @reason, @createdBy,
-            @createdAt, @expiresAt, @revision, FALSE, NULL, NULL)
+            @createdAt, @expiresAt, @revision, FALSE, @additionalIp, NULL, NULL)
         ON DUPLICATE KEY UPDATE
             subject_kind = IF(VALUES(revision) > revision, VALUES(subject_kind), subject_kind),
+            additional_ip = IF(VALUES(revision) > revision, VALUES(additional_ip), additional_ip),
             subject_value = IF(VALUES(revision) > revision, VALUES(subject_value), subject_value),
             reason = IF(VALUES(revision) > revision, VALUES(reason), reason),
             created_by = IF(VALUES(revision) > revision, VALUES(created_by), created_by),
@@ -229,7 +230,7 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
         """,
         """
         SELECT id, subject_kind, subject_value, reason, created_by,
-               created_at_utc, expires_at_utc, revision
+               created_at_utc, expires_at_utc, revision, additional_ip, ticket_number
         FROM global_bans
         WHERE revoked = FALSE
           AND subject_kind IS NOT NULL

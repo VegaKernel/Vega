@@ -5,7 +5,10 @@
   "defaultSpawnRate": 600,
   "defaultMaximumSpawns": 5,
   "password": null,
-  "defaultCulture": "en-US",
+  "defaultCulture": "ru-RU",
+  "mentionsEnabled": true,
+  "uuidLoginEnabled": true,
+  "disableHardmode": false,
   "uiMode": "auto",
   "worldImageEnabled": true,
   "pagedTileStorageEnabled": true

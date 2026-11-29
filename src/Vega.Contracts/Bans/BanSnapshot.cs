@@ -9,4 +9,7 @@ public sealed record BanSnapshot(
     string CreatedBy,
     DateTimeOffset CreatedAt,
     DateTimeOffset? ExpiresAt,
-    long Revision);
+    long Revision)
+{
+    public long? TicketNumber { get; init; }
+}

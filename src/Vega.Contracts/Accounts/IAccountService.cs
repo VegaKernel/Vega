@@ -4,6 +4,18 @@ public interface IAccountService
 {
     IReadOnlyList<AccountSnapshot> SnapshotAccounts();
 
+    ValueTask<(IReadOnlyList<AccountSnapshot> Accounts, int Total)> ReadPageAsync(int page, int size, CancellationToken token = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        token.ThrowIfCancellationRequested();
+        var all = SnapshotAccounts();
+        long offset = (long)(page - 1) * size;
+        IReadOnlyList<AccountSnapshot> entries = offset >= all.Count ? [] : all.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .Skip((int)offset).Take(size).ToArray();
+        return ValueTask.FromResult((entries, all.Count));
+    }
+
     ValueTask<AccountSnapshot?> FindByNameAsync(
         string name,
         CancellationToken cancellationToken = default);
@@ -55,6 +67,9 @@ public interface IAccountService
     ValueTask<AccountMutationResult> RecordLoginWithConnectionAsync(string name, DateTimeOffset seenAt,
         long expectedRevision, string actor, string? ip, string? uuid, CancellationToken cancellationToken = default) =>
         RecordLoginAsync(name, seenAt, expectedRevision, actor, cancellationToken);
+
+    ValueTask<bool> IsKnownConnectionAsync(AccountSnapshot account, string ip, string uuid,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
 
     ValueTask<bool> VerifyPasswordAsync(
         string name,

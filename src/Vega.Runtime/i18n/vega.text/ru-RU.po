@@ -5303,3 +5303,144 @@ msgstr "Отложенная операция подготовки плагин�
 
 msgid "Plugin staging timed out for '{0}'."
 msgstr "Истекло время подготовки плагина «{0}»."
+
+msgid "Accounts ({0}/{1}):"
+msgstr "Аккаунты ({0}/{1}):"
+
+msgid "Invalid command."
+msgstr "Неизвестная команда."
+
+msgid "You do not have access to this command."
+msgstr "У вас нет доступа к этой команде."
+
+msgid "/{0} help:"
+msgstr "Справка по /{0}:"
+
+msgid "Invalid syntax. Proper syntax: /aliases <command or alias>"
+msgstr "Синтаксис: /aliases <команда или псевдоним>"
+
+msgid "No command or command alias matching \"{0}\" found."
+msgstr "Команда или псевдоним «{0}» не найдены."
+
+msgid "/{0} defines no aliases."
+msgstr "У /{0} нет псевдонимов."
+
+msgid "Aliases of /{0}: /{1}"
+msgstr "Псевдонимы /{0}: /{1}"
+
+msgid "Lists commands or gives help on them."
+msgstr "Выводит список доступных команд или справку по команде."
+
+msgid "Shows the aliases for a command."
+msgstr "Показывает псевдонимы команды."
+
+msgid "Enables starting and stopping various world events."
+msgstr "Запускает и останавливает мировые события."
+
+msgid "Usage: ban del <id>."
+msgstr "Использование: ban del <id>."
+
+msgid "Usage: ban details <id>."
+msgstr "Использование: ban details <id>."
+
+msgid "{0} triggered a meteor."
+msgstr "{0} вызвал метеорит."
+
+msgid "Started a full moon event."
+msgstr "Началось полнолуние."
+
+msgid "{0} started a full moon event."
+msgstr "{0} начал полнолуние."
+
+msgid "Started a blood moon event."
+msgstr "Началась кровавая луна."
+
+msgid "Stopped the current blood moon event."
+msgstr "Кровавая луна завершена."
+
+msgid "{0} started a blood moon event."
+msgstr "{0} вызвал кровавую луну."
+
+msgid "{0} stopped the current blood moon."
+msgstr "{0} завершил кровавую луну."
+
+msgid "Started an eclipse."
+msgstr "Началось затмение."
+
+msgid "Stopped the current eclipse."
+msgstr "Затмение завершено."
+
+msgid "{0} started an eclipse."
+msgstr "{0} вызвал затмение."
+
+msgid "{0} stopped an eclipse."
+msgstr "{0} завершил затмение."
+
+msgid "Lanterns are now up."
+msgstr "Фонари подняты."
+
+msgid "Lanterns are now down."
+msgstr "Фонари опущены."
+
+msgid "{0} started a lantern night."
+msgstr "{0} начал ночь фонарей."
+
+msgid "{0} stopped the lantern night."
+msgstr "{0} завершил ночь фонарей."
+
+msgid "{0} started a meteor shower."
+msgstr "{0} вызвал метеорный дождь."
+
+msgid "{0} stopped the meteor shower."
+msgstr "{0} остановил метеорный дождь."
+
+msgid "{0} started a sandstorm event."
+msgstr "{0} вызвал песчаную бурю."
+
+msgid "{0} stopped the current sandstorm event."
+msgstr "{0} остановил песчаную бурю."
+
+msgid "{0} caused it to rain."
+msgstr "{0} вызвал дождь."
+
+msgid "{0} ended the rain."
+msgstr "{0} остановил дождь."
+
+msgid "{0} caused it to coin rain."
+msgstr "{0} вызвал дождь из монет."
+
+msgid "{0} ended the coin rain."
+msgstr "{0} остановил дождь из монет."
+
+msgid "{0} caused it to rain slime."
+msgstr "{0} вызвал слизнепад."
+
+msgid "{0} ended the slime rain."
+msgstr "{0} остановил слизнепад."
+
+msgid "{0} has started a goblin army invasion."
+msgstr "{0} начал вторжение армии гоблинов."
+
+msgid "{0} has started a snow legion invasion."
+msgstr "{0} начал вторжение снежного легиона."
+
+msgid "{0} has started a pirate invasion."
+msgstr "{0} начал вторжение пиратов."
+
+msgid "{0} has started a martian invasion."
+msgstr "{0} начал вторжение марсиан."
+
+msgid "{0} started the pumpkin moon at wave {1}!"
+msgstr "{0} начал тыквенную луну с волны {1}!"
+
+msgid "{0} started the frost moon at wave {1}!"
+msgstr "{0} начал морозную луну с волны {1}!"
+
+msgid "{0} has ended the current invasion event."
+msgstr "{0} завершил вторжение."
+
+msgid "Hardmode is now on."
+msgstr "Сложный режим включён."
+
+msgid "Hardmode is now off."
+msgstr "Сложный режим выключен."

@@ -37,7 +37,7 @@ public sealed class SaveCommand(IServerControl server) : ICommandHandler
 public sealed class ShutdownCommand(IServerControl server, bool save = true) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = save
-        ? new("shutdown", ["stop", "off", "exit"], ["vega.cfg.maintenance"], Syntax: "shutdown [reason]")
+        ? new("off", ["exit", "stop"], ["vega.cfg.maintenance", "tshock.cfg.maintenance"], Syntax: "off [reason]")
         : new("off-nosave", ["exit-nosave", "stop-nosave"], ["vega.cfg.maintenance.nosave"], Syntax: "off-nosave [reason]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(

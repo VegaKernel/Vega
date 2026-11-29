@@ -6,6 +6,7 @@ public sealed record AccountSnapshot(
     string GroupName,
     DateTimeOffset? LastSeenUtc)
 {
+    public string DisplayName { get; init; } = Name;
     public string? Culture { get; init; }
 
     public long Revision { get; init; }

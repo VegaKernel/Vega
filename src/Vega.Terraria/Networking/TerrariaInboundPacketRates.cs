@@ -3,6 +3,7 @@ using TerrariaRuntime;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Worlds;
+using Vega.Terraria.Hooking;
 
 namespace Vega.Terraria.Networking;
 
@@ -55,7 +56,7 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         int slot = args.Instance.whoAmI;
         if (Find(slot) is not { } window) return;
         var sample = window.Sample(new(slot), args.PacketId, clock, receive: true);
-        if (args.Result == HookResult.Cancel || events.Allows(sample)) return;
+        if (args.Result == HookResult.Cancel || events.AllowsInbound(sample, args.GetPayloadLength())) return;
         args.Result = HookResult.Cancel;
         metrics.RecordSecurityDecision(Dropped);
     }

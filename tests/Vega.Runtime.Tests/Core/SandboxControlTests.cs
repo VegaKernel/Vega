@@ -456,7 +456,7 @@ public sealed class SandboxControlTests
             Assert.That(backendArguments[bindIndex + 1], Is.EqualTo("127.0.0.1"));
             Assert.That(backendArguments, Does.Contain("-noupnp"));
             Assert.That(File.ReadAllText(Path.Combine(isolatedRuntime, "backend-working-directory.txt")), Is.EqualTo(isolatedRuntime));
-            Assert.That(File.ReadAllText(Path.Combine(isolatedRuntime, "backend-graceful-stop.txt")), Does.StartWith("shutdown"));
+            Assert.That(File.ReadAllText(Path.Combine(isolatedRuntime, "backend-graceful-stop.txt")), Does.StartWith("off"));
             Assert.That(Directory.Exists(Path.Combine(isolatedRuntime, "saves")), Is.True);
             var secondStart = await control.StartAsync(new WorldId("ready"));
             Assert.That(secondStart.IsSuccess, Is.True, secondStart.Message);

@@ -96,7 +96,7 @@ internal sealed class SandboxProcessSupervisor(
                 throw new IOException(GetText("The reconciled backend has no control stream."));
             }
 
-            await process.StandardInput.WriteLineAsync("shutdown Sandbox control-plane stop").ConfigureAwait(false);
+            await process.StandardInput.WriteLineAsync("off Sandbox control-plane stop").ConfigureAwait(false);
             await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(options.GracefulStopTimeoutSeconds));

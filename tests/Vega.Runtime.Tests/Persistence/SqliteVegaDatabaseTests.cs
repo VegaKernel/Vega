@@ -135,8 +135,8 @@ public sealed class SqliteVegaDatabaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(first.SchemaVersion, Is.EqualTo(3));
-            Assert.That(second.SchemaVersion, Is.EqualTo(3));
+            Assert.That(first.SchemaVersion, Is.EqualTo(5));
+            Assert.That(second.SchemaVersion, Is.EqualTo(5));
             Assert.That(first.DatabasePath, Is.EqualTo(Path.GetFullPath(databasePath)));
             Assert.That(File.Exists(databasePath), Is.True);
             Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_schema_history;"), Is.EqualTo(1));
@@ -196,7 +196,7 @@ public sealed class SqliteVegaDatabaseTests
         var created = await original.Authorization.CreateGroupAsync("builders", "default", "Server");
         Assert.That(created.Succeeded, Is.True);
         var migrated = await OpenAsync();
-        Assert.That(migrated.SchemaVersion, Is.EqualTo(3));
+        Assert.That(migrated.SchemaVersion, Is.EqualTo(5));
         Assert.That(migrated.Authorization.TryGetGroup("builders", out var before), Is.True);
         Assert.That(before!.Presentation, Is.EqualTo(GroupChatPresentation.Default));
         var style = new GroupChatPresentation("[Builder] ", "!", "12ab34");
@@ -552,8 +552,36 @@ public sealed class SqliteVegaDatabaseTests
         {
             Assert.That(changed, Is.True);
             Assert.That(active, Has.Length.EqualTo(1));
-            Assert.That(active[0], Is.EqualTo(created));
+            Assert.That(active[0], Is.EqualTo(created with { LocalTicketNumber = 1 }));
         });
+    }
+
+    [Test]
+    public async Task ExistingBansReceiveStableTicketsWhenOpeningVersionFour()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var original = await OpenAsync();
+        var existing = CreateBan(now);
+        await original.GlobalBans.ApplyCreatedAsync(existing);
+        await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
+        {
+            await connection.OpenAsync();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                DROP TRIGGER global_bans_assign_ticket;
+                DROP INDEX ix_global_bans_ticket;
+                ALTER TABLE global_bans DROP COLUMN ticket_number;
+                UPDATE vega_schema_history SET version = 4;
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+        var upgraded = await OpenAsync();
+        Assert.That(upgraded.GlobalBans.FindTicket(1)?.BanId, Is.EqualTo(existing.BanId));
+        var second = existing with { BanId = GlobalBanId.New() };
+        await upgraded.GlobalBans.ApplyCreatedAsync(second);
+        var reopened = await OpenAsync();
+        Assert.That(reopened.GlobalBans.FindTicket(2)?.BanId, Is.EqualTo(second.BanId));
+        Assert.That(reopened.GlobalBans.FindTicket(1)?.BanId, Is.EqualTo(existing.BanId));
     }
 
     [Test]
@@ -639,7 +667,7 @@ public sealed class SqliteVegaDatabaseTests
             2));
         await database.GlobalBans.ApplyCreatedAsync(active);
 
-        Assert.That(database.GlobalBans.SnapshotActive(now), Is.EqualTo(new[] { active }));
+        Assert.That(database.GlobalBans.SnapshotActive(now), Is.EqualTo(new[] { active with { LocalTicketNumber = 3 } }));
     }
 
     [Test]

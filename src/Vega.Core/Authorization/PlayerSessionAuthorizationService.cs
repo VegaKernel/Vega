@@ -23,7 +23,9 @@ public sealed class PlayerSessionAuthorizationService :
 		lifecycle.Closed += OnClosed;
 	}
 
-	public bool HasPermission(PlayerId playerId, string permission)
+	public bool HasPermission(PlayerId playerId, string permission) => HasPermission(playerId, null, permission);
+
+	public bool HasPermission(PlayerId playerId, PlayerSessionId? expectedSession, string permission)
 	{
 		if (string.IsNullOrWhiteSpace(permission))
 			return false;
@@ -32,6 +34,7 @@ public sealed class PlayerSessionAuthorizationService :
 		{
 			ObjectDisposedException.ThrowIf(disposed, this);
 			if (!permissions.TryGetValue(playerId, out SessionPermissions? session) ||
+				expectedSession is not null && session.SessionId != expectedSession ||
 				session.Denied.Contains(permission) || session.Denied.Contains("*"))
 			{
 				return false;
@@ -54,10 +57,13 @@ public sealed class PlayerSessionAuthorizationService :
 		}
 	}
 
-	public string? GetEffectiveGroupName(PlayerId playerId)
+	public string? GetEffectiveGroupName(PlayerId playerId) => GetEffectiveGroupName(playerId, null);
+
+	public string? GetEffectiveGroupName(PlayerId playerId, PlayerSessionId? expectedSession)
 	{
 		lock (sync)
-			return !disposed && permissions.TryGetValue(playerId, out var session) ? GetEffectiveGroup(session, out _) : null;
+			return !disposed && permissions.TryGetValue(playerId, out var session) &&
+				(expectedSession is null || session.SessionId == expectedSession) ? GetEffectiveGroup(session, out _) : null;
 	}
 
 	public string? GetAssignedGroupName(PlayerId playerId, PlayerSessionId sessionId)

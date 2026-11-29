@@ -42,17 +42,19 @@ internal static class TShockAccountMigration
             string? registeredText = Optional("Registered");
             DateTimeOffset? registered = DateTimeOffset.TryParse(registeredText, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var registeredAt) ? registeredAt : null;
-            string? lastIp = null;
+            string[] known = [];
             if (Optional("KnownIps") is { } knownIps)
             {
-                try { lastIp = JsonSerializer.Deserialize<string[]>(knownIps)?.LastOrDefault(); }
+                try { known = JsonSerializer.Deserialize<string[]>(knownIps) ?? []; }
                 catch (JsonException) { /* Legacy metadata is optional; do not lose an otherwise valid account. */ }
             }
             string? uuid = Optional("UUID");
             accounts.Add(new(id, name.ToLowerInvariant(), mapped, hash, lastSeen)
             {
+                DisplayName = name,
+                KnownIps = known,
                 RegisteredUtc = registered,
-                LastKnownIp = System.Net.IPAddress.TryParse(lastIp, out var address) ? address.ToString() : null,
+                LastKnownIp = System.Net.IPAddress.TryParse(known.LastOrDefault(), out var address) ? address.ToString() : null,
                 LastKnownUuid = uuid is { Length: > 0 and <= 255 } && !uuid.Any(char.IsControl) ? uuid : null
             });
 

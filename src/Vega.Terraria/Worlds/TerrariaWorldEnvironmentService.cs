@@ -54,7 +54,7 @@ public sealed partial class TerrariaWorldEnvironmentService(
         }
 
         WorldEnvironmentPatch patch = request.Patch;
-        if (patch.StartHardmode) return ApplyHardmode(patch);
+        if (patch.StartHardmode || patch.ToggleHardmode) return ApplyHardmode(patch);
         if (patch.NativeEvent is { } nativeEvent)
         {
             if (patch != new WorldEnvironmentPatch(NativeEvent: nativeEvent)) return Invalid("world.environment.combined_native_event");
@@ -80,7 +80,14 @@ public sealed partial class TerrariaWorldEnvironmentService(
 
     private WorldEnvironmentMutationResult ApplyHardmode(WorldEnvironmentPatch patch)
     {
-        if (patch != new WorldEnvironmentPatch(StartHardmode: true)) return Invalid("world.environment.combined_hardmode");
+        if (patch != new WorldEnvironmentPatch(StartHardmode: true) && patch != new WorldEnvironmentPatch(ToggleHardmode: true))
+            return Invalid("world.environment.combined_hardmode");
+        if (patch.ToggleHardmode && global::Terraria.Main.hardMode)
+        {
+            global::Terraria.Main.hardMode = false;
+            if (global::Terraria.Main.netMode == 2) global::Terraria.NetMessage.SendData(MessageID.WorldData);
+            return new(WorldEnvironmentMutationStatus.Applied, Capture());
+        }
         if (!global::Terraria.Main.hardMode) global::Terraria.WorldGen.StartHardmode(force: false);
         return global::Terraria.Main.hardMode
             ? new(WorldEnvironmentMutationStatus.Applied, Capture())

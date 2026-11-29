@@ -102,7 +102,8 @@ public sealed class MixedGameplayBenchmark : VegaPlugin
             if ((uint)bossSlot >= Main.npc.Length) throw new InvalidOperationException("Boss failed to spawn.");
             NPC boss = Main.npc[bossSlot];
             boss.life = boss.lifeMax = 1_000_000; // Keep the real boss AI alive throughout the trial.
-            var pipeline = new ChatPipeline(renderers: [mode == "legacy" ? new LegacyMentionRenderer() : new MentionRenderer()]);
+            var pipeline = mode == "legacy" ? new ChatPipeline(renderers: [new LegacyMentionRenderer()]) :
+                new ChatPipeline(decorateAccepted: new MentionRenderer((_, _) => true, _ => "default", _ => { }));
             const int warmup = 120;
             var movement = new double[ticks];
             var combat = new double[ticks];

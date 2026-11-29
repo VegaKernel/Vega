@@ -110,6 +110,23 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
         sessions = [];
     }
 
+    internal void RefreshIdle()
+    {
+        var players = global::Terraria.Main.player;
+        if (onlinePlayers.Count != 0 || sessions.Length != players.Length)
+        {
+            Refresh();
+            return;
+        }
+
+        for (int slot = 0; slot < players.Length; slot++)
+        {
+            if (players[slot] is not { active: true } && sessions[slot] is null) continue;
+            Refresh();
+            return;
+        }
+    }
+
     internal void Refresh()
     {
         var players = global::Terraria.Main.player;

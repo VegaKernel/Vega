@@ -148,7 +148,7 @@ if ($RunServer -or $SmokeReady) {
             $log = Get-Content -LiteralPath $logPath -Raw
             if (($log -match 'Native server-side character mode enabled') -ne $enabled) { throw 'Observed SSC startup mode differs from requested mode.' }
             Start-Sleep -Seconds 3
-            $bytes = [Text.Encoding]::Unicode.GetBytes("shutdown stock SSC readiness smoke`n")
+            $bytes = [Text.Encoding]::Unicode.GetBytes("off stock SSC readiness smoke`n")
             $process.StandardInput.BaseStream.Write($bytes,0,$bytes.Length); $process.StandardInput.BaseStream.Flush()
             if (-not $process.WaitForExit(30000) -or $process.ExitCode -ne 0) { throw 'Disposable server did not exit cleanly.' }
             $manifest.serverReadiness = 'passed'

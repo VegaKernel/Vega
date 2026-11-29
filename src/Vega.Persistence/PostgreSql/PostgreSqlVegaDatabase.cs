@@ -186,13 +186,14 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
         """
         INSERT INTO global_bans (
             id, subject_kind, subject_value, reason, created_by,
-            created_at_utc, expires_at_utc, revision, revoked,
+            created_at_utc, expires_at_utc, revision, revoked, additional_ip,
             revoked_by, revoked_at_utc)
         VALUES (
             @id, @subjectKind, @subjectValue, @reason, @createdBy,
-            @createdAt, @expiresAt, @revision, FALSE, NULL, NULL)
+            @createdAt, @expiresAt, @revision, FALSE, @additionalIp, NULL, NULL)
         ON CONFLICT (id) DO UPDATE SET
             subject_kind = EXCLUDED.subject_kind,
+            additional_ip = EXCLUDED.additional_ip,
             subject_value = EXCLUDED.subject_value,
             reason = EXCLUDED.reason,
             created_by = EXCLUDED.created_by,
@@ -217,7 +218,7 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
         """,
         """
         SELECT id, subject_kind, subject_value, reason, created_by,
-               created_at_utc, expires_at_utc, revision
+               created_at_utc, expires_at_utc, revision, additional_ip, ticket_number
         FROM global_bans
         WHERE revoked = FALSE
           AND subject_kind IS NOT NULL

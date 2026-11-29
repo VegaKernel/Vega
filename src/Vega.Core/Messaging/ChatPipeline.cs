@@ -16,18 +16,22 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
     private readonly Func<PlayerSnapshot, GroupChatPresentation?>? presentation;
     private readonly IOperationsLogger? logger;
 
+    private readonly IChatContentTransform? decorateAccepted;
+
     public ChatPipeline(
         IEnumerable<IChatContentTransform>? transforms = null,
         IEnumerable<IChatModerationRule>? moderation = null,
         IEnumerable<IChatRecipientRenderer>? renderers = null,
         Func<PlayerSnapshot, GroupChatPresentation?>? presentation = null,
-        IOperationsLogger? logger = null)
+        IOperationsLogger? logger = null,
+        IChatContentTransform? decorateAccepted = null)
     {
         this.transforms = Order(transforms ?? []);
         this.moderation = Order(moderation ?? []);
         this.renderers = Order(renderers ?? []);
         this.presentation = presentation;
         this.logger = logger;
+        this.decorateAccepted = decorateAccepted;
     }
 
     public ChatPipelineResult Process(ChatMessageContext context)
@@ -80,6 +84,14 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
             }
         }
 
+        string acceptedText = content;
+        if (decorateAccepted is not null && !context.IsCommandMessage && content.Contains('@'))
+        {
+            var decorated = decorateAccepted.Transform(context, content);
+            content = decorated.Content;
+            changed |= decorated.Changed;
+        }
+
         GroupChatPresentation? style = presentation?.Invoke(context.Sender);
         string senderName = context.Sender.Name;
         ChatColor? color = null;
@@ -118,7 +130,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         return new ChatPipelineResult(
             true,
             changed,
-            Array.AsReadOnly(deliveries)) { PublicContent = content };
+            Array.AsReadOnly(deliveries)) { PublicContent = acceptedText };
     }
 
     public void ObserveAccepted(ChatMessageContext context, ChatPipelineResult result)

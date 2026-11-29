@@ -118,6 +118,13 @@ public sealed class ExternalVegaDatabaseContractTests
 
         IVegaDatabase reopened = VegaDatabaseFactory.Create(options, baseDirectory);
         await reopened.InitializeAsync();
+        var accountPage = await reopened.Accounts.ReadPageAsync(1, 8);
+        Assert.That(accountPage.Total, Is.EqualTo(1));
+        Assert.That((await reopened.Accounts.ReadPageAsync(int.MaxValue, 8)).Accounts, Is.Empty);
+        var returning = accountPage.Accounts.Single();
+        Assert.That(await reopened.Accounts.IsKnownConnectionAsync(returning, "192.0.2.25", "contract-uuid"), Is.True);
+        Assert.That(await reopened.Accounts.IsKnownConnectionAsync(returning, "192.0.2.25", "CONTRACT-UUID"), Is.False);
+        Assert.That(await reopened.Accounts.IsKnownConnectionAsync(returning, "192.0.2.26", "contract-uuid"), Is.False);
         await VerifySandboxCharacters(first, reopened);
         Assert.That((await reopened.Homes.FindAsync(accountId, WorldId.Primary, homeWorld, "BASE"))?.Position, Is.EqualTo(new PlayerPosition(1400, 1600)));
         Assert.That((await reopened.PluginData.ReadAsync("Contract-Plugin", "wallets", "account-1"))?.Json, Is.EqualTo("100"));
@@ -134,8 +141,8 @@ public sealed class ExternalVegaDatabaseContractTests
             await reopened.WriteBackupAsync(dump);
             Assert.Multiple(() =>
             {
-                Assert.That(first.SchemaVersion, Is.EqualTo(3));
-                Assert.That(reopened.SchemaVersion, Is.EqualTo(3));
+                Assert.That(first.SchemaVersion, Is.EqualTo(5));
+                Assert.That(reopened.SchemaVersion, Is.EqualTo(5));
                 Assert.That(created.Succeeded, Is.True);
                 Assert.That(reopened.Authorization.HasPermission("vip", "vega.world.renamenpc"), Is.False);
                 Assert.That(reopened.Authorization.SnapshotGroups().Any(group => group.Name == "builders"), Is.True);
@@ -322,14 +329,22 @@ public sealed class ExternalVegaDatabaseContractTests
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var ban = new GlobalBanCreated(new GlobalBanId(Guid.NewGuid()),
-            new GlobalBanSubject(GlobalBanSubjectKind.PlayerName, "fixture-user"), "test", "operator", now, now.AddDays(1), 1);
+            new GlobalBanSubject(GlobalBanSubjectKind.PlayerName, "fixture-user") { AdditionalIp = "192.0.2.77" }, "test", "operator", now, now.AddDays(1), 1);
         var other = ban with { BanId = new GlobalBanId(Guid.NewGuid()), Reason = "other fixture" };
         await Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportBansAsync([ban, ban]));
         Assert.That(await import.ImportBansAsync([ban, other]), Is.EqualTo(2));
+        var tickets = database.GlobalBans.SnapshotActive(now).Where(b => b.BanId == ban.BanId || b.BanId == other.BanId)
+            .Select(b => b.LocalTicketNumber).ToArray();
+        Assert.That(tickets, Has.Length.EqualTo(2));
+        Assert.That(tickets, Is.Unique);
+        Assert.That(tickets.All(t => t > 0), Is.True);
+        long ticket = database.GlobalBans.SnapshotActive(now).Single(row => row.BanId == ban.BanId).LocalTicketNumber!.Value;
         Assert.That(await database.GlobalBans.ApplyRevokedAsync(new(ban.BanId, "operator", now, 2)), Is.True);
+        Assert.That(database.GlobalBans.FindTicket(ticket)?.ExpiresAt, Is.EqualTo(now));
         Assert.That(await import.ImportBansAsync([ban with { Revision = 3 }, other with { Reason = "must not replace", Revision = 3 }]), Is.Zero);
         var active = database.GlobalBans.SnapshotActive(now);
         Assert.That(active.Any(row => row.BanId == ban.BanId), Is.False);
+        Assert.That(active.Single(row => row.BanId == other.BanId).Subject.AdditionalIp, Is.EqualTo("192.0.2.77"));
         Assert.That(active.Single(row => row.BanId == other.BanId).Reason, Is.EqualTo(other.Reason));
     }
 }

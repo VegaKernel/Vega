@@ -34,7 +34,8 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         IPlayerCultureService cultures,
         IPlayerSessionLifecycle lifecycle,
         IBanService? bans = null,
-        IRoleLeaseService? roleLeases = null)
+        IRoleLeaseService? roleLeases = null,
+        bool uuidLoginEnabled = true)
     {
         this.accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         this.authorization = authorization ?? throw new ArgumentNullException(nameof(authorization));
@@ -45,6 +46,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         this.roleLeases = roleLeases;
         lifecycle.Closed += OnClosed;
         lifecycle.Opened += OnOpened;
+        if (uuidLoginEnabled && lifecycle is IPlayerSessionEnteredWorld entry) entry.EnteredWorld += OnEnteredWorld;
         if (accounts is IAccountChangeSource changes) changes.AccountChanged += OnAccountChanged;
         if (accounts is IOnlineAccountRefreshSource refresh) refresh.OnlineAccountsRequested += SnapshotAuthenticated;
     }
@@ -139,7 +141,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             account,
             stamp,
             cancellationToken,
-            expectedAuthenticationEpoch: authenticationEpoch).ConfigureAwait(false);
+            expectedAuthenticationEpoch: authenticationEpoch, rememberConnection: false).ConfigureAwait(false);
     }
 
     public async ValueTask<bool> SetCultureAsync(
@@ -342,6 +344,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             disposed = true;
             lifecycle.Closed -= OnClosed;
             lifecycle.Opened -= OnOpened;
+            if (lifecycle is IPlayerSessionEnteredWorld entry) entry.EnteredWorld -= OnEnteredWorld;
             if (accounts is IAccountChangeSource changes) changes.AccountChanged -= OnAccountChanged;
             if (accounts is IOnlineAccountRefreshSource refresh) refresh.OnlineAccountsRequested -= SnapshotAuthenticated;
             players = authenticated.Keys.Union(sessionStamps.Where(pair => pair.Value.Id.HasValue).Select(pair => pair.Key)).ToArray();
@@ -361,30 +364,33 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         AccountSnapshot account,
         SessionStamp? stamp,
         CancellationToken cancellationToken,
-        long? expectedAuthenticationEpoch = null)
+        long? expectedAuthenticationEpoch = null,
+        bool rememberConnection = true)
     {
+        string? ip = null, uuid = null, characterName = null;
+        if (stamp?.Id is { } capturedSessionId && lifecycle is IPlayerDirectory directory && directory.TryGet(playerId, out var player) && player?.SessionId == capturedSessionId)
+        {
+            characterName = player.Name;
+            string? endpoint = player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint;
+            if (System.Net.IPAddress.TryParse(endpoint, out var address)) ip = address.ToString();
+            else if (endpoint is not null && System.Net.IPEndPoint.TryParse(endpoint, out var parsed)) ip = parsed.Address.ToString();
+            if (player.Connection?.ForwardingProvenance != Vega.Contracts.Networking.ConnectionForwardingProvenance.UntrustedForwardingMetadata)
+                uuid = player.Connection?.ClientUuid;
+        }
         if (bans is not null && await bans.FindActiveBanAsync(
-                new BanIdentity(account.Name, account.Name, null, null),
+                new BanIdentity(characterName ?? account.Name, account.Name, uuid, System.Net.IPAddress.TryParse(ip, out var addressForBan) ? addressForBan : null),
                 cancellationToken).ConfigureAwait(false) is not null)
         {
             return PlayerAccountSessionResult.Failure("account.banned");
         }
 
-        string? ip = null, uuid = null;
-        if (stamp?.Id is { } capturedSessionId && lifecycle is IPlayerDirectory directory && directory.TryGet(playerId, out var player) && player?.SessionId == capturedSessionId)
-        {
-            string? endpoint = player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint;
-            if (System.Net.IPAddress.TryParse(endpoint, out var address)) ip = address.ToString();
-            else if (endpoint is not null && System.Net.IPEndPoint.TryParse(endpoint, out var parsed)) ip = parsed.Address.ToString();
-            uuid = player.Connection?.ClientUuid;
-        }
         AccountMutationResult seen = await accounts.RecordLoginWithConnectionAsync(
             account.Name,
             DateTimeOffset.UtcNow,
             account.Revision,
             account.Name,
-            ip,
-            uuid,
+            rememberConnection ? ip : null,
+            rememberConnection ? uuid : null,
             cancellationToken).ConfigureAwait(false);
         if (!seen.Succeeded || seen.After is not { } current || current.Id != account.Id)
             return PlayerAccountSessionResult.Failure(seen.Succeeded ? "account.session-changed" : seen.Code);
@@ -426,6 +432,46 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         if (establishedBinding is { } binding) NotifyBinding(BindingEstablished, binding, "established");
 
         return PlayerAccountSessionResult.Success(current) with { Binding = establishedBinding };
+    }
+
+    private void OnEnteredWorld(PlayerSnapshot player)
+    {
+        if (player.SessionId is null || player.Connection is not { } connection ||
+            connection.ForwardingProvenance == Vega.Contracts.Networking.ConnectionForwardingProvenance.UntrustedForwardingMetadata ||
+            !Vega.Contracts.Networking.ClientUuidToken.IsValid(connection.ClientUuid)) return;
+        SessionStamp stamp;
+        lock (sync)
+        {
+            if (disposed || !sessionStamps.TryGetValue(player.Id, out var current) || current.Id != player.SessionId ||
+                current.EntryAttempted || current.AuthenticationEpoch != 0 || current.TrustedTransferConsumed) return;
+            current.EntryAttempted = true;
+            stamp = current;
+        }
+        // SQLite reads can complete synchronously. Keep them off the simulation thread.
+        _ = Task.Run(async () =>
+        {
+            try { await TryReconnectAsync(player, stamp).ConfigureAwait(false); }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Reconnect authentication failed ({0}).", ex.GetType().Name); }
+        });
+    }
+
+    private async Task TryReconnectAsync(PlayerSnapshot player, SessionStamp stamp)
+    {
+        string? endpoint = player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint;
+        if (!System.Net.IPAddress.TryParse(endpoint, out var address))
+        {
+            if (endpoint is null || !System.Net.IPEndPoint.TryParse(endpoint, out var parsed)) return;
+            address = parsed.Address;
+        }
+        var account = await accounts.FindByNameAsync(player.Name).ConfigureAwait(false);
+        if (account is null || !await accounts.IsKnownConnectionAsync(account, address.ToString(), player.Connection!.ClientUuid!).ConfigureAwait(false)) return;
+        var result = await EstablishAsync(player.Id, account, stamp, default, 0, rememberConnection: false).ConfigureAwait(false);
+        if (result.Succeeded && lifecycle is IPlayerMessenger messenger && cultures is ILocalizationService localization)
+        {
+            using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(player.Id)));
+            await messenger.SendMessageAsync(player, GetText($"Authenticated as {account.DisplayName}.")).ConfigureAwait(false);
+        }
     }
 
     private static void NotifyBinding(Action<PlayerAccountBinding>? handlers, PlayerAccountBinding binding, string phase)
@@ -552,6 +598,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     private sealed class SessionStamp(PlayerSessionId? id)
     {
         public PlayerSessionId? Id { get; } = id;
+        public bool EntryAttempted { get; set; }
         public bool TrustedTransferConsumed { get; set; }
         public long AuthenticationEpoch { get; set; }
     }

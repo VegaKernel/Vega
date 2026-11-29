@@ -17,7 +17,7 @@ namespace Vega.Terraria.Hooking;
 
 /// <summary>
 /// Routes Vega-owned player chat commands through the command dispatcher.
-/// Non-command chat and unknown commands remain available to Terraria's normal chat path.
+/// Unrecognized command input is private. Native commands outside Vega pass through to Terraria.
 /// </summary>
 internal sealed class NativePlayerCommandHooks : IDisposable
 {
@@ -98,16 +98,17 @@ internal sealed class NativePlayerCommandHooks : IDisposable
 
         var playerId = new PlayerId(args.Instance.whoAmI);
         players.TryGet(playerId, out PlayerSnapshot? player);
-        bool looksLikeCommand = messageText.Length >= 2 &&
-            (messageText[0] == '/' || messageText[0] == '.');
-        if (looksLikeCommand &&
-            CommandTextParser.TryParse(messageText, out ParsedCommandText command) &&
-            dispatcher.CanDispatch(command.Name))
+        if (IsCommandInput(messageText))
         {
-            // This synchronous TerrariaRuntime hook only claims commands already owned by Vega.
-            // Execution and game-thread message delivery continue asynchronously without blocking packet processing.
             args.Result = HookResult.Cancel;
-            if (player?.SessionId is not null) _ = ExecuteAsync(player, command);
+            if (player?.SessionId is null) return;
+            if (CommandTextParser.TryParse(messageText, out var command) && dispatcher.CanDispatch(command.Name))
+                _ = ExecuteAsync(player, command);
+            else
+            {
+                using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(playerId)));
+                _ = messenger.SendMessageAsync(player, GetText("Unknown command."));
+            }
             return;
         }
 
@@ -182,6 +183,8 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         }
     }
 
+    internal static bool IsCommandInput(string text) => text.AsSpan().TrimStart() is [('/' or '.'), ..];
+
     // Stock clients send the localized native command as its stable wire ID and strip
     // the prefix from the argument text. Server-defined commands arrive as ordinary Say.
     internal static string DecodeChatInput(string nativeCommand, string text)
@@ -199,7 +202,9 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             "AllPVPDeath" => "allpvpdeath",
             _ => null
         };
-        return name is null ? text : text.Length == 0 ? "/" + name : "/" + name + " " + text;
+        if (name is not null) return text.Length == 0 ? "/" + name : "/" + name + " " + text;
+        // Terraria routes unrecognized IDs to Say. Apply the same chat and moderation rules there.
+        return nativeCommand is "Roll" or "RPS" or "Emoji" ? string.Empty : text;
     }
 
     private async Task ExecuteAsync(
@@ -302,7 +307,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
 
     private static readonly HashSet<string> CommandsBeforeReadiness = new(StringComparer.OrdinalIgnoreCase)
     {
-        "login", "auth", "register", "logout", "password", "passwd", "lang", "language", "help", "commands", "aliases",
+        "login", "register", "logout", "password", "lang", "language", "help", "aliases",
         "playing", "who", "online", "version", "rules", "motd", "whisper", "w", "tell", "pm", "dm", "reply", "r", "wallow", "wa", "party", "p", "me"
     };
 

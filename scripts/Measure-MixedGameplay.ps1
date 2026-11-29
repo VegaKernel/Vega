@@ -129,7 +129,7 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
         }
         if (-not $unloaded) { throw "Benchmark plugin unload was not confirmed. See $operations." }
         $result | ConvertTo-Json -Depth 8
-        Send-Console $process 'shutdown mixed gameplay benchmark'
+        Send-Console $process 'off mixed gameplay benchmark'
         if (-not $process.WaitForExit(30000)) { throw 'Server did not shut down.' }
     } finally {
         if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

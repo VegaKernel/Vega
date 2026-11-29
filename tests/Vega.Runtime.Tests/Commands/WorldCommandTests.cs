@@ -69,14 +69,16 @@ public sealed class WorldCommandTests
             Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(expected, true, Toggle: expected != NativeWorldEvent.Meteor)
                 { EndCurrentInvasionIfActive = arguments[0] == "invade" }));
         }
-        Assert.That((await dispatcher.DispatchAsync(call with { Arguments = ["meteor", "off"] })).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await dispatcher.DispatchAsync(call with { Arguments = ["meteor", "off"] })).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        foreach (var selector in new[] { "dropmeteor", "goblinarmy", "coinrain", "lanternnight" })
+            Assert.That((await dispatcher.DispatchAsync(call with { Arguments = [selector] })).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
     }
 
     [TestCase("pumpkin", null, 1)]
     [TestCase("pumpkin", "12", 12)]
     [TestCase("pumpkin", "0", null)]
-    [TestCase("pumpkin", "+2", null)]
-    [TestCase("pirates", "2", null)]
+    [TestCase("pumpkin", "+2", 2)]
+    [TestCase("pirates", "2", 1)]
     public async Task InvasionSelectorAcceptsPositiveWavesOnlyForMoonEvents(string selector, string? wave, int? expectedWave)
     {
         var world = new RecordingWorld();
@@ -93,7 +95,7 @@ public sealed class WorldCommandTests
             return;
         }
         Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(NativeWorldEvent.PumpkinMoon, true, Wave: expectedWave)
+        Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(selector == "pirates" ? new NativeWorldEventChange(NativeWorldEvent.PirateInvasion, true, Toggle: true) { EndCurrentInvasionIfActive = true } : new NativeWorldEventChange(NativeWorldEvent.PumpkinMoon, true, Wave: expectedWave)
             { EndCurrentInvasionIfActive = true }));
     }
 
@@ -119,8 +121,7 @@ public sealed class WorldCommandTests
             global::Terraria.Main.bloodMoon, global::Terraria.Main.eclipse, global::Terraria.Main.netMode);
         var previousInvasion = (global::Terraria.Main.invasionType, global::Terraria.Main.invasionSize, global::Terraria.Main.raining);
         var world = new TerrariaWorldEnvironmentService(new WorldThread(), new("test"));
-        var commands = new CommandDispatcher([new WorldEventCommand(world), new WorldEventCommand(world, NativeWorldEvent.FullMoon),
-            new WorldEventCommand(world, NativeWorldEvent.BloodMoon), new WorldEventCommand(world, NativeWorldEvent.Meteor)]);
+        var commands = new CommandDispatcher([new WorldEventCommand(world)]);
         int worldPackets = 0;
         void Observe(object? sender, global::HookEvents.Terraria.NetMessage.SendDataEventArgs args)
         {
@@ -134,8 +135,8 @@ public sealed class WorldCommandTests
             global::Terraria.Main.dayTime = true;
             global::Terraria.Main.moonPhase = 5;
             global::Terraria.Main.bloodMoon = false;
-            var moon = Invocation("fullmoon", "") with { Arguments = [], Principal = new Grant("tshock.world.time.fullmoon") };
-            Assert.That((await commands.DispatchAsync(moon with { Name = "bloodmoon" })).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+            var moon = Invocation("worldevent", "fullmoon") with { Principal = new Grant("tshock.world.events", "tshock.world.time.fullmoon") };
+            Assert.That((await commands.DispatchAsync(moon with { Arguments = ["bloodmoon"] })).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
             Assert.That(worldPackets, Is.Zero);
             Assert.That((await commands.DispatchAsync(moon)).Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That((global::Terraria.Main.dayTime, global::Terraria.Main.time, global::Terraria.Main.moonPhase), Is.EqualTo((false, 0d, 0)));
@@ -150,7 +151,7 @@ public sealed class WorldCommandTests
             global::Terraria.Main.invasionSize = 100;
             var invasion = Invocation("worldevent", "invade") with { Arguments = ["invade", "pirates"] };
             var stopped = await commands.DispatchAsync(invasion);
-            Assert.That(stopped.Messages!.Single().Key, Is.EqualTo("worldevent.invasion_stopped"));
+            Assert.That(stopped.Messages!.Single().DefaultText, Is.EqualTo("{0} has ended the current invasion event."));
             Assert.That(global::Terraria.Main.invasionSize, Is.Zero);
             global::Terraria.Main.raining = true;
             var slime = await commands.DispatchAsync(invasion with { Arguments = ["rain", "slime"] });
@@ -220,9 +221,9 @@ public sealed class WorldCommandTests
     {
         var world = new RecordingWorld();
         var dispatcher = new CommandDispatcher([new WorldEventCommand(world), new ForceSeasonCommand(world, true), new ForceSeasonCommand(world, false), new ClearAnglerCommand(world)]);
-        var invasionOff = Invocation("worldevent", "goblinarmy") with { Arguments = ["goblinarmy", "off"] };
+        var invasionOff = Invocation("worldevent", "invasion");
         Assert.That((await dispatcher.DispatchAsync(invasionOff)).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(NativeWorldEvent.GoblinArmy, false)));
+        Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(NativeWorldEvent.CurrentInvasion, false)));
         Assert.That((await dispatcher.DispatchAsync(Invocation("worldevent", "sandstorm"))).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(world.Request?.Patch.NativeEvent, Is.EqualTo(new NativeWorldEventChange(NativeWorldEvent.Sandstorm, true, Toggle: true)));
         Assert.That((await dispatcher.DispatchAsync(Invocation("forcehalloween", "on"))).Status, Is.EqualTo(CommandExecutionStatus.Success));
@@ -236,15 +237,15 @@ public sealed class WorldCommandTests
     }
 
     [Test]
-    public async Task HardmodeOnlyStartsNativeTransformationAfterExplicitConfirmation()
+    public async Task HardmodeUsesOneAuthorizedNativeToggle()
     {
         var world = new RecordingWorld();
         var dispatcher = new CommandDispatcher([new HardmodeCommand(world)]);
-        Assert.That((await dispatcher.DispatchAsync(Invocation("hardmode", "status"))).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await dispatcher.DispatchAsync(Invocation("hardmode", "start"))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        var call = Invocation("hardmode", "") with { Arguments = [], Principal = new Grant("tshock.world.hardmode") };
+        Assert.That((await dispatcher.DispatchAsync(call with { Principal = new Grant() })).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
         Assert.That(world.Request, Is.Null);
-        Assert.That((await dispatcher.DispatchAsync(Invocation("hardmode", "start") with { Arguments = ["start", "confirm"] })).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(world.Request?.Patch.StartHardmode, Is.True);
+        Assert.That((await dispatcher.DispatchAsync(call)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(world.Request?.Patch, Is.EqualTo(new WorldEnvironmentPatch(ToggleHardmode: true)));
     }
 
     private sealed class EmptyPlayers : IPlayerDirectory
@@ -280,7 +281,7 @@ public sealed class WorldCommandTests
         public ValueTask<WorldEnvironmentMutationResult> PatchAsync(WorldEnvironmentMutationRequest request, CancellationToken cancellationToken = default)
         {
             Request = request;
-            return ValueTask.FromResult(new WorldEnvironmentMutationResult(WorldEnvironmentMutationStatus.Applied));
+            return ValueTask.FromResult(new WorldEnvironmentMutationResult(WorldEnvironmentMutationStatus.Applied, CaptureAsync(request.WorldId, cancellationToken).Result));
         }
     }
 }

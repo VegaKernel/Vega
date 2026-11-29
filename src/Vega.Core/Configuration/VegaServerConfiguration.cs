@@ -16,14 +16,20 @@ public sealed record VegaServerConfiguration(
     bool? WorldImageEnabled,
     bool? PagedTileStorageEnabled = null,
     int? DefaultSpawnRate = null,
-    int? DefaultMaximumSpawns = null);
+    int? DefaultMaximumSpawns = null,
+    bool MentionsEnabled = true,
+    bool UuidLoginEnabled = true,
+    bool DisableHardmode = false);
 
 public sealed record EffectiveConfigurationValue(string DisplayValue, string Source);
 
 public sealed record EffectiveVegaServerConfiguration(
     IReadOnlyList<string> Arguments,
     IReadOnlyDictionary<string, EffectiveConfigurationValue> Values,
-    WorldSpawnDefaults SpawnDefaults);
+    WorldSpawnDefaults SpawnDefaults,
+    bool MentionsEnabled = true,
+    bool UuidLoginEnabled = true,
+    bool DisableHardmode = false);
 
 public sealed class VegaServerConfigurationState
 {
@@ -114,7 +120,7 @@ public static class VegaServerConfigurationStore
 
         return new EffectiveVegaServerConfiguration(
             Array.AsReadOnly(arguments.ToArray()),
-            new Dictionary<string, EffectiveConfigurationValue>(values, StringComparer.OrdinalIgnoreCase), spawn);
+            new Dictionary<string, EffectiveConfigurationValue>(values, StringComparer.OrdinalIgnoreCase), spawn, file.MentionsEnabled, file.UuidLoginEnabled, file.DisableHardmode);
     }
 
     /// <summary>Choose the language for startup diagnostics and offline commands before validating other settings.</summary>
@@ -124,7 +130,7 @@ public static class VegaServerConfigurationStore
         {
             string? language = Environment.GetEnvironmentVariable("VEGA_DEFAULT_CULTURE");
             if (string.IsNullOrWhiteSpace(language)) language = LoadFile(path).DefaultCulture;
-            return string.IsNullOrWhiteSpace(language) ? "en-US" : CultureInfo.GetCultureInfo(language.Trim()).Name;
+            return string.IsNullOrWhiteSpace(language) ? "ru-RU" : CultureInfo.GetCultureInfo(language.Trim()).Name;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or CultureNotFoundException)
         {
@@ -245,7 +251,7 @@ public static class VegaServerConfigurationStore
         string? value = !string.IsNullOrWhiteSpace(rawEnvironment) ? rawEnvironment : fileValue;
         if (string.IsNullOrWhiteSpace(value))
         {
-            values["defaultCulture"] = new EffectiveConfigurationValue("<default>", "Terraria/default");
+            values["defaultCulture"] = new EffectiveConfigurationValue("ru-RU", "Vega/default");
             return;
         }
 

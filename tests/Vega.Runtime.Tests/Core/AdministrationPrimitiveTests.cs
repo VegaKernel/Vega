@@ -23,17 +23,39 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class AdministrationPrimitiveTests
 {
+    private static MentionRenderer Mentions() => new((_, _) => true, _ => "default", _ => { });
+
     [TestCase("attack now", "attack now", false)]
-    [TestCase("@bob, @BOB!", "[MENTION @bob], [MENTION @BOB]!", true)]
-    [TestCase("x@Bob @Bobby @Bob_ @Bob", "x@Bob @Bobby @Bob_ [MENTION @Bob]", true)]
-    [TestCase("@B @", "@B @", false)]
+    [TestCase("@bob, @BOB!", "[c/ff822e:@Bob], [c/ff822e:@Bob]!", true)]
+    [TestCase("x@Bob @Bobby @Bob_ @Bob", "x[c/ff822e:@Bob] @Bobby @Bob_ [c/ff822e:@Bob]", true)]
+    [TestCase("@B @", "[c/ff822e:@Bob] @", true)]
     public void MentionRenderingPreservesBoundariesAndCase(string input, string expected, bool changed)
     {
         PlayerSnapshot bob = Player(2, "Bob");
         var context = new ChatMessageContext(WorldId.Primary, bob, input, [bob]);
-        var result = new MentionRenderer().Render(context, bob, input);
-        Assert.That(result, Is.EqualTo(new ChatRecipientRenderResult(expected, changed)));
+        var result = Mentions().Transform(context, input);
+        Assert.That(result, Is.EqualTo(new ChatContentTransformResult(expected, changed)));
         if (!changed) Assert.That(result.Content, Is.SameAs(input));
+    }
+
+    [Test]
+    public void MentionsResolveOnlyEligibleTargetsAndNotifyOncePerSession()
+    {
+        var alice = Player(1, "Alice") with { SessionId = PlayerSessionId.New() };
+        var bob = Player(2, "Bob Smith") with { SessionId = PlayerSessionId.New() };
+        var bobby = Player(3, "Bobby") with { SessionId = PlayerSessionId.New(), IsHostile = true };
+        var other = Player(4, "Bob Jones") with { SessionId = PlayerSessionId.New(), WorldId = new("sandbox") };
+        var notified = new List<PlayerSnapshot>();
+        var renderer = new MentionRenderer((_, permission) => permission != "mentions.everyone",
+            p => p == alice ? "admin" : "players", notified.Add);
+        var context = new ChatMessageContext(WorldId.Primary, alice, """@Bo @"Bob Smith", @tsi:2 @!players! @!everyone""", [alice, bob, bobby, other]);
+        var result = renderer.Transform(context, context.Content);
+        Assert.That(result.Content, Is.EqualTo("@Bo [c/ff822e:@Bob Smith], [c/ff822e:@Bob Smith] [c/0071ce:@players]! @!everyone"));
+        renderer.Transform(context, context.Content);
+        Assert.That(notified, Is.EqualTo(new[] { bob }));
+        var disabled = new ChatPipeline();
+        Assert.That(disabled.Process(context).RequiresCustomDelivery, Is.False);
+        Assert.That(renderer.Transform(context with { IsCommandMessage = true }, context.Content).Changed, Is.False);
     }
 
     [Test]
@@ -41,7 +63,7 @@ public sealed class AdministrationPrimitiveTests
     {
         PlayerSnapshot sender = Player(1, "Alice") with { SessionId = PlayerSessionId.New() };
         PlayerSnapshot bob = Player(2, "Bob");
-        var pipeline = new ChatPipeline(transforms: [new PrefixTransform("prefix", 0)], renderers: [new MentionRenderer()]);
+        var pipeline = new ChatPipeline(transforms: [new PrefixTransform("prefix", 0)], decorateAccepted: Mentions());
         var observed = new List<PublicChatAcceptedObservation>();
         pipeline.Accepted += _ => throw new InvalidOperationException("fixture fault");
         pipeline.Accepted += observed.Add;
@@ -70,7 +92,7 @@ public sealed class AdministrationPrimitiveTests
         PlayerSnapshot bob = Player(2, "Bob");
         var pipeline = new ChatPipeline(
             transforms: [new PrefixTransform("first", -10), new PrefixTransform("second", 10)],
-            renderers: [new MentionRenderer()]);
+            decorateAccepted: Mentions());
 
         ChatPipelineResult result = pipeline.Process(new ChatMessageContext(
             WorldId.Primary,
@@ -83,9 +105,9 @@ public sealed class AdministrationPrimitiveTests
             Assert.That(result.Allowed, Is.True);
             Assert.That(result.RequiresCustomDelivery, Is.True);
             Assert.That(result.Deliveries.Single(delivery => delivery.RecipientId == bob.Id).Content,
-                Is.EqualTo("Alice: second first hello [MENTION @Bob]"));
+                Is.EqualTo("Alice: second first hello [c/ff822e:@Bob]"));
             Assert.That(result.Deliveries.Single(delivery => delivery.RecipientId == sender.Id).Content,
-                Is.EqualTo("Alice: second first hello @Bob"));
+                Is.EqualTo("Alice: second first hello [c/ff822e:@Bob]"));
         });
     }
 
@@ -95,7 +117,7 @@ public sealed class AdministrationPrimitiveTests
         PlayerSnapshot sender = Player(1, "Alice");
         PlayerSnapshot bob = Player(2, "Bob");
         int resolutions = 0;
-        var pipeline = new ChatPipeline(renderers: [new MentionRenderer()], presentation: _ =>
+        var pipeline = new ChatPipeline(decorateAccepted: Mentions(), presentation: _ =>
         {
             resolutions++;
             return new Vega.Contracts.Authorization.GroupChatPresentation("[B] ", "!", "12AB34");
@@ -104,8 +126,8 @@ public sealed class AdministrationPrimitiveTests
         Assert.That(resolutions, Is.EqualTo(1));
         Assert.That(result.RequiresCustomDelivery, Is.True);
         Assert.That(result.Deliveries.Select(d => d.RecipientId), Is.EqualTo(new[] { sender.Id, bob.Id }));
-        Assert.That(result.Deliveries[0].Content, Is.EqualTo("[B] Alice!: hello @Bob"));
-        Assert.That(result.Deliveries[1].Content, Is.EqualTo("[B] Alice!: hello [MENTION @Bob]"));
+        Assert.That(result.Deliveries[0].Content, Is.EqualTo("[B] Alice!: hello [c/ff822e:@Bob]"));
+        Assert.That(result.Deliveries[1].Content, Is.EqualTo("[B] Alice!: hello [c/ff822e:@Bob]"));
         Assert.That(result.Deliveries.All(d => d.Color == new ChatColor(0x12, 0xab, 0x34)), Is.True);
     }
 
@@ -115,15 +137,15 @@ public sealed class AdministrationPrimitiveTests
         PlayerSnapshot sender = Player(1, "Alice");
         PlayerSnapshot bob = Player(2, "Bob");
         PlayerSnapshot carol = Player(3, "Carol");
-        var pipeline = new ChatPipeline(renderers: [new MentionRenderer()]);
+        var pipeline = new ChatPipeline(decorateAccepted: Mentions());
 
         ChatPipelineResult result = pipeline.Process(new ChatMessageContext(
             WorldId.Primary, sender, "hello @Bob", [sender, bob, carol]));
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Deliveries[0].Content, Is.EqualTo("Alice: hello @Bob"));
-            Assert.That(result.Deliveries[1].Content, Is.EqualTo("Alice: hello [MENTION @Bob]"));
+            Assert.That(result.Deliveries[0].Content, Is.EqualTo("Alice: hello [c/ff822e:@Bob]"));
+            Assert.That(result.Deliveries[1].Content, Is.EqualTo("Alice: hello [c/ff822e:@Bob]"));
             Assert.That(result.Deliveries[2].Content, Is.SameAs(result.Deliveries[0].Content));
         });
     }

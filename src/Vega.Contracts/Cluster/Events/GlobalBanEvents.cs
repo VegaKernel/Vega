@@ -14,7 +14,10 @@ public enum GlobalBanSubjectKind
     Network
 }
 
-public sealed record GlobalBanSubject(GlobalBanSubjectKind Kind, string Value);
+public sealed record GlobalBanSubject(GlobalBanSubjectKind Kind, string Value)
+{
+    public string? AdditionalIp { get; init; }
+}
 
 public sealed record GlobalBanCreated(
     GlobalBanId BanId,
@@ -25,6 +28,10 @@ public sealed record GlobalBanCreated(
     DateTimeOffset? ExpiresAt,
     long Revision) : IClusterEvent
 {
+    /// <summary>Administrative ticket in the receiving database. Cluster messages identify the ban by BanId.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long? LocalTicketNumber { get; init; }
+
     public string Schema => "vega.cluster.global-ban.created";
 
     public int SchemaVersion => 1;
@@ -46,6 +53,8 @@ public interface IGlobalBanReplica
     ValueTask<bool> ApplyCreatedAsync(GlobalBanCreated created, CancellationToken cancellationToken = default);
 
     ValueTask<bool> ApplyRevokedAsync(GlobalBanRevoked revoked, CancellationToken cancellationToken = default);
+
+    GlobalBanCreated? FindTicket(long number);
 
     IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now);
 }

@@ -8,6 +8,7 @@
   <strong>Русский</strong>
   · <a href="docs/en/README.md">English</a>
   · <a href="docs/ru/project-guide.md">Документация</a>
+  · <a href="docs/ru/commands.md">Команды и права</a>
   · <a href="docs/roadmap.md">Roadmap</a>
   · <a href="docs/decisions/">ADR</a>
 </p>

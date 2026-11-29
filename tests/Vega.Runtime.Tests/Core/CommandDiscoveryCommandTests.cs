@@ -28,8 +28,20 @@ public sealed class CommandDiscoveryCommandTests
         Assert.That(last.Messages![0].Arguments, Is.EqualTo(new[] { 3, 3 }));
         Assert.That(last.Messages[^1].Key, Is.EqualTo("command.help.line"));
         Assert.That((await dispatcher.DispatchAsync(Invocation("help", ["0"], guest))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
-        Assert.That((await dispatcher.DispatchAsync(Invocation("commands", [], new FakePrincipal("empty", false, [])))).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await dispatcher.DispatchAsync(Invocation("commands", [], guest))).ErrorCode, Is.EqualTo("command.not_found"));
     }
+    [Test]
+    public void PrefixedInputIsPrivateAndUnknownVanillaCommandArgumentsStayWithVanilla()
+    {
+        Assert.That(NativePlayerCommandHooks.IsCommandInput(" /typo private"), Is.True);
+        Assert.That(NativePlayerCommandHooks.IsCommandInput(".reg private"), Is.True);
+        Assert.That(NativePlayerCommandHooks.IsCommandInput("/"), Is.True);
+        Assert.That(NativePlayerCommandHooks.IsCommandInput("ordinary chat"), Is.False);
+        Assert.That(NativePlayerCommandHooks.IsAllowedBeforeReadiness("reg"), Is.False);
+        Assert.That(NativePlayerCommandHooks.DecodeChatInput("Roll", "12"), Is.Empty);
+        Assert.That(NativePlayerCommandHooks.DecodeChatInput("unregistered", "/unknown private"), Is.EqualTo("/unknown private"));
+    }
+
     [Test]
     public async Task HelpListsOnlyCommandsAvailableToCallerAndTracksDynamicRegistrations()
     {
@@ -50,12 +62,13 @@ public sealed class CommandDiscoveryCommandTests
             Assert.That(before.Messages![1].Arguments[0]?.ToString(), Does.Contain("public"));
             Assert.That(before.Messages![1].Arguments[0]?.ToString(), Does.Not.Contain("secure"));
             Assert.That(before.Messages![1].Arguments[0]?.ToString(), Does.Not.Contain("dynamic"));
-            Assert.That(after.Messages![1].Arguments[0]?.ToString(), Does.Contain("dynamic"));
+            Assert.That(after.Messages![1].Arguments[0]?.ToString(), Does.Contain("/dynamic"));
+            Assert.That(after.Messages![1].Arguments[0]?.ToString(), Does.Not.Contain("/dyn,"));
         });
     }
 
     [Test]
-    public async Task HelpResolvesAliasesAndReportsPermissions()
+    public async Task HelpResolvesAliasesAndShowsSyntaxForCommandsWithoutDescriptions()
     {
         var dispatcher = new CommandDispatcher([
             new FakeHandler(new CommandDescriptor(
@@ -73,30 +86,26 @@ public sealed class CommandDiscoveryCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
-            Assert.That(result.Messages![0].Arguments, Is.EqualTo(
-                new object?[] { "secure", "secure <target>", "sec", "server.secure" }));
+            Assert.That(result.Messages![0].Arguments, Is.EqualTo(new[] { "secure" }));
+            Assert.That(result.Messages[1].Arguments, Is.EqualTo(new[] { "/secure <target>" }));
         });
     }
 
     [Test]
-    public async Task AliasesHideCommandsCallerCannotUse()
+    public async Task AliasesResolvesOneExactCommandOrAlias()
     {
         var dispatcher = new CommandDispatcher([
-            new FakeHandler(new CommandDescriptor("public", ["pub"], [])),
-            new FakeHandler(new CommandDescriptor("secure", ["sec"], ["server.secure"]))
+            new FakeHandler(new("public", ["pub"], [])),
+            new FakeHandler(new("secure", [], ["server.secure"]))
         ]);
-        var aliases = new AliasesCommand(dispatcher);
-
-        CommandExecutionResult result = await aliases.ExecuteAsync(
-            Invocation("aliases", [], new FakePrincipal("player", false, [])),
-            default);
-
-        string rendered = result.Messages![0].Arguments[0]?.ToString() ?? string.Empty;
-        Assert.Multiple(() =>
-        {
-            Assert.That(rendered, Does.Contain("pub -> public"));
-            Assert.That(rendered, Does.Not.Contain("sec -> secure"));
-        });
+        using var registration = dispatcher.Register(new AliasesCommand(dispatcher));
+        var caller = new FakePrincipal("player", false, []);
+        var result = await dispatcher.DispatchAsync(Invocation("aliases", ["/pub"], caller));
+        Assert.That(result.Messages!.Single().Arguments, Is.EqualTo(new[] { "public", "pub" }));
+        result = await dispatcher.DispatchAsync(Invocation("aliases", ["secure"], caller));
+        Assert.That(result.Messages!.Single().Key, Is.EqualTo("command.aliases.none"));
+        Assert.That((await dispatcher.DispatchAsync(Invocation("aliases", [], caller))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await dispatcher.DispatchAsync(Invocation("aliases", ["missing"], caller))).Status, Is.EqualTo(CommandExecutionStatus.Failed));
     }
 
     private static CommandInvocation Invocation(

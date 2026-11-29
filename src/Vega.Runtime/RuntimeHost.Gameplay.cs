@@ -47,7 +47,7 @@ internal static partial class RuntimeHost
         }
     }
 
-    private static Identity? CreateIdentity(RuntimeResourceScope resources, Foundation foundation, World world, IVegaDatabase database)
+    private static Identity? CreateIdentity(RuntimeResourceScope resources, Foundation foundation, World world, IVegaDatabase database, bool uuidLoginEnabled)
     {
         var playerBoundary = foundation.PlayerBoundary;
         var commandDispatcher = foundation.CommandDispatcher;
@@ -62,7 +62,7 @@ internal static partial class RuntimeHost
             foundation.Localization,
             playerBoundary,
             banService,
-            database.RoleLeases));
+            database.RoleLeases, uuidLoginEnabled));
         var playtime = resources.Own(new PlayerPlaytimeService(playerBoundary, playerBoundary, playerBoundary,
             accountSessions, database.Playtime, foundation.RuntimeWorldId, foundation.Logger));
         resources.Own(commandDispatcher.Register(new HomeCommand(HomeCommandAction.Set,
@@ -103,7 +103,7 @@ internal static partial class RuntimeHost
         var chat = new ChatPipeline(
             logger: foundation.Logger,
             moderation: [new MuteChatModerationRule(accountSessions, database.Mutes)],
-            renderers: [foundation.ModuleRouter],
+            decorateAccepted: foundation.ModuleRouter,
             presentation: player => accountSessions.TryGetBinding(player, out var binding) &&
                 accountSessions.TryRunWithBinding(binding, () => foundation.PlayerAuthorization.GetChatPresentation(player.Id), out var style) ? style : null);
         resources.Own(new PlayerChatCommands(commandDispatcher, playerBoundary, playerBoundary, playerBoundary, chat, static team =>
@@ -290,8 +290,8 @@ internal static partial class RuntimeHost
         var restrictions = admission.Restrictions;
         var database = identity.Database;
         var accountSessions = identity.AccountSessions;
-        resources.Own(commandDispatcher.Register(
-            new BanCommand(playerBoundary, playerBoundary, identity.BanService, accountSessions: accountSessions, accounts: database.Accounts)));
+        var banCommand = new BanCommand(playerBoundary, playerBoundary, identity.BanService, accountSessions: accountSessions, accounts: database.Accounts);
+        resources.Own(commandDispatcher.RegisterBatch([banCommand, new BanToolsCommand(banCommand)]));
         resources.Own(commandDispatcher.Register(
             new MuteCommand(playerBoundary, accountSessions, database.Mutes, accounts: database.Accounts, groups: database.Authorization,
                 playerAuthorization: foundation.PlayerAuthorization, roleLeases: database.RoleLeases)));
@@ -305,8 +305,9 @@ internal static partial class RuntimeHost
         var accountCommand = new AccountCommand(database.Accounts, database.Authorization, database.RoleLeases, groupAssignments: groupOptions?.Groups, playerAuthorization: foundation.PlayerAuthorization);
         resources.Own(commandDispatcher.Register(new SetupCommand(database.Accounts)));
         resources.Own(commandDispatcher.Register(accountCommand));
-        resources.Own(commandDispatcher.Register(new AccountInfoCommand(accountCommand)));
-        resources.Own(commandDispatcher.Register(new TempGroupCommand(accountCommand)));
+        resources.Own(commandDispatcher.Register(new UserCommand(accountCommand)));
+        resources.Own(commandDispatcher.RegisterBatch([new AccountInfoCommand(accountCommand), new AccountInfoCommand(accountCommand, byId: true)]));
+        resources.Own(commandDispatcher.RegisterBatch([new TempGroupCommand(accountCommand), new TempGroupCommand(accountCommand, extended: true)]));
         resources.Own(commandDispatcher.Register(new TempStatusCommand(accountCommand)));
         resources.Own(commandDispatcher.Register(
             new GroupCommand(database.Authorization)));

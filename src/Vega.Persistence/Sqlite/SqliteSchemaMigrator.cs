@@ -145,7 +145,7 @@ internal static class SqliteSchemaInitializer
         try
         {
             int version = await RelationalSchemaBaseline.InitializeLockedAsync(connection, transaction,
-                BaselineSections.Concat(RelationalSchemaBaseline.AdditionalTables(mysql: false, sqlite: true)), mysql: false, cancellationToken).ConfigureAwait(false);
+                BaselineSections.Concat(RelationalSchemaBaseline.AdditionalTables(mysql: false, sqlite: true)), mysql: false, cancellationToken, sqlite: true).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return version;
         }

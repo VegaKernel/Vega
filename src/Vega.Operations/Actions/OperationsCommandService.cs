@@ -32,7 +32,9 @@ public sealed class OperationsCommandService(
     {
         if (target.SessionId is null || target.WorldId != (worldId ?? WorldId.Primary))
             return ValueTask.FromResult(new OperationsActionResult(CommandExecutionStatus.Failed, "command.player.session_ended", [GetText("Player session ended.")]));
-        return DispatchAsync(new ParsedCommandText(ban ? "ban" : "kick", [$"tsi:{target.Id.Slot}", GetText("Operator action")], false),
+        string player = $"tsi:{target.Id.Slot}";
+        string reason = GetText("Operator action");
+        return DispatchAsync(new ParsedCommandText(ban ? "ban" : "kick", ban ? ["add", player, reason, "-n", "-ip"] : [player, reason], false),
             target.SessionId, token);
     }
 
