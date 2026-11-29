@@ -27,7 +27,7 @@ internal sealed partial class HotModuleRegistrationScope
             if (gameThread?.IsGameThread != true || players is null || messenger?.SupportsSessionBoundMessages != true ||
                 publicChat is not IChatPipeline pipeline || publicChat is not IPublicChatObservationSink observations)
                 return PlayerOperationResult.DispatcherUnavailable();
-            if (owner.lifetime.IsCancellationRequested || cancellationToken.IsCancellationRequested) return PlayerOperationResult.Cancelled();
+            if (owner.stopping.IsCancellationRequested || cancellationToken.IsCancellationRequested) return PlayerOperationResult.Cancelled();
             if (!Messaging.ChatPipeline.IsValidReplacement(text)) return PlayerOperationResult.Failed("chat.invalid_text");
             if (sender.WorldId != worldId || sender.SessionId is null || !players.TryGet(sender.Id, out var current) ||
                 current?.SessionId != sender.SessionId || current.WorldId != worldId) return PlayerOperationResult.NotFound();
@@ -46,7 +46,7 @@ internal sealed partial class HotModuleRegistrationScope
         public bool TryGetAuthentication(PlayerSnapshot player, out PlayerAccountBinding binding)
         {
             binding = default;
-            return !owner.lifetime.IsCancellationRequested && AuthenticationAvailable && player.WorldId == worldId &&
+            return !owner.stopping.IsCancellationRequested && AuthenticationAvailable && player.WorldId == worldId &&
                 player.SessionId is { } session && players!.TryGet(player.Id, out PlayerSnapshot? current) &&
                 current is not null && current.WorldId == worldId && current.SessionId == session &&
                 authentication!.TryGetBinding(current, out binding);
@@ -132,7 +132,7 @@ internal sealed partial class HotModuleRegistrationScope
             };
             TResult Guarded(T value)
             {
-                if (owner.lifetime.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks || !accept(value)) return default;
+                if (owner.stopping.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks || !accept(value)) return default;
                 return Volatile.Read(ref activeHandler) is { } live ? owner.executionGuard.InvokePolicy(operation, live, value) : default;
             }
             owner.Subscribe(() => attach(Guarded), () =>
@@ -149,12 +149,12 @@ internal sealed partial class HotModuleRegistrationScope
             Action<T>? activeHandler = handler;
             void Guarded(T value)
             {
-                if (owner.lifetime.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks) return;
+                if (owner.stopping.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks) return;
                 // Always defer, including a publication from the game thread, so a plugin cannot
                 // hold an account/command/native hook's stack while observing a completed operation.
                 gameThread!.TryPost(operation, () =>
                 {
-                    if (!owner.lifetime.IsCancellationRequested && Volatile.Read(ref activeHandler) is { } liveHandler &&
+                    if (!owner.stopping.IsCancellationRequested && Volatile.Read(ref activeHandler) is { } liveHandler &&
                         (accept is null || accept(value)))
                         owner.executionGuard.TryInvoke(operation, liveHandler, value);
                 });

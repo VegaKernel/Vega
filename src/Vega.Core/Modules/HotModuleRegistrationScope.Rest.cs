@@ -69,7 +69,7 @@ internal sealed partial class HotModuleRegistrationScope
     private async ValueTask<PluginRestResponse> RunRestOperationAsync(string operation, Func<CancellationToken, ValueTask<PluginRestResponse>> callback,
         CancellationToken callerToken)
     {
-        try { return await RunScopedAsync(callback, callerToken).ConfigureAwait(false); }
+        try { return await work.RunScopedAsync(callback, callerToken).ConfigureAwait(false); }
         catch (PluginScopeBusyException) { return new(PluginRestStatus.Unavailable); }
         catch (ObjectDisposedException) { return new(PluginRestStatus.Unavailable); }
         catch (OperationCanceledException) when (!callerToken.IsCancellationRequested) { return new(PluginRestStatus.Unavailable); }

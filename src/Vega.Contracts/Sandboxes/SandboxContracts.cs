@@ -176,6 +176,12 @@ public enum SandboxTransferValidationStatus
     WrongTarget
 }
 
+/// <summary>Optional support for verifying a ticket before its durable admission is claimed.</summary>
+public interface ISandboxTransferTicketVerifier
+{
+    SandboxTransferValidationStatus Validate(SandboxTransferTicket ticket, WorldId receivingWorldId, DateTimeOffset now);
+}
+
 public interface ISandboxTransferTicketService
 {
     SandboxTransferTicket Issue(string accountId, WorldId originWorldId, WorldId targetWorldId, Guid? sscLeaseId = null);
@@ -285,13 +291,21 @@ public interface ISandboxSscStore
         string payload,
         DateTimeOffset now);
 
+    SandboxSscTransferPreparation CommitTransfer(Guid leaseId, string accountId, WorldId receivingWorldId, DateTimeOffset now);
+
+    int DeleteWorldState(WorldId worldId);
+}
+
+/// <summary>Supports retrying a signed transfer after a lost commit acknowledgement.
+/// Implementations must commit the receipt and both character revisions in one transaction.</summary>
+public interface ISandboxSscAdmissionStore : ISandboxSscStore
+{
     SandboxSscTransferPreparation CommitTransfer(
         Guid leaseId,
         string accountId,
         WorldId receivingWorldId,
-        DateTimeOffset now);
-
-    int DeleteWorldState(WorldId worldId);
+        DateTimeOffset now,
+        Guid admissionTicketId);
 }
 
 public sealed record SandboxSscCharacterCaptureResult(

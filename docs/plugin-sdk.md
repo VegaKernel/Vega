@@ -486,6 +486,9 @@ Use `Tasks.RunIo` only for genuine database, HTTP or file I/O. The operation run
 
 The host admits 8 I/O operations per activation and 64 across plugins. Use `Tasks.TryRunIo(name, operation, apply)` when load can exceed those limits. A `false` result lets the caller defer or report the request. `RunIo` throws if admission fails. A queued result holds admission until the game thread handles it. Each activation can queue 32 callbacks and own 16 recurring timers. The server limits are 256 callbacks and 128 timers.
 
+Use `await plugin.Tasks.RunIoAsync(...)` or `RunCpuAsync(...)` when the caller needs the final outcome. `NotAdmitted` means the worker never started. `Applied` means the game-thread callback completed. After a queue rejection the host retries posting the same result after 16, 32 and 64 ms. Persistent rejection returns `DeliveryUnavailable`. Retirement returns `Retired`, and a worker or apply exception returns `Failed`. A worker may already have committed external changes in all three cases. Reconcile those changes before retrying. Await asynchronously so the game thread can run the callback.
+
+
 ```csharp
 plugin.Tasks.RunIo(
     "load-motd",

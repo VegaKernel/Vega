@@ -62,6 +62,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private readonly PassiveSocket[] sockets = new PassiveSocket[Players];
         private readonly ChatPipeline chat = new(renderers: [new MentionRenderer()]);
         private readonly double[] nativeMs = new double[ticks], injectMs = new double[ticks], busyMs = new double[ticks], wallPeriods = new double[ticks], pumpMs = new double[ticks], flushMs = new double[ticks];
+        private readonly double[] movementMs = new double[ticks], combatMs = new double[ticks], chatMs = new double[ticks], syncMs = new double[ticks];
         private readonly Process process = Process.GetCurrentProcess();
         private PacedLoopbackTransport? loopback;
         private int bossSlot = -1, tick = -Warmup, completed;
@@ -133,6 +134,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 lastInjection = Stopwatch.GetTimestamp();
                 loopback?.Pump();
                 previousPump = Stopwatch.GetElapsedTime(lastInjection).TotalMilliseconds;
+                long movement = 0, combat = 0, chatTime = 0;
                 NPC boss = Main.npc[bossSlot];
                 if (!boss.active) throw new InvalidOperationException("Boss despawned during full-world trial.");
                 for (int i = 0; i < Players; i++)
@@ -147,19 +149,24 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                     player.active = true; player.dead = false; player.statLife = 400; player.immune = true; player.immuneTime = 2;
                     if ((tick + i) % 6 == 0)
                     {
+                        long start = Stopwatch.GetTimestamp();
                         float angle = i * .17f + tick * .025f;
                         player.position = new(x + MathF.Cos(angle) * 180, y + MathF.Sin(angle) * 100);
                         player.velocity = Vector2.Zero;
                         NetMessage.SendData(MessageID.PlayerControls, -1, i, null, i);
+                        movement += Stopwatch.GetTimestamp() - start;
                         if (tick >= 0) movements++;
                     }
                     if ((tick + i) % 30 == 0)
                     {
+                        long start = Stopwatch.GetTimestamp();
                         int hit = boss.StrikeNPC(20, 0, 1, false, false, i, player);
+                        combat += Stopwatch.GetTimestamp() - start;
                         if (tick >= 0) { attacks++; damage += hit; }
                     }
                     if ((tick + i) % 120 == 0)
                     {
+                        long start = Stopwatch.GetTimestamp();
                         string content = (i + tick / 120) % 5 == 0 ? $"attack now @P{(i + 1) % Players:D3}!" : "keep moving around the boss";
                         var result = chat.Process(new(WorldId.Primary, snapshots[i], content, snapshots));
                         if (result.RequiresCustomDelivery)
@@ -168,14 +175,23 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                                 ChatHelper.SendChatMessageToClient(NetworkText.FromLiteral(item.Content), Color.White, item.RecipientId.Slot);
                         }
                         else ChatHelper.BroadcastChatMessage(NetworkText.FromLiteral(result.Deliveries[0].Content), Color.White);
+                        chatTime += Stopwatch.GetTimestamp() - start;
                         if (tick >= 0) messages++;
                     }
                 }
+                long syncStarted = Stopwatch.GetTimestamp();
                 if (tick % 6 == 0) NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, bossSlot);
                 long flushStarted = Stopwatch.GetTimestamp();
                 loopback?.FlushTick();
                 previousFlush = Stopwatch.GetElapsedTime(flushStarted).TotalMilliseconds;
                 previousInject = Stopwatch.GetElapsedTime(lastInjection).TotalMilliseconds;
+                if (tick >= 0)
+                {
+                    movementMs[tick] = Stopwatch.GetElapsedTime(0, movement).TotalMilliseconds;
+                    combatMs[tick] = Stopwatch.GetElapsedTime(0, combat).TotalMilliseconds;
+                    chatMs[tick] = Stopwatch.GetElapsedTime(0, chatTime).TotalMilliseconds;
+                    syncMs[tick] = Stopwatch.GetElapsedTime(syncStarted, flushStarted).TotalMilliseconds;
+                }
                 tick++;
             }
             catch (Exception ex) { Dispose(); Write(new { Error = ex.ToString(), CompletedNativeTicks = completed }); }
@@ -188,12 +204,20 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             if (completed != ticks || verifiedWorldUpdates != ticks || movements != (long)ticks * Players / 6 || attacks != (long)ticks * Players / 30 || damage <= 0 ||
                 result is not null && (result.CompletedCallbacks != sends || result.ReceivedBytes != bytes))
                 throw new InvalidOperationException("Full-world fixture did not complete its expected native workload/output.");
+            // Capture correlated phases before Stats sorts individual samples.
+            const double tickBudgetMs = 1000d / 60;
+            int[] slow = Enumerable.Range(0, completed).Where(i => busyMs[i] > tickBudgetMs).ToArray();
+            double? Mean(double[] values) => slow.Length == 0 ? null : slow.Average(i => values[i]);
+            var slowTicks = new { Count = slow.Length, BudgetMs = tickBudgetMs, BusyMeanMs = Mean(busyMs), NativeMeanMs = Mean(nativeMs),
+                MovementMeanMs = Mean(movementMs), CombatMeanMs = Mean(combatMs), ChatMeanMs = Mean(chatMs),
+                NpcSyncMeanMs = Mean(syncMs), PumpMeanMs = Mean(pumpMs), FlushMeanMs = Mean(flushMs),
+                FixtureOtherMeanMs = Mean(injectMs) - Mean(movementMs) - Mean(combatMs) - Mean(chatMs) - Mean(syncMs) - Mean(pumpMs) - Mean(flushMs) };
             object report = new { FullNativeWorldTicks = true, VerifiedWorldUpdates = verifiedWorldUpdates, Transport = transport, Players, WarmupTicks = Warmup, Ticks = ticks,
                 WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = (process.TotalProcessorTime - cpu).TotalMilliseconds,
                 AllocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, GcPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds,
                 PrivateBytes = process.PrivateMemorySize64, MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
                 Sends = sends, OutputBytes = bytes, BorrowedSends = sockets.Sum(s => s.Borrowed), Loopback = result,
-                BusyOverruns = busyMs.Count(ms => ms > 1000d / 60), Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
+                SlowTicks = slowTicks, BusyOverruns = slow.Length, Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
             Dispose(); Write(report);
         }
 

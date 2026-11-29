@@ -75,8 +75,8 @@ internal sealed partial class HotModuleRegistrationScope
         {
             try
             {
-                PlayerOperationResult result = await (expected is null ? MessageAsync(id, message, owner.lifetime.Token) :
-                    MessageAsync(expected, message, owner.lifetime.Token))
+                PlayerOperationResult result = await (expected is null ? MessageAsync(id, message, owner.stopping) :
+                    MessageAsync(expected, message, owner.stopping))
                     .ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
@@ -84,7 +84,7 @@ internal sealed partial class HotModuleRegistrationScope
                         ServerText($"Player message was not applied: {result.ErrorCode ?? result.Status.ToString()}."));
                 }
             }
-            catch (OperationCanceledException) when (owner.lifetime.IsCancellationRequested)
+            catch (OperationCanceledException) when (owner.stopping.IsCancellationRequested)
             {
             }
             catch (Exception ex)
@@ -127,7 +127,7 @@ internal sealed partial class HotModuleRegistrationScope
 
         private async ValueTask<PlayerOperationResult> RunAsync(Func<CancellationToken, ValueTask<PlayerOperationResult>> operation, CancellationToken token)
         {
-            try { return await owner.RunTrackedOperationAsync(operation, token, offload: false, discardAfterRetirement: false).ConfigureAwait(false); }
+            try { return await owner.work.RunTrackedOperationAsync(operation, token, offload: false, discardAfterRetirement: false).ConfigureAwait(false); }
             catch (OperationCanceledException) { return PlayerOperationResult.Cancelled(); }
             catch (PluginScopeBusyException) { return PlayerOperationResult.DispatcherUnavailable(); }
         }

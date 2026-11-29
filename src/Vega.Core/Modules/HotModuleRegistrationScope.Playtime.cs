@@ -16,7 +16,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentNullException.ThrowIfNull(player);
             if (!IsAvailable) throw new NotSupportedException(GetText("Player statistics are unavailable in this host."));
-            return owner.ReadServiceAsync<PlayerPlaytimeView?>(async token =>
+            return owner.work.ReadServiceAsync<PlayerPlaytimeView?>(async token =>
             {
                 if (!IsCurrent(player)) return null;
                 var result = await reader!.ReadCurrentAsync(player, token).ConfigureAwait(false);

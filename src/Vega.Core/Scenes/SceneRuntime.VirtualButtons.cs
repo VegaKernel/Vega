@@ -97,7 +97,7 @@ public sealed partial class SceneRuntime : ISceneButtonRuntime
     {
         result = default;
         if (buttonTargets.Count == 0 || !sessions.TryGetValue((worldId, observer.Player), out var session) || session != observer.Session ||
-            !ReadLookup().TryGetValue(worldId, out var world) || VisibleProvider(world, observer.Player, x, y) is not { } definition ||
+            !ReadLookup().TryGetValue(worldId, out var world) || world.VisibleProvider(observer.Player, x, y) is not { } definition ||
             !TryFindOwningScene(worldId, definition, out var scene) || !buttonTargets.TryGetValue((scene, definition.Id), out var targets)) return false;
         int localX = x - definition.Bounds.X, localY = y - definition.Bounds.Y;
         if (!targets.Positions.TryGetValue((localX, localY), out var target) ||

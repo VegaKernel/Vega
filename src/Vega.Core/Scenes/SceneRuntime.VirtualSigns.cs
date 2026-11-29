@@ -23,7 +23,7 @@ public sealed partial class SceneRuntime
         sign = null;
         if (!sessions.TryGetValue((worldId, observer.Player), out var current) || current != observer.Session ||
             !ReadLookup().TryGetValue(worldId, out var world)) return false;
-        var definition = VisibleProvider(world, observer.Player, tileX, tileY);
+        var definition = world.VisibleProvider(observer.Player, tileX, tileY);
         if (definition is null || definition.VirtualSigns.Count == 0) return false;
         int localX = tileX - definition.Bounds.X, localY = tileY - definition.Bounds.Y;
         for (int i = 0; i < definition.VirtualSigns.Count; i++)

@@ -98,18 +98,18 @@ public sealed class SandboxRoutingService(
             return Reject(ticket.OriginWorldId, "sandbox.transfer.backend_lost", GetText("Target backend is no longer ready."));
         }
 
-        SandboxTransferValidationStatus validation = tickets.ValidateAndConsume(
-            ticket,
-            receivingWorldId,
-            DateTimeOffset.UtcNow);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var validation = tickets.ValidateAndConsume(ticket, receivingWorldId, now);
         if (validation != SandboxTransferValidationStatus.Accepted)
         {
             return Reject(ticket.OriginWorldId, $"sandbox.transfer.{validation.ToString().ToLowerInvariant()}",
                 GetText($"Transfer ticket was rejected: {validation}."));
         }
 
-        if (ticket.SscLeaseId is Guid leaseId && sscStore is not null)
+        if (ticket.SscLeaseId is Guid leaseId)
         {
+            if (sscStore is null)
+                return Reject(ticket.OriginWorldId, "sandbox.ssc.store_unavailable", GetText("SSC persistence is unavailable on the receiving process."));
             SandboxSscTransferPreparation committed = sscStore.CommitTransfer(
                 leaseId, ticket.AccountId, receivingWorldId, DateTimeOffset.UtcNow);
             if (!committed.Accepted)

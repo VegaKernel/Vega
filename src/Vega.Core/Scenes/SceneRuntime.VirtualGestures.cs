@@ -152,7 +152,7 @@ public sealed partial class SceneRuntime : ISceneGestureRuntime
     {
         hit = default;
         return gestures.HasTargets && sessions.TryGetValue((world, observer.Player), out var session) && session == observer.Session &&
-            ReadLookup().TryGetValue(world, out var lookup) && VisibleProvider(lookup, observer.Player, position.X, position.Y) is { } overlay &&
+            ReadLookup().TryGetValue(world, out var lookup) && lookup.VisibleProvider(observer.Player, position.X, position.Y) is { } overlay &&
             gestures.TryHit(overlay, position, out hit);
     }
 }

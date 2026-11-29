@@ -31,13 +31,13 @@ same configured database, while regions and module policy remain world-scoped.
 Sandbox transfer SSC modes are explicit. `Inherit` uses the shared primary account scope,
 `CopyOnEnter` seeds a world-local copy and preserves the primary baseline on return,
 `Isolated` keeps a world-local character scope, and `Disabled` leaves character authority
-to the client. A cross-process file-locked store provides revisions and transfer leases;
+to the client. The configured SSC store owns character revisions and short-lived transfer leases;
 Terraria capture/apply persists inventory, armor/dyes, banks, trash, loadouts, life/mana,
 spawn, appearance and permanent character flags. Conflicting revisions fail closed rather
 than overwriting newer state. Periodic and transfer captures are bound to the original
 connection session. A final capture is taken synchronously before the native slot reset;
-if that hook cannot capture, the last persisted checkpoint remains unchanged. Normal primary-world
-login/initial character provisioning and complete live-client SSC authority are still pending.
+a reconnect for the same account waits for that final write. Other accounts can restore concurrently.
+When the hook cannot capture a retiring character, the subsequent login uses the last persisted checkpoint.
 
 On fresh installations `useDatabaseForSsc: true` in `config/sandboxes.json` places characters and transfer leases in the configured SQLite, MySQL or PostgreSQL database. The primary host and its supervised backends share that database. Each account and world has an indexed character row. An unchanged periodic checkpoint reads its row. A changed checkpoint or transfer holds a transaction until the global revision and affected rows are committed.
 
@@ -115,6 +115,16 @@ consume that rendezvous after trusted type-0 forwarding and packet 68. Acceptanc
 target-bound and single-use; replay, expiry, wrong target and backend loss fail closed. Shared identity/bans remain server-wide. SSC and world-local region/rule
 policy are named in the descriptor rather than inferred from the process.
 
+The SSC destination commits both character revisions and a receipt bound to the signed ticket
+in one transaction. Until the ticket and lease expire, a matching reconnect can finish admission
+after a rollback or a lost commit acknowledgement. Reading a receipt never reapplies the character.
+The rendezvous grants one connection, even if two receivers race. Once granted, an ordinary disconnect
+requires a freshly issued transfer. Custom ticket services implementing only `ISandboxTransferTicketService`
+keep their original single call to `ValidateAndConsume` at admission. Custom stores implementing the
+four-argument `CommitTransfer` retain their original commit semantics. Recovery after a lost acknowledgement
+requires a non-consuming `ISandboxTransferTicketVerifier` and `ISandboxSscAdmissionStore` for idempotent ticket-bound commits.
+Offline migration must wait for unexpired receipts as well as leases.
+
 Dimensions compatibility is disabled by default in `config/security.json`. When
 enabled, packet 67/type 0 forwarding is accepted only from an exact
 `dimensionsTrustedProxies` IP. Vega preserves both the transport peer and effective
@@ -122,6 +132,16 @@ client IP, consumes the metadata packet before Terraria, and rejects spoofing or
 malformed addresses. `worldtransfer` sends Dimensions packet 67/type 3 only when the
 player connection has trusted-forwarder provenance; a direct client is never told to
 switch through this privileged path.
+
+Run the parallel checkpoint workload with
+`dotnet run -c Release --project benchmarks/Vega.Sandbox.Benchmarks -- --ssc-checkpoints <provider> 255`.
+The driver creates two child world processes, runs up to eight workers per process and verifies both
+unchanged and changed payloads, final contents, and one winner for a shared expected revision. Use
+`json`, `sqlite`, `mysql` or `postgresql`. For external providers use a disposable database in
+`VEGA_BENCH_SSC_MYSQL` or `VEGA_BENCH_SSC_POSTGRESQL`. The fixture initializes the schema and writes
+run-specific account rows. The time for the first pass includes connection pool warm-up.
+Use `--ssc-admissions <provider> <players>` to pre-stage and register a burst of signed SSC transfers
+and measure the destination's sequential end-to-end claims, including the durable store commit.
 
 ## Operations and capacity baseline
 

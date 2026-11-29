@@ -35,7 +35,7 @@ internal sealed partial class HotModuleRegistrationScope
             {
                 try
                 {
-                    return await owner.RunScopedAsync(async token =>
+                    return await owner.work.RunScopedAsync(async token =>
                     {
                         T? payload;
                         try { payload = JsonSerializer.Deserialize(envelope.Message.Payload, payloadType); }
@@ -60,7 +60,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentNullException.ThrowIfNull(payloadType);
             PluginClusterRegistry.Key(pluginName, topic, version);
-            return owner.RunScopedAsync(token => sender?.IsAvailable == true
+            return owner.work.RunScopedAsync(token => sender?.IsAvailable == true
                 ? sender.SendAsync(peer, Serialize(topic, version, payload, payloadType), token)
                 : ValueTask.FromResult(ClusterDeliveryResult.Unavailable(GetText("Cluster transport is unavailable."))), cancellationToken);
         }
@@ -70,7 +70,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentNullException.ThrowIfNull(payloadType);
             PluginClusterRegistry.Key(pluginName, topic, version);
-            return owner.RunScopedAsync(token => sender?.IsAvailable == true
+            return owner.work.RunScopedAsync(token => sender?.IsAvailable == true
                 ? sender.BroadcastAsync(Serialize(topic, version, payload, payloadType), token)
                 : ValueTask.FromResult<IReadOnlyList<ClusterPeerDelivery>>(Array.AsReadOnly(Peers.Select(peer => new ClusterPeerDelivery(peer,
                     ClusterDeliveryResult.Unavailable(GetText("Cluster transport is unavailable.")))).ToArray())), cancellationToken);

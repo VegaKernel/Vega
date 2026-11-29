@@ -47,7 +47,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         dispatcher.AssertGameThread();
         if (disposed || requestedWorld != ownedWorld) return new(NpcOperationStatus.DispatcherUnavailable);
         if (definition is null || definition.BaseType <= 0 || definition.BaseType >= NPCID.Count ||
-            !ValidName(definition.Name) || !ValidPosition(position) || !NpcInventoryExchange.ValidShop(definition.Shop) || !NpcInventoryExchange.ValidQuests(definition.Quests) ||
+            !ValidName(definition.Name) || !NpcActorMotion.IsInWorld(position) || !NpcInventoryExchange.ValidShop(definition.Shop) || !NpcInventoryExchange.ValidQuests(definition.Quests) ||
             definition.PersistentQuestScope is { } questScope && (!NpcAccountScope.IsValidName(questScope) || accounts is null || persistentQuests is null) ||
             definition.EconomyScope is { } economyScope && (!NpcAccountScope.IsValidName(economyScope) || accounts is null || economyProvider is null) ||
             definition.EconomyProvider is { } externalEconomy && (!externalEconomy.IsValid || definition.EconomyScope is null || economyProvider?.SupportsNamedProviders != true) ||
@@ -91,9 +91,6 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
     private static bool UsesEconomy(NpcShopCatalog? shop) => shop?.Offers.Any(offer => offer.EconomyPrice is not null) == true;
 
     private static bool ValidName(string name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 200 && !name.Any(char.IsControl);
-    private static bool ValidPosition(PlayerPosition position) => float.IsFinite(position.X) && float.IsFinite(position.Y) &&
-        position.X >= 0 && position.Y >= 0 && position.X < global::Terraria.Main.rightWorld && position.Y < global::Terraria.Main.bottomWorld;
-
     private bool IsCurrent(Actor actor) => !disposed && !actor.RetirementRequested && ReferenceEquals(bySlot[actor.Slot], actor) &&
         NativeMatches(actor);
 
@@ -168,41 +165,15 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         {
             actor.AiVisits = 0;
             if (events.HasSubscribers<NpcActorThinkEvent>())
-                PublishSafe(new NpcActorThinkEvent(actor.Id, Snapshot(actor), actor.Intent.Kind), GetText("Actor behavior observer failed."));
+                PublishSafe(new NpcActorThinkEvent(actor.Id, Snapshot(actor), actor.Motion.Kind), GetText("Actor behavior observer failed."));
             if (!IsCurrent(actor)) { args.ContinueExecution = false; return; }
         }
-        if (actor.Intent.Kind == NpcActorIntentKind.Vanilla) return;
+        if (actor.Motion.Kind == NpcActorIntentKind.Vanilla) return;
         npc.friendly = actor.Definition.Friendly;
         npc.immortal = actor.Definition.Immortal;
         npc.dontTakeDamage = actor.Definition.Immortal;
         args.ContinueExecution = false;
-        float? target = actor.Intent.Kind switch
-        {
-            NpcActorIntentKind.MoveTo => actor.Intent.Target.X,
-            NpcActorIntentKind.FollowPlayer when actor.Intent.Follow is { } expected && players?.TryGetSessionPlayer(expected, out var live) == true
-                && live is { dead: false } => live.Center.X,
-            NpcActorIntentKind.Patrol => PatrolTarget(actor),
-            _ => null
-        };
-        float previous = npc.velocity.X;
-        float dx = target is float x ? x - npc.Center.X : 0;
-        float desired = Math.Abs(dx) <= actor.Intent.StopDistance ? 0 : MathF.CopySign(actor.Intent.Speed, dx);
-        npc.velocity.X = desired == 0 && actor.Intent.Kind == NpcActorIntentKind.Stop ? 0
-            : previous + Math.Clamp(desired - previous, -actor.Intent.Acceleration, actor.Intent.Acceleration);
-        if (desired != 0)
-        {
-            npc.direction = desired < 0 ? -1 : 1;
-            npc.spriteDirection = npc.direction;
-        }
-        if (npc.velocity.X != previous) npc.netUpdate = true;
-    }
-
-    private static float PatrolTarget(Actor actor)
-    {
-        var route = actor.Intent.Waypoints!;
-        if (Math.Abs(route[actor.PatrolIndex].X - actor.Native.Center.X) <= actor.Intent.StopDistance)
-            actor.PatrolIndex = (actor.PatrolIndex + 1) % route.Count;
-        return route[actor.PatrolIndex].X;
+        actor.Motion.Apply(npc, players);
     }
 
     private void OnReceive(object? sender, Hooks.MessageBuffer.GetDataEventArgs args)
@@ -433,8 +404,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         public int Generation { get; } = native.generation;
         public int Type { get; } = native.type;
         public NpcActorDefinition Definition { get; } = definition;
-        public NpcActorIntent Intent = new(definition.Stationary ? NpcActorIntentKind.Stop : NpcActorIntentKind.Vanilla);
-        public int PatrolIndex;
+        public NpcActorMotion Motion = new(definition.Stationary);
         public int AiVisits;
         public NpcActorInteractionState Interactions { get; } = new(definition.Dialogue, definition.Quests);
         public NpcActorShop Shop { get; } = new(definition.Shop);
@@ -443,7 +413,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         public bool IsRetired => RetirementRequested || Volatile.Read(ref owner.disposed);
         public void MarkRetired() => Interlocked.Exchange(ref retirement, 1);
         public ValueTask<NpcActorSnapshot?> CaptureAsync(CancellationToken cancellationToken = default) => owner.Dispatch<NpcActorSnapshot?>(() =>
-            owner.IsCurrent(this) ? new NpcActorSnapshot(Id, owner.Snapshot(this), Native.GivenName, Intent.Kind, Shop.Catalog, Shop.Revision)
+            owner.IsCurrent(this) ? new NpcActorSnapshot(Id, owner.Snapshot(this), Native.GivenName, Motion.Kind, Shop.Catalog, Shop.Revision)
                 { SoldOutOffers = Shop.SnapshotSoldOut(), Dialogue = Interactions.Dialogue,
                     Quests = Interactions.Quests, QuestRevision = Interactions.QuestRevision,
                     PersistentQuestScope = Definition.PersistentQuestScope, EconomyScope = Definition.EconomyScope, EconomyProvider = Definition.EconomyProvider } : null,
@@ -457,7 +427,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         }, false, cancellationToken);
         public ValueTask<bool> TeleportAsync(PlayerPosition position, CancellationToken cancellationToken = default) => owner.Dispatch(() =>
         {
-            if (!owner.IsCurrent(this) || !ValidPosition(position)) return false;
+            if (!owner.IsCurrent(this) || !NpcActorMotion.IsInWorld(position)) return false;
             Native.position = new(position.X, position.Y);
             Native.velocity = default;
             Conversations.Clear();
@@ -467,15 +437,7 @@ public sealed partial class TerrariaNpcActorService(IGameThreadDispatcher dispat
         }, false, cancellationToken);
         public ValueTask<bool> SetIntentAsync(NpcActorIntent intent, CancellationToken cancellationToken = default) => owner.Dispatch(() =>
         {
-            if (!owner.IsCurrent(this) || intent is null || !intent.IsValid || intent.Follow is { } follow && follow.WorldId != owner.ownedWorld) return false;
-            if (intent.Kind == NpcActorIntentKind.Patrol)
-            {
-                var route = intent.Waypoints!.Take(33).ToArray();
-                if (route.Length is < 2 or > 32 || route.Any(position => !ValidPosition(position))) return false;
-                intent = intent with { Waypoints = Array.AsReadOnly(route) };
-            }
-            PatrolIndex = 0;
-            Intent = intent;
+            if (!owner.IsCurrent(this) || !Motion.TrySet(intent, owner.ownedWorld)) return false;
             Native.netUpdate = true;
             return true;
         }, false, cancellationToken);

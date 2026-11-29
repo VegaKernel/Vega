@@ -1,5 +1,7 @@
 # Vega roadmap
 
+The RC1 ownership audit covers activation retirement, scene projection, SSC reconnect, NPC motion and player effects. Its qualification record tracks the native tail-latency and stock-client checks that remain open. [Audit and validation](rc1-ownership-audit.md)
+
 ## RC1 targeted architecture audit
 
 - [x] Reserve game-thread capacity for independently revalidated ban enforcement. Preserve normal FIFO order and cooperative tick boundaries. Exercise contention, nested posts and single-step tick budgets.
@@ -8,8 +10,12 @@
 - [x] Store SSC in the configured SQLite, MySQL or PostgreSQL database. Preserve revision checks, transfer leases, JSON migration and old configuration behavior. Test slot reuse during a delayed admission.
 - [x] Read memberships, inherited permissions and temporary roles from one database snapshot. Cover expiration, local revocation, a concurrent login change and database outage. Expose snapshot age and refresh failures.
 - [x] Give virtual sign sessions one cleanup owner. Verify that a replacement sign works at the same position while the retired client index remains intercepted.
+- [x] Track completion of admitted plugin results across game-thread backpressure and hold ownership through concurrent disposal.
+- [x] Qualify active-plugin fault isolation, reconnect and unload across 1,024 plugin generations. Confirm collectible contexts, worker threads and subscriptions are released.
+- [x] Recover interrupted SSC commits on the built-in stores and serialize final checkpoints per account. Verify third-party ticket/store providers against the original binary contracts.
+- [ ] Bound the time a blocked plugin constructor, descriptor getter or rejected-image cleanup can hold the catalog mutation lane during staging.
 - [ ] Reduce ordinary dispatcher overhead while retaining latency telemetry and control admission. The isolated single-producer benchmark measured 38.54 → 41.48 ns per callback.
-- [ ] Verify sustained 60 TPS and investigate slow ticks in the 255-player native-world fixture. The candidate exceeded budget on 86 of 1,200 measured updates across two runs.
+- [ ] Verify sustained 60 TPS and investigate slow ticks in the 255-player native-world fixture. In the latest control series, 49 of 1,200 updates exceeded 16.67 ms. Native update/hooks and movement dominated these ticks.
 - [ ] Exercise cross-world SSC with an unmodified Terraria client and a remote database during a network interruption. Current automated coverage uses native server hooks and real local database processes.
 
 Release measurements and reproduction commands are recorded in the [architecture review](architecture.md#rc1-runtime-boundaries).

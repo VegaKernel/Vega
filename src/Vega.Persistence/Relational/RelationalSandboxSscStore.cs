@@ -9,12 +9,12 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.Persistence.Relational;
 
-internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action ensureReady, bool sqlite) : ISandboxSscStore
+internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action ensureReady, bool sqlite) : ISandboxSscAdmissionStore
 {
     private readonly SandboxSscCheckpointBatch checkpoints = new();
     private readonly object sqliteWriter = new();
     private const int MaximumPayloadBytes = 1024 * 1024;
-    private sealed record StoredLease(SandboxSscTransferLease Lease, long OriginRevision, long TargetRevision);
+    private sealed record StoredLease(SandboxSscTransferLease Lease, long OriginRevision, long TargetRevision, Guid? CommittedTicketId = null);
 
     internal static IEnumerable<string> Schema(bool mysql)
     {
@@ -155,7 +155,7 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
         return Write<SandboxSscTransferPreparation>(tx =>
         {
             var stored = FindLease(tx, leaseId, accountId, now, out _);
-            if (stored is null) return MissingLease();
+            if (stored is null || stored.CommittedTicketId.HasValue) return MissingLease();
             var lease = stored.Lease;
             if (lease.OriginMode != SandboxSscMode.Disabled)
             {
@@ -172,11 +172,20 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
     }
 
     public SandboxSscTransferPreparation CommitTransfer(Guid leaseId, string accountId, WorldId receivingWorldId, DateTimeOffset now) =>
+        CommitTransferCore(leaseId, accountId, receivingWorldId, now, null);
+
+    public SandboxSscTransferPreparation CommitTransfer(Guid leaseId, string accountId, WorldId receivingWorldId, DateTimeOffset now, Guid admissionTicketId) =>
+        CommitTransferCore(leaseId, accountId, receivingWorldId, now, admissionTicketId);
+
+    private SandboxSscTransferPreparation CommitTransferCore(Guid leaseId, string accountId, WorldId receivingWorldId, DateTimeOffset now, Guid? admissionTicketId) =>
         Write(tx =>
         {
             var stored = FindLease(tx, leaseId, accountId, now, out string? staged);
             if (stored is null) return MissingLease();
             var lease = stored.Lease;
+            if (stored.CommittedTicketId.HasValue)
+                return stored.CommittedTicketId == admissionTicketId && lease.TargetWorldId == receivingWorldId
+                    ? new SandboxSscTransferPreparation(true, lease) : MissingLease();
             var originScope = SandboxSscTransferPlan.Scope(lease.OriginWorldId, lease.OriginMode);
             var targetScope = SandboxSscTransferPlan.Scope(receivingWorldId, lease.TargetMode);
             var origin = lease.OriginMode == SandboxSscMode.Disabled ? null : Read(tx.Connection!, tx, accountId, originScope);
@@ -186,7 +195,10 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
             if (plan.WriteTarget) Put(tx, accountId, targetScope, staged!, now, targetRevision.HasValue);
             if (plan.WriteOrigin) Put(tx, accountId, originScope, staged!, now, origin is not null ||
                 plan.WriteTarget && string.Equals(originScope.Value, targetScope.Value, StringComparison.OrdinalIgnoreCase));
-            using var command = Command(tx.Connection!, tx, "DELETE FROM vega_ssc_leases WHERE lease_id=@id", ("@id", leaseId.ToString("D")));
+            using var command = admissionTicketId.HasValue
+                ? Command(tx.Connection!, tx, "UPDATE vega_ssc_leases SET lease_json=@json, staged=NULL WHERE lease_id=@id",
+                    ("@json", JsonSerializer.Serialize(stored with { CommittedTicketId = admissionTicketId })), ("@id", leaseId.ToString("D")))
+                : Command(tx.Connection!, tx, "DELETE FROM vega_ssc_leases WHERE lease_id=@id", ("@id", leaseId.ToString("D")));
             command.ExecuteNonQuery();
             return plan.Result;
         });

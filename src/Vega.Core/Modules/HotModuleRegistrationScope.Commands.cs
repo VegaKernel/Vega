@@ -9,7 +9,7 @@ internal sealed partial class HotModuleRegistrationScope
     {
         public bool CatalogAvailable => commands is ICommandCatalog;
 
-        public IReadOnlyList<CommandDescriptor> Snapshot() => owner.lifetime.IsCancellationRequested ||
+        public IReadOnlyList<CommandDescriptor> Snapshot() => owner.stopping.IsCancellationRequested ||
             commands is not ICommandCatalog catalog ? [] : Array.AsReadOnly(catalog.SnapshotCommands().Select(static descriptor => descriptor with
             {
                 Aliases = Array.AsReadOnly(descriptor.Aliases.ToArray()),

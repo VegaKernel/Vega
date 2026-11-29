@@ -216,3 +216,12 @@ Reproduce the pressure scenarios with Release builds of the benchmark projects a
 ## Architectural history
 
 ADRs before 0016 record the TShockNG migration era. They remain useful history, but ADR 0016 supersedes those assumptions and phases 9–10 completed their physical removal.
+
+
+### Ownership during reload, projection updates and reconnect
+
+`HotModuleRegistrationScope` composes a single SDK activation. Its resource ledger owns reverse-order cleanup. Its work tracker owns cancellation sources, accepted operations and drain signals. Admission and retirement share the activation gate. Concurrent disposal callers join the same completion. `LoadedServerPlugin` owns the collectible context from startup through release. The host serializes replacements and publishes the catalog. Directory watcher status has its own synchronization.
+
+`SceneRuntime` publishes an immutable spatial index per world after a mutation. Tile, gesture and virtual-object hit testing share the same priority and observer rules. Exact-session validation, pending container intents and transfer authorization remain under the scene mutation lock. NPC motion owns detached intent and patrol progress. The actor service retains native slot identity, generation checks and game-thread authority.
+
+SSC reserves the final checkpoint position for an account before capturing the departing character. Other accounts can restore independently. The transfer receipt commits with the character revision, so retry after a write failure or a lost response can resume the original transfer. [Residual SRP audit](rc1-ownership-audit.md)

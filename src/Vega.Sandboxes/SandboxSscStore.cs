@@ -11,7 +11,7 @@ namespace Vega.Sandboxes;
 /// inter-process file lock so independently supervised Vega backends cannot overwrite each other's
 /// revisions with stale in-memory copies.
 /// </summary>
-public sealed class SandboxSscStore : ISandboxSscStore
+public sealed class SandboxSscStore : ISandboxSscAdmissionStore
 {
     private const int MaximumPayloadBytes = 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -270,7 +270,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
         return WithLockedState(now, state =>
         {
             Lease? lease = FindLease(state, leaseId, accountId, now);
-            if (lease is null)
+            if (lease is null || lease.CommittedTicketId.HasValue)
             {
                 return Reject("sandbox.ssc.lease_missing", GetText("SSC transfer lease was not found or expired."));
             }
@@ -293,11 +293,18 @@ public sealed class SandboxSscStore : ISandboxSscStore
         });
     }
 
-    public SandboxSscTransferPreparation CommitTransfer(
+    public SandboxSscTransferPreparation CommitTransfer(Guid leaseId, string accountId, WorldId receivingWorldId, DateTimeOffset now) =>
+        CommitTransferCore(leaseId, accountId, receivingWorldId, now, null);
+
+    public SandboxSscTransferPreparation CommitTransfer(Guid leaseId, string accountId, WorldId receivingWorldId, DateTimeOffset now, Guid admissionTicketId) =>
+        CommitTransferCore(leaseId, accountId, receivingWorldId, now, admissionTicketId);
+
+    private SandboxSscTransferPreparation CommitTransferCore(
         Guid leaseId,
         string accountId,
         WorldId receivingWorldId,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Guid? admissionTicketId)
     {
         return WithLockedState(now, state =>
         {
@@ -308,6 +315,10 @@ public sealed class SandboxSscStore : ISandboxSscStore
             }
 
             WorldId originScope = Scope(new WorldId(lease.OriginWorldId), lease.OriginMode);
+            if (lease.CommittedTicketId.HasValue)
+                return lease.CommittedTicketId == admissionTicketId && lease.ToContract().TargetWorldId == receivingWorldId
+                    ? new SandboxSscTransferPreparation(true, lease.ToContract())
+                    : Reject("sandbox.ssc.lease_missing", GetText("SSC transfer lease was not found or expired."));
             WorldId targetScope = Scope(receivingWorldId, lease.TargetMode);
             var origin = lease.OriginMode == SandboxSscMode.Disabled ? null : FindState(state, accountId, originScope)?.ToSnapshot();
             long? targetRevision = lease.TargetMode == SandboxSscMode.Disabled ? null : FindState(state, accountId, targetScope)?.Revision;
@@ -316,7 +327,12 @@ public sealed class SandboxSscStore : ISandboxSscStore
             if (!plan.Result.Accepted) return plan.Result;
             if (plan.WriteTarget) WriteEntry(state, accountId, targetScope, lease.SourcePayload!, now);
             if (plan.WriteOrigin) WriteEntry(state, accountId, originScope, lease.SourcePayload!, now);
-            state.Leases.Remove(lease);
+            if (admissionTicketId.HasValue)
+            {
+                lease.CommittedTicketId = admissionTicketId;
+                lease.SourcePayload = null;
+            }
+            else state.Leases.Remove(lease);
             return new SandboxSscTransferPreparation(true, lease.ToContract());
         });
     }
@@ -473,6 +489,7 @@ public sealed class SandboxSscStore : ISandboxSscStore
         public DateTimeOffset ExpiresAt { get; init; }
         public long OriginRevision { get; set; }
         public long TargetRevision { get; set; }
+        public Guid? CommittedTicketId { get; set; }
         public string? SourcePayload { get; set; }
 
         public SandboxSscTransferLease ToContract() => new(

@@ -1,19 +1,65 @@
 using static Vega.Contracts.Localization.VegaText;
-using Vega.PluginSdk;
 
 namespace Vega.Core.Modules;
 
-internal sealed partial class HotModuleRegistrationScope
+internal sealed class PluginActivationWork(object sync, PluginExecutionGuard executionGuard) : IDisposable
 {
+    private readonly List<Task> tasks = [];
+    private readonly CancellationTokenSource lifetime = new();
+    private Task? retirementCancellation;
+    internal CancellationToken Token => lifetime.Token;
+    internal Task[] SnapshotLocked() => tasks.ToArray();
+    internal Task[] TakeLocked()
+    {
+        var running = tasks.ToArray();
+        tasks.Clear();
+        return running;
+    }
+
+    public void Dispose() => lifetime.Dispose();
+
+    // The caller already admitted this work under sync. Rechecking after allocating its
+    // cancellation source could orphan that source during concurrent retirement.
+    internal void TrackStartedTaskLocked(Task task)
+    {
+        PruneTrackedTasks();
+        if (!task.IsCompletedSuccessfully) tasks.Add(task);
+    }
+
+    private void PruneTrackedTasks()
+    {
+        // Unload reports the first worker failure. Observe later faults without keeping their
+        // exceptions and plugin closures for the rest of a long-lived activation.
+        bool retainedFault = false;
+        int remaining = 0;
+        for (int i = 0; i < tasks.Count; i++)
+        {
+            Task tracked = tasks[i];
+            if (tracked.IsCompletedSuccessfully || tracked.IsCanceled) continue;
+            if (tracked.IsFaulted)
+            {
+                _ = tracked.Exception;
+                if (retainedFault) continue;
+                retainedFault = true;
+            }
+            tasks[remaining++] = tracked;
+        }
+        tasks.RemoveRange(remaining, tasks.Count - remaining);
+    }
+
+    internal int TrackedTaskCount
+    {
+        get { lock (sync) { PruneTrackedTasks(); return tasks.Count; } }
+    }
+
     // CancelAsync marks its own token synchronously, but propagation to a linked token
     // is an asynchronous callback. Track the actual service tokens and cancel each
     // directly at retirement, before awaiting general activation cancellation.
     private readonly Dictionary<CancellationTokenSource, Task?> pendingActionTokens = [];
 
-    private Task BeginRetirementCancellationLocked()
+    internal Task BeginRetirementLocked()
     {
         if (retirementCancellation is not null) return retirementCancellation;
-        Volatile.Write(ref worldServices, Vega.PluginSdk.VegaPluginRuntimeServices.Empty);
         var cancellations = new List<Task>(pendingActionTokens.Count + 1);
         foreach (CancellationTokenSource source in pendingActionTokens.Keys.ToArray())
         {
@@ -34,12 +80,11 @@ internal sealed partial class HotModuleRegistrationScope
 
     private int scopedOperations;
     private const int MaximumScopedOperations = 64;
-    private sealed class PluginScopeBusyException() : InvalidOperationException(GetText("Plugin service/database work queue is full."));
 
     private int worldOperations;
     private TaskCompletionSource? worldDrained;
 
-    ValueTask<T> IPluginWorldContext.RunWorldOperation<TState, T>(TState state,
+    internal ValueTask<T> RunWorldOperation<TState, T>(TState state,
         Func<TState, CancellationToken, ValueTask<T>> operation, CancellationToken caller)
     {
         // Independent caller cancellation requires a linked lease. The usual game-thread read
@@ -85,30 +130,47 @@ internal sealed partial class HotModuleRegistrationScope
 
     // Service/data/REST/cluster work starts on a worker. Snapshot reads may initiate native
     // dispatch synchronously but discard results after retirement. Both use one bounded drain.
-    private ValueTask<T> RunScopedAsync<T>(Func<CancellationToken, ValueTask<T>> operation, CancellationToken token) =>
+    internal ValueTask<T> RunScopedAsync<T>(Func<CancellationToken, ValueTask<T>> operation, CancellationToken token) =>
         RunTrackedOperationAsync(operation, token, offload: true, discardAfterRetirement: false);
 
-    private ValueTask<T> ReadServiceAsync<T>(Func<CancellationToken, ValueTask<T>> operation, CancellationToken token) =>
+    internal ValueTask<T> ReadServiceAsync<T>(Func<CancellationToken, ValueTask<T>> operation, CancellationToken token) =>
         RunTrackedOperationAsync(operation, token, offload: false, discardAfterRetirement: true);
 
-    private ValueTask<T> RunTrackedOperationAsync<T>(Func<CancellationToken, ValueTask<T>> operation,
+    internal ValueTask<T> RunTrackedOperationAsync<T>(Func<CancellationToken, ValueTask<T>> operation,
         CancellationToken callerToken, bool offload, bool discardAfterRetirement)
     {
         CancellationTokenSource source;
         TaskCompletionSource settled;
         lock (sync)
         {
-            if (disposed || !executionGuard.AcceptsCallbacks || lifetime.IsCancellationRequested || callerToken.IsCancellationRequested)
+            if (!executionGuard.AcceptsCallbacks || lifetime.IsCancellationRequested || callerToken.IsCancellationRequested)
                 return ValueTask.FromCanceled<T>(new CancellationToken(true));
             if (scopedOperations >= MaximumScopedOperations) throw new PluginScopeBusyException();
             scopedOperations++;
             source = callerToken.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(callerToken) : new CancellationTokenSource();
-            pendingActionTokens.Add(source, null);
             settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            // Track settlement rather than the caller-visible result; handled operation failures do not fail unload.
-            TrackStartedTaskLocked(settled.Task);
+            TrackActionLocked(source, settled.Task);
         }
         return RunTrackedCoreAsync(operation, source, settled, offload, discardAfterRetirement);
+    }
+
+    internal void TrackActionLocked(CancellationTokenSource source, Task settlement)
+    {
+        pendingActionTokens.Add(source, null);
+        TrackStartedTaskLocked(settlement);
+    }
+
+    internal async ValueTask ReleaseActionAsync(CancellationTokenSource source, bool scoped = false)
+    {
+        Task? cancellation;
+        lock (sync)
+        {
+            if (scoped) scopedOperations--;
+            pendingActionTokens.Remove(source, out cancellation);
+        }
+        if (cancellation is null) return;
+        try { await cancellation.ConfigureAwait(false); }
+        catch (Exception) { /* Retirement observes the cancellation failure. */ }
     }
 
     private async ValueTask<T> RunTrackedCoreAsync<T>(Func<CancellationToken, ValueTask<T>> operation,
@@ -130,19 +192,11 @@ internal sealed partial class HotModuleRegistrationScope
         }
         finally
         {
-            Task? cancellation;
-            lock (sync)
-            {
-                pendingActionTokens.Remove(source, out cancellation);
-                scopedOperations--;
-            }
-            if (cancellation is not null)
-            {
-                try { await cancellation.ConfigureAwait(false); }
-                catch (Exception) { /* Retirement observes cancellation failure. */ }
-            }
+            await ReleaseActionAsync(source, scoped: true).ConfigureAwait(false);
             source.Dispose();
             settled.TrySetResult();
         }
     }
 }
+
+internal sealed class PluginScopeBusyException() : InvalidOperationException(GetText("Plugin service/database work queue is full."));

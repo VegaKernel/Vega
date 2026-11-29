@@ -34,6 +34,20 @@ Console.WriteLine("Decision score = 1 + if/loops/catch/case/conditional/switch a
 Console.WriteLine("## By project\n\n| Project | Bodies | Max decision score | Score >= 15 | Score >= 30 | Span >= 100 |\n|---|---:|---:|---:|---:|---:|");
 foreach (var group in methods.GroupBy(m => m.Project).OrderByDescending(g => g.Count(m => m.Score >= 15)).ThenBy(g => g.Key))
     Console.WriteLine($"| {group.Key} | {group.Count()} | {group.Max(m => m.Score)} | {group.Count(m => m.Score >= 15)} | {group.Count(m => m.Score >= 30)} | {group.Count(m => m.Lines >= 100)} |");
+string[] owners = ["HotModuleRegistrationScope", "PluginActivationResources", "PluginActivationWork", "SceneRuntime",
+    "SceneSpatialIndex", "SandboxSscSessionCoordinator", "SscDisconnectCheckpoints", "SscJoinSnapshots", "ServerPluginHotReloadHost",
+    "LoadedServerPlugin", "PluginDirectoryStatus", "TerrariaNpcActorService", "NpcActorMotion",
+    "TerrariaPlayerBoundary", "TerrariaPlayerSoundEffects"];
+Console.WriteLine("\n## RC1 ownership audit (all partial declarations and nested callbacks)\n");
+Console.WriteLine("| Type | Callable bodies | Total decision score | Maximum | Bodies scoring >= 15 | Highest-scoring body |");
+Console.WriteLine("|---|---:|---:|---:|---:|---|");
+foreach (var owner in owners)
+{
+    var bodies = methods.Where(m => m.Name.StartsWith(owner + ".", StringComparison.Ordinal)).ToArray();
+    if (bodies.Length == 0) continue;
+    var peak = bodies.MaxBy(m => m.Score)!;
+    Console.WriteLine($"| {owner} | {bodies.Length} | {bodies.Sum(m => m.Score)} | {peak.Score} | {bodies.Count(m => m.Score >= 15)} | `{peak.Name}` |");
+}
 Console.WriteLine("\n## Direct project dependencies (source ProjectReference graph)\n\n| Project | References | Direct dependents |\n|---|---:|---:|");
 var projects = Directory.EnumerateFiles(source, "*.csproj", SearchOption.AllDirectories)
     .ToDictionary(path => Path.GetFileNameWithoutExtension(path), path => XDocument.Load(path).Descendants("ProjectReference")

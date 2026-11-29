@@ -24,16 +24,15 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         ? Volatile.Read(ref worldServices) : VegaPluginRuntimeServices.Empty;
 
     private readonly object sync = new();
-    private readonly List<IDisposable> registrations = [];
-    private readonly List<Task> tasks = [];
-    private readonly CancellationTokenSource lifetime = new();
+    private readonly PluginActivationResources resources;
+    private readonly PluginActivationWork work;
+    private readonly CancellationToken stopping;
     private readonly IOperationsLogger logger;
     private readonly string logSource;
     private readonly Vega.Contracts.Localization.ILocalizationService? localizationService;
     private readonly PluginExecutionGuard executionGuard;
-    private Exception? earlyCancellationFailure;
-    private Task? retirementCancellation;
     private volatile bool disposed;
+    private TaskCompletionSource? disposal;
 
     public HotModuleRegistrationScope(ServerPluginHostServices host, PluginActivation activation, PluginServiceRegistry? serviceRegistry = null)
     {
@@ -46,6 +45,10 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         localizationService = host.Localization;
         ActivationId = activation.Id ?? Guid.NewGuid();
         executionGuard = new PluginExecutionGuard(logger, pluginName, activation.FaultThreshold, activation.FaultWindow, activation.OnQuarantine);
+
+        work = new(sync, executionGuard);
+        stopping = work.Token;
+        resources = new(sync, executionGuard);
 
         var players = host.Players;
         var world = host.World;
@@ -74,12 +77,12 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         Localization = new PluginLocalization(this, host.Localization, players.Directory, world.Id);
         InitializePluginCluster(pluginName, extensions.Cluster, extensions.ClusterSender);
         Tasks = new PluginTasks(this, players.GameThread, host.TaskBudget);
-        Resources = new PluginResources(this);
+
         Configuration = new PluginConfiguration(this, pluginName, activation.ConfigurationDirectory);
         Storage = new PluginStorage(this, activation.DataDirectory);
         Log = new PluginLog(logger, logSource);
         Sandboxes = new PluginSandboxFacade(this, host.SandboxControl);
-        Debug = host.DebugRegistry?.CreateContext(pluginName, lifetime.Token) ?? VegaDebug.Disabled;
+        Debug = host.DebugRegistry?.CreateContext(pluginName, stopping) ?? VegaDebug.Disabled;
         if (host.DebugRegistry is { Options.Enabled: true } debug)
         {
             Track(debug.RegisterOwned($"plugin:{pluginName}", this));
@@ -97,7 +100,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
     public IPluginStatistics Statistics { get; }
     public IPluginWarps Warps { get; }
     public IPluginTasks Tasks { get; }
-    public IPluginResources Resources { get; }
+    public IPluginResources Resources => resources;
     public IPluginConfiguration Configuration { get; }
     public IPluginStorage Storage { get; }
     public IPluginLog Log { get; }
@@ -117,7 +120,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         public Vega.Contracts.Messaging.MessageDescriptor Message(Vega.Contracts.Messaging.MessageDescriptor descriptor) => descriptor.WithSource(owner.logSource);
 
         public string? Format(PlayerSnapshot recipient, Vega.Contracts.Messaging.MessageDescriptor descriptor) =>
-            !owner.lifetime.IsCancellationRequested && localization is Vega.Contracts.Localization.IPlayerCultureService cultures &&
+            !owner.stopping.IsCancellationRequested && localization is Vega.Contracts.Localization.IPlayerCultureService cultures &&
             recipient.SessionId.HasValue && recipient.WorldId == world && players is not null && players.TryGet(recipient.Id, out var current) &&
             current?.SessionId == recipient.SessionId && current.WorldId == world
                 ? localization.Format(Message(descriptor), cultures.Resolve($"player:{recipient.Id.Slot}")) : null;
@@ -140,7 +143,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
                 if (localizationService is not null)
                     EmbeddedMessageCatalogs.Load(module.GetType().Assembly, (culture, messages) =>
                         RegisterOwned(() => localizationService.RegisterResourceCatalog(logSource, culture, messages)));
-                await module.StartAsync(this, lifetime.Token).ConfigureAwait(false);
+                await module.StartAsync(this, stopping).ConfigureAwait(false);
             });
             // The caller observes startup failures. Retirement waits until vendor code actually exits.
             return startup.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
@@ -157,105 +160,83 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         Task cancellation;
         lock (sync) cancellation = BeginRetirementCancellationLocked();
         try { await cancellation.WaitAsync(token).ConfigureAwait(false); }
-        catch (Exception ex) when (!token.IsCancellationRequested) { earlyCancellationFailure = ex; }
+        catch (Exception) when (!token.IsCancellationRequested) { /* ReleaseAsync observes cancellation failures. */ }
         await executionGuard.WaitForIdleAsync(token).ConfigureAwait(false);
         Task[] running;
-        lock (sync) running = tasks.ToArray();
+        lock (sync) running = work.SnapshotLocked();
         try { await Task.WhenAll(running).WaitAsync(token).ConfigureAwait(false); }
         catch (Exception) when (!token.IsCancellationRequested) { /* Dispose observes tracked failures. */ }
     }
 
     public IDisposable RegisterCommand(ICommandHandler handler) => ((PluginCommands)Commands).RegisterCommand(handler);
 
-    // Publish and claim the registration under the same lock used to collect registrations at unload.
-    private IDisposable RegisterOwned(Func<IDisposable> register)
+    private IDisposable RegisterOwned(Func<IDisposable> register) => resources.Register(register);
+    private void Subscribe(Action attach, Action detach) => resources.Subscribe(attach, detach);
+    public T Track<T>(T registration) where T : IDisposable => resources.Track(registration);
+    public IDisposable RegisterCleanup(Action cleanup) => resources.RegisterCleanup(cleanup);
+
+    ValueTask<T> IPluginWorldContext.RunWorldOperation<TState, T>(TState state,
+        Func<TState, CancellationToken, ValueTask<T>> operation, CancellationToken caller) =>
+        work.RunWorldOperation(state, operation, caller);
+
+    private Task BeginRetirementCancellationLocked()
     {
-        lock (sync)
-        {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException(GetText("Plugin activation is retiring."));
-            var registration = register();
-            registrations.Add(registration);
-            return registration;
-        }
+        Volatile.Write(ref worldServices, VegaPluginRuntimeServices.Empty);
+        return work.BeginRetirementLocked();
     }
 
-    private void Subscribe(Action attach, Action detach) => RegisterOwned(() =>
+    public ValueTask DisposeAsync()
     {
-        attach();
-        return new CleanupRegistration(detach);
-    });
-
-    public T Track<T>(T registration) where T : IDisposable
-    {
-        ArgumentNullException.ThrowIfNull(registration);
-        lock (sync)
-        {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException(GetText("Plugin activation is retiring."));
-            registrations.Add(registration);
-            return registration;
-        }
-    }
-
-    public IDisposable RegisterCleanup(Action cleanup)
-    {
-        ArgumentNullException.ThrowIfNull(cleanup);
-        return Track(new CleanupRegistration(cleanup));
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        executionGuard.StopAcceptingCallbacks();
-        IDisposable[] owned;
+        TaskCompletionSource completion;
+        List<IDisposable> owned;
         Task[] running;
         Task cancellation;
         lock (sync)
         {
-            if (disposed)
-            {
-                return;
-            }
-
+            if (disposal is not null) return new(disposal.Task);
+            disposal = completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            executionGuard.StopAcceptingCallbacks();
             disposed = true;
             cancellation = BeginRetirementCancellationLocked();
-            owned = registrations.ToArray();
-            running = tasks.ToArray();
-            registrations.Clear();
-            tasks.Clear();
+            owned = resources.TakeLocked();
+            running = work.TakeLocked();
         }
 
-        List<Exception>? failures = earlyCancellationFailure is { } prior ? [prior] : null;
+        _ = FinishDisposalAsync(completion, cancellation, running, owned);
+        return new(completion.Task);
+    }
+
+    private async Task FinishDisposalAsync(TaskCompletionSource completion, Task cancellation, Task[] running, List<IDisposable> owned)
+    {
+        try
+        {
+            await ReleaseAsync(cancellation, running, owned).ConfigureAwait(false);
+            completion.SetResult();
+        }
+        catch (Exception ex) { completion.SetException(ex); }
+    }
+
+    private async Task ReleaseAsync(Task cancellation, Task[] running, List<IDisposable> owned)
+    {
+        List<Exception>? failures = null;
         try { await cancellation.ConfigureAwait(false); }
-        catch (Exception ex) { if (earlyCancellationFailure is null) (failures ??= []).Add(ex); }
+        catch (Exception ex) { failures = [ex]; }
+        await executionGuard.WaitForIdleAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             await Task.WhenAll(running).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
             // Cancellation while stopping a plugin must not skip its owned scene/command cleanup.
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             (failures ??= []).Add(ex);
         }
 
-        for (var index = owned.Length - 1; index >= 0; index--)
-        {
-            try
-            {
-                if (owned[index] is AsyncResourceRegistration asyncResource)
-                    await asyncResource.DisposeAsync().ConfigureAwait(false);
-                else owned[index].Dispose();
-            }
-            catch (Exception ex)
-            {
-                (failures ??= []).Add(ex);
-            }
-        }
-
-        lifetime.Dispose();
+        failures = await PluginActivationResources.ReleaseAsync(owned, failures).ConfigureAwait(false);
+        work.Dispose();
         if (failures is not null)
         {
             throw new AggregateException(GetText("One or more plugin-owned operations failed to detach."), failures);
@@ -268,62 +249,11 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             if (!executionGuard.AcceptsCallbacks) throw new InvalidOperationException(GetText("Plugin activation is retiring."));
-            TrackStartedTaskLocked(start());
+            work.TrackStartedTaskLocked(start());
         }
     }
 
-    // The caller already admitted this work under sync. Rechecking after allocating its
-    // cancellation source could orphan that source during concurrent retirement.
-    private void TrackStartedTaskLocked(Task task)
-    {
-        PruneTrackedTasks();
-        if (!task.IsCompletedSuccessfully) tasks.Add(task);
-    }
-
-    private void PruneTrackedTasks()
-    {
-        // Unload reports the first worker failure. Observe later faults without keeping their
-        // exceptions and plugin closures for the rest of a long-lived activation.
-        bool retainedFault = false;
-        int remaining = 0;
-        for (int i = 0; i < tasks.Count; i++)
-        {
-            Task tracked = tasks[i];
-            if (tracked.IsCompletedSuccessfully || tracked.IsCanceled) continue;
-            if (tracked.IsFaulted)
-            {
-                _ = tracked.Exception;
-                if (retainedFault) continue;
-                retainedFault = true;
-            }
-            tasks[remaining++] = tracked;
-        }
-        tasks.RemoveRange(remaining, tasks.Count - remaining);
-    }
-
-    internal int TrackedTaskCount
-    {
-        get { lock (sync) { PruneTrackedTasks(); return tasks.Count; } }
-    }
-
-    private sealed class PluginResources(HotModuleRegistrationScope owner) : IPluginResources
-    {
-        public T Own<T>(T resource) where T : class, IDisposable => owner.Track(resource);
-        public T OwnAsync<T>(T resource) where T : class, IAsyncDisposable
-        {
-            ArgumentNullException.ThrowIfNull(resource);
-            owner.Track(new AsyncResourceRegistration(resource));
-            return resource;
-        }
-        public void OnCleanup(Action cleanup) => owner.RegisterCleanup(cleanup);
-    }
-
-    private sealed class AsyncResourceRegistration(IAsyncDisposable resource) : IDisposable, IAsyncDisposable
-    {
-        private IAsyncDisposable? owned = resource;
-        public ValueTask DisposeAsync() => Interlocked.Exchange(ref owned, null)?.DisposeAsync() ?? ValueTask.CompletedTask;
-        public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
-    }
+    internal int TrackedTaskCount => work.TrackedTaskCount;
 
     private sealed class PluginStorage : IPluginStorage
     {
@@ -405,33 +335,33 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         public ValueTask<SandboxOperationResult> CreateAsync(
             SandboxCreateRequest request,
             CancellationToken cancellationToken = default) =>
-            CanControl ? owner.ReadServiceAsync(token => control!.CreateAsync(request, token), cancellationToken) : Unavailable();
+            CanControl ? owner.work.ReadServiceAsync(token => control!.CreateAsync(request, token), cancellationToken) : Unavailable();
 
         public ValueTask<SandboxOperationResult> StartAsync(
             WorldId worldId,
             CancellationToken cancellationToken = default) =>
-            CanControl ? owner.ReadServiceAsync(token => control!.StartAsync(worldId, token), cancellationToken) : Unavailable();
+            CanControl ? owner.work.ReadServiceAsync(token => control!.StartAsync(worldId, token), cancellationToken) : Unavailable();
 
         public ValueTask<SandboxOperationResult> StopAsync(
             WorldId worldId,
             CancellationToken cancellationToken = default) =>
-            CanControl ? owner.ReadServiceAsync(token => control!.StopAsync(worldId, token), cancellationToken) : Unavailable();
+            CanControl ? owner.work.ReadServiceAsync(token => control!.StopAsync(worldId, token), cancellationToken) : Unavailable();
 
         public ValueTask<SandboxOperationResult> RestartAsync(
             WorldId worldId,
             CancellationToken cancellationToken = default) =>
-            CanControl ? owner.ReadServiceAsync(token => control!.RestartAsync(worldId, token), cancellationToken) : Unavailable();
+            CanControl ? owner.work.ReadServiceAsync(token => control!.RestartAsync(worldId, token), cancellationToken) : Unavailable();
 
         public ValueTask<SandboxOperationResult> ResetAsync(
             WorldId worldId,
             string? replacementSource = null,
             CancellationToken cancellationToken = default) =>
-            CanControl ? owner.ReadServiceAsync(token => control!.ResetAsync(worldId, replacementSource, token), cancellationToken) : Unavailable();
+            CanControl ? owner.work.ReadServiceAsync(token => control!.ResetAsync(worldId, replacementSource, token), cancellationToken) : Unavailable();
 
         public ValueTask<SandboxOperationResult> DestroyAsync(
             WorldId worldId,
             CancellationToken cancellationToken = default) =>
-            CanControl ? owner.ReadServiceAsync(token => control!.DestroyAsync(worldId, token), cancellationToken) : Unavailable();
+            CanControl ? owner.work.ReadServiceAsync(token => control!.DestroyAsync(worldId, token), cancellationToken) : Unavailable();
 
         private static ValueTask<SandboxOperationResult> Unavailable() => ValueTask.FromResult(
             new SandboxOperationResult(
@@ -447,12 +377,5 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
             ArgumentNullException.ThrowIfNull(message);
             logger.Log(level, source, message, exception);
         }
-    }
-
-    private sealed class CleanupRegistration(Action cleanup) : IDisposable
-    {
-        private Action? cleanup = cleanup;
-
-        public void Dispose() => Interlocked.Exchange(ref cleanup, null)?.Invoke();
     }
 }

@@ -190,6 +190,14 @@ public interface IPluginResources
 /// <summary>Schedules host-tracked game-thread and background work for this plugin.</summary>
 public interface IPluginTasks
 {
+    /// <summary>Runs I/O once and reports whether its result was applied on the game thread.</summary>
+    Task<PluginTaskOutcome> RunIoAsync<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply)
+        => Task.FromResult(PluginTaskOutcome.NotAdmitted);
+
+    /// <summary>Runs bounded CPU work once and reports whether its result was applied on the game thread.</summary>
+    Task<PluginTaskOutcome> RunCpuAsync<T>(string name, Func<CancellationToken, T> compute, Action<T> apply)
+        => Task.FromResult(PluginTaskOutcome.NotAdmitted);
+
     /// <summary>Queues one action on the authoritative game thread.</summary>
     bool Post(string name, Action action);
 
@@ -215,6 +223,21 @@ public interface IPluginTasks
     /// <summary>Admits bounded CPU work on a detached input; publishes the result on the game thread.
     /// Returns false under load or retirement. Do not capture mutable Terraria state. Respect cancellation.</summary>
     bool TryRunCpu<T>(string name, Func<CancellationToken, T> compute, Action<T> apply) => false;
+}
+
+/// <summary>Terminal outcome of host-tracked work. Only NotAdmitted guarantees the worker never started.</summary>
+public enum PluginTaskOutcome
+{
+    /// <summary>The game-thread callback returned successfully.</summary>
+    Applied,
+    /// <summary>The host declined to start the worker.</summary>
+    NotAdmitted,
+    /// <summary>The worker completed but the game thread could not accept its result.</summary>
+    DeliveryUnavailable,
+    /// <summary>The activation retired before the result was applied.</summary>
+    Retired,
+    /// <summary>The worker or its game-thread callback threw an exception.</summary>
+    Failed
 }
 
 /// <summary>Reads and writes JSON files in this plugin's data directory.</summary>

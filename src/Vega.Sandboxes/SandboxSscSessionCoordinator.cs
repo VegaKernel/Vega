@@ -44,8 +44,8 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     private readonly CancellationTokenSource stopping = new();
     private readonly SemaphoreSlim reconciliation = new(0, 1);
     private readonly Dictionary<PlayerSessionId, SessionState> sessions = [];
-    private readonly Dictionary<PlayerSessionId, string> joinPayloads = [];
-    private readonly Dictionary<string, Task> finalWrites = new(StringComparer.Ordinal);
+    private readonly SscJoinSnapshots? joinSnapshots;
+    private readonly SscDisconnectCheckpoints finalWrites;
     private readonly Task worker;
     private bool disposed;
 
@@ -73,9 +73,11 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.timeProvider = timeProvider ?? TimeProvider.System;
         this.primaryCharacterStore = worldId == WorldId.Primary ? primaryCharacterStore : null;
+        finalWrites = new(RequestReconciliation);
         lifecycle.Closed += OnClosed;
         if (lifecycle is IPlayerSessionClosing closing) closing.Closing += OnClosing;
-        if (this.primaryCharacterStore is not null && lifecycle is IPlayerSessionEnteredWorld entering) entering.EnteredWorld += OnEnteredWorld;
+        if (this.primaryCharacterStore is not null && lifecycle is IPlayerSessionEnteredWorld entering)
+            joinSnapshots = new(lifecycle, entering, characters, worldId, logger);
         accounts.BindingClosing += OnBindingClosing;
         accounts.BindingEstablished += OnBindingEstablished;
         worker = RunAsync(stopping.Token);
@@ -93,10 +95,9 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             disposed = true;
             lifecycle.Closed -= OnClosed;
             if (lifecycle is IPlayerSessionClosing closing) closing.Closing -= OnClosing;
-            if (lifecycle is IPlayerSessionEnteredWorld entering) entering.EnteredWorld -= OnEnteredWorld;
+            joinSnapshots?.Dispose();
             accounts.BindingClosing -= OnBindingClosing;
             accounts.BindingEstablished -= OnBindingEstablished;
-            joinPayloads.Clear();
         }
 
         stopping.Cancel();
@@ -109,9 +110,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         }
         finally
         {
-            Task[] pending;
-            lock (sync) pending = finalWrites.Values.ToArray();
-            Task.WhenAll(pending).GetAwaiter().GetResult();
+            finalWrites.DrainAsync().GetAwaiter().GetResult();
             stopping.Dispose();
             reconciliation.Dispose();
         }
@@ -174,7 +173,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                     {
                         // Do not stall restoration of other accounts behind this
                         // account's final checkpoint. The next wake retries it.
-                        if (finalWrites.TryGetValue(accountId, out var pendingWrite) && !pendingWrite.IsCompleted)
+                        if (!finalWrites.Pending(accountId).IsCompleted)
                             continue;
                         session = new SessionState(
                             sessionId,
@@ -234,9 +233,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     {
         // A previous login's final write must finish before this account reads
         // its state. An unrelated account's pending write is not a dependency.
-        Task? previousWrite;
-        lock (sync) finalWrites.TryGetValue(session.AccountId, out previousWrite);
-        if (previousWrite is not null) await previousWrite.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await finalWrites.Pending(session.AccountId).WaitAsync(cancellationToken).ConfigureAwait(false);
         if (!IsCurrent(session)) return;
         if (session.Binding.HasValue)
         {
@@ -395,8 +392,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     {
         var session = ManagementSession(target);
         if (session?.Binding is not { } binding) return SscManagementResult.Failure("ssc.primary_session_not_ready");
-        string? joinPayload;
-        lock (sync) joinPayloads.TryGetValue(session.SessionId, out joinPayload);
+        string? joinPayload = joinSnapshots?.Get(session.SessionId);
         if (joinPayload is null) return SscManagementResult.Failure("ssc.join_snapshot_unavailable");
         if (!authorized()) return SscManagementResult.Failure("ssc.command_identity_changed");
         if (!session.OperationGate.Wait(0)) return SscManagementResult.Failure("ssc.operation_busy");
@@ -566,29 +562,6 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         return saved.IsSuccess && saved.State is not null ? SscManagementResult.Success : SscManagementResult.Failure(saved.ErrorCode ?? "ssc.save_failed");
     }
 
-    private void OnEnteredWorld(PlayerSnapshot player)
-    {
-        if (primaryCharacterStore is null || player.WorldId != worldId || player.SessionId is not { } sessionId ||
-            player.Connection is not { LoginPhase: ConnectionLoginPhase.FullyConnected } connection || !string.IsNullOrWhiteSpace(connection.TrustedTransferAccountId)) return;
-        // Client join-state is never used for initial provisioning: retain it only
-        // for an authorized /uploadssc on this connection.
-        lock (sync) if (disposed || joinPayloads.ContainsKey(sessionId)) return;
-        try
-        {
-            using var captureCancellation = new CancellationTokenSource();
-            var capture = characters.CaptureJoinAsync(player, captureCancellation.Token);
-            if (capture.IsCompletedSuccessfully && capture.Result is { Succeeded: true, Payload: { Length: <= 131072 } payload })
-            {
-                lock (sync) if (!disposed) joinPayloads.TryAdd(sessionId, payload);
-            }
-            else captureCancellation.Cancel();
-        }
-        catch (Exception ex)
-        {
-            logger.Log(OperationsLogLevel.Warning, "sandboxes", ServerText("SSC native join snapshot unavailable."), ex, correlationId: sessionId.ToString());
-        }
-    }
-
     private bool IsCurrent(SessionState session) => !session.Closing &&
         players.TryGet(session.PlayerId, out PlayerSnapshot? player) && player?.SessionId == session.SessionId && player.WorldId == worldId &&
         (session.AccountBinding is not { } binding || accounts.TryGetBinding(player, out var current) && current == binding);
@@ -611,38 +584,29 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     private void CaptureBeforeClosing(PlayerSessionId sessionId, PlayerAccountBinding? binding)
     {
         SessionState? session;
+        TaskCompletionSource<Action?>? checkpoint = null;
         lock (sync)
         {
             if (disposed || !sessions.TryGetValue(sessionId, out session) || session.Closing ||
                 binding.HasValue && session.AccountBinding != binding) return;
             session.Closing = true;
+            // Reserve the account before releasing the session lock. A reconnect during
+            // synchronous native capture must wait for this exact disconnect checkpoint.
+            if (session.Initialized && !session.Failed && !session.Importing && CharacterMode(session) != SandboxSscMode.Disabled)
+                checkpoint = finalWrites.Reserve(session.AccountId);
         }
-        session.RestoreCancellation.Cancel();
-        if (!session.Initialized || session.Failed || session.Importing || CharacterMode(session) == SandboxSscMode.Disabled) return;
-        // Only the synchronous pre-reset capture may read the retiring character. Never
-        // queue a slot-based capture after it could have been assigned to another player.
-        using var captureCancellation = new CancellationTokenSource();
-        var capture = CaptureAsync(session, captureCancellation.Token);
-        if (capture.IsCompletedSuccessfully && capture.Result is { Succeeded: true, Payload: { } payload })
+        Action? persist = null;
+        try
         {
-            lock (sync)
-            {
-                if (disposed) return;
-                foreach (string account in finalWrites.Where(static entry => entry.Value.IsCompleted).Select(static entry => entry.Key).ToArray())
-                    finalWrites.Remove(account);
-                finalWrites.TryGetValue(session.AccountId, out var previous);
-                finalWrites[session.AccountId] = Task.Run(async () =>
-                {
-                    try
-                    {
-                        if (previous is not null) await previous.ConfigureAwait(false);
-                        PersistClosed(session, payload);
-                    }
-                    finally { RequestReconciliation(); }
-                });
-            }
+            session.RestoreCancellation.Cancel();
+            if (checkpoint is null) return;
+            using var captureCancellation = new CancellationTokenSource();
+            var capture = CaptureAsync(session, captureCancellation.Token);
+            if (capture.IsCompletedSuccessfully && capture.Result is { Succeeded: true, Payload: { } payload })
+                persist = () => PersistClosed(session, payload);
+            else captureCancellation.Cancel();
         }
-        else captureCancellation.Cancel();
+        finally { checkpoint?.SetResult(persist); }
     }
 
     private void OnClosed(PlayerSessionClosed closed)
@@ -650,7 +614,6 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         SessionState? session;
         lock (sync)
         {
-            joinPayloads.Remove(closed.SessionId);
             if (!sessions.Remove(closed.SessionId, out session) || session is null)
             {
                 return;

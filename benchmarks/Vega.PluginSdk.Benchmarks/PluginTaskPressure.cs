@@ -29,12 +29,43 @@ internal static class PluginTaskPressure
         Console.WriteLine(JsonSerializer.Serialize(new { requests, admitted, applied, admissionMs, pendingBytes }));
     }
 
-    private sealed class InlineDispatcher : IGameThreadDispatcher
+    internal static async Task MeasureDeliveryAsync()
     {
+        const int batches = 32, workers = 8;
+        var host = new ServerPluginHostServices(new RecordingRegistry(), new NullLogger())
+            { Players = new(GameThread: new InlineDispatcher(rejectFirstPost: true)) };
+        await using var scope = new HotModuleRegistrationScope(host, new("delivery", Path.GetTempPath()));
+        int admitted = 0, computed = 0, applied = 0;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        for (int batch = 0; batch < batches; batch++)
+        {
+            for (int worker = 0; worker < workers; worker++)
+            {
+                if (scope.Tasks.TryRunIo($"work-{batch}-{worker}", _ =>
+                {
+                    Interlocked.Increment(ref computed);
+                    return ValueTask.FromResult(1);
+                }, value => Interlocked.Add(ref applied, value))) admitted++;
+            }
+            while (scope.TrackedTaskCount > 0) await Task.Delay(1, timeout.Token);
+        }
+        if (admitted != batches * workers || computed != admitted || applied > admitted)
+            throw new InvalidOperationException("Admission or worker count mismatch.");
+        Console.WriteLine(JsonSerializer.Serialize(new { admitted, computed, applied }));
+    }
+
+    private sealed class InlineDispatcher(bool rejectFirstPost = false) : IGameThreadDispatcher
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> seen = new();
         public bool IsGameThreadKnown => true;
         public bool IsGameThread => true;
         public void AssertGameThread() { }
-        public bool TryPost(string name, Action action) { action(); return true; }
+        public bool TryPost(string name, Action action)
+        {
+            if (rejectFirstPost && seen.TryAdd(name, 0)) return false;
+            action();
+            return true;
+        }
         public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
     }
 }

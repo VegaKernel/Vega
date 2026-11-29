@@ -22,12 +22,12 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PluginDocument?> ReadAsync(string collection, string key, CancellationToken cancellationToken)
         {
             CheckCollection(collection);
-            return owner.RunScopedAsync(token => Store.ReadAsync(pluginName, collection, key, token), cancellationToken);
+            return owner.work.RunScopedAsync(token => Store.ReadAsync(pluginName, collection, key, token), cancellationToken);
         }
         public ValueTask<IReadOnlyList<PluginDocument>> ListAsync(string collection, string? afterKey, int limit, CancellationToken cancellationToken)
         {
             CheckCollection(collection);
-            return owner.RunScopedAsync(token => Store.ListAsync(pluginName, collection, afterKey, limit, token), cancellationToken);
+            return owner.work.RunScopedAsync(token => Store.ListAsync(pluginName, collection, afterKey, limit, token), cancellationToken);
         }
         public ValueTask<bool> CommitAsync(IReadOnlyList<PluginDocumentMutation> mutations, CancellationToken cancellationToken)
         {
@@ -39,7 +39,7 @@ internal sealed partial class HotModuleRegistrationScope
                 ArgumentNullException.ThrowIfNull(mutation);
                 CheckCollection(mutation.Collection);
             }
-            return owner.RunScopedAsync(token => Store.CommitAsync(pluginName, detached, token), cancellationToken);
+            return owner.work.RunScopedAsync(token => Store.CommitAsync(pluginName, detached, token), cancellationToken);
         }
 
         private static void CheckCollection(string collection)
@@ -68,7 +68,7 @@ internal sealed partial class HotModuleRegistrationScope
             {
                 try
                 {
-                    return await owner.RunScopedAsync(async token =>
+                    return await owner.work.RunScopedAsync(async token =>
                     {
                         // Invalid requests are not provider faults and never execute user code.
                         TRequest? request;
@@ -96,7 +96,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentNullException.ThrowIfNull(requestType);
             ArgumentNullException.ThrowIfNull(responseType);
-            return owner.RunScopedAsync(async token =>
+            return owner.work.RunScopedAsync(async token =>
             {
                 byte[] payload = JsonSerializer.SerializeToUtf8Bytes(request, requestType);
                 if (payload.Length > MaximumPayload) throw new ArgumentException(GetText("Plugin service request exceeds 64 KiB."), nameof(request));

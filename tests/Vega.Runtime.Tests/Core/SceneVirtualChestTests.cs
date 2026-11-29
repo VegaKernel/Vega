@@ -12,6 +12,37 @@ public sealed class SceneVirtualChestTests
     private static readonly WorldId Arena = new("virtual-chest-arena");
 
     [Test]
+    public void ChunkBoundaryChestAndTilesFollowTheSamePublishedLayerOrder()
+    {
+        var runtime = new SceneRuntime();
+        var observer = SceneSessionObserver.From(Open(runtime, 1));
+        using var scene = runtime.CreateScene(Arena, "layers", "test");
+        var floor = new SceneOverlayDefinition(default, "floor", new(63, 63, 2, 2), 0, SceneObserverScope.Global,
+            SceneTileArea.Fill(2, 2, new SceneTile(21, Flags: SceneTileFlags.Active)));
+        var chest = new SceneVirtualChestDefinition(VirtualChestId.New(), 0, 0, "border", 1, []);
+        var chestLayer = scene.AddOverlay(floor with { VirtualChests = [chest] });
+        for (int i = 0; i < 8; i++)
+            scene.AddOverlay(floor with { Name = $"remote-{i}", Bounds = new(256 + 64 * i, 256, 2, 2) });
+
+        var cover = floor with { Name = "cover", Order = 1 };
+        var coverLayer = scene.AddOverlay(cover);
+        AssertWinner(coverLayer, false);
+        scene.UpdateOverlay(coverLayer, cover with { Order = -1 });
+        AssertWinner(chestLayer, true);
+        scene.UpdateOverlay(coverLayer, cover);
+        AssertWinner(coverLayer, false);
+        scene.RemoveOverlay(coverLayer);
+        AssertWinner(chestLayer, true);
+
+        void AssertWinner(OverlayId expected, bool interactive)
+        {
+            Assert.That(runtime.TryResolveTile(Arena, observer.Player, 64, 64, out _, out var winner), Is.True);
+            Assert.That(winner, Is.EqualTo(expected));
+            Assert.That(runtime.TryResolveVirtualChest(Arena, observer, 64, 64, out _), Is.EqualTo(interactive));
+        }
+    }
+
+    [Test]
     public void VirtualChestUsesVisibleProviderExactSessionAndBoundedLatestIntent()
     {
         var sink = new RecordingSink();

@@ -20,9 +20,9 @@ internal sealed partial class HotModuleRegistrationScope
         public bool ItemDeliveryAvailable => directory is not null && items is not null;
         public bool TileRefreshAvailable => directory is not null && tileRefresh is not null;
         public IPluginCustomItems CustomItems => this;
-        bool IPluginCustomItems.IsAvailable => ItemDeliveryAvailable && owner.executionGuard.AcceptsCallbacks && !owner.lifetime.IsCancellationRequested;
+        bool IPluginCustomItems.IsAvailable => ItemDeliveryAvailable && owner.executionGuard.AcceptsCallbacks && !owner.stopping.IsCancellationRequested;
         bool IPluginCustomItems.SupportsWorldItemStats => ItemDeliveryAvailable && items is IPlayerCustomWorldItemDelivery &&
-            owner.executionGuard.AcceptsCallbacks && !owner.lifetime.IsCancellationRequested;
+            owner.executionGuard.AcceptsCallbacks && !owner.stopping.IsCancellationRequested;
         IPluginCustomItemInstances IPluginCustomItems.Instances => owner.itemInstances;
 
         void IPluginCustomItems.Register(CustomItemRecipe recipe)
@@ -33,7 +33,7 @@ internal sealed partial class HotModuleRegistrationScope
             recipe = recipe with { Name = recipe.Name.Trim() };
             lock (owner.sync)
             {
-                ObjectDisposedException.ThrowIf(owner.disposed || owner.lifetime.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks, owner);
+                ObjectDisposedException.ThrowIf(owner.disposed || owner.stopping.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks, owner);
                 if (!ItemDeliveryAvailable) throw new NotSupportedException(GetText("Item delivery is unavailable in this host."));
                 if (recipe.WorldStats is not null && items is not IPlayerCustomWorldItemDelivery)
                     throw new NotSupportedException(GetText("Native world-item stats are unavailable in this host."));
@@ -45,7 +45,7 @@ internal sealed partial class HotModuleRegistrationScope
         IReadOnlyList<CustomItemRecipe> IPluginCustomItems.Snapshot()
         {
             lock (owner.sync)
-                return owner.disposed || owner.lifetime.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks ? [] :
+                return owner.disposed || owner.stopping.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks ? [] :
                     Array.AsReadOnly(recipes.Values.OrderBy(static recipe => recipe.Name, StringComparer.OrdinalIgnoreCase).ToArray());
         }
 
@@ -55,7 +55,7 @@ internal sealed partial class HotModuleRegistrationScope
             CustomItemRecipe? recipe;
             lock (owner.sync)
             {
-                if (owner.disposed || owner.lifetime.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks || cancellationToken.IsCancellationRequested)
+                if (owner.disposed || owner.stopping.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks || cancellationToken.IsCancellationRequested)
                     return ValueTask.FromResult(PlayerOperationResult.Cancelled());
                 if (!ItemDeliveryAvailable) return ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
                 if (string.IsNullOrWhiteSpace(name) || !recipes.TryGetValue(name.Trim(), out recipe))
@@ -93,17 +93,16 @@ internal sealed partial class HotModuleRegistrationScope
             lock (owner.sync)
             {
                 if (owner.disposed || !owner.executionGuard.AcceptsCallbacks || callerToken.IsCancellationRequested ||
-                    owner.lifetime.IsCancellationRequested)
+                    owner.stopping.IsCancellationRequested)
                     return ValueTask.FromResult(PlayerOperationResult.Cancelled());
                 if (!supported) return ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
                 linked = callerToken.CanBeCanceled
                     ? CancellationTokenSource.CreateLinkedTokenSource(callerToken)
                     : new CancellationTokenSource();
-                owner.pendingActionTokens.Add(linked, null);
                 completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 // The activation's drain sees the operation before any service work starts;
                 // service dispatch and native callbacks never execute under this activation lock.
-                owner.TrackStartedTaskLocked(completion.Task);
+                owner.work.TrackActionLocked(linked, completion.Task);
             }
             _ = ExecuteAsync(player, action, linked, completion);
             return new(completion.Task);
@@ -138,13 +137,7 @@ internal sealed partial class HotModuleRegistrationScope
                     catch (Exception) { /* Logging must not strand the tracked action during retirement. */ }
                 }
 
-                Task? cancellation;
-                lock (owner.sync) owner.pendingActionTokens.Remove(linked, out cancellation);
-                if (cancellation is not null)
-                {
-                    try { await cancellation.ConfigureAwait(false); }
-                    catch (Exception) { /* Retirement observes the cancellation task's failure. */ }
-                }
+                await owner.work.ReleaseActionAsync(linked).ConfigureAwait(false);
             }
             // An operation already issued by the native service remains Applied. Do not
             // replace its authoritative result just because retirement has since started.

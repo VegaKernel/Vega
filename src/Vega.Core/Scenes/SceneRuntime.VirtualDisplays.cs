@@ -15,10 +15,7 @@ public sealed partial class SceneRuntime
         {
             if (!sessions.TryGetValue((worldId, observer.Player), out var current) || current != observer.Session ||
                 !ReadLookup().TryGetValue(worldId, out var world) || !world.HasDisplays) return [];
-            var candidates = world.All;
-            if (world.Chunks is { } chunks && (region.X >> ChunkShift) == ((region.Right - 1) >> ChunkShift) &&
-                (region.Y >> ChunkShift) == ((region.Bottom - 1) >> ChunkShift) &&
-                !chunks.TryGetValue((region.X >> ChunkShift, region.Y >> ChunkShift), out candidates!)) return [];
+            var candidates = world.Candidates(region);
             List<SceneVirtualDisplaySnapshot>? result = null;
             foreach (var overlay in candidates)
             {

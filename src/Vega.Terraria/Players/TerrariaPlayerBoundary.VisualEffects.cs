@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Xna.Framework;
 using Terraria.DataStructures;
 using Terraria.ID;
@@ -9,8 +8,6 @@ namespace Vega.Terraria.Players;
 
 public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IPlayerGodModeOperations
 {
-    private readonly HashSet<PlayerSessionId> activeAnnoyEffects = [];
-
     public async ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGodModeAsync(PlayerSnapshot player, bool? enabled,
         CancellationToken cancellationToken = default)
     {
@@ -36,36 +33,7 @@ public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IP
         }, "rocket.failed", cancellationToken);
 
     public ValueTask<PlayerOperationResult> AnnoyAsync(PlayerSnapshot player, int seconds, CancellationToken cancellationToken = default) =>
-        DispatchAsync("player.annoy", () =>
-        {
-            if (seconds is < 1 or > 30) return PlayerOperationResult.Failed("annoy.duration");
-            if (!TryGetSessionPlayer(player, out _) || player.SessionId is not { } session) return PlayerOperationResult.NotFound();
-            if (!activeAnnoyEffects.Add(session)) return PlayerOperationResult.Failed("annoy.already_active");
-            long started = Stopwatch.GetTimestamp();
-            long nextSound = started;
-            // One cooperative step per server tick; no new threads, no slot-only targeting, bounded rate and duration.
-            bool scheduled = dispatcher.TrySchedule("player.annoy.effect", () =>
-            {
-                bool done = true;
-                try
-                {
-                    long now = Stopwatch.GetTimestamp();
-                    if (Stopwatch.GetElapsedTime(started, now).TotalSeconds >= seconds || !TryGetSessionPlayer(player, out var live)) return true;
-                    if (now >= nextSound)
-                    {
-                        // Vanilla MiscDataSync action 2 plays the Item1 sound at the specified player on the client.
-                        global::Terraria.NetMessage.SendData(MessageID.MiscDataSync, live.whoAmI, -1, null, live.whoAmI, 2f);
-                        nextSound = now + Stopwatch.Frequency / 4;
-                    }
-                    done = false;
-                    return false;
-                }
-                finally { if (done) activeAnnoyEffects.Remove(session); }
-            });
-            if (scheduled) return PlayerOperationResult.Applied();
-            activeAnnoyEffects.Remove(session);
-            return PlayerOperationResult.DispatcherUnavailable();
-        }, "annoy.failed", cancellationToken);
+        DispatchAsync("player.annoy", () => soundEffects.Start(player, seconds), "annoy.failed", cancellationToken);
 
     public ValueTask<PlayerOperationResult> FireworkAsync(PlayerSnapshot player, FireworkStyle style, CancellationToken cancellationToken = default) =>
         DispatchAsync("player.firework", () =>

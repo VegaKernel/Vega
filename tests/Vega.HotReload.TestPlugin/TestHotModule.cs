@@ -45,6 +45,27 @@ public sealed class TestHotModule : VegaPlugin
         }
         if (File.Exists(Path.Combine(plugin.Storage.DataDirectory, "soak-mode")))
         {
+            plugin.Tasks.Post("hold-until-retired", () => plugin.Log.Write(OperationsLogLevel.Error, "stale callback ran"));
+            plugin.Tasks.RunIo("soak-lifetime-io", async token =>
+            {
+                plugin.Log.Write(OperationsLogLevel.Information, "soak I/O started");
+                try { await Task.Delay(Timeout.Infinite, token); return true; }
+                finally { plugin.Log.Write(OperationsLogLevel.Information, "soak I/O stopped"); }
+            }, _ => plugin.Log.Write(OperationsLogLevel.Error, "canceled result applied"));
+            var stopping = new ManualResetEventSlim();
+            var worker = new Thread(() =>
+            {
+                plugin.Log.Write(OperationsLogLevel.Information, "soak thread started");
+                stopping.Wait();
+                plugin.Log.Write(OperationsLogLevel.Information, "soak thread exited");
+            }) { IsBackground = true, Name = "Vega test plugin worker" };
+            plugin.Resources.OnCleanup(() =>
+            {
+                stopping.Set();
+                if (!worker.Join(TimeSpan.FromSeconds(3))) throw new TimeoutException("Owned worker did not exit.");
+                stopping.Dispose();
+            });
+            worker.Start();
             plugin.Players.OnJoined(_ => plugin.Tasks.Post("faulty-joined", static () => { }));
             plugin.Players.OnLeft(_ => plugin.Tasks.Post("faulty-left", static () => { }));
             plugin.Tasks.Every("faulty-periodic", TimeSpan.FromMilliseconds(5), static () => { });
@@ -76,9 +97,12 @@ public sealed class TestHotModule : VegaPlugin
             });
             while (File.Exists(cancellationGate)) Thread.Sleep(10);
         }
+        if (File.Exists(stopGate + "-throw")) throw new StopProbeException();
         while (File.Exists(stopGate)) Thread.Sleep(10);
         return ValueTask.CompletedTask;
     }
+
+    private sealed class StopProbeException() : Exception("Test plugin stop failed.");
 
     private sealed class ProbeCommand : ICommandHandler
     {

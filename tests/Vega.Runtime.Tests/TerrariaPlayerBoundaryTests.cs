@@ -45,6 +45,43 @@ public sealed class TerrariaPlayerBoundaryTests
 	}
 
 	[Test]
+	[NonParallelizable]
+	public void Closing_session_and_stopping_world_retire_scheduled_sounds()
+	{
+		var originalPlayers = global::Terraria.Main.player;
+		var originalClient = global::Terraria.Netplay.Clients[0];
+		global::Terraria.Net.Sockets.ISocket socket = new global::Terraria.Net.Sockets.TcpSocket();
+		try
+		{
+			global::Terraria.Main.player = [new global::Terraria.Player { whoAmI = 0, active = true, name = "fixture" }];
+			var client = new global::Terraria.RemoteClient { Id = 0 };
+			global::Terraria.Netplay.Clients[0] = client;
+			client.Activate(socket);
+			var dispatcher = new FakeGameThreadDispatcher(true);
+			var directory = new TerrariaPlayerDirectory(new(), WorldId.Primary);
+			directory.Refresh();
+			var player = directory.SnapshotOnlinePlayers().Single();
+			var sounds = new TerrariaPlayerSoundEffects(dispatcher, directory);
+			Assert.That(sounds.Start(player, 30).Status, Is.EqualTo(PlayerOperationStatus.Applied));
+			Assert.That(sounds.Start(player, 30).Status, Is.EqualTo(PlayerOperationStatus.Failed));
+			var old = dispatcher.Scheduled!;
+			sounds.Stop(player.SessionId!.Value);
+			Assert.That(sounds.Start(player, 30).Status, Is.EqualTo(PlayerOperationStatus.Applied));
+			var next = dispatcher.Scheduled!;
+			Assert.That(old(), Is.True);
+			Assert.That(sounds.Start(player, 30).Status, Is.EqualTo(PlayerOperationStatus.Failed));
+			sounds.StopAll();
+			Assert.That(next(), Is.True);
+		}
+		finally
+		{
+			global::Terraria.Main.player = originalPlayers;
+			global::Terraria.Netplay.Clients[0] = originalClient;
+			socket.Close();
+		}
+	}
+
+	[Test]
 	public void Combat_read_model_reuses_unchanged_slots_and_does_not_mutate_published_tick()
 	{
 		PlayerCombatSnapshot?[] previous = [new(new PlayerId(0), 10, 1, false), null, new(new PlayerId(2), 20, 0, true)];
@@ -193,8 +230,13 @@ public sealed class TerrariaPlayerBoundaryTests
 			return true;
 		}
 
-		public bool TrySchedule(string name, Func<bool> step) =>
-			throw new NotSupportedException();
+		public Func<bool>? Scheduled { get; private set; }
+
+		public bool TrySchedule(string name, Func<bool> step)
+		{
+			Scheduled = step;
+			return true;
+		}
 
 		public void RunPending()
 		{

@@ -33,6 +33,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	IDisposable
 {
 	private readonly IGameThreadDispatcher dispatcher;
+	private readonly TerrariaPlayerSoundEffects soundEffects;
 	private readonly WorldId worldId;
 	private readonly TerrariaPlayerDirectory directory;
 	internal TerrariaPlayerGodMode GodMode { get; }
@@ -53,6 +54,7 @@ public sealed partial class TerrariaPlayerBoundary :
 		this.dispatcher = dispatcher;
 		this.worldId = worldId ?? WorldId.Primary;
 		directory = new TerrariaPlayerDirectory(connectionMetadata, this.worldId);
+		soundEffects = new(dispatcher, directory);
 		GodMode = new TerrariaPlayerGodMode(dispatcher, directory);
 	}
 
@@ -276,6 +278,7 @@ public sealed partial class TerrariaPlayerBoundary :
 
 	public void Dispose()
 	{
+		soundEffects.StopAll();
 		GodMode.Detach();
 		if (attached)
 		{
@@ -299,6 +302,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	private void OnConnectionClosing(int slot, global::Terraria.Net.Sockets.ISocket closingSocket)
 	{
 		if (!dispatcher.IsGameThread || directory.ClosingSession(slot, closingSocket) is not { } closing) return;
+		soundEffects.Stop(closing.SessionId);
 		GodMode.Clear(slot, closing.SessionId);
 		try { Closing?.Invoke(closing); }
 		catch (Exception ex) { Console.Error.WriteLine(ServerText($"Vega pre-reset session capture failed: {ex}")); }
@@ -319,6 +323,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	private void OnWorldStopping()
 	{
 		if (!dispatcher.IsGameThread) return;
+		soundEffects.StopAll();
 		for (int slot = 0; slot < directory.SlotCount; slot++)
 		{
 			if (directory.ClosingSession(slot, GetSocket(slot)) is not { } closing) continue;

@@ -1,5 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Diagnostics;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Sandboxes;
@@ -20,6 +22,8 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
     private readonly string lockPath;
     private readonly ISandboxTransferTicketService tickets;
     private readonly ISandboxSscStore? sscStore;
+    private byte[]? cachedJson;
+    private PersistedState? cachedState;
 
     public SandboxTransferAdmissionService(
         string path,
@@ -49,10 +53,24 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             return Reject("sandbox.transfer.identity_invalid", GetText("Transfer identity is incomplete or invalid."));
         }
 
+        if (tickets is ISandboxTransferTicketVerifier verifier)
+        {
+            var validation = verifier.Validate(ticket, ticket.TargetWorldId, now);
+            if (validation != SandboxTransferValidationStatus.Accepted) return InvalidTicket(validation);
+        }
+
         return WithLockedState(state =>
         {
             Prune(state, now);
-            state.Admissions.RemoveAll(candidate => candidate.Ticket.TicketId == ticket.TicketId);
+            if (state.ClosedTickets.ContainsKey(ticket.TicketId)) return MissingAdmission();
+            var existing = state.Admissions.Find(candidate => candidate.Ticket.TicketId == ticket.TicketId);
+            if (existing is not null)
+                return existing.Ticket == ticket && existing.Matches(ticket.TargetWorldId, endpoint, clientUuid)
+                    ? new SandboxTransferAdmissionResult(true) : MissingAdmission();
+
+            // A freshly issued transfer supersedes any older pending grant for this identity.
+            for (int i = state.Admissions.Count - 1; i >= 0; i--)
+                if (state.Admissions[i].Matches(ticket.TargetWorldId, endpoint, clientUuid)) state.Close(i);
             state.Admissions.Add(new PersistedAdmission(
                 ticket,
                 endpoint,
@@ -64,7 +82,8 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
 
     public void Withdraw(Guid ticketId) => WithLockedState(state =>
     {
-        state.Admissions.RemoveAll(entry => entry.Ticket.TicketId == ticketId);
+        int index = state.Admissions.FindIndex(entry => entry.Ticket.TicketId == ticketId);
+        if (index >= 0) state.Close(index);
         return new SandboxTransferAdmissionResult(true);
     });
 
@@ -80,52 +99,34 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             return Reject("sandbox.transfer.identity_invalid", GetText("Transfer identity is incomplete or invalid."));
         }
 
-        PersistedAdmission? admission = null;
-        SandboxTransferAdmissionResult lookup = WithLockedState(state =>
+        long started = Stopwatch.GetTimestamp();
+        var lookup = WithLockedState(state =>
         {
-            Prune(state, now);
-            int index = state.Admissions.FindIndex(candidate =>
-                candidate.Ticket.TargetWorldId == receivingWorldId &&
-                string.Equals(candidate.EffectiveEndpoint, endpoint, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(candidate.ClientUuid, clientUuid, StringComparison.Ordinal));
-            if (index < 0)
-            {
-                return Reject("sandbox.transfer.admission_required", GetText("No matching sandbox transfer admission exists."));
-            }
+            var admission = state.Admissions.Find(candidate => candidate.Ticket.ExpiresAt > now &&
+                candidate.Matches(receivingWorldId, endpoint, clientUuid));
+            return admission is null ? MissingAdmission() : new SandboxTransferAdmissionResult(true, Ticket: admission.Ticket);
+        }, write: false);
+        if (lookup.Ticket is not { } ticket) return lookup;
 
-            admission = state.Admissions[index];
-            // Remove before validation so every rendezvous is single-use even if validation fails.
-            state.Admissions.RemoveAt(index);
-            return new SandboxTransferAdmissionResult(true);
-        });
-        if (!lookup.Accepted || admission is null)
-        {
-            return lookup;
-        }
+        // A signed SSC admission is consumed by the durable single-use grant below.
+        // Retain it until the store acknowledges both character revisions.
+        var recoverable = ticket.SscLeaseId.HasValue && tickets is ISandboxTransferTicketVerifier
+            ? sscStore as ISandboxSscAdmissionStore : null;
+        var validation = recoverable is not null
+            ? ((ISandboxTransferTicketVerifier)tickets).Validate(ticket, receivingWorldId, now)
+            : tickets.ValidateAndConsume(ticket, receivingWorldId, now);
+        if (validation != SandboxTransferValidationStatus.Accepted) return InvalidTicket(validation);
 
-        SandboxTransferValidationStatus validation = tickets.ValidateAndConsume(
-            admission.Ticket,
-            receivingWorldId,
-            now);
-        if (validation != SandboxTransferValidationStatus.Accepted)
-        {
-            return Reject(
-                $"sandbox.transfer.{validation.ToString().ToLowerInvariant()}",
-                GetText($"Transfer admission ticket was rejected: {validation}."));
-        }
-
-        if (admission.Ticket.SscLeaseId is Guid leaseId)
+        if (ticket.SscLeaseId is Guid leaseId)
         {
             if (sscStore is null)
             {
                 return Reject("sandbox.ssc.store_unavailable", GetText("SSC persistence is unavailable on the receiving process."));
             }
 
-            SandboxSscTransferPreparation committed = sscStore.CommitTransfer(
-                leaseId,
-                admission.Ticket.AccountId,
-                receivingWorldId,
-                now);
+            var committed = recoverable is not null
+                ? recoverable.CommitTransfer(leaseId, ticket.AccountId, receivingWorldId, now, ticket.TicketId)
+                : sscStore.CommitTransfer(leaseId, ticket.AccountId, receivingWorldId, now);
             if (!committed.Accepted)
             {
                 return Reject(
@@ -134,18 +135,29 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             }
         }
 
-        return new SandboxTransferAdmissionResult(true, Ticket: admission.Ticket);
+        return WithLockedState(state =>
+        {
+            if (ticket.ExpiresAt <= now + Stopwatch.GetElapsedTime(started))
+                return Reject("sandbox.transfer.expired", GetText("Transfer ticket is already expired."));
+            int index = state.Admissions.FindIndex(entry => entry.Ticket == ticket &&
+                entry.Matches(receivingWorldId, endpoint, clientUuid));
+            if (index < 0) return MissingAdmission();
+            state.Close(index);
+            return new SandboxTransferAdmissionResult(true, Ticket: ticket);
+        });
     }
 
-    private SandboxTransferAdmissionResult WithLockedState(Func<PersistedState, SandboxTransferAdmissionResult> action)
+    private SandboxTransferAdmissionResult WithLockedState(Func<PersistedState, SandboxTransferAdmissionResult> action, bool write = true)
     {
         lock (sync)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using FileStream lease = AcquireFileLock();
             PersistedState state = Load();
+            // A failing mutation or atomic replace must never publish a half-mutated cache.
+            if (write) cachedState = null;
             SandboxTransferAdmissionResult result = action(state);
-            Save(state);
+            if (write) Save(state);
             return result;
         }
     }
@@ -178,8 +190,16 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
 
         try
         {
-            return JsonSerializer.Deserialize<PersistedState>(File.ReadAllText(path), JsonOptions)
-                ?? new PersistedState();
+            // Another process can replace the file between lookup and delivery. Compare its
+            // bytes under the file lock before reusing a parsed snapshot, including on Windows
+            // where length and timestamps can be identical for different writes.
+            byte[] json = File.ReadAllBytes(path);
+            if (cachedState is not null && json.AsSpan().SequenceEqual(cachedJson)) return cachedState;
+            ReadOnlySpan<byte> document = json;
+            if (document.StartsWith(Encoding.UTF8.Preamble)) document = document[Encoding.UTF8.Preamble.Length..];
+            cachedState = JsonSerializer.Deserialize<PersistedState>(document, JsonOptions) ?? new PersistedState();
+            cachedJson = json;
+            return cachedState;
         }
         catch (JsonException ex)
         {
@@ -190,12 +210,19 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
     private void Save(PersistedState state)
     {
         string temporary = path + ".tmp." + Environment.ProcessId;
-        File.WriteAllText(temporary, JsonSerializer.Serialize(state, JsonOptions));
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(state, JsonOptions);
+        File.WriteAllBytes(temporary, json);
         File.Move(temporary, path, true);
+        cachedJson = json;
+        cachedState = state;
     }
 
-    private static void Prune(PersistedState state, DateTimeOffset now) =>
+    private static void Prune(PersistedState state, DateTimeOffset now)
+    {
         state.Admissions.RemoveAll(candidate => candidate.Ticket.ExpiresAt <= now);
+        foreach (var (id, expiry) in state.ClosedTickets)
+            if (expiry <= now) state.ClosedTickets.Remove(id);
+    }
 
     private static bool TryNormalizeEndpoint(string value, out string endpoint)
     {
@@ -215,17 +242,36 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
         return false;
     }
 
+    private static SandboxTransferAdmissionResult InvalidTicket(SandboxTransferValidationStatus validation) =>
+        Reject($"sandbox.transfer.{validation.ToString().ToLowerInvariant()}", GetText($"Transfer admission ticket was rejected: {validation}."));
+
+    private static SandboxTransferAdmissionResult MissingAdmission() =>
+        Reject("sandbox.transfer.admission_required", GetText("No matching sandbox transfer admission exists."));
+
     private static SandboxTransferAdmissionResult Reject(string code, string message) =>
         new(false, code, message);
 
     public sealed class PersistedState
     {
         public List<PersistedAdmission> Admissions { get; init; } = [];
+        public Dictionary<Guid, DateTimeOffset> ClosedTickets { get; init; } = [];
+
+        internal void Close(int index)
+        {
+            var ticket = Admissions[index].Ticket;
+            Admissions.RemoveAt(index);
+            ClosedTickets[ticket.TicketId] = ticket.ExpiresAt;
+        }
     }
 
     public sealed record PersistedAdmission(
         SandboxTransferTicket Ticket,
         string EffectiveEndpoint,
         string ClientUuid,
-        DateTimeOffset RegisteredAt);
+        DateTimeOffset RegisteredAt)
+    {
+        internal bool Matches(WorldId world, string endpoint, string uuid) => Ticket.TargetWorldId == world &&
+            string.Equals(EffectiveEndpoint, endpoint, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(ClientUuid, uuid, StringComparison.Ordinal);
+    }
 }

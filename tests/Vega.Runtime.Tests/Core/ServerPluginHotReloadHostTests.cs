@@ -1,5 +1,7 @@
 using NUnit.Framework;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using System.Collections.Concurrent;
 using System.Text;
 using Vega.Contracts.Commands;
@@ -159,60 +161,164 @@ public sealed class ServerPluginHotReloadHostTests
     }
 
     [Test]
-    public async Task IndependentPluginFaultSoakKeepsHealthyActivationServingAcrossThirtyTwoRetirements()
+    public async Task IndependentPluginFaultSoakReclaimsEveryGeneration()
     {
-        DeployTestPlugins();
+        string? configured = Environment.GetEnvironmentVariable("VEGA_HOT_RELOAD_SOAK_CYCLES");
+        int cycles = configured is null ? 32 : int.Parse(configured);
+        Assert.That(cycles, Is.InRange(2, 10000));
+
+        // Unique assembly paths let this fixture identify its own collectible contexts in a shared test process.
+        string faultyAssembly = $"FaultSoak-{Guid.NewGuid():N}";
+        string healthyAssembly = $"HealthySoak-{Guid.NewGuid():N}";
+        File.Copy(FindTestPlugin(), Path.Combine(directory, faultyAssembly + ".dll"));
+        File.Copy(FindTestPlugin("Vega.HotReload.HealthyTestPlugin"), Path.Combine(directory, healthyAssembly + ".dll"));
         foreach (string name in new[] { "Vega.Test.HotPlugin", "Vega.Test.HealthyPlugin" })
         {
             string data = Path.Combine(directory, ".data", name);
             Directory.CreateDirectory(data);
             File.WriteAllText(Path.Combine(data, "soak-mode"), "1");
         }
+
         var dispatcher = new CommandDispatcher([]);
         var lifecycle = new LifecycleProbe();
         var gameThread = new ScheduledProbe();
+        var log = new SoakLogger();
         using var host = new ServerPluginHotReloadHost(directory,
             new ServerPluginHotReloadOptions(true, 100, 5000) { FaultThreshold = 5 },
-            new ServerPluginHostServices(dispatcher, new RecordingLogger()) { Players = new(Lifecycle: lifecycle, GameThread: gameThread) });
+            new ServerPluginHostServices(dispatcher, log) { Players = new(Lifecycle: lifecycle, GameThread: gameThread) });
         host.Start();
+        var healthyContext = ObserveContext(healthyAssembly);
         var watch = Stopwatch.StartNew();
-        int retiredPeriodic = 0;
-        for (int cycle = 0; cycle < 32; cycle++)
+        int faults = 0, quarantines = 0, reconnects = 0;
+        var reloadMilliseconds = new List<double>();
+        for (int cycle = 1; cycle <= cycles; cycle++)
         {
-            if (cycle != 0)
-            {
-                var replacement = await host.ReloadAsync("Vega.Test.HotPlugin");
-                Assert.That(replacement.Succeeded, Is.True, replacement.Message);
-            }
+            const string name = "Vega.Test.HotPlugin";
+            if (!dispatcher.CanDispatch("hotprobe"))
+                Assert.That((await host.ReloadAsync(name)).Succeeded, Is.True);
+            var oldContext = ObserveContext(faultyAssembly);
             Assert.That(lifecycle.Subscribers, Is.EqualTo((2, 2)));
             lifecycle.Reconnect();
-            await WaitUntilAsync(() => gameThread.Count("faulty-periodic") > retiredPeriodic);
-            for (int fault = 0; fault < 5; fault++)
+            reconnects++;
+            int previousTicks = gameThread.Count("faulty-periodic");
+            await WaitUntilAsync(() => gameThread.Count("faulty-periodic") > previousTicks &&
+                log.Count("soak I/O started") == cycle && log.Count("soak thread started") == cycle);
+            Action retiredCallback = gameThread.TakeHeld();
+
+            bool quarantine = cycle % 2 != 0;
+            for (int fault = 0; fault < (quarantine ? 5 : 1); fault++)
             {
                 Assert.That((await Dispatch(dispatcher, "hotfault")).ErrorCode, Is.EqualTo("plugin.callback_failed"));
                 Assert.That((await Dispatch(dispatcher, "healthyprobe")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+                faults++;
             }
-            await WaitUntilAsync(() => host.SnapshotModules().Single(m => m.Name == "Vega.Test.HotPlugin").State == ModuleLoadState.Disabled);
-            retiredPeriodic = gameThread.Count("faulty-periodic");
-            int healthyPeriodic = gameThread.Count("healthy-periodic");
-            lifecycle.Reconnect();
-            await WaitUntilAsync(() => gameThread.Count("healthy-periodic") > healthyPeriodic);
+
+            if (quarantine)
+            {
+                await WaitUntilAsync(() => host.SnapshotModules().Single(m => m.Name == name).State == ModuleLoadState.Disabled);
+                quarantines++;
+                Assert.That(dispatcher.CanDispatch("hotfault"), Is.False);
+                Assert.That(host.SnapshotModules().Single(m => m.Name == name).FaultCount, Is.EqualTo(5));
+                Assert.That(lifecycle.Subscribers, Is.EqualTo((1, 1)));
+                int retiredTicks = gameThread.Count("faulty-periodic");
+                int healthyTicks = gameThread.Count("healthy-periodic");
+                lifecycle.Reconnect();
+                reconnects++;
+                await WaitUntilAsync(() => gameThread.Count("healthy-periodic") > healthyTicks);
+                Assert.That(gameThread.Count("faulty-periodic"), Is.EqualTo(retiredTicks));
+            }
+            else if (cycle < cycles)
+            {
+                long startedAt = Stopwatch.GetTimestamp();
+                var replacement = await host.ReloadAsync(name);
+                reloadMilliseconds.Add(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+                Assert.That(replacement.Succeeded, Is.True, replacement.Message);
+            }
+            else Assert.That((await host.UnloadAsync(name)).Succeeded, Is.True);
+
+            // Retaining and invoking a queued host delegate after unload must neither pin the ALC nor run vendor code.
+            retiredCallback();
             Assert.Multiple(() =>
             {
-                Assert.That(dispatcher.CanDispatch("hotfault"), Is.False);
-                Assert.That(host.SnapshotModules().Single(m => m.Name == "Vega.Test.HotPlugin").FaultCount, Is.EqualTo(5));
-                Assert.That(host.SnapshotModules().Single(m => m.Name == "Vega.Test.HealthyPlugin").State, Is.EqualTo(ModuleLoadState.Loaded));
+                Assert.That(oldContext.IsAlive, Is.False, $"Unreclaimed generation {cycle}.");
+                Assert.That(healthyContext.IsAlive, Is.True);
+                Assert.That(log.Count("stale callback ran") + log.Count("canceled result applied"), Is.Zero);
+                Assert.That(log.Count("soak I/O stopped"), Is.EqualTo(cycle));
+                Assert.That(log.Count("soak thread exited"), Is.EqualTo(cycle));
+                Assert.That(gameThread.Count("faulty-joined"), Is.EqualTo(cycle));
+                Assert.That(gameThread.Count("faulty-left"), Is.EqualTo(cycle));
+                Assert.That(gameThread.Count("healthy-joined"), Is.EqualTo(reconnects));
+                Assert.That(gameThread.Count("healthy-left"), Is.EqualTo(reconnects));
                 Assert.That(host.Read().IsRestartRequired, Is.False);
-                Assert.That(lifecycle.Subscribers, Is.EqualTo((1, 1)));
-                Assert.That(gameThread.Count("faulty-joined"), Is.EqualTo(cycle + 1));
-                Assert.That(gameThread.Count("faulty-left"), Is.EqualTo(cycle + 1));
-                Assert.That(gameThread.Count("healthy-joined"), Is.EqualTo(2 * (cycle + 1)));
-                Assert.That(gameThread.Count("healthy-left"), Is.EqualTo(2 * (cycle + 1)));
-                Assert.That(gameThread.Count("faulty-periodic"), Is.EqualTo(retiredPeriodic));
             });
         }
-        TestContext.Progress.WriteLine($"Independent plugin soak: 32 retirements, 160 isolated faults, 160 healthy replies, 64 reconnects, " +
-            $"{gameThread.Count("faulty-periodic")} faulty/{gameThread.Count("healthy-periodic")} healthy scheduled callbacks in {watch.Elapsed.TotalSeconds:F2}s.");
+        Assert.That((await host.UnloadAsync("Vega.Test.HealthyPlugin")).Succeeded, Is.True);
+        Assert.That(healthyContext.IsAlive, Is.False);
+        Assert.That(lifecycle.Subscribers, Is.EqualTo((0, 0)));
+        Assert.That(dispatcher.CanDispatch("healthyprobe") || dispatcher.CanDispatch("hotprobe"), Is.False);
+        TestContext.Progress.WriteLine($"Plugin soak completed {cycles} generations, {quarantines} quarantines, " +
+            $"{faults} faults and healthy replies, {reconnects} session reconnects, {cycles} joined threads and canceled workers, " +
+            $"{cycles + 1} reclaimed ALCs in {watch.Elapsed.TotalSeconds:F2}s.");
+        if (reloadMilliseconds.Count > 0)
+        {
+            reloadMilliseconds.Sort();
+            double median = reloadMilliseconds[(reloadMilliseconds.Count - 1) / 2];
+            double p95 = reloadMilliseconds[(int)Math.Ceiling(reloadMilliseconds.Count * .95) - 1];
+            TestContext.Progress.WriteLine($"{reloadMilliseconds.Count} live replacements: median {median:F2}ms, p95 {p95:F2}ms.");
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ObserveContext(string assembly) =>
+        new(AssemblyLoadContext.All.Single(context => context.IsCollectible && context.Name == "Vega.ServerPlugin:" + assembly));
+
+    private sealed class SoakLogger : IOperationsLogger
+    {
+        private readonly ConcurrentDictionary<string, int> events = new();
+        public int Count(string message) => events.GetValueOrDefault(message);
+        public void Log(OperationsLogLevel level, string source, string text, Exception? exception = null, string? correlationId = null)
+        {
+            if (source == "plugin:Vega.Test.HotPlugin") events.AddOrUpdate(text, 1, static (_, count) => count + 1);
+        }
+    }
+
+    [Test]
+    public async Task PluginDefinedStopErrorPreservesDiagnosticsWithoutPinningItsAssembly()
+    {
+        string assembly = $"FaultedStop-{Guid.NewGuid():N}";
+        File.Copy(FindTestPlugin(), Path.Combine(directory, assembly + ".dll"));
+        string data = Path.Combine(directory, ".data", "Vega.Test.HotPlugin");
+        Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(data, "hold-stop-throw"), "1");
+        using var host = new ServerPluginHotReloadHost(directory, new ServerPluginHotReloadOptions(true, 100, 1000),
+            new ServerPluginHostServices(new CommandDispatcher([]), new RecordingLogger()));
+        host.Start();
+        WeakReference context = ObserveContext(assembly);
+        var result = await host.UnloadAsync("Vega.Test.HotPlugin");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Succeeded, Is.False);
+            Assert.That(result.RestartRequired, Is.True);
+            Assert.That(result.Message, Does.Contain("Test plugin stop failed."));
+            Assert.That(context.IsAlive, Is.False);
+            Assert.That(host.SnapshotModules().Single().State, Is.EqualTo(ModuleLoadState.Degraded));
+        });
+    }
+
+    [Test]
+    public async Task ClosedHostRejectsManualPluginOperations()
+    {
+        string file = Path.GetFileName(FindTestPlugin());
+        File.Copy(FindTestPlugin(), Path.Combine(directory, file));
+        var dispatcher = new CommandDispatcher([]);
+        using var host = new ServerPluginHotReloadHost(directory, new ServerPluginHotReloadOptions(true, 100, 1000),
+            new ServerPluginHostServices(dispatcher, new RecordingLogger()));
+        host.Start();
+        host.Dispose();
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await host.ReloadAsync(file));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await host.UnloadAsync(file));
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.False);
+        Assert.That(host.Read().IsMonitored, Is.False);
     }
 
     [TestCase("hold-command")]
@@ -385,12 +491,15 @@ public sealed class ServerPluginHotReloadHostTests
     private sealed class ScheduledProbe : IGameThreadDispatcher
     {
         private readonly ConcurrentDictionary<string, int> calls = new();
+        private readonly ConcurrentQueue<Action> held = new();
+        public Action TakeHeld() => held.TryDequeue(out var action) ? action : throw new InvalidOperationException("Missing held callback.");
         public int Count(string name) => calls.GetValueOrDefault(name);
         public bool IsGameThreadKnown => true;
         public bool IsGameThread => true;
         public void AssertGameThread() { }
         public bool TryPost(string name, Action action)
         {
+            if (name == "hold-until-retired") { held.Enqueue(action); return true; }
             calls.AddOrUpdate(name, 1, static (_, count) => count + 1);
             action();
             return true;

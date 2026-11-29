@@ -1,6 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Operations;
 
@@ -11,7 +10,6 @@ public sealed class ServerPluginHotReloadHost :
     IModuleDirectoryStatusReader,
     IDisposable
 {
-    private const int MaximumChangedFiles = 32;
     private readonly object sync = new();
     private readonly string directory;
     private readonly ServerPluginHotReloadOptions options;
@@ -20,18 +18,14 @@ public sealed class ServerPluginHotReloadHost :
     private readonly PluginServiceRegistry pluginServices = new();
     private readonly string pluginDataRoot;
     private readonly string? pluginConfigurationRoot;
-    private readonly Dictionary<string, LoadedPlugin> loaded = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LoadedServerPlugin> loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ModuleOperationsSnapshot> snapshots = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> changedFiles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly PluginDirectoryStatus directoryStatus = new();
     private readonly SemaphoreSlim mutation = new(1, 1);
     private readonly CancellationTokenSource shutdown = new();
-    private ServerPluginDirectoryWatcher? watcher;
-    private DateTimeOffset? changedAt;
-    private string? failure;
-    private string? watcherFailure;
-    private bool restartRequired;
+    private volatile ServerPluginDirectoryWatcher? watcher;
     private bool started;
-    private bool disposed;
+    private volatile bool disposed;
 
     public ServerPluginHotReloadHost(string directory, ServerPluginHotReloadOptions options,
         ServerPluginHostServices services, string? pluginDataRoot = null, string? pluginConfigurationRoot = null)
@@ -53,7 +47,17 @@ public sealed class ServerPluginHotReloadHost :
 
     public void Start()
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        mutation.Wait();
+        try
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            StartCore();
+        }
+        finally { mutation.Release(); }
+    }
+
+    private void StartCore()
+    {
         if (started)
         {
             return;
@@ -66,9 +70,7 @@ public sealed class ServerPluginHotReloadHost :
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            failure = ex.Message;
-            watcherFailure = ex.Message;
-            restartRequired = true;
+            directoryStatus.WatcherFailed(ex.Message);
             logger.Log(
                 OperationsLogLevel.Warning,
                 "plugin-loader",
@@ -87,7 +89,7 @@ public sealed class ServerPluginHotReloadHost :
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 initialPaths = [];
-                MarkRestartRequired(directory, ex.Message);
+                directoryStatus.MarkRestartRequired(directory, ex.Message);
                 logger.Log(
                     OperationsLogLevel.Warning,
                     "plugin-loader",
@@ -103,7 +105,7 @@ public sealed class ServerPluginHotReloadHost :
                 }
                 catch (Exception ex)
                 {
-                    MarkRestartRequired(path, ex.Message);
+                    directoryStatus.MarkRestartRequired(path, ex.Message);
                     logger.Log(
                         OperationsLogLevel.Error,
                         "plugin-loader",
@@ -120,9 +122,7 @@ public sealed class ServerPluginHotReloadHost :
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            failure = ex.Message;
-            watcherFailure = ex.Message;
-            restartRequired = true;
+            directoryStatus.WatcherFailed(ex.Message);
             logger.Log(
                 OperationsLogLevel.Warning,
                 "plugin-loader",
@@ -142,8 +142,8 @@ public sealed class ServerPluginHotReloadHost :
         lock (sync)
         {
             return Array.AsReadOnly(snapshots.Select(pair =>
-                loaded.TryGetValue(pair.Key, out var plugin) && plugin.Scope is { } scope
-                    ? WithFaults(pair.Value, scope.Faults) : pair.Value)
+                loaded.TryGetValue(pair.Key, out var plugin)
+                    ? WithFaults(pair.Value, plugin.Faults) : pair.Value)
                 .OrderBy(static snapshot => snapshot.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(static snapshot => snapshot with
                 {
@@ -153,38 +153,26 @@ public sealed class ServerPluginHotReloadHost :
         }
     }
 
-    public ModuleDirectoryStatusSnapshot Read()
-    {
-        lock (sync)
-        {
-            return new ModuleDirectoryStatusSnapshot(
-                watcher is not null && watcherFailure is null && !disposed,
-                options.Enabled,
-                restartRequired,
-                changedAt,
-                Array.AsReadOnly(changedFiles.Order(StringComparer.OrdinalIgnoreCase).ToArray()),
-                failure);
-        }
-    }
+    public ModuleDirectoryStatusSnapshot Read() =>
+        directoryStatus.Read(options.Enabled, watcher is not null && !disposed);
 
     public async ValueTask<ServerPluginOperationResult> ReloadAsync(
         string plugin,
         CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         if (!options.Enabled)
         {
             return DisabledResult();
         }
 
-        string? path = ResolvePluginPath(plugin);
-        if (path is null || !File.Exists(path))
-        {
-            return new ServerPluginOperationResult(false, false, GetText($"Server plugin '{plugin}' was not found."));
-        }
-
         await mutation.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            string? path = ResolvePluginPath(plugin);
+            if (path is null || !File.Exists(path))
+                return new ServerPluginOperationResult(false, false, GetText($"Server plugin '{plugin}' was not found."));
             return await ReplaceAsync(path, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -197,6 +185,7 @@ public sealed class ServerPluginHotReloadHost :
         string plugin,
         CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         if (!options.Enabled)
         {
             return DisabledResult();
@@ -205,13 +194,14 @@ public sealed class ServerPluginHotReloadHost :
         await mutation.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            LoadedPlugin? current = FindLoaded(plugin);
+            ObjectDisposedException.ThrowIf(disposed, this);
+            LoadedServerPlugin? current = FindLoaded(plugin);
             if (current is null)
             {
                 return new ServerPluginOperationResult(false, false, GetText($"Hot-loadable server plugin '{plugin}' is not loaded."));
             }
 
-            return await UnloadCoreAsync(current, cancellationToken).ConfigureAwait(false);
+            return await UnloadCoreAsync(current).ConfigureAwait(false);
         }
         finally
         {
@@ -221,24 +211,22 @@ public sealed class ServerPluginHotReloadHost :
 
     public void Dispose()
     {
-        if (disposed)
+        lock (sync)
         {
-            return;
+            if (disposed) return;
+            disposed = true;
         }
-
-        disposed = true;
         shutdown.Cancel();
-        watcher?.Dispose();
-        watcher = null;
-
         mutation.Wait();
         try
         {
-            foreach (LoadedPlugin plugin in loaded.Values.ToArray())
+            watcher?.Dispose();
+            watcher = null;
+            foreach (LoadedServerPlugin plugin in loaded.Values.ToArray())
             {
                 try
                 {
-                    UnloadCoreAsync(plugin, CancellationToken.None).GetAwaiter().GetResult();
+                    UnloadCoreAsync(plugin).GetAwaiter().GetResult();
                 }
                 catch (Exception ex)
                 {
@@ -292,14 +280,14 @@ public sealed class ServerPluginHotReloadHost :
 
         if (staged is null)
         {
-            MarkRestartRequired(path, GetText("Assembly does not implement IHotReloadableVegaModule."));
+            directoryStatus.MarkRestartRequired(path, GetText("Assembly does not implement IHotReloadableVegaModule."));
             return new ServerPluginOperationResult(
                 false,
                 true,
                 GetText($"'{Path.GetFileName(path)}' is not a hot-reloadable Vega plugin; restart is required."));
         }
 
-        LoadedPlugin? previous;
+        LoadedServerPlugin? previous;
         bool unreclaimed;
         lock (sync)
         {
@@ -319,11 +307,11 @@ public sealed class ServerPluginHotReloadHost :
 
         if (previous is not null)
         {
-            ServerPluginOperationResult unloaded = await UnloadCoreAsync(previous, cancellationToken).ConfigureAwait(false);
+            ServerPluginOperationResult unloaded = await UnloadCoreAsync(previous).ConfigureAwait(false);
             if (!unloaded.Succeeded)
             {
                 await staged.DiscardAsync().ConfigureAwait(false);
-                MarkRestartRequired(path, unloaded.Message);
+                directoryStatus.MarkRestartRequired(path, unloaded.Message);
                 return unloaded with { RestartRequired = true };
             }
 
@@ -371,23 +359,20 @@ public sealed class ServerPluginHotReloadHost :
 
         Guid activationId = Guid.NewGuid();
         string activationPath = staged.AssemblyPath;
-        var scope = CreateScope(staged.Name, activationPath, activationId);
+        var active = new LoadedServerPlugin(staged, CreateScope(staged.Name, activationPath, activationId));
         long startedAt = Stopwatch.GetTimestamp();
         string startupFailure;
         try
         {
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, shutdown.Token);
-            await scope.StartModule(staged.Module!).WaitAsync(TimeSpan.FromMilliseconds(options.StartupTimeoutMilliseconds),
-                wait.Token).ConfigureAwait(false);
-            var active = new LoadedPlugin(staged, scope);
+            await active.StartAsync(TimeSpan.FromMilliseconds(options.StartupTimeoutMilliseconds), wait.Token).ConfigureAwait(false);
             lock (sync)
             {
                 loaded.Add(active.Path, active);
                 snapshots[active.Path] = Snapshot(active, ModuleLoadState.Loaded, Stopwatch.GetElapsedTime(startedAt));
             }
 
-            staged.Detach();
-            if (scope.Faults.Quarantined) QueueFaultRetirement(activationPath, activationId);
+            if (active.Faults.Quarantined) QueueFaultRetirement(activationPath, activationId);
             return new ServerPluginOperationResult(true, false, GetText($"Server plugin '{active.Name}' is loaded."));
         }
         catch (Exception ex)
@@ -402,20 +387,17 @@ public sealed class ServerPluginHotReloadHost :
 
         // A partially initialized activation may have already registered callbacks or
         // launched owned tasks. Retain and retire it through the same bounded path.
-        var failedPlugin = new LoadedPlugin(staged, scope);
-        staged.Detach();
-        scope = null!;
         lock (sync)
         {
-            loaded.Add(failedPlugin.Path, failedPlugin);
-            snapshots[failedPlugin.Path] = Snapshot(failedPlugin, ModuleLoadState.Failed, Stopwatch.GetElapsedTime(startedAt)) with
+            loaded.Add(active.Path, active);
+            snapshots[active.Path] = Snapshot(active, ModuleLoadState.Failed, Stopwatch.GetElapsedTime(startedAt)) with
             { Failure = startupFailure };
         }
-        ServerPluginOperationResult cleanup = await UnloadCoreAsync(failedPlugin, CancellationToken.None).ConfigureAwait(false);
+        ServerPluginOperationResult cleanup = await UnloadCoreAsync(active).ConfigureAwait(false);
         string failure = cleanup.Succeeded ? startupFailure : $"{startupFailure} Cleanup: {cleanup.Message}";
         lock (sync)
         {
-            snapshots[failedPlugin.Path] = snapshots[failedPlugin.Path] with
+            snapshots[active.Path] = snapshots[active.Path] with
             { State = cleanup.Succeeded ? ModuleLoadState.Failed : ModuleLoadState.Degraded, Failure = failure };
         }
         return new ServerPluginOperationResult(false, cleanup.RestartRequired, failure);
@@ -445,20 +427,20 @@ public sealed class ServerPluginHotReloadHost :
             await mutation.WaitAsync(shutdown.Token).ConfigureAwait(false);
             try
             {
-                LoadedPlugin? plugin;
+                LoadedServerPlugin? plugin;
                 lock (sync)
                 {
-                    if (!loaded.TryGetValue(path, out plugin) || plugin.Scope?.ActivationId != activationId ||
-                        !plugin.Scope!.Faults.Quarantined) return;
+                    if (!loaded.TryGetValue(path, out plugin) || plugin.ActivationId != activationId ||
+                        !plugin.Faults.Quarantined) return;
                 }
-                if (!shutdown.IsCancellationRequested) await UnloadCoreAsync(plugin, CancellationToken.None).ConfigureAwait(false);
+                if (!shutdown.IsCancellationRequested) await UnloadCoreAsync(plugin).ConfigureAwait(false);
             }
             finally { mutation.Release(); }
         }
         catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            MarkRestartRequired(path, GetText("Faulted plugin retirement failed."));
+            directoryStatus.MarkRestartRequired(path, GetText("Faulted plugin retirement failed."));
             logger.Log(OperationsLogLevel.Error, "plugin-loader", ServerText("Could not retire quarantined server plugin."), ex);
         }
     }
@@ -471,75 +453,36 @@ public sealed class ServerPluginHotReloadHost :
             Failure = faults.Quarantined ? snapshot.Failure ?? GetText("Plugin callback breaker tripped.") : snapshot.Failure
         };
 
-    private async Task<ServerPluginOperationResult> UnloadCoreAsync(
-        LoadedPlugin plugin,
-        CancellationToken cancellationToken)
+    private async Task<ServerPluginOperationResult> UnloadCoreAsync(LoadedServerPlugin plugin)
     {
-        // Keep the activation in the catalog until cleanup actually completes. This
-        // prevents a replacement from running beside non-cooperative callbacks.
-        TimeSpan timeout = TimeSpan.FromMilliseconds(options.UnloadTimeoutMilliseconds);
-        long retirementStarted = Stopwatch.GetTimestamp();
-        using var deadline = new CancellationTokenSource(timeout);
-        if (plugin.ReleaseTask is null && plugin.Scope is not null)
+        var retirement = await plugin.RetireAsync(TimeSpan.FromMilliseconds(options.UnloadTimeoutMilliseconds)).ConfigureAwait(false);
+        if (!retirement.Released)
         {
-            try { await plugin.Scope.DrainForRetirementAsync(deadline.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (deadline.IsCancellationRequested)
-            {
-                return RetirementTimeout(plugin, GetText("Plugin callbacks or lifetime tasks did not drain within the unload timeout."));
-            }
+            return RetirementTimeout(plugin, retirement.Error!);
         }
 
-        var faults = plugin.Scope?.Faults ?? plugin.RetiredFaults;
-        plugin.RetiredFaults = faults;
-        // Even synchronously blocked plugin Stop/Dispose code must not monopolize
-        // the mutation lane. Track the actual release and never execute it twice.
-        if (plugin.ReleaseTask is null)
-        {
-            TimeSpan remaining = timeout - Stopwatch.GetElapsedTime(retirementStarted);
-            // Use a separate token from the host's wait: plugin cancellation callbacks
-            // may themselves block. Its source survives until the actual release ends.
-            var releaseDeadline = new CancellationTokenSource(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
-            plugin.ReleaseTask = Task.Run(async () =>
-            {
-                using (releaseDeadline)
-                    return await ReleaseAsync(plugin, releaseDeadline.Token).ConfigureAwait(false);
-            });
-        }
-        (WeakReference contextReference, Exception? cleanupFailure) release;
-        try { release = await plugin.ReleaseTask.WaitAsync(deadline.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
-        {
-            return RetirementTimeout(plugin, GetText("Plugin stop or disposal did not complete within the unload timeout."));
-        }
-        var (contextReference, cleanupFailure) = release;
-        lock (sync) loaded.Remove(plugin.Path);
-        bool collected = await WaitForCollectionAsync(contextReference, CancellationToken.None).ConfigureAwait(false);
-        bool succeeded = cleanupFailure is null && collected;
-        string? error = cleanupFailure?.Message;
-        if (!collected)
-        {
-            error = GetText("The collectible AssemblyLoadContext is still referenced after cleanup.");
-        }
-
+        string? error = retirement.Error;
+        bool succeeded = error is null;
         lock (sync)
         {
+            loaded.Remove(plugin.Path);
             snapshots[plugin.Path] = WithFaults(new ModuleOperationsSnapshot(
                 plugin.Name,
                 plugin.Version,
                 succeeded ? ModuleLoadState.Disabled : ModuleLoadState.Degraded,
                 plugin.Dependencies,
                 TimeSpan.Zero,
-                error), faults);
+                error), plugin.Faults);
         }
 
         if (!succeeded)
         {
-            MarkRestartRequired(plugin.Path, error!);
+            directoryStatus.MarkRestartRequired(plugin.Path, error!);
             logger.Log(
                 OperationsLogLevel.Error,
                 "plugin-loader",
                 ServerText($"Server plugin '{plugin.Name}' detached incompletely; restart is required."),
-                cleanupFailure);
+                retirement.CleanupFailure);
             return new ServerPluginOperationResult(false, true, error!);
         }
 
@@ -550,7 +493,7 @@ public sealed class ServerPluginHotReloadHost :
         return new ServerPluginOperationResult(true, false, GetText($"Server plugin '{plugin.Name}' is unloaded."));
     }
 
-    private ServerPluginOperationResult RetirementTimeout(LoadedPlugin plugin, string message)
+    private ServerPluginOperationResult RetirementTimeout(LoadedServerPlugin plugin, string message)
     {
         lock (sync)
         {
@@ -558,90 +501,12 @@ public sealed class ServerPluginHotReloadHost :
             {
                 State = ModuleLoadState.Degraded,
                 Failure = message
-            }, plugin.Scope?.Faults ?? plugin.RetiredFaults);
+            }, plugin.Faults);
         }
-        MarkRestartRequired(plugin.Path, message);
+        directoryStatus.MarkRestartRequired(plugin.Path, message);
         logger.Log(OperationsLogLevel.Error, "plugin-loader",
             ServerText($"Server plugin '{plugin.Name}' is quarantined; {message}"));
         return new ServerPluginOperationResult(false, true, message);
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<(WeakReference ContextReference, Exception? Failure)> ReleaseAsync(
-        LoadedPlugin plugin,
-        CancellationToken cancellationToken)
-    {
-        Exception? failure = null;
-        IHotReloadableVegaModule? module = plugin.Module;
-        HotModuleRegistrationScope? scope = plugin.Scope;
-        ServerPluginLoadContext? context = plugin.Context;
-        var contextReference = new WeakReference(context, trackResurrection: false);
-
-        try
-        {
-            if (scope is not null)
-            {
-                await scope.DisposeAsync().ConfigureAwait(false);
-            }
-        }
-        catch (Exception ex)
-        {
-            failure = failure is null ? ex : new AggregateException(failure, ex);
-        }
-
-        try
-        {
-            if (module is not null)
-            {
-                await module.StopAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
-        catch (Exception ex)
-        {
-            failure = failure is null ? ex : new AggregateException(failure, ex);
-        }
-
-        try
-        {
-            if (module is not null)
-            {
-                await module.DisposeAsync().ConfigureAwait(false);
-            }
-        }
-        catch (Exception ex)
-        {
-            failure = failure is null ? ex : new AggregateException(failure, ex);
-        }
-
-        plugin.Detach();
-        module = null;
-        scope = null;
-        context?.Unload();
-        context = null;
-        return (contextReference, failure);
-    }
-
-    private async Task<bool> WaitForCollectionAsync(
-        WeakReference contextReference,
-        CancellationToken cancellationToken)
-    {
-        long deadline = Stopwatch.GetTimestamp() +
-            (long)(options.UnloadTimeoutMilliseconds / 1000d * Stopwatch.Frequency);
-        do
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            if (!contextReference.IsAlive)
-            {
-                return true;
-            }
-
-            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
-        }
-        while (Stopwatch.GetTimestamp() < deadline);
-
-        return !contextReference.IsAlive;
     }
 
     private async Task ApplyDeploymentChangeAsync(string path, CancellationToken stopping)
@@ -653,7 +518,7 @@ public sealed class ServerPluginHotReloadHost :
         catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            MarkRestartRequired(path, ex.Message);
+            directoryStatus.MarkRestartRequired(path, ex.Message);
             logger.Log(OperationsLogLevel.Error, "plugin-loader",
                 ServerText($"ServerPlugins change processing failed for '{Path.GetFileName(path)}'."), ex);
         }
@@ -661,10 +526,10 @@ public sealed class ServerPluginHotReloadHost :
 
     private async Task ProcessDeploymentAsync(string path, CancellationToken cancellationToken)
     {
-        RecordChangedFile(path);
+        directoryStatus.RecordChangedFile(path);
         if (!options.Enabled)
         {
-            MarkRestartRequired(path, null);
+            directoryStatus.MarkRestartRequired(path, null);
             logger.Log(
                 OperationsLogLevel.Warning,
                 "plugin-loader",
@@ -682,7 +547,7 @@ public sealed class ServerPluginHotReloadHost :
             }
             else
             {
-                LoadedPlugin? current;
+                LoadedServerPlugin? current;
                 lock (sync)
                 {
                     loaded.TryGetValue(path, out current);
@@ -697,17 +562,17 @@ public sealed class ServerPluginHotReloadHost :
                     }
                     if (!knownHotPlugin)
                     {
-                        MarkRestartRequired(path, GetText("A non-hot-reloadable server module was removed."));
+                        directoryStatus.MarkRestartRequired(path, GetText("A non-hot-reloadable server module was removed."));
                     }
                     return;
                 }
 
-                result = await UnloadCoreAsync(current, cancellationToken).ConfigureAwait(false);
+                result = await UnloadCoreAsync(current).ConfigureAwait(false);
             }
 
             if (!result.Succeeded && result.RestartRequired)
             {
-                MarkRestartRequired(path, result.Message);
+                directoryStatus.MarkRestartRequired(path, result.Message);
             }
         }
         finally
@@ -723,7 +588,7 @@ public sealed class ServerPluginHotReloadHost :
             return null;
         }
 
-        LoadedPlugin? active = FindLoaded(plugin);
+        LoadedServerPlugin? active = FindLoaded(plugin);
         if (active is not null)
         {
             return active.Path;
@@ -751,7 +616,7 @@ public sealed class ServerPluginHotReloadHost :
                 string.Equals(Path.GetFileNameWithoutExtension(path), plugin, StringComparison.OrdinalIgnoreCase));
     }
 
-    private LoadedPlugin? FindLoaded(string plugin)
+    private LoadedServerPlugin? FindLoaded(string plugin)
     {
         lock (sync)
         {
@@ -762,43 +627,9 @@ public sealed class ServerPluginHotReloadHost :
         }
     }
 
-    private void RecordChangedFile(string path)
-    {
-        lock (sync)
-        {
-            changedAt = DateTimeOffset.UtcNow;
-            if (changedFiles.Count < MaximumChangedFiles)
-            {
-                changedFiles.Add(Path.GetFileName(path));
-            }
-        }
-    }
-
-    private void MarkRestartRequired(string path, string? reason)
-    {
-        lock (sync)
-        {
-            restartRequired = true;
-            changedAt ??= DateTimeOffset.UtcNow;
-            if (changedFiles.Count < MaximumChangedFiles)
-            {
-                changedFiles.Add(Path.GetFileName(path));
-            }
-
-            if (!string.IsNullOrWhiteSpace(reason))
-            {
-                failure = reason;
-            }
-        }
-    }
-
     private void ReportWatcherFailure(Exception exception)
     {
-        lock (sync)
-        {
-            watcherFailure = exception.Message;
-        }
-        MarkRestartRequired(directory, exception.Message);
+        directoryStatus.WatcherFailed(exception.Message, directory);
         logger.Log(
             OperationsLogLevel.Error,
             "plugin-loader",
@@ -807,7 +638,7 @@ public sealed class ServerPluginHotReloadHost :
     }
 
     private static ModuleOperationsSnapshot Snapshot(
-        LoadedPlugin plugin,
+        LoadedServerPlugin plugin,
         ModuleLoadState state,
         TimeSpan startupDuration,
         string? failure = null) =>
@@ -817,35 +648,4 @@ public sealed class ServerPluginHotReloadHost :
         false,
         false,
         GetText("Server plugin hot reload is disabled in config/modules.json."));
-
-    private sealed class LoadedPlugin
-    {
-        public LoadedPlugin(StagedPlugin staged, HotModuleRegistrationScope scope)
-        {
-            Path = staged.AssemblyPath;
-            Name = staged.Name;
-            Version = staged.Version;
-            Dependencies = staged.Dependencies;
-            Context = staged.Context!;
-            Module = staged.Module!;
-            Scope = scope;
-        }
-
-        public string Path { get; }
-        public string Name { get; }
-        public string Version { get; }
-        public IReadOnlyList<string> Dependencies { get; }
-        public ServerPluginLoadContext? Context { get; private set; }
-        public IHotReloadableVegaModule? Module { get; private set; }
-        public HotModuleRegistrationScope? Scope { get; private set; }
-        public Task<(WeakReference ContextReference, Exception? Failure)>? ReleaseTask { get; set; }
-        public PluginExecutionGuard.FaultSnapshot RetiredFaults { get; set; }
-
-        public void Detach()
-        {
-            Context = null;
-            Module = null;
-            Scope = null;
-        }
-    }
 }

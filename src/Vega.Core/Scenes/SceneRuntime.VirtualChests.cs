@@ -98,7 +98,7 @@ public sealed partial class SceneRuntime : IVirtualChestTransferAuthority
         chest = null;
         if (!sessions.TryGetValue((worldId, observer.Player), out var current) || current != observer.Session ||
             !ReadLookup().TryGetValue(worldId, out var world)) return false;
-        var definition = VisibleProvider(world, observer.Player, tileX, tileY);
+        var definition = world.VisibleProvider(observer.Player, tileX, tileY);
         if (definition is null || definition.VirtualChests.Count == 0) return false;
         int localX = tileX - definition.Bounds.X, localY = tileY - definition.Bounds.Y;
         for (int i = 0; i < definition.VirtualChests.Count; i++)
@@ -113,12 +113,12 @@ public sealed partial class SceneRuntime : IVirtualChestTransferAuthority
         return false;
     }
 
-    private static bool FootprintVisible(WorldLookup world, PlayerId observer, SceneOverlayDefinition definition, int localX, int localY, int width = 2, int height = 2)
+    private static bool FootprintVisible(SceneSpatialIndex world, PlayerId observer, SceneOverlayDefinition definition, int localX, int localY, int width = 2, int height = 2)
     {
         int x = definition.Bounds.X + localX, y = definition.Bounds.Y + localY;
         for (int dx = 0; dx < width; dx++)
         for (int dy = 0; dy < height; dy++)
-            if (!ReferenceEquals(VisibleProvider(world, observer, x + dx, y + dy), definition) ||
+            if (!ReferenceEquals(world.VisibleProvider(observer, x + dx, y + dy), definition) ||
                 (definition.Tiles[localX + dx, localY + dy].Flags & SceneTileFlags.Active) == 0) return false;
         return true;
     }
@@ -136,17 +136,6 @@ public sealed partial class SceneRuntime : IVirtualChestTransferAuthority
         }
         id = default;
         return false;
-    }
-
-    private static SceneOverlayDefinition? VisibleProvider(WorldLookup world, PlayerId observer, int x, int y)
-    {
-        bool masked = world.AirMasks?.ContainsKey(observer) == true;
-        SceneOverlayDefinition[] candidates = world.All;
-        if (world.Chunks is { } chunks && !chunks.TryGetValue((x >> ChunkShift, y >> ChunkShift), out candidates!)) return null;
-        foreach (var candidate in candidates)
-            if ((!masked || !candidate.Observers.IsGlobal) && candidate.Bounds.Contains(x, y) && candidate.Observers.Contains(observer))
-                return candidate;
-        return null;
     }
 
     public bool TryRequestVirtualChestOpen(PlayerSnapshot player, int tileX, int tileY)

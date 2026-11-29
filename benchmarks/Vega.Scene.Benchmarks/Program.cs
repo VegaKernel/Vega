@@ -72,18 +72,27 @@ void Lookup()
     if (!runtime.TryResolveTile(WorldId.Primary, observer, x, y, out SceneTile resolved, out _) || resolved != tile)
         throw new InvalidOperationException("Overlay lookup mismatch.");
 }
+if (args.Contains("--lookup", StringComparer.Ordinal))
+{
+    Measure("warmup", 500_000, Lookup);
+    Console.WriteLine(JsonSerializer.Serialize(Measure("overlay_lookup_64", 8_000_000, Lookup)));
+    return;
+}
 Measure("warmup", 10_000, Lookup);
 lookupIndex = 0;
 Measurement lookup = Measure("overlay_lookup_64", lookupCount, Lookup);
 int sectionIndex = 0;
-Measurement section = Measure("compose_64x64", 64 * 64, () =>
+void SectionLookup()
 {
     int value = sectionIndex++;
     int x = value & 63;
     int y = value >> 6 & 63;
     if (!runtime.TryResolveTile(WorldId.Primary, observer, x, y, out SceneTile resolved, out _) || resolved != tile)
         throw new InvalidOperationException("Section lookup mismatch.");
-});
+}
+Measure("section_warmup", 32 * 64 * 64, SectionLookup);
+sectionIndex = 0;
+Measurement section = Measure("compose_64x64", 256 * 64 * 64, SectionLookup);
 
 // Native tile-square interception normally probes a small region; many probes
 // miss every overlay. Include both outcomes and cross-bucket rectangles.

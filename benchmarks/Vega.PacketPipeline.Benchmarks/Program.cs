@@ -9,6 +9,12 @@ using Vega.Contracts.Players;
 using Vega.Core.Networking;
 using Vega.Terraria.Networking;
 
+if (args.Contains("--npc-patrol", StringComparer.Ordinal))
+{
+    NpcPatrolBenchmark.Run();
+    return;
+}
+
 if (args.Contains("--dispatcher", StringComparer.Ordinal))
 {
     DispatcherBenchmark.Run();

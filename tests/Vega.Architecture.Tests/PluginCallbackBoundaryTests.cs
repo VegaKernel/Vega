@@ -23,7 +23,7 @@ public sealed class PluginCallbackBoundaryTests
             "IPluginActivity.BeforePlayerCommand", "IPluginActivity.BeforePublicChat",
             "IPluginIdentity.OnAccountChanged", "IPluginIdentity.OnGroupChanged", "IPluginIdentity.OnTemporaryGroupChanged",
             "IPluginResources.OnCleanup", "IPluginTasks.Post", "IPluginTasks.Every",
-            "IPluginTasks.RunIo", "IPluginTasks.TryRunIo", "IPluginTasks.TryRunCpu", "IPluginConfiguration.Use", "IPluginStorage.LoadJson",
+            "IPluginTasks.RunIo", "IPluginTasks.TryRunIo", "IPluginTasks.TryRunCpu", "IPluginTasks.RunIoAsync", "IPluginTasks.RunCpuAsync", "IPluginConfiguration.Use", "IPluginStorage.LoadJson",
             "IPluginServices.Register",
             "IPluginCluster.Subscribe",
             "IPluginPackets.AllowInbound",
@@ -69,7 +69,7 @@ public sealed class PluginCallbackBoundaryTests
             Assert.That(scope, Does.Contain("owner.executionGuard.TryInvoke(\"players.entered-world\""));
             Assert.That(scope, Does.Contain("owner.executionGuard.TryInvoke(\"players.closing\""));
             // Cleanup callbacks run after guard drain; their failures must surface as failed retirement, not be swallowed by the closed guard.
-            Assert.That(scope, Does.Contain("owner.RegisterCleanup(cleanup)"));
+            Assert.That(scope, Does.Contain("resources.RegisterCleanup(cleanup)"));
             Assert.That(scope, Does.Contain("owner.executionGuard.TryInvoke($\"task:{name}\""));
             Assert.That(scope, Does.Contain("owner.executionGuard.Record($\"io:{name}\""));
             Assert.That(scope, Does.Contain("InvokeDiagnostic($\"config:{logicalName}:validate\""));
@@ -83,7 +83,7 @@ public sealed class PluginCallbackBoundaryTests
             Assert.That(identity, Does.Contain("Interlocked.Exchange(ref active, null)"));
             Assert.That(cluster, Does.Contain("owner.RegisterOwned(() => registry.Register("));
             Assert.That(cluster, Does.Contain("owner.executionGuard.InvokeServiceAsync("));
-            Assert.That(cluster, Does.Contain("owner.RunScopedAsync("));
+            Assert.That(cluster, Does.Contain("owner.work.RunScopedAsync("));
         });
     }
 }

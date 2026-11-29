@@ -316,6 +316,30 @@ public sealed class SandboxControlTests
     }
 
     [Test]
+    public void ReceiverObservesReplacementAdmissionFromAnotherProcess()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-admission-replace-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "admissions.json");
+            var tickets = new SandboxTransferTicketService(Path.Combine(root.FullName, "key"));
+            var receiver = new SandboxTransferAdmissionService(path, tickets);
+            var sender = new SandboxTransferAdmissionService(path, tickets);
+            var world = new WorldId("arena");
+            const string endpoint = "127.0.0.1", uuid = "same-session";
+            var original = tickets.Issue("first", WorldId.Primary, world);
+            var replacement = tickets.Issue("other", WorldId.Primary, world);
+            var now = DateTimeOffset.UtcNow;
+            Assert.That(receiver.Register(original, endpoint, uuid, now).Accepted, Is.True);
+            Assert.That(sender.Register(replacement, endpoint, uuid, now).Accepted, Is.True);
+            Assert.That(receiver.Consume(world, endpoint, uuid, now).Ticket, Is.EqualTo(replacement));
+            Assert.That(sender.Register(original, endpoint, uuid, now).Accepted, Is.False);
+            Assert.That(sender.Consume(world, endpoint, uuid, now).Accepted, Is.False);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
     public void SscStoreCoordinatesConcurrentProcessesAndPreservesIsolatedTarget()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-sandbox-ssc-concurrency", Guid.NewGuid().ToString("N"));

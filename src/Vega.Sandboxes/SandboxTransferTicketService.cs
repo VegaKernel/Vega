@@ -7,7 +7,7 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.Sandboxes;
 
-public sealed class SandboxTransferTicketService : ISandboxTransferTicketService
+public sealed class SandboxTransferTicketService : ISandboxTransferTicketService, ISandboxTransferTicketVerifier
 {
     private const int MaximumConsumedTickets = 4096;
     private readonly object sync = new();
@@ -38,7 +38,7 @@ public sealed class SandboxTransferTicketService : ISandboxTransferTicketService
         return unsigned with { Signature = Sign(unsigned) };
     }
 
-    public SandboxTransferValidationStatus ValidateAndConsume(
+    public SandboxTransferValidationStatus Validate(
         SandboxTransferTicket ticket,
         WorldId receivingWorldId,
         DateTimeOffset now)
@@ -60,6 +60,13 @@ public sealed class SandboxTransferTicketService : ISandboxTransferTicketService
             return SandboxTransferValidationStatus.InvalidSignature;
         }
 
+        return SandboxTransferValidationStatus.Accepted;
+    }
+
+    public SandboxTransferValidationStatus ValidateAndConsume(SandboxTransferTicket ticket, WorldId receivingWorldId, DateTimeOffset now)
+    {
+        var validation = Validate(ticket, receivingWorldId, now);
+        if (validation != SandboxTransferValidationStatus.Accepted) return validation;
         lock (sync)
         {
             foreach (Guid expired in consumed.Where(pair => pair.Value <= now).Select(static pair => pair.Key).ToArray())

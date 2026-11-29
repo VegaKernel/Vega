@@ -7,7 +7,7 @@ using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using Vega.Sandboxes;
 
-if (args.FirstOrDefault() == "--ssc-checkpoints")
+if (args.FirstOrDefault() is "--ssc-checkpoints" or "--ssc-admissions")
 {
     await SscCheckpointBenchmark.RunAsync(args);
     return;

@@ -213,6 +213,54 @@ public sealed class SandboxSscSessionCoordinatorTests
     }
 
     [Test]
+    public async Task ReconnectWaitsForRetiringCaptureWhileAnotherAccountEnters()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-ssc-reconnect-");
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            var world = new WorldId("arena");
+            PlayerSnapshot Guest(int slot, string account)
+            {
+                var player = Player(new PlayerId(slot), PlayerSessionId.New(), account, world);
+                return player with { Connection = player.Connection! with { LoginPhase = ConnectionLoginPhase.FullyConnected } };
+            }
+            var first = Guest(7, "guest:a");
+            var reconnect = Guest(8, "guest:A");
+            var other = Guest(9, "guest:b");
+            var directory = new FakePlayers(first);
+            var lifecycle = new FakeLifecycle();
+            var store = new SandboxSscStore(Path.Combine(root.FullName, "state.json"));
+            store.Save("guest:a", world, SandboxSscMode.Isolated, "old", 0, DateTimeOffset.UtcNow);
+            store.Save("guest:b", world, SandboxSscMode.Isolated, "other", 0, DateTimeOffset.UtcNow);
+            var characters = new FakeCharacters { CapturePayload = "final" };
+            using var coordinator = new SandboxSscSessionCoordinator(directory, lifecycle, new FakeAccounts(),
+                new FakeOperations(), store, characters, world, SandboxSscMode.Isolated, new RecordingLogger());
+            await EventuallyAsync(() => coordinator.IsCharacterReady(first));
+            characters.BeforeCapture = () =>
+            {
+                entered.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            };
+            var close = Task.Run(() => lifecycle.BeginClose(first.SessionId!.Value, first.Id));
+            try
+            {
+                Assert.That(entered.Wait(TimeSpan.FromSeconds(5)), Is.True);
+                directory.Players = [reconnect, other];
+                await EventuallyAsync(() => coordinator.IsCharacterReady(other));
+                Assert.That(coordinator.IsCharacterReady(reconnect), Is.False);
+                Assert.That(characters.AppliedPayload, Is.EqualTo("other"));
+            }
+            finally { release.Set(); }
+            await close;
+            await EventuallyAsync(() => coordinator.IsCharacterReady(reconnect));
+            Assert.That(characters.AppliedPayload, Is.EqualTo("final"));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
     public void StarterCharacterIsServerOwnedAndDeterministic()
     {
         string payload = TerrariaSandboxSscCharacterAdapter.CreateStarterPayload(false);
@@ -747,10 +795,14 @@ public sealed class SandboxSscSessionCoordinatorTests
         public bool DeferredCancelled => Volatile.Read(ref deferredCancelled) != 0;
         public int InitialCount { get; private set; }
         public string CapturePayload { get; set; } = "captured";
+        public Action? BeforeCapture { get; set; }
         public string? EarlyJoinPayload { get; set; }
         public string? AppliedPayload { get; private set; }
-        public ValueTask<SandboxSscCharacterCaptureResult> CaptureAsync(PlayerId playerId, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(new SandboxSscCharacterCaptureResult(true, CapturePayload));
+        public ValueTask<SandboxSscCharacterCaptureResult> CaptureAsync(PlayerId playerId, CancellationToken cancellationToken = default)
+        {
+            BeforeCapture?.Invoke();
+            return ValueTask.FromResult(new SandboxSscCharacterCaptureResult(true, CapturePayload));
+        }
         public ValueTask<SandboxSscCharacterCaptureResult> CaptureJoinAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(new SandboxSscCharacterCaptureResult(true, EarlyJoinPayload ?? CapturePayload));
         public ValueTask<SandboxSscCharacterApplyResult> ApplyAsync(PlayerId playerId, string payload, CancellationToken cancellationToken = default)

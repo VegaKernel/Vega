@@ -9,63 +9,28 @@ namespace Vega.Core.Scenes;
 public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : ISceneRuntime
 {
     private const int MaximumDirtyRegions = 128;
-    private const int MaximumIndexedChunkEntries = 16_384;
-    private const int ChunkShift = 6;
     internal static readonly TimeSpan VirtualInteractionLifetime = TimeSpan.FromSeconds(5);
     private readonly object sync = new();
     private readonly Dictionary<SceneId, SceneState> scenes = [];
     private readonly Dictionary<(WorldId World, PlayerId Player), PlayerSessionId> sessions = [];
-    private Dictionary<WorldId, WorldLookup>? lookup;
+    private Dictionary<WorldId, SceneSpatialIndex>? lookup;
     private long nextSequence;
 
     public bool HasActiveOverlays => ReadLookup().Count != 0;
 
     public bool HasPersonalAirMask(WorldId worldId, PlayerId observer) =>
-        ReadLookup().TryGetValue(worldId, out var world) && world.AirMasks?.ContainsKey(observer) == true;
+        ReadLookup().TryGetValue(worldId, out var world) && world.HasAirMask(observer);
 
     public bool HasOverlayInRegion(WorldId worldId, SceneBounds region, PlayerId? observer = null)
     {
         if (region.Width <= 0 || region.Height <= 0) return false;
-        if (!ReadLookup().TryGetValue(worldId, out var world)) return false;
-        if (world.AirMasks is { Count: > 0 } masks &&
-            (observer is null || masks.ContainsKey(observer.Value))) return true;
-
-        if (world.Chunks is not { } chunks) return AnyIntersection(world.All, region, observer);
-        int firstX = region.X >> ChunkShift, lastX = (region.Right - 1) >> ChunkShift;
-        int firstY = region.Y >> ChunkShift, lastY = (region.Bottom - 1) >> ChunkShift;
-        if (firstX == lastX && firstY == lastY)
-            return chunks.TryGetValue((firstX, firstY), out var single) && AnyIntersection(single, region, observer);
-        long buckets = (long)(lastX - firstX + 1) * (lastY - firstY + 1);
-        // Tiny native tile-square probes normally occupy just one or a few buckets.
-        // For broad regions the bounded flat scan avoids visiting many empty buckets.
-        if (buckets <= Math.Min(16, world.All.Length))
-        {
-            for (int x = firstX; x <= lastX; x++)
-            for (int y = firstY; y <= lastY; y++)
-                if (chunks.TryGetValue((x, y), out var candidates) && AnyIntersection(candidates, region, observer))
-                    return true;
-            return false;
-        }
-        return AnyIntersection(world.All, region, observer);
-    }
-
-    private static bool AnyIntersection(SceneOverlayDefinition[] candidates, SceneBounds region, PlayerId? observer)
-    {
-        foreach (var overlay in candidates)
-        {
-            if (overlay.Bounds.Intersects(region) &&
-                (observer is null || overlay.Observers.Contains(observer.Value))) return true;
-        }
-        return false;
+        return ReadLookup().TryGetValue(worldId, out var world) && world.Intersects(region, observer);
     }
 
     public IEnumerable<SceneOverlayDefinition> EnumerateOverlaysInRegion(WorldId worldId, SceneBounds region)
     {
         if (region.Width <= 0 || region.Height <= 0 || !ReadLookup().TryGetValue(worldId, out var world)) yield break;
-        SceneOverlayDefinition[] candidates = world.All;
-        if (world.Chunks is { } chunks && (region.X >> ChunkShift) == ((region.Right - 1) >> ChunkShift) &&
-            (region.Y >> ChunkShift) == ((region.Bottom - 1) >> ChunkShift) &&
-            !chunks.TryGetValue((region.X >> ChunkShift, region.Y >> ChunkShift), out candidates!)) yield break;
+        var candidates = world.Candidates(region);
         // Multiple buckets may contain the same overlay: traverse the immutable
         // flat projection once rather than allocating a deduplication set.
         foreach (var overlay in candidates)
@@ -167,31 +132,8 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
         out SceneTile tile,
         out OverlayId overlayId)
     {
-        if (ReadLookup().TryGetValue(worldId, out WorldLookup? world))
-        {
-            OverlayId mask = default;
-            bool masked = world.AirMasks?.TryGetValue(observer, out mask) == true;
-            SceneOverlayDefinition[] candidates = world.All;
-            if (world.Chunks is not null && !world.Chunks.TryGetValue((tileX >> ChunkShift, tileY >> ChunkShift), out candidates!))
-                candidates = [];
-            foreach (SceneOverlayDefinition candidate in candidates)
-            {
-                SceneBounds bounds = candidate.Bounds;
-                if ((!masked || !candidate.Observers.IsGlobal) && bounds.Contains(tileX, tileY) && candidate.Observers.Contains(observer))
-                {
-                    tile = candidate.Tiles[tileX - bounds.X, tileY - bounds.Y];
-                    overlayId = candidate.Id;
-                    return true;
-                }
-            }
-            if (masked)
-            {
-                tile = SceneTile.Air;
-                overlayId = mask;
-                return true;
-            }
-        }
-
+        if (ReadLookup().TryGetValue(worldId, out var world))
+            return world.TryResolveTile(observer, tileX, tileY, out tile, out overlayId);
         tile = default;
         overlayId = default;
         return false;
@@ -200,7 +142,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
     // Mutations invalidate the immutable projection. Rebuild once on the next read,
     // so large batches of overlay updates do not repeatedly sort the same scene set.
     // Readers never take the mutation lock per tile once the index is published.
-    private Dictionary<WorldId, WorldLookup> ReadLookup()
+    private Dictionary<WorldId, SceneSpatialIndex> ReadLookup()
     {
         var current = Volatile.Read(ref lookup);
         if (current is not null) return current;
@@ -213,7 +155,7 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
                     .Where(static overlay => overlay.Definition.Enabled)
                     .Select(overlay => (scene.WorldId, Overlay: overlay)))
                 .GroupBy(static value => value.WorldId)
-                .ToDictionary(static group => group.Key, static group => BuildWorldLookup(group
+                .ToDictionary(static group => group.Key, static group => SceneSpatialIndex.Create(group
                     .OrderByDescending(static value => value.Overlay.Definition.Order)
                     .ThenByDescending(static value => value.Overlay.Sequence)
                     .Select(static value => value.Overlay.Definition).ToArray()));
@@ -221,50 +163,6 @@ public sealed partial class SceneRuntime(ISceneRenderSink? sink = null) : IScene
             return current;
         }
     }
-
-    private static WorldLookup BuildWorldLookup(SceneOverlayDefinition[] sorted)
-    {
-        bool hasItemFrames = false;
-        bool hasDisplays = false;
-        Dictionary<PlayerId, OverlayId>? masks = null;
-        foreach (var overlay in sorted)
-        {
-            hasItemFrames |= overlay.VirtualItemFrames.Count != 0;
-            hasDisplays |= overlay.VirtualDisplays.Count != 0;
-            if (!overlay.FillOutsideWithAir) continue;
-            foreach (PlayerId observer in overlay.Observers.Players)
-                (masks ??= []).TryAdd(observer, overlay.Id);
-        }
-        if (sorted.Length < 8) return new(sorted, null, masks, hasItemFrames, hasDisplays);
-
-        // Sparse 64x64 buckets, not a dimensions-sized tile map. Bound memory for
-        // large/overlapping overlays; oversized sets retain the priority-sorted scan.
-        long entries = 0;
-        foreach (var overlay in sorted)
-        {
-            var bounds = overlay.Bounds;
-            entries += (long)(((bounds.Right - 1) >> ChunkShift) - (bounds.X >> ChunkShift) + 1) *
-                (((bounds.Bottom - 1) >> ChunkShift) - (bounds.Y >> ChunkShift) + 1);
-            if (entries > MaximumIndexedChunkEntries) return new(sorted, null, masks, hasItemFrames, hasDisplays);
-        }
-
-        var chunks = new Dictionary<(int X, int Y), List<SceneOverlayDefinition>>();
-        // Appending in priority order preserves both layer and stable sequence tie-breaks.
-        foreach (var overlay in sorted)
-        {
-            var bounds = overlay.Bounds;
-            for (int x = bounds.X >> ChunkShift; x <= (bounds.Right - 1) >> ChunkShift; x++)
-            for (int y = bounds.Y >> ChunkShift; y <= (bounds.Bottom - 1) >> ChunkShift; y++)
-            {
-                if (!chunks.TryGetValue((x, y), out var bucket)) chunks.Add((x, y), bucket = []);
-                bucket.Add(overlay);
-            }
-        }
-        return new(sorted, chunks.ToDictionary(static pair => pair.Key, static pair => pair.Value.ToArray()), masks, hasItemFrames, hasDisplays);
-    }
-
-    private sealed record WorldLookup(SceneOverlayDefinition[] All, Dictionary<(int X, int Y), SceneOverlayDefinition[]>? Chunks,
-        Dictionary<PlayerId, OverlayId>? AirMasks, bool HasItemFrames, bool HasDisplays);
 
     private OverlayId Add(SceneId sceneId, SceneOverlayDefinition definition)
     {

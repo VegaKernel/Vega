@@ -29,7 +29,7 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PluginIdentityMutationResult> AssignGroupAsync(AccountId account, string group, CancellationToken cancellationToken = default)
         {
             Ensure(GroupAssignmentsAvailable);
-            return owner.ReadServiceAsync<PluginIdentityMutationResult>(token => new(Task.Run<PluginIdentityMutationResult>(async () =>
+            return owner.work.ReadServiceAsync<PluginIdentityMutationResult>(token => new(Task.Run<PluginIdentityMutationResult>(async () =>
             {
                 var before = await accounts!.FindByIdAsync(account, token).ConfigureAwait(false);
                 if (before is null) return new(false, "account.not-found");
@@ -42,7 +42,7 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PluginIdentityMutationResult> GrantTemporaryGroupAsync(AccountId account, string group, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
         {
             Ensure(GroupAssignmentsAvailable && roleLeases is not null);
-            return owner.ReadServiceAsync<PluginIdentityMutationResult>(token => new(Task.Run<PluginIdentityMutationResult>(async () =>
+            return owner.work.ReadServiceAsync<PluginIdentityMutationResult>(token => new(Task.Run<PluginIdentityMutationResult>(async () =>
             {
                 var before = await accounts!.FindByIdAsync(account, token).ConfigureAwait(false);
                 if (before is null) return new(false, "account.not-found");
@@ -59,7 +59,7 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PluginIdentityMutationResult> RevokeOwnTemporaryGroupAsync(AccountId account, CancellationToken cancellationToken = default)
         {
             Ensure(GroupAssignmentsAvailable && roleLeases is not null);
-            return owner.ReadServiceAsync<PluginIdentityMutationResult>(token => new(Task.Run<PluginIdentityMutationResult>(async () =>
+            return owner.work.ReadServiceAsync<PluginIdentityMutationResult>(token => new(Task.Run<PluginIdentityMutationResult>(async () =>
             {
                 var active = roleLeases!.FindActive(account, DateTimeOffset.UtcNow);
                 if (active is null) return new(false, "role-lease.not-found");
@@ -99,7 +99,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             Ensure(roleLeases is not null);
             if (account.Value <= 0) throw new ArgumentOutOfRangeException(nameof(account));
-            return owner.ReadServiceAsync<RoleLeaseSnapshot?>(token => new(Task.Run(() => roleLeases!.FindActive(account, DateTimeOffset.UtcNow), token)), cancellationToken);
+            return owner.work.ReadServiceAsync<RoleLeaseSnapshot?>(token => new(Task.Run(() => roleLeases!.FindActive(account, DateTimeOffset.UtcNow), token)), cancellationToken);
         }
 
         private void Subscribe<TInput, TOutput>(string operation, Action<TOutput> handler,
@@ -130,7 +130,7 @@ internal sealed partial class HotModuleRegistrationScope
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             Ensure(AccountsAvailable);
             // SQLite providers may perform synchronous I/O even through async ADO methods.
-            return owner.ReadServiceAsync<PluginAccountIdentity?>(token => new(Task.Run(async () =>
+            return owner.work.ReadServiceAsync<PluginAccountIdentity?>(token => new(Task.Run(async () =>
             {
                 AccountSnapshot? account = await accounts!.FindByNameAsync(name, token).ConfigureAwait(false);
                 return account is null ? null : Detach(account);
@@ -141,7 +141,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             Ensure(AccountsAvailable);
             if (id.Value <= 0) throw new ArgumentOutOfRangeException(nameof(id));
-            return owner.ReadServiceAsync<PluginAccountIdentity?>(token => new(Task.Run(async () =>
+            return owner.work.ReadServiceAsync<PluginAccountIdentity?>(token => new(Task.Run(async () =>
             {
                 AccountSnapshot? account = await accounts!.FindByIdAsync(id, token).ConfigureAwait(false);
                 return account is null ? null : Detach(account);
@@ -161,7 +161,7 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<IReadOnlyList<GroupSnapshot>> SnapshotGroupsAsync(CancellationToken cancellationToken = default)
         {
             Ensure(GroupsAvailable);
-            return owner.ReadServiceAsync<IReadOnlyList<GroupSnapshot>>(token => new(Task.Run<IReadOnlyList<GroupSnapshot>>(
+            return owner.work.ReadServiceAsync<IReadOnlyList<GroupSnapshot>>(token => new(Task.Run<IReadOnlyList<GroupSnapshot>>(
                 () => Array.AsReadOnly(groups!.SnapshotGroups().Select(Detach).ToArray()), token)), cancellationToken);
         }
 
@@ -169,7 +169,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             Ensure(GroupsAvailable);
-            return owner.ReadServiceAsync<GroupSnapshot?>(token => new(Task.Run(() =>
+            return owner.work.ReadServiceAsync<GroupSnapshot?>(token => new(Task.Run(() =>
                 groups!.TryGetGroup(name, out var group) && group is not null ? Detach(group) : null, token)), cancellationToken);
         }
 
@@ -178,7 +178,7 @@ internal sealed partial class HotModuleRegistrationScope
             ArgumentException.ThrowIfNullOrWhiteSpace(groupName);
             ArgumentException.ThrowIfNullOrWhiteSpace(permission);
             Ensure(GroupsAvailable);
-            return owner.ReadServiceAsync<bool>(token => new(Task.Run(() => groups!.HasPermission(groupName, permission), token)), cancellationToken);
+            return owner.work.ReadServiceAsync<bool>(token => new(Task.Run(() => groups!.HasPermission(groupName, permission), token)), cancellationToken);
         }
 
         public bool TryHasAuthenticatedPermission(PlayerSnapshot player, string permission, out bool allowed)
@@ -202,7 +202,7 @@ internal sealed partial class HotModuleRegistrationScope
                 authentication is not null && authentication.TryGetBinding(current, out binding);
         }
 
-        private bool IsActive() => owner.executionGuard.AcceptsCallbacks && !owner.lifetime.IsCancellationRequested;
+        private bool IsActive() => owner.executionGuard.AcceptsCallbacks && !owner.stopping.IsCancellationRequested;
         private static PluginAccountIdentity Detach(AccountSnapshot account) => new(account.Id, account.Name, account.GroupName);
         private static GroupSnapshot Detach(GroupSnapshot group) => group with
         {
@@ -221,7 +221,7 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<WorldWarpCatalogSnapshot?> SnapshotAsync(CancellationToken cancellationToken = default)
         {
             if (!IsAvailable) throw new NotSupportedException(GetText("Warp queries are unavailable in this host."));
-            return owner.ReadServiceAsync<WorldWarpCatalogSnapshot?>(async token =>
+            return owner.work.ReadServiceAsync<WorldWarpCatalogSnapshot?>(async token =>
             {
                 WorldWarpCatalogSnapshot? catalog = await reader!.ReadAsync(worldId!.Value, token).ConfigureAwait(false);
                 return catalog is not null && catalog.WorldId == worldId && catalog.FileIdentity != Guid.Empty

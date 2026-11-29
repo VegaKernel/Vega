@@ -9,6 +9,12 @@ using Vega.Core.Events;
 using Vega.Core.Modules;
 using Vega.PluginSdk;
 
+if (args.Contains("--result-delivery", StringComparer.Ordinal))
+{
+    await PluginTaskPressure.MeasureDeliveryAsync();
+    return;
+}
+
 if (args.Contains("--task-pressure", StringComparer.Ordinal))
 {
     await PluginTaskPressure.RunAsync();

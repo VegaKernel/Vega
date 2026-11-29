@@ -49,7 +49,7 @@ internal sealed partial class HotModuleRegistrationScope
             bool entered = false;
             try
             {
-                return await owner.RunScopedAsync(async token =>
+                return await owner.work.RunScopedAsync(async token =>
                 {
                     var result = await owner.executionGuard.InvokeServiceAsync($"npc-economy:{name}:{operation}", ct =>
                     {

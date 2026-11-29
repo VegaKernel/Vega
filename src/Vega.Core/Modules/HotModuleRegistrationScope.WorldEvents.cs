@@ -34,7 +34,7 @@ internal sealed partial class HotModuleRegistrationScope
             ArgumentNullException.ThrowIfNull(provider);
             if (events is null) throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
             Func<WorldId, NpcScalingCount> guarded = world => new(provider(world));
-            owner.RegisterOwned(() => events.RegisterNpcScaling(world => owner.lifetime.IsCancellationRequested ? default :
+            owner.RegisterOwned(() => events.RegisterNpcScaling(world => owner.stopping.IsCancellationRequested ? default :
                 owner.executionGuard.InvokePolicy("world.npc.scaling", guarded, world)));
         }
         public void AllowPlayerItemChange(Func<PlayerItemChangeRequest, bool> allow) => RegisterPolicy("world.item.policy", allow);
@@ -59,7 +59,7 @@ internal sealed partial class HotModuleRegistrationScope
             ArgumentNullException.ThrowIfNull(allow);
             if (events is null) throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
             owner.RegisterOwned(() => events.SubscribePolicy<T>(value =>
-                owner.lifetime.IsCancellationRequested || owner.executionGuard.Allows(operation, allow, value)));
+                owner.stopping.IsCancellationRequested || owner.executionGuard.Allows(operation, allow, value)));
         }
 
         private void Register<T>(string operation, Action<T> handler) where T : struct
@@ -68,7 +68,7 @@ internal sealed partial class HotModuleRegistrationScope
             if (events is null) throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
             owner.RegisterOwned(() => events.Subscribe<T>(value =>
             {
-                if (!owner.lifetime.IsCancellationRequested) owner.executionGuard.TryInvoke(operation, handler, value);
+                if (!owner.stopping.IsCancellationRequested) owner.executionGuard.TryInvoke(operation, handler, value);
             }));
         }
     }

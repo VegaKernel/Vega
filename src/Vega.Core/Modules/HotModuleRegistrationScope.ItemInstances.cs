@@ -32,7 +32,7 @@ internal sealed partial class HotModuleRegistrationScope
         private readonly record struct OwnerCapture(PlayerSnapshot Player, PlayerAccountBinding Binding, CustomItemOwner Identity);
 
         public bool IsAvailable => store is not null && authentication is not null && directory is not null && worldId.HasValue &&
-            owner.executionGuard.AcceptsCallbacks && !owner.lifetime.IsCancellationRequested;
+            owner.executionGuard.AcceptsCallbacks && !owner.stopping.IsCancellationRequested;
 
         public ValueTask<CustomItemInstanceResult> IssueAsync(PlayerSnapshot player, Guid id, string recipeName,
             int definitionVersion, CancellationToken cancellationToken = default)
@@ -46,7 +46,7 @@ internal sealed partial class HotModuleRegistrationScope
             var definition = owner.Players.Actions.CustomItems.Snapshot()
                 .FirstOrDefault(recipe => recipe.Stack == 1 && recipe.Name.Equals(recipeName.Trim(), StringComparison.OrdinalIgnoreCase));
             if (definition is null) return Result(CustomItemInstanceStatus.DefinitionNotFound);
-            return owner.RunScopedAsync<CustomItemInstanceResult>(async token =>
+            return owner.work.RunScopedAsync<CustomItemInstanceResult>(async token =>
             {
                 var existing = await Read(key, token).ConfigureAwait(false);
                 if (!Current(captured)) return new(CustomItemInstanceStatus.NotAuthenticated);
@@ -66,7 +66,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             string key = Key(id);
             EnsureAvailable();
-            return owner.RunScopedAsync(token => Read(key, token), cancellationToken);
+            return owner.work.RunScopedAsync(token => Read(key, token), cancellationToken);
         }
 
         public ValueTask<CustomItemInstanceSnapshot?> FindOwnedAsync(PlayerSnapshot player, Guid id, CancellationToken cancellationToken = default)
@@ -74,7 +74,7 @@ internal sealed partial class HotModuleRegistrationScope
             string key = Key(id);
             EnsureAvailable();
             if (!TryCapture(player, out var expected)) return ValueTask.FromResult<CustomItemInstanceSnapshot?>(null);
-            return owner.RunScopedAsync<CustomItemInstanceSnapshot?>(async token =>
+            return owner.work.RunScopedAsync<CustomItemInstanceSnapshot?>(async token =>
             {
                 var result = await Read(key, token).ConfigureAwait(false);
                 return result is { Instance.Revoked: false } && result.Instance.Owner == expected.Identity && Current(expected) ? result : null;
@@ -87,7 +87,7 @@ internal sealed partial class HotModuleRegistrationScope
             EnsureAvailable();
             if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
             string? after = afterId is { } cursor ? Key(cursor) : null;
-            return owner.RunScopedAsync<IReadOnlyList<CustomItemInstanceSnapshot>>(async token =>
+            return owner.work.RunScopedAsync<IReadOnlyList<CustomItemInstanceSnapshot>>(async token =>
                 Array.AsReadOnly((await store!.ListAsync(pluginName, ItemInstanceCollection, after, limit, token).ConfigureAwait(false))
                     .Select(Decode).ToArray()), cancellationToken);
         }
@@ -100,7 +100,7 @@ internal sealed partial class HotModuleRegistrationScope
             if (!IsAvailable) return Result(CustomItemInstanceStatus.Unavailable);
             if (!TryCapture(from, out var source) || !TryCapture(to, out var destination)) return Result(CustomItemInstanceStatus.NotAuthenticated);
             if (source.Identity == destination.Identity) return Result(CustomItemInstanceStatus.Conflict);
-            return owner.RunScopedAsync<CustomItemInstanceResult>(async token =>
+            return owner.work.RunScopedAsync<CustomItemInstanceResult>(async token =>
             {
                 var current = await Read(key, token).ConfigureAwait(false);
                 var status = CheckMutation(current, expectedRevision);
@@ -118,7 +118,7 @@ internal sealed partial class HotModuleRegistrationScope
             string key = Key(id);
             ValidateRevision(expectedRevision);
             if (!IsAvailable) return Result(CustomItemInstanceStatus.Unavailable);
-            return owner.RunScopedAsync<CustomItemInstanceResult>(async token =>
+            return owner.work.RunScopedAsync<CustomItemInstanceResult>(async token =>
             {
                 var current = await Read(key, token).ConfigureAwait(false);
                 var status = CheckMutation(current, expectedRevision);

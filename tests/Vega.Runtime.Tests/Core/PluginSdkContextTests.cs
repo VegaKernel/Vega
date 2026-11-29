@@ -560,14 +560,19 @@ public sealed class PluginSdkContextTests
         public void Publish(PublicChatAcceptedObservation value) => Accepted?.Invoke(value);
     }
 
-    private sealed class QueuedDispatcher : IGameThreadDispatcher
+    private sealed class QueuedDispatcher(int initialRejections = 0) : IGameThreadDispatcher
     {
         private readonly System.Collections.Concurrent.ConcurrentQueue<Action> pending = new();
         internal int Count => pending.Count;
         public bool IsGameThreadKnown => true;
         public bool IsGameThread => false;
         public void AssertGameThread() => throw new NotSupportedException();
-        public bool TryPost(string name, Action action) { pending.Enqueue(action); return true; }
+        public bool TryPost(string name, Action action)
+        {
+            if (Interlocked.Decrement(ref initialRejections) >= 0) return false;
+            pending.Enqueue(action);
+            return true;
+        }
         public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
         public void Drain() { while (pending.TryDequeue(out Action? action)) action(); }
     }
@@ -895,6 +900,73 @@ public sealed class PluginSdkContextTests
         active.SetResult(1);
         await unload.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.That(applied, Is.EqualTo(2001));
+    }
+
+    [Test]
+    public async Task SaturationRetriesOnlyDeliveryAndReportsTerminalOutcomes()
+    {
+        var dispatcher = new QueuedDispatcher(initialRejections: 2);
+        var host = new ServerPluginHostServices(new RecordingCommandRegistry(), new RecordingLogger())
+            { Players = new(GameThread: dispatcher) };
+        await using var scope = new HotModuleRegistrationScope(host, new("Delivery", Path.GetTempPath()));
+        int computations = 0, applications = 0;
+        var delivered = scope.Tasks.RunIoAsync("write", _ => ValueTask.FromResult(Interlocked.Increment(ref computations)),
+            value => applications += value);
+        await WaitUntilAsync(() => dispatcher.Count == 1);
+        dispatcher.Drain();
+        Assert.That(await delivered, Is.EqualTo(PluginTaskOutcome.Applied));
+        Assert.That((computations, applications), Is.EqualTo((1, 1)));
+
+        var failed = scope.Tasks.RunCpuAsync("bad-apply", _ => 1, _ => throw new InvalidOperationException("apply"));
+        await WaitUntilAsync(() => dispatcher.Count == 1);
+        dispatcher.Drain();
+        Assert.That(await failed, Is.EqualTo(PluginTaskOutcome.Failed));
+
+        var retiring = scope.Tasks.RunIoAsync("late", _ => ValueTask.FromResult(2), value => applications += value);
+        await WaitUntilAsync(() => dispatcher.Count == 1);
+        await scope.DisposeAsync();
+        Assert.That(await retiring, Is.EqualTo(PluginTaskOutcome.Retired));
+        dispatcher.Drain();
+        Assert.That(applications, Is.EqualTo(1));
+        Assert.That(await scope.Tasks.RunCpuAsync("closed", _ => 1, _ => { }), Is.EqualTo(PluginTaskOutcome.NotAdmitted));
+    }
+
+    [Test]
+    public async Task PermanentDispatcherRejectionReportsUnappliedResultAndReleasesBudget()
+    {
+        var host = new ServerPluginHostServices(new RecordingCommandRegistry(), new RecordingLogger())
+            { Players = new(GameThread: new QueuedDispatcher(int.MaxValue)) };
+        await using var scope = new HotModuleRegistrationScope(host, new("Rejected", Path.GetTempPath()));
+        var status = await scope.Tasks.RunCpuAsync("saturated", _ => 1, _ => Assert.Fail());
+        Assert.That(status, Is.EqualTo(PluginTaskOutcome.DeliveryUnavailable));
+        Assert.That(scope.TrackedTaskCount, Is.Zero);
+    }
+
+    [Test]
+    public async Task ConcurrentDisposalWaitsForTheExecutingCallbackBeforeReleasingResources()
+    {
+        var dispatcher = new QueuedDispatcher();
+        var host = new ServerPluginHostServices(new RecordingCommandRegistry(), new RecordingLogger())
+            { Players = new(GameThread: dispatcher) };
+        var scope = new HotModuleRegistrationScope(host, new("Retiring", Path.GetTempPath()));
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool cleaned = false;
+        scope.RegisterCleanup(() => cleaned = true);
+        scope.Tasks.Post("hold", () => { entered.SetResult(); release.Wait(); });
+        var drain = Task.Run(dispatcher.Drain);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var first = scope.DisposeAsync().AsTask();
+            var second = scope.DisposeAsync().AsTask();
+            Assert.That(first, Is.SameAs(second));
+            Assert.That(first.IsCompleted || cleaned, Is.False);
+        }
+        finally { release.Set(); }
+        await drain;
+        await scope.DisposeAsync();
+        Assert.That(cleaned, Is.True);
     }
 
     [Test]
