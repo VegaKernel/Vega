@@ -20,6 +20,7 @@ public sealed class ServerPluginHotReloadHost :
     private readonly string? pluginConfigurationRoot;
     private readonly Dictionary<string, LoadedServerPlugin> loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ModuleOperationsSnapshot> snapshots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ServerPluginStaging staging;
     private readonly PluginDirectoryStatus directoryStatus = new();
     private readonly SemaphoreSlim mutation = new(1, 1);
     private readonly CancellationTokenSource shutdown = new();
@@ -39,6 +40,7 @@ public sealed class ServerPluginHotReloadHost :
         this.services = services;
         services.RegisterDebugRoots();
         logger = services.Logger;
+        staging = new(this.options, shutdown.Token, logger);
         this.pluginDataRoot = Path.GetFullPath(pluginDataRoot ?? Path.Combine(this.directory, ".data"));
         this.pluginConfigurationRoot = pluginConfigurationRoot is null ? null : Path.GetFullPath(pluginConfigurationRoot);
     }
@@ -99,6 +101,7 @@ public sealed class ServerPluginHotReloadHost :
 
             foreach (string path in initialPaths.Order(StringComparer.OrdinalIgnoreCase))
             {
+                if (shutdown.IsCancellationRequested) return;
                 try
                 {
                     LoadInitialAsync(path, shutdown.Token).GetAwaiter().GetResult();
@@ -246,13 +249,13 @@ public sealed class ServerPluginHotReloadHost :
 
     private async Task LoadInitialAsync(string path, CancellationToken cancellationToken)
     {
-        StagedPlugin? staged = await StagedPlugin.TryLoadAsync(path, cancellationToken).ConfigureAwait(false);
+        StagedPlugin? staged = await staging.LoadAsync(path, cancellationToken).ConfigureAwait(false);
         if (staged is null)
         {
             return;
         }
 
-        ServerPluginOperationResult result = await ActivateAsync(staged, cancellationToken).ConfigureAwait(false);
+        ServerPluginOperationResult result = await UseCandidateAsync(staged, replace: false, cancellationToken).ConfigureAwait(false);
         if (!result.Succeeded && result.RestartRequired)
         {
             throw new InvalidOperationException(result.Message);
@@ -266,7 +269,7 @@ public sealed class ServerPluginHotReloadHost :
         StagedPlugin? staged;
         try
         {
-            staged = await StagedPlugin.TryLoadAsync(path, cancellationToken).ConfigureAwait(false);
+            staged = await staging.LoadAsync(path, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -287,6 +290,26 @@ public sealed class ServerPluginHotReloadHost :
                 GetText($"'{Path.GetFileName(path)}' is not a hot-reloadable Vega plugin; restart is required."));
         }
 
+        return await UseCandidateAsync(staged, replace: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ServerPluginOperationResult> UseCandidateAsync(StagedPlugin staged, bool replace, CancellationToken token)
+    {
+        try
+        {
+            return replace ? await ReplaceStagedAsync(staged, token).ConfigureAwait(false)
+                : await ActivateAsync(staged, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            // LoadedServerPlugin takes ownership on activation. All other exits discard exactly once.
+            if (staged.Context is not null) await staging.DiscardAsync(staged).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<ServerPluginOperationResult> ReplaceStagedAsync(StagedPlugin staged, CancellationToken cancellationToken)
+    {
+        string path = staged.AssemblyPath;
         LoadedServerPlugin? previous;
         bool unreclaimed;
         lock (sync)
@@ -301,7 +324,6 @@ public sealed class ServerPluginHotReloadHost :
 
         if (unreclaimed)
         {
-            await staged.DiscardAsync().ConfigureAwait(false);
             return new ServerPluginOperationResult(false, true, GetText("The previous plugin activation was not reclaimed; restart is required."));
         }
 
@@ -310,7 +332,6 @@ public sealed class ServerPluginHotReloadHost :
             ServerPluginOperationResult unloaded = await UnloadCoreAsync(previous).ConfigureAwait(false);
             if (!unloaded.Succeeded)
             {
-                await staged.DiscardAsync().ConfigureAwait(false);
                 directoryStatus.MarkRestartRequired(path, unloaded.Message);
                 return unloaded with { RestartRequired = true };
             }
@@ -350,7 +371,6 @@ public sealed class ServerPluginHotReloadHost :
 
         if (duplicate)
         {
-            await staged.DiscardAsync().ConfigureAwait(false);
             return new ServerPluginOperationResult(
                 false,
                 false,
@@ -365,7 +385,7 @@ public sealed class ServerPluginHotReloadHost :
         try
         {
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, shutdown.Token);
-            await active.StartAsync(TimeSpan.FromMilliseconds(options.StartupTimeoutMilliseconds), wait.Token).ConfigureAwait(false);
+            await active.StartAsync(staged.RemainingStartupTime, wait.Token).ConfigureAwait(false);
             lock (sync)
             {
                 loaded.Add(active.Path, active);

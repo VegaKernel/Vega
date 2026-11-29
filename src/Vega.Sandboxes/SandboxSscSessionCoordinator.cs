@@ -1,6 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Accounts;
-using Vega.Contracts.Commands;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
@@ -73,6 +72,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.timeProvider = timeProvider ?? TimeProvider.System;
         this.primaryCharacterStore = worldId == WorldId.Primary ? primaryCharacterStore : null;
+        CommandAuthorization = new(worldId, players, accounts);
         finalWrites = new(RequestReconciliation);
         lifecycle.Closed += OnClosed;
         if (lifecycle is IPlayerSessionClosing closing) closing.Closing += OnClosing;
@@ -339,40 +339,23 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         logger.Log(OperationsLogLevel.Information, "sandboxes", ServerText("Authenticated primary character restored."), correlationId: session.SessionId.ToString());
     }
 
-    internal Func<bool>? AuthorizeCommand(CommandInvocation invocation, CommandDescriptor command, IReadOnlyList<string>? additional = null)
+    internal SscCommandAuthorization CommandAuthorization { get; }
+
+    internal (PlayerSnapshot Player, PlayerAccountBinding Binding)[] SnapshotSaveTargets()
     {
-        bool Authorized() => command.IsAvailableTo(invocation.Principal) &&
-            (additional is null || additional.Any(invocation.Principal.HasPermission));
-        if (invocation.WorldId != worldId || !Authorized()) return null;
-        if (invocation.Principal.IsServer) return Authorized;
-        if (invocation.Principal is not IPlayerCommandPrincipal { SessionId: { } sessionId } principal ||
-            !players.TryGet(principal.PlayerId, out var actor) || actor?.SessionId != sessionId || actor.WorldId != worldId ||
-            !accounts.TryGetBinding(actor, out var binding)) return null;
-        return () => Authorized() &&
-            players.TryGet(principal.PlayerId, out var current) && current?.SessionId == sessionId && current.WorldId == worldId &&
-            accounts.TryGetBinding(current, out var currentBinding) && currentBinding == binding;
+        lock (sync)
+            return sessions.Values.Where(session => session.AccountBinding.HasValue && session.Initialized &&
+                !session.Failed && !session.Closing && CharacterMode(session) != SandboxSscMode.Disabled)
+                .Select(session => (session.Player, session.AccountBinding!.Value)).ToArray();
     }
 
-    internal async ValueTask<(int Saved, int Failed)> SaveAllAsync(Func<bool> authorized, CancellationToken cancellationToken)
-    {
-        SessionState[] snapshot;
-        lock (sync) snapshot = sessions.Values.Where(session => session.AccountBinding.HasValue && session.Initialized && !session.Failed && !session.Closing &&
-            CharacterMode(session) != SandboxSscMode.Disabled).ToArray();
-        int saved = 0, failed = 0;
-        foreach (SessionState session in snapshot)
-        {
-            if (!authorized()) { failed++; continue; }
-            if ((await SaveCurrentAsync(session, authorized, cancellationToken).ConfigureAwait(false)).Succeeded) saved++;
-            else failed++;
-        }
-        return (saved, failed);
-    }
-
-    internal ValueTask<SscManagementResult> SaveCurrentAsync(PlayerSnapshot target, Func<bool> authorized, CancellationToken cancellationToken)
+    internal ValueTask<SscManagementResult> SaveCurrentAsync(PlayerSnapshot target, Func<bool> authorized,
+        CancellationToken cancellationToken, PlayerAccountBinding? expectedBinding = null)
     {
         var session = ManagementSession(target);
-        return session is null ? ValueTask.FromResult(SscManagementResult.Failure("ssc.authenticated_session_not_ready")) :
-            SaveCurrentAsync(session, authorized, cancellationToken);
+        if (session is null || expectedBinding.HasValue && session.AccountBinding != expectedBinding)
+            return ValueTask.FromResult(SscManagementResult.Failure("ssc.authenticated_session_not_ready"));
+        return SaveCurrentAsync(session, authorized, cancellationToken);
     }
 
     /// <summary>Persist native inventory after an actor transaction before its external ledger may finalize.</summary>

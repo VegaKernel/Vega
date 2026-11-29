@@ -5291,3 +5291,15 @@ msgstr "La migration SSC est terminée. Le fichier source a été archivé sous 
 
 msgid "TShock SSC: imported {0}, already present {1}."
 msgstr "SSC TShock : {0} importés, {1} déjà présents."
+
+msgid "Plugin staging is busy. Retry after the pending operation finishes."
+msgstr "La préparation du plugin est occupée. Réessayez une fois l’opération en cours terminée."
+
+msgid "Could not finish discarding staged plugin '{0}'."
+msgstr "Impossible de terminer la libération du plugin préparé « {0} »."
+
+msgid "Late plugin staging operation failed for '{0}'."
+msgstr "L’opération de préparation en attente du plugin « {0} » a échoué."
+
+msgid "Plugin staging timed out for '{0}'."
+msgstr "Le délai de préparation du plugin « {0} » a expiré."

@@ -13,7 +13,7 @@ The RC1 ownership audit covers activation retirement, scene projection, SSC reco
 - [x] Track completion of admitted plugin results across game-thread backpressure and hold ownership through concurrent disposal.
 - [x] Qualify active-plugin fault isolation, reconnect and unload across 1,024 plugin generations. Confirm collectible contexts, worker threads and subscriptions are released.
 - [x] Recover interrupted SSC commits on the built-in stores and serialize final checkpoints per account. Verify third-party ticket/store providers against the original binary contracts.
-- [ ] Bound the time a blocked plugin constructor, descriptor getter or rejected-image cleanup can hold the catalog mutation lane during staging.
+- [x] Bound construction and descriptor reads with the plugin startup budget. Bound rejected-image disposal with the unload timeout and retain its path reservation until the worker exits.
 - [ ] Reduce ordinary dispatcher overhead while retaining latency telemetry and control admission. The isolated single-producer benchmark measured 38.54 → 41.48 ns per callback.
 - [ ] Verify sustained 60 TPS and investigate slow ticks in the 255-player native-world fixture. In the latest control series, 49 of 1,200 updates exceeded 16.67 ms. Native update/hooks and movement dominated these ticks.
 - [ ] Exercise cross-world SSC with an unmodified Terraria client and a remote database during a network interruption. Current automated coverage uses native server hooks and real local database processes.

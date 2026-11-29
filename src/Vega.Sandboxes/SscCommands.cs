@@ -1,7 +1,9 @@
 using System.Globalization;
+using Vega.Contracts.Accounts;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
+using Vega.Contracts.Worlds;
 
 namespace Vega.Sandboxes;
 
@@ -13,12 +15,19 @@ public sealed class SaveSscCommand(SandboxSscSessionCoordinator coordinator) : I
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
         if (invocation.Arguments.Count != 0) return new(CommandExecutionStatus.InvalidUsage, "ssc.save_usage");
-        var authorized = coordinator.AuthorizeCommand(invocation, Descriptor);
+        var authorized = coordinator.CommandAuthorization.Bind(invocation, Descriptor);
         if (authorized is null) return new(CommandExecutionStatus.Forbidden, "ssc.command_identity_changed");
-        var result = await coordinator.SaveAllAsync(authorized, cancellationToken).ConfigureAwait(false);
-        return result.Failed == 0
-            ? CommandExecutionResult.WithMessages(MessageDescriptor.Success("ssc.saved_all", result.Saved).WithDefaultText("Saved {0} authenticated characters."))
-            : CommandExecutionResult.Failed("ssc.partial_save", MessageDescriptor.Error("ssc.partial_save", result.Saved, result.Failed)
+
+        int saved = 0, failed = 0;
+        foreach (var (player, binding) in coordinator.SnapshotSaveTargets())
+        {
+            if (authorized() && (await coordinator.SaveCurrentAsync(player, authorized, cancellationToken, binding).ConfigureAwait(false)).Succeeded)
+                saved++;
+            else failed++;
+        }
+        return failed == 0
+            ? CommandExecutionResult.WithMessages(MessageDescriptor.Success("ssc.saved_all", saved).WithDefaultText("Saved {0} authenticated characters."))
+            : CommandExecutionResult.Failed("ssc.partial_save", MessageDescriptor.Error("ssc.partial_save", saved, failed)
                 .WithDefaultText("Saved {0} authenticated characters; {1} could not be saved."));
     }
 }
@@ -32,7 +41,7 @@ public sealed class OverrideSscCommand(SandboxSscSessionCoordinator coordinator,
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
         if (invocation.Arguments.Count == 0) return new(CommandExecutionStatus.InvalidUsage, "ssc.override_usage");
-        var authorized = coordinator.AuthorizeCommand(invocation, Descriptor);
+        var authorized = coordinator.CommandAuthorization.Bind(invocation, Descriptor);
         if (authorized is null) return new(CommandExecutionStatus.Forbidden, "ssc.command_identity_changed");
         var target = SscTargets.Find(players, invocation, string.Join(' ', invocation.Arguments));
         if (target is null) return CommandExecutionResult.Failed("ssc.player_not_unique");
@@ -55,7 +64,7 @@ public sealed class UploadSscCommand(SandboxSscSessionCoordinator coordinator, I
         if (args.Count > 1 || (!others && invocation.Principal.IsServer))
             return new(CommandExecutionStatus.InvalidUsage, "ssc.upload_usage",
                 [MessageDescriptor.Warning("ssc.upload_usage").WithDefaultText("Usage: /uploadssc [player]")]);
-        var authorized = coordinator.AuthorizeCommand(invocation, Descriptor,
+        var authorized = coordinator.CommandAuthorization.Bind(invocation, Descriptor,
             others ? ["vega.ssc.upload.others", "tshock.ssc.upload.others"] : null);
         if (authorized is null) return new(CommandExecutionStatus.Forbidden, "ssc.upload_permission");
         var target = others ? SscTargets.Find(players, invocation, args[0]) : SscTargets.Self(players, invocation);
@@ -84,5 +93,22 @@ internal static class SscTargets
             matches = online.Where(player => player.Id.Slot == slot).ToArray();
         if (matches.Length == 0) matches = online.Where(player => player.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         return matches.Length == 1 ? matches[0] : null;
+    }
+}
+
+internal sealed class SscCommandAuthorization(WorldId worldId, IPlayerDirectory players, IPlayerAccountSessionService accounts)
+{
+    internal Func<bool>? Bind(CommandInvocation invocation, CommandDescriptor command, IReadOnlyList<string>? additional = null)
+    {
+        bool Authorized() => command.IsAvailableTo(invocation.Principal) &&
+            (additional is null || additional.Any(invocation.Principal.HasPermission));
+        if (invocation.WorldId != worldId || !Authorized()) return null;
+        if (invocation.Principal.IsServer) return Authorized;
+        if (invocation.Principal is not IPlayerCommandPrincipal { SessionId: { } sessionId } principal ||
+            !players.TryGet(principal.PlayerId, out var actor) || actor?.SessionId != sessionId || actor.WorldId != worldId ||
+            !accounts.TryGetBinding(actor, out var binding)) return null;
+        return () => Authorized() &&
+            players.TryGet(principal.PlayerId, out var current) && current?.SessionId == sessionId && current.WorldId == worldId &&
+            accounts.TryGetBinding(current, out var currentBinding) && currentBinding == binding;
     }
 }

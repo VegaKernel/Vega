@@ -11,10 +11,30 @@ public sealed class TestHotModule : VegaPlugin
 {
     private string? stopGate;
     private string? startFailure;
-    public override VegaModuleDescriptor Descriptor { get; } = new(
-        "Vega.Test.HotPlugin",
-        "1.0.0",
-        ["Vega.Contracts"]);
+    private readonly string? stagingProbe = AppContext.GetData(
+        System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(TestHotModule).Assembly)!.Name!) as string;
+    private readonly VegaModuleDescriptor descriptor = new("Vega.Test.HotPlugin", "1.0.0", ["Vega.Contracts"]);
+
+    public TestHotModule() => Probe("constructor");
+
+    public override VegaModuleDescriptor Descriptor
+    {
+        get { Probe("descriptor"); return descriptor; }
+    }
+
+    protected override ValueTask DisposePluginAsync()
+    {
+        Probe("dispose");
+        return ValueTask.CompletedTask;
+    }
+
+    private void Probe(string phase)
+    {
+        if (stagingProbe is null) return;
+        string gate = Path.Combine(stagingProbe, phase);
+        File.AppendAllText(gate + ".calls", "1");
+        while (File.Exists(gate)) Thread.Sleep(10);
+    }
 
     protected override void Configure(IVegaPluginContext plugin)
     {

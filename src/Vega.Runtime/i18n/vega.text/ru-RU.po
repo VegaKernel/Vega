@@ -5291,3 +5291,15 @@ msgstr "Перенос SSC завершён. Исходный файл сохр�
 
 msgid "TShock SSC: imported {0}, already present {1}."
 msgstr "Персонажи TShock SSC: импортировано {0}, уже в базе {1}."
+
+msgid "Plugin staging is busy. Retry after the pending operation finishes."
+msgstr "Загрузка плагина занята. Повторите попытку после завершения текущей операции."
+
+msgid "Could not finish discarding staged plugin '{0}'."
+msgstr "Не удалось завершить очистку подготовленного плагина «{0}»."
+
+msgid "Late plugin staging operation failed for '{0}'."
+msgstr "Отложенная операция подготовки плагина «{0}» завершилась ошибкой."
+
+msgid "Plugin staging timed out for '{0}'."
+msgstr "Истекло время подготовки плагина «{0}»."

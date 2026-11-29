@@ -11,11 +11,13 @@ internal sealed class StagedPlugin
         AssemblyPath = Path.GetFullPath(path);
         Context = context;
         Module = module;
-        Name = module.Descriptor.Name;
-        Version = module.Descriptor.Version;
-        Dependencies = Array.AsReadOnly(module.Descriptor.Dependencies.ToArray());
+        var descriptor = module.Descriptor;
+        Name = descriptor.Name;
+        Version = descriptor.Version;
+        Dependencies = Array.AsReadOnly(descriptor.Dependencies.ToArray());
     }
 
+    internal TimeSpan RemainingStartupTime { get; set; }
     public string AssemblyPath { get; }
     public string Name { get; }
     public string Version { get; }
@@ -49,7 +51,9 @@ internal sealed class StagedPlugin
         byte[] image = await ReadAssemblyAsync(path, cancellationToken).ConfigureAwait(false);
         if (!ServerPluginMetadata.ValidateIfPlugin(image, path)) return null;
 
+        cancellationToken.ThrowIfCancellationRequested();
         var context = new ServerPluginLoadContext(path);
+        IHotReloadableVegaModule? module = null;
         try
         {
             using var stream = new MemoryStream(image, writable: false);
@@ -72,17 +76,21 @@ internal sealed class StagedPlugin
                     GetText($"Assembly '{Path.GetFileName(path)}' must export exactly one IHotReloadableVegaModule."));
             }
 
-            if (Activator.CreateInstance(moduleTypes[0]) is not IHotReloadableVegaModule module)
+            cancellationToken.ThrowIfCancellationRequested();
+            module = Activator.CreateInstance(moduleTypes[0]) as IHotReloadableVegaModule;
+            if (module is null)
             {
                 throw new InvalidOperationException(
                     GetText($"Hot module '{moduleTypes[0].FullName}' requires a public parameterless constructor."));
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             return new StagedPlugin(path, context, module);
         }
         catch
         {
-            context.Unload();
+            try { if (module is not null) await module.DisposeAsync().ConfigureAwait(false); }
+            finally { context.Unload(); }
             throw;
         }
     }

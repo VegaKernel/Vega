@@ -321,6 +321,86 @@ public sealed class ServerPluginHotReloadHostTests
         Assert.That(host.Read().IsMonitored, Is.False);
     }
 
+    [TestCase("constructor", false)]
+    [TestCase("descriptor", false)]
+    [TestCase("constructor", true)]
+    public async Task BlockedStagingReleasesCatalogAndDiscardsLateImage(string phase, bool initial)
+    {
+        string file = $"a-{Guid.NewGuid():N}.dll";
+        File.Copy(FindTestPlugin(), Path.Combine(directory, file));
+        File.Copy(FindTestPlugin("Vega.HotReload.HealthyTestPlugin"), Path.Combine(directory, "healthy.dll"));
+        string probeKey = "Vega.ServerPlugin:" + Path.GetFileNameWithoutExtension(file);
+        string gate = Path.Combine(directory, phase);
+        var dispatcher = new CommandDispatcher([]);
+        using var host = new ServerPluginHotReloadHost(directory,
+            new ServerPluginHotReloadOptions(true, 100, 500) { StartupTimeoutMilliseconds = 500 },
+            new ServerPluginHostServices(dispatcher, new RecordingLogger()));
+        if (!initial) host.Start();
+        File.WriteAllText(gate, "hold");
+        AppContext.SetData(probeKey, directory);
+        try
+        {
+            if (initial) await Task.Run(host.Start).WaitAsync(TimeSpan.FromSeconds(5));
+            else
+            {
+                var replacement = await Task.Run(async () => await host.ReloadAsync(file)).WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.That(replacement.Succeeded, Is.False);
+            }
+
+            Assert.That(File.ReadAllText(gate + ".calls"), Is.EqualTo("1"));
+            Assert.That(dispatcher.CanDispatch("hotprobe"), Is.EqualTo(!initial));
+            Assert.That((await host.ReloadAsync(file)).Succeeded, Is.False);
+            Assert.That(File.ReadAllText(Path.Combine(directory, "constructor.calls")), Is.EqualTo("1"));
+            Assert.That((await host.ReloadAsync("healthy.dll")).Succeeded, Is.True);
+
+            // The late worker keeps its reservation until rejected-image disposal has also finished.
+            string disposalGate = Path.Combine(directory, "dispose");
+            File.WriteAllText(disposalGate, "hold");
+            File.Delete(gate);
+            await WaitUntilAsync(() => File.Exists(disposalGate + ".calls"));
+            Assert.That((await host.ReloadAsync(file)).Succeeded, Is.False);
+            Assert.That((await host.UnloadAsync("healthy.dll")).Succeeded, Is.True);
+            Assert.That(dispatcher.CanDispatch("hotprobe"), Is.EqualTo(!initial));
+        }
+        finally
+        {
+            AppContext.SetData(probeKey, null);
+            File.Delete(gate);
+            File.Delete(Path.Combine(directory, "dispose"));
+        }
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!(await host.ReloadAsync(file, deadline.Token)).Succeeded) await Task.Delay(20, deadline.Token);
+        Assert.That(File.ReadAllText(Path.Combine(directory, "dispose.calls")), Is.EqualTo("1"));
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.True);
+    }
+
+    [Test]
+    public async Task DuplicateWithBlockedDisposeDoesNotHoldStartupOrRunTwice()
+    {
+        File.Copy(FindTestPlugin(), Path.Combine(directory, "a-active.dll"));
+        string duplicate = $"b-{Guid.NewGuid():N}.dll";
+        File.Copy(FindTestPlugin(), Path.Combine(directory, duplicate));
+        File.Copy(FindTestPlugin("Vega.HotReload.HealthyTestPlugin"), Path.Combine(directory, "c-healthy.dll"));
+        string probeKey = "Vega.ServerPlugin:" + Path.GetFileNameWithoutExtension(duplicate);
+        string gate = Path.Combine(directory, "dispose");
+        AppContext.SetData(probeKey, directory);
+        File.WriteAllText(gate, "hold");
+        var dispatcher = new CommandDispatcher([]);
+        using var host = new ServerPluginHotReloadHost(directory, new(true, 100, 500),
+            new ServerPluginHostServices(dispatcher, new RecordingLogger()));
+        try
+        {
+            await Task.Run(host.Start).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(File.ReadAllText(gate + ".calls"), Is.EqualTo("1"));
+            Assert.That(File.ReadAllText(Path.Combine(directory, "descriptor.calls")), Is.EqualTo("1"));
+            Assert.That((await host.ReloadAsync(duplicate)).Succeeded, Is.False);
+            Assert.That(dispatcher.CanDispatch("hotprobe"), Is.True);
+            Assert.That((await host.UnloadAsync("c-healthy.dll")).Succeeded, Is.True);
+            await Task.Run(host.Dispose).WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        finally { AppContext.SetData(probeKey, null); File.Delete(gate); }
+    }
+
     [TestCase("hold-command")]
     [TestCase("hold-stop")]
     [TestCase("hold-stop-cancel")]

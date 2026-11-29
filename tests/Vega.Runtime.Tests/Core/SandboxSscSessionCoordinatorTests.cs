@@ -402,8 +402,9 @@ public sealed class SandboxSscSessionCoordinatorTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
-    [Test]
-    public async Task ExplicitSscCommandsRequireCurrentAuthorityAndUseOnlyInitialJoinSnapshot()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ExplicitSscCommandsRequireCurrentAuthorityAndUseOnlyInitialJoinSnapshot(bool bulkSave)
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-ssc-commands", Guid.NewGuid().ToString("N"));
         try
@@ -449,7 +450,8 @@ public sealed class SandboxSscSessionCoordinatorTests
             Assert.That((await current.ExecuteAsync(new("ossc", ["7"], stale, new Output()), default)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
             characters.DeferCapture = true;
             characters.CapturePayload = "must-not-save";
-            var pending = current.ExecuteAsync(Invoke("ossc", "7"), default).AsTask();
+            var pending = bulkSave ? save.ExecuteAsync(Invoke("savessc"), default).AsTask()
+                : current.ExecuteAsync(Invoke("ossc", "7"), default).AsTask();
             accounts.SetBinding(new(player.Id, player.SessionId!.Value, new AccountId(43), Guid.NewGuid()));
             Assert.That((await pending).Status, Is.EqualTo(CommandExecutionStatus.Failed));
             Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("saved-all"));

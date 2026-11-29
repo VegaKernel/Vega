@@ -57,4 +57,14 @@ Warmed Release microbenchmarks used one logical processor, disabled ReadyToRun a
 
 * Qualify SSC transfer, disconnect and reconnect with an unmodified graphical client through the actual proxy. JSON, SQLite and the two loopback SQL servers cover persistence, conflict, lost acknowledgement and retry behavior.
 * Profile the native update and movement during long ticks. The 255-client result still crosses the 60 TPS budget. The subscribed native NPC AI hook allocates an original-method delegate and event arguments. Both sides of the patrol benchmark measured 88 bytes per invocation.
-* The reload timeout starts after staging. A trusted plugin that blocks in its constructor, descriptor getter or disposal of a rejected image can hold the host mutation lane. The soak exercises failures and cancellation after activation. The host executes plugin code in the server process.
+
+## Follow-up on staging and SSC administration
+
+Plugin construction, the single descriptor read and activation share the configured startup budget. Rejected-image disposal has the unload timeout. On timeout or shutdown the catalog stops waiting. A late worker only releases its candidate. The host reserves that DLL path until cleanup finishes and bounds pending paths to eight per host. At capacity new staging requests are declined; loaded modules can still be unloaded. A plugin that never returns can retain its worker and collectible context until process exit.
+
+SSC command authorization captures the invoking account binding and rechecks it at persistence. Bulk save takes a snapshot of player sessions and their account bindings; each target must still match at write time. The coordinator owns native capture, import, the operation gate and revision updates.
+
+
+The baseline at `0e3c40c6` exceeded a five-second external deadline in all four controlled cases: constructor on startup, constructor on replacement, descriptor on replacement and disposal of a rejected duplicate. The same test DLL exercises the production loader and two real plugin DLLs. With 500 ms timeouts, the four full regression cases completed in 0.59–0.78 seconds. They verify continued management of the healthy module, preservation of the active revision during a failed replacement, and exactly one disposal of the rejected image. The follow-up Release run passed 1,112/1,112 tests with no skips.
+
+An ABBA soak ran 64 generations per process and measured 31 live replacements per run. Baseline medians were 30.18 and 30.11 ms, candidate medians 29.99 and 29.95 ms. Baseline p95 was 35.33 and 39.77 ms, candidate p95 32.89 and 34.80 ms. Every run reclaimed all 65 collectible contexts.
