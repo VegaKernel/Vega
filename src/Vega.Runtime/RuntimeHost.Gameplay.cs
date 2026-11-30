@@ -129,9 +129,7 @@ internal static partial class RuntimeHost
             logger);
         try
         {
-            foundation.ConnectionMetadata.ConfigureDimensions(
-                gameplayOptions.EnableDimensionsPacket,
-                gameplayOptions.DimensionsTrustedProxies);
+            foundation.ConnectionMetadata.ConfigureDimensions(gameplayOptions.DimensionsTrustedProxies);
             foundation.ConnectionMetadata.ConfigureSandboxAdmission(
                 admission.SandboxAdmissions,
                 runtimeWorldId,

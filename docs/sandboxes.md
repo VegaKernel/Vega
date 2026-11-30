@@ -133,7 +133,7 @@ malformed addresses. `worldtransfer` sends Dimensions packet 67/type 3 only when
 player connection has trusted-forwarder provenance; a direct client is never told to
 switch through this privileged path.
 
-Set `enableDimensionsPacket` to true on each receiving Vega process, list the immediate TCP proxy addresses in `dimensionsTrustedProxies`, and set `isVanilla: false` for the Vega routing server in Dimensions. Apply these settings at startup. The native hook accepts the type-0 address during the handshake after ContinueConnecting and binds it to that connection. The two processes communicate directly through this protocol without a server plugin. A two-client IPv4 loopback test with Dimensions 7.0.0-alpha.3 verified world-data admission and denial by the effective IP allowlist.
+List the immediate TCP proxy addresses in `dimensionsTrustedProxies` on each receiving Vega process and set `isVanilla: false` for the Vega routing server in Dimensions. Apply these settings at startup. The native hook accepts the type-0 address during the handshake after ContinueConnecting and binds it to that connection. The two processes communicate directly through this protocol without a server plugin. A two-client IPv4 loopback test with Dimensions 7.0.0-alpha.3 verified world-data admission and denial by the effective IP allowlist.
 
 Run the parallel checkpoint workload with
 `dotnet run -c Release --project benchmarks/Vega.Sandbox.Benchmarks -- --ssc-checkpoints <provider> 255`.

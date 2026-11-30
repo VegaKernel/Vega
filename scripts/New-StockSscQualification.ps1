@@ -70,7 +70,7 @@ Set-FixtureConfig modules @{enabled=$false}
 Set-FixtureConfig 'debug-api' @{enabled=$false}
 Set-FixtureConfig 'soft-restart' @{enabled=$false}
 Set-FixtureConfig backups @{enabled=$false}
-Set-FixtureConfig security @{enableDimensionsPacket=$false}
+Set-FixtureConfig security @{dimensionsTrustedProxies=@()}
 Set-FixtureConfig sandboxes @{backendBindAddress='127.0.0.1'}
 $enabled = $CharacterMode -eq 'authoritative'
 @{enabled=$enabled; requireLogin=$enabled; requireCharacterReady=$enabled; authoritative=$enabled} |

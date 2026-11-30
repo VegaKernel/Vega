@@ -13,12 +13,11 @@ public sealed class TerrariaConnectionMetadataRegistry
 
     private readonly object sync = new();
     private readonly Dictionary<int, MutableMetadata> connections = [];
-    private bool dimensionsEnabled;
     private HashSet<IPAddress> trustedDimensionsPeers = [];
     private sealed record AdmissionPolicy(ISandboxTransferAdmissionService? Service, WorldId World, bool Required);
     private AdmissionPolicy admission = new(null, WorldId.Primary, false);
 
-    public void ConfigureDimensions(bool enabled, IEnumerable<string> trustedPeers)
+    public void ConfigureDimensions(IEnumerable<string> trustedPeers)
     {
         ArgumentNullException.ThrowIfNull(trustedPeers);
         var parsed = new HashSet<IPAddress>();
@@ -34,7 +33,6 @@ public sealed class TerrariaConnectionMetadataRegistry
 
         lock (sync)
         {
-            dimensionsEnabled = enabled;
             trustedDimensionsPeers = parsed;
         }
     }
@@ -177,7 +175,7 @@ public sealed class TerrariaConnectionMetadataRegistry
     {
         lock (sync)
         {
-            if (!dimensionsEnabled)
+            if (trustedDimensionsPeers.Count == 0)
             {
                 return new ConnectionMetadataObservation(Allow(), false);
             }

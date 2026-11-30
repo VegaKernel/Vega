@@ -305,10 +305,25 @@ public sealed class ConnectionMetadataRegistryTests
     }
 
     [Test]
+    public void EmptyDimensionsListLeavesLoopbackOnTheNativePath()
+    {
+        var registry = new TerrariaConnectionMetadataRegistry();
+        registry.ConfigureDimensions(["127.0.0.1"]);
+        registry.ConfigureDimensions([]);
+        const string endpoint = "127.0.0.1:4567";
+        var state = TerrariaConnectionState.ProtocolAccepted;
+        var observation = registry.ObserveInboundDetailed(
+            (byte)PacketTypes.Placeholder, Convert.FromHexString("0000093132372E302E302E32"), 5, state, endpoint);
+
+        Assert.That(observation.Consumed, Is.False);
+        Assert.That(registry.Snapshot(5, endpoint, state).EffectiveEndpoint, Is.EqualTo(endpoint));
+    }
+
+    [Test]
     public void TrustedDimensionsPeerEstablishesEffectiveAddressAndConsumesPacket()
     {
         var registry = new TerrariaConnectionMetadataRegistry();
-        registry.ConfigureDimensions(true, ["127.0.0.1"]);
+        registry.ConfigureDimensions(["127.0.0.1"]);
 
         ConnectionMetadataObservation observation = registry.ObserveInboundDetailed(
             (byte)PacketTypes.Placeholder,
@@ -335,7 +350,7 @@ public sealed class ConnectionMetadataRegistryTests
     public void DimensionsWireFrameBindsOneAddressDuringTheHandshake()
     {
         var registry = new TerrariaConnectionMetadataRegistry();
-        registry.ConfigureDimensions(true, ["127.0.0.1"]);
+        registry.ConfigureDimensions(["127.0.0.1"]);
         // Dimensions PacketWriter: length, packet 67, little-endian subtype 0, UTF-8 string.
         byte[] frame = Convert.FromHexString("0F00430000093132372E302E302E32");
         ConnectionMetadataObservation Forward(TerrariaConnectionState state) =>
@@ -359,7 +374,7 @@ public sealed class ConnectionMetadataRegistryTests
     public void PublicClientCannotForgeDimensionsAddress()
     {
         var registry = new TerrariaConnectionMetadataRegistry();
-        registry.ConfigureDimensions(true, ["127.0.0.1"]);
+        registry.ConfigureDimensions(["127.0.0.1"]);
 
         ConnectionMetadataObservation observation = registry.ObserveInboundDetailed(
             (byte)PacketTypes.Placeholder,
@@ -381,7 +396,7 @@ public sealed class ConnectionMetadataRegistryTests
     {
         var admission = new RecordingAdmissionService();
         var registry = new TerrariaConnectionMetadataRegistry();
-        registry.ConfigureDimensions(true, ["127.0.0.1"]);
+        registry.ConfigureDimensions(["127.0.0.1"]);
         registry.ConfigureSandboxAdmission(admission, new WorldId("arena"), required: true);
 
         ConnectionMetadataObservation forwarded = registry.ObserveInboundDetailed(
@@ -420,7 +435,7 @@ public sealed class ConnectionMetadataRegistryTests
                 "No transfer is pending.")
         };
         var registry = new TerrariaConnectionMetadataRegistry();
-        registry.ConfigureDimensions(true, ["127.0.0.1"]);
+        registry.ConfigureDimensions(["127.0.0.1"]);
         registry.ConfigureSandboxAdmission(admission, WorldId.Primary, required: false);
         registry.ObserveInboundDetailed(
             (byte)PacketTypes.Placeholder,
@@ -481,7 +496,7 @@ public sealed class ConnectionMetadataRegistryTests
                 return uuid;
             }
         };
-        registry.ConfigureDimensions(true, ["127.0.0.1"]);
+        registry.ConfigureDimensions(["127.0.0.1"]);
         registry.ConfigureSandboxAdmission(service, new("arena"), required: false);
         void Forward(int slot) => registry.ObserveInboundDetailed((byte)PacketTypes.Placeholder, EncodeDimensions(0, "203.0.113.9"),
             slot, TerrariaConnectionState.ProtocolAccepted, "127.0.0.1:40000");

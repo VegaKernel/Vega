@@ -85,7 +85,7 @@ public sealed class NativeSscLifecycleTests
             new TerrariaSandboxSscCharacterAdapter(native.Dispatcher, boundary), boundary, accounts);
         Assert.That(transfer.CanTransferAsync(player, default).AsTask().Result, Is.False);
 
-        metadata.ConfigureDimensions(true, ["127.0.0.1"]);
+        metadata.ConfigureDimensions(["127.0.0.1"]);
         const string ip = "203.0.113.9", uuid = "fixture-client-token";
         metadata.ObserveInboundDetailed((byte)Multiplicity.Packets.PacketTypes.Placeholder, ConnectionMetadataRegistryTests.EncodeDimensions(0, ip),
             player.Id.Slot, TerrariaConnectionState.ProtocolAccepted, "127.0.0.1:12345");

@@ -30,26 +30,15 @@ That is useful compatibility behavior, but it is the wrong architectural boundar
 
 Implement first-party, optional Dimensions protocol compatibility in TShockNG so a dedicated Dimensions plugin is not required for this protocol shim.
 
-The feature is disabled by default and controlled by the main TShockNG configuration.
-
-Initial configuration shape:
+Vega takes the immediate TCP peer addresses trusted to forward client metadata from `config/security.json`. The default empty list disables forwarding.
 
 ```json
 {
-  "EnableDimensionsPacket": false,
-  "DimensionsTrustedProxies": [
-    "127.0.0.1",
-    "::1"
-  ]
+  "dimensionsTrustedProxies": []
 }
 ```
 
-The exact serialization names may be normalized when the configuration model is modernized, but the semantics must remain explicit:
-
-- `EnableDimensionsPacket` enables handling of the Dimensions protocol carried in packet 67;
-- `DimensionsTrustedProxies` defines which immediate TCP peers are allowed to supply forwarded client metadata.
-
-Do not interpret packet 67 as trusted forwarding metadata merely because the feature is enabled.
+For a local IPv4 Dimensions listener connecting to Vega over loopback, list `127.0.0.1` explicitly.
 
 ## Protocol
 
@@ -74,8 +63,8 @@ Known `joinType` values:
 
 For `joinType = 0`:
 
-1. verify that Dimensions compatibility is enabled;
-2. verify that the immediate socket peer matches `DimensionsTrustedProxies`;
+1. check that the trusted proxy list is nonempty;
+2. verify that the immediate socket peer matches `dimensionsTrustedProxies`;
 3. parse `joinInfo` with `IPAddress.TryParse`;
 4. reject malformed, empty, multicast, unspecified, or otherwise unusable addresses;
 5. store the forwarded address through the connection metadata/admission abstraction;

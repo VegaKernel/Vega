@@ -13,17 +13,14 @@ namespace Vega.Runtime.Tests;
 public sealed class GameplayEnforcementPolicyTests
 {
     [Test]
-    public void PublishedSecurityConfigurationDeserializesWithDimensionsSettings()
+    public void PublishedSecurityConfigurationTrustsNoProxiesByDefault()
     {
         string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "config", "security.json");
 
         GameplayEnforcementOptions options = GameplayEnforcementOptionsStore.Load(path, new RecordingLogger());
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(options.EnableDimensionsPacket, Is.False);
-            Assert.That(options.DimensionsTrustedProxies, Is.EquivalentTo(new[] { "127.0.0.1", "::1" }));
-        });
+        Assert.That(File.Exists(path), Is.True);
+        Assert.That(options.DimensionsTrustedProxies, Is.Empty);
     }
 
     [Test]
@@ -121,7 +118,7 @@ public sealed class GameplayEnforcementPolicyTests
     public void OptionsAreBoundedAndBlankPermissionFallsBack()
     {
         GameplayEnforcementOptions normalized = GameplayEnforcementOptions.Normalize(
-            new GameplayEnforcementOptions(true, true, true, -1, 999, " "));
+            new GameplayEnforcementOptions(true, true, true, -1, 999, " ", []));
 
         Assert.Multiple(() =>
         {

@@ -56,6 +56,14 @@ Vega samples telemetry every 250 ms by default, with at most one background capt
 
 Use **Worlds / Players → + Sandbox → Browse** to select an existing `.wld`. After creation, close the dialog, right-click the sandbox row and choose **Start**. Once the sandbox is ready, drag a connected player onto its row. The transfer requires a trusted Dimensions connection. If the roster changes while the mouse is down, the drag retains the original player session.
 
+### Connecting through a local Dimensions proxy
+
+Give Dimensions and Vega separate ports. For example, bind Vega to `127.0.0.1:7778`, set the Dimensions listener's `listenPort` to `7777`, and configure its route with `serverIP: "127.0.0.1"`, `serverPort: 7778` and `isVanilla: false`. Players connect to port 7777.
+
+In Vega's `config/security.json`, set `"dimensionsTrustedProxies": ["127.0.0.1"]` for this IPv4 route. The default empty list disables forwarding. When upgrading an existing configuration, clear any prefilled loopback addresses if forwarding was previously disabled. Restart Vega to apply these settings. For a remote proxy, use its backend-facing address and restrict access to the backend port to that proxy.
+
+If direct login succeeds and the backend logs `Invalid operation at this state` during proxied login, check these settings. Dimensions sends packet 67 with the player's address during admission. Verify the complete path by joining the world through the proxy and exchanging chat with a second player.
+
 ### Window layout
 
 The desktop stays tiled: drag a shared border to grow one window while shrinking its adjacent window or windows, and drag a title over another tile to exchange their places. A rejected resize restores the prior geometry rather than overlapping panels; every tile keeps a usable minimum size. Double-click a title to maximize or restore that tile. With a panel focused, Ctrl+F5 enters keyboard arrangement. Arrows swap neighbouring panels, Shift+arrows resize a shared edge, Enter accepts and Escape restores the previous layout. The following local palette commands manage the desktop:
