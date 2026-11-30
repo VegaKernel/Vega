@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
   <metadata>
-    <id>Vega</id>
+    <id>VegaKernel.Vega</id>
     <version>$version$</version>
     <title>Vega</title>
     <authors>VegaKernel</authors>
@@ -71,6 +71,6 @@
     <file src="src\Vega.Modules.Wipe\bin\$configuration$\$tfm$\Vega.Modules.Wipe.pdb" target="lib\$tfm$" />
     <file src="src\Vega.Terraria\bin\$configuration$\$tfm$\Vega.Terraria.pdb" target="lib\$tfm$" />
     <file src="src\Vega.TerminalUI\bin\$configuration$\$tfm$\Vega.TerminalUI.pdb" target="lib\$tfm$" />
-    <file src="packaging\Vega.Package\buildTransitive\Vega.props" target="buildTransitive\Vega.props" />
+    <file src="packaging\Vega.Package\buildTransitive\Vega.props" target="buildTransitive\VegaKernel.Vega.props" />
   </files>
 </package>

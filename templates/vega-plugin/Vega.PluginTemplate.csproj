@@ -6,6 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Vega" Version="[__VEGA_PACKAGE_VERSION__]" />
+    <PackageReference Include="VegaKernel.Vega" Version="[__VEGA_PACKAGE_VERSION__]" />
   </ItemGroup>
 </Project>

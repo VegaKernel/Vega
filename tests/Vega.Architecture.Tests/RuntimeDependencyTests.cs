@@ -298,22 +298,22 @@ public sealed class RuntimeDependencyTests
             "buildTransitive",
             "Vega.props"));
         string workflow = File.ReadAllText(Path.Combine(
-            repositoryRoot, ".github", "workflows", "release-tag.yml"));
+            repositoryRoot, ".github", "workflows", "publish.yml"));
         string nuspec = File.ReadAllText(Path.Combine(
             repositoryRoot, "packaging", "Vega.Package", "Vega.Package.nuspec"));
 
         Assert.Multiple(() =>
         {
             Assert.That(defaults, Does.Contain("<IsPackable Condition=\"'$(IsPackable)' == ''\">false"));
-            Assert.That(project, Does.Contain("<PackageId>Vega</PackageId>"));
+            Assert.That(project, Does.Contain("<PackageId>VegaKernel.Vega</PackageId>"));
             Assert.That(project, Does.Contain("<IsPackable>true</IsPackable>"));
-            Assert.That(project, Does.Contain("PackagePath=\"buildTransitive\\Vega.props\""));
+            Assert.That(project, Does.Contain("PackagePath=\"buildTransitive\\VegaKernel.Vega.props\""));
             Assert.That(packageProps, Does.Contain("<MonoMod_ReallySkipCheckTargetRuntime>true"));
             Assert.That(packageProps, Does.Contain("Remove when the resolved MonoMod stack officially supports net11.0"));
             Assert.That(workflow, Does.Contain("dotnet pack packaging/Vega.Package/Vega.Package.csproj"));
-            Assert.That(workflow, Does.Contain("NuGet.org publication is disabled"));
-            Assert.That(workflow, Does.Not.Contain("dotnet nuget push"));
-            Assert.That(workflow, Does.Not.Contain("NUGET_API_KEY"));
+            Assert.That(workflow, Does.Contain("NuGet/login@v1"));
+            Assert.That(workflow, Does.Contain("dotnet nuget push"));
+            Assert.That(workflow, Does.Not.Contain("secrets.NUGET_API_KEY"));
             Assert.That(workflow, Does.Not.Contain("foreach ($project in $projects)"));
             Assert.That(workflow, Does.Not.Contain("artifacts/nuget/*.snupkg"));
             Assert.That(Regex.Matches(workflow, "dotnet pack").Count, Is.EqualTo(1));

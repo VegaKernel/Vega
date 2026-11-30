@@ -16,6 +16,8 @@ jobs:
   release:
     name: Build verified artifacts and GitHub prerelease
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -74,6 +76,21 @@ jobs:
             --output artifacts/nuget `
             -p:PackageVersion=$env:RELEASE_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify exact package in a clean plugin project
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $consumer = Join-Path $env:RUNNER_TEMP "VegaRcConsumer"
+          dotnet new install ./templates/vega-plugin
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet new vegaplugin --name RcConsumer --sdkVersion $env:VERSION --output $consumer
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet restore "$consumer/RcConsumer.csproj" --source "$PWD/artifacts/nuget" --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build "$consumer/RcConsumer.csproj" -c Release --no-restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Publish deployable server
         shell: pwsh
@@ -179,10 +196,6 @@ jobs:
           path: artifacts/release/*
           if-no-files-found: error
 
-      - name: NuGet.org publication is disabled
-        shell: pwsh
-        run: Write-Host "Vega.nupkg is validation-only until an explicit post-debugging publication decision."
-
       - name: Publish GitHub release
         shell: pwsh
         env:
@@ -204,3 +217,29 @@ jobs:
               --generate-notes
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  publish-nuget:
+    needs: release
+    if: contains(needs.release.outputs.version, '-rc.')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vega-${{ needs.release.outputs.version }}
+          path: verified
+      - name: Verify package checksum
+        working-directory: verified
+        run: sha256sum --check SHA256SUMS.txt
+      - name: Authenticate with NuGet Trusted Publishing
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: kidlok
+      - name: Publish verified RC
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "verified/VegaKernel.Vega.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"

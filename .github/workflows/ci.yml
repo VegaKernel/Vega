@@ -78,7 +78,7 @@ jobs:
           dotnet restore $project --configfile "$consumer/nuget.config"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $assets = Get-Content "$consumer/obj/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
-          if (!$assets.libraries.Contains("Vega/$env:VEGA_PACKAGE_VERSION")) { throw "Unexpected Vega SDK version" }
+          if (!$assets.libraries.Contains("VegaKernel.Vega/$env:VEGA_PACKAGE_VERSION")) { throw "Unexpected Vega SDK version" }
           dotnet build $project -c Release --no-restore
       - name: Build world-image benchmark harness
         run: dotnet build benchmarks/Vega.WorldImage.Benchmarks/Vega.WorldImage.Benchmarks.csproj --configuration Release --no-restore

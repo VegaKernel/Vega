@@ -1,23 +1,12 @@
 # Releasing Vega
 
-`src/Directory.Build.props` is the single source of truth for the Vega base version. While active development uses a preview .NET runtime, new release tags must add a SemVer prerelease suffix, for example `v1.0.1-preview.1` for `VersionPrefix` 1.0.1. Stable `vMAJOR.MINOR.PATCH` tags remain reserved for the production runtime channel.
-
-Vega has two release workflows with separate responsibilities.
+`src/Directory.Build.props` is the single source of truth for the Vega base version. RC tags use the base version and a numbered prerelease suffix, for example `v1.0.0-rc.1`.
 
 ## Automatic tagged release
 
-`Release Tag` runs when a `v*` tag is pushed. During the .NET 11 preview baseline it requires `vMAJOR.MINOR.PATCH-SUFFIX`, requires the base version to match `VersionPrefix`, and marks the GitHub release as a prerelease. The workflow restores, builds and tests the tagged revision, creates the single `Vega` NuGet package for validation, and creates or refreshes the matching GitHub Release. NuGet.org publication is hard-disabled while the package and runtime are being debugged.
+The `Release Tag` workflow in `.github/workflows/publish.yml` validates the tag, runs the solution tests, builds the SDK package and compiles a plugin using that exact package version. It also checks the server ZIP with an isolated sandbox and publishes the verified files and `SHA256SUMS.txt` to the GitHub prerelease.
 
-Create a prerelease tag only when a GitHub validation artifact is wanted:
-
-```powershell
-git tag -a v1.0.1-preview.1 -m "Vega 1.0.1 preview 1"
-git push origin v1.0.1-preview.1
-```
-
-The GitHub Release contains the deployable server ZIP, the single `Vega.*.nupkg`, and `SHA256SUMS.txt`. The package is not pushed to NuGet.org. Existing GitHub Release assets are replaced, so a previously interrupted run can be re-run safely. Enabling registry publication later requires a separate code change, credentials review, clean-consumer validation and an explicit release decision.
-
-The package ID is `Vega`. Clean-consumer testing showed that public feeds can resolve an unrelated package with the same ID when a version is not exact, so the development template pins the exact local preview version. Any future registry publication must first verify package-ID ownership/collision handling; do not merely restore the removed push step.
+Tags with the `-rc.` suffix additionally publish the verified `VegaKernel.Vega` package to nuget.org through GitHub Actions Trusted Publishing. The login uses the NuGet policy creator's username `kidlok` and the package owner is `VegaKernel`. Only the publishing job receives the OIDC permission. Other prerelease tags produce GitHub artifacts only.
 
 Plugin assemblies declare API 1.0. Tagged releases use the tag version for the NuGet package distributed alongside the server ZIP. Local packs use a unique development version by default; CI assigns a version per run and attempt and verifies restoration of an updated consumer project. Pass the version of the package being deployed to `dotnet new vegaplugin --sdkVersion <version>`.
 

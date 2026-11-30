@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>true</IsPackable>
-    <PackageId>Vega</PackageId>
+    <PackageId>VegaKernel.Vega</PackageId>
     <!-- Release and CI supply PackageVersion explicitly. Keep independent local packs distinct in NuGet caches. -->
     <PackageVersion>$(VersionPrefix)-dev.$([System.DateTime]::UtcNow.Ticks)</PackageVersion>
     <Title>Vega</Title>
@@ -50,7 +50,7 @@
   <ItemGroup>
     <None Include="buildTransitive\Vega.props"
           Pack="true"
-          PackagePath="buildTransitive\Vega.props" />
+          PackagePath="buildTransitive\VegaKernel.Vega.props" />
   </ItemGroup>
 
 </Project>
