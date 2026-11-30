@@ -100,18 +100,11 @@ jobs:
             'TerrariaRuntime.dll',
             'TerrariaRuntime.Hooks.dll'
           )
-          $requiredPlugins = @(
-            'Vega.Modules.Administration.dll',
-            'Vega.Modules.AutoWorldCleaner.dll',
-            'Vega.Modules.Chests.dll',
-            'Vega.Modules.Navigation.dll',
-            'Vega.Modules.Restrictions.dll',
-            'Vega.Modules.Mentions.dll',
-            'Vega.Modules.Pvp.dll',
-            'Vega.Modules.CustomItems.dll',
-            'Vega.Modules.Scenes.dll',
-            'Vega.Modules.Wipe.dll'
-          )
+          $requiredPlugins = @(Select-Xml -Path src/Vega.Runtime/Vega.Runtime.csproj -XPath '//ProjectReference[@Include]' | ForEach-Object {
+            $module = [IO.Path]::GetFileNameWithoutExtension($_.Node.GetAttribute('Include'))
+            if ($module -like 'Vega.Modules.*') { "$module.dll" }
+          })
+          if (!$requiredPlugins.Count) { throw "No bundled module references found in Vega.Runtime." }
 
           $missing = @()
           $missing += $requiredRoot |

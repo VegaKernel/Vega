@@ -1,6 +1,12 @@
 name: Release Tag
 
 on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing Vega prerelease tag to verify and publish
+        type: string
+        required: true
   push:
     tags:
       - "v*"
@@ -9,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-tag-${{ github.ref }}
+  group: release-tag-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -21,13 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
           fetch-depth: 0
 
       - name: Validate tag and project version
         id: version
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           if ($env:RELEASE_TAG -notmatch '^v(?<base>[0-9]+\.[0-9]+\.[0-9]+)(?<suffix>-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)$') {
             throw "Vega's prerelease channel requires a tag such as v1.0.1-preview.1; received '$env:RELEASE_TAG'."
@@ -143,18 +150,11 @@ jobs:
             'TerrariaRuntime.dll',
             'TerrariaRuntime.Hooks.dll'
           )
-          $requiredPlugins = @(
-            'Vega.Modules.Administration.dll',
-            'Vega.Modules.AutoWorldCleaner.dll',
-            'Vega.Modules.Chests.dll',
-            'Vega.Modules.Navigation.dll',
-            'Vega.Modules.Restrictions.dll',
-            'Vega.Modules.Mentions.dll',
-            'Vega.Modules.Pvp.dll',
-            'Vega.Modules.CustomItems.dll',
-            'Vega.Modules.Scenes.dll',
-            'Vega.Modules.Wipe.dll'
-          )
+          $requiredPlugins = @(Select-Xml -Path src/Vega.Runtime/Vega.Runtime.csproj -XPath '//ProjectReference[@Include]' | ForEach-Object {
+            $module = [IO.Path]::GetFileNameWithoutExtension($_.Node.GetAttribute('Include'))
+            if ($module -like 'Vega.Modules.*') { "$module.dll" }
+          })
+          if (!$requiredPlugins.Count) { throw "No bundled module references found in Vega.Runtime." }
 
           $missing = @()
           $missing += $requiredRoot |
@@ -205,7 +205,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
