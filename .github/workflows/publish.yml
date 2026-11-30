@@ -232,7 +232,7 @@ jobs:
           path: verified
       - name: Verify package checksum
         working-directory: verified
-        run: sha256sum --check SHA256SUMS.txt
+        run: tr -d '\r' < SHA256SUMS.txt | sha256sum --check --strict -
       - name: Authenticate with NuGet Trusted Publishing
         id: login
         uses: NuGet/login@v1

@@ -10,7 +10,7 @@
     "sdkVersion": {
       "type": "parameter",
       "datatype": "text",
-      "defaultValue": "1.0.0-rc.1",
+      "defaultValue": "1.0.0-rc.2",
       "replaces": "__VEGA_PACKAGE_VERSION__",
       "description": "Exact Vega NuGet package version of the deployed server."
     }
