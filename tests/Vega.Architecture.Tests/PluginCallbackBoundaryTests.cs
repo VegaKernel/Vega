@@ -19,6 +19,8 @@ public sealed class PluginCallbackBoundaryTests
         {
             "IPluginPlayers.OnJoined", "IPluginPlayers.OnLeft", "IPluginPlayers.OnEnteredWorld", "IPluginPlayers.OnClosing",
             "IPluginActivity.OnAuthenticationEstablished", "IPluginActivity.OnAuthenticationEnded",
+            "IPluginActivity.OnUserInfo", "IPluginActivity.BeforeAuthentication",
+            "IPluginActivity.BeforeUserCommand", "IPluginActivity.OnUserCommandCompleted",
             "IPluginActivity.OnPublicChatAccepted", "IPluginActivity.OnCommandCompleted",
             "IPluginActivity.BeforePlayerCommand", "IPluginActivity.BeforePublicChat",
             "IPluginIdentity.OnAccountChanged", "IPluginIdentity.OnGroupChanged", "IPluginIdentity.OnTemporaryGroupChanged",

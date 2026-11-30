@@ -24,6 +24,13 @@ internal static class SceneBroadcastBenchmark
         using var layer = visibility.CreateLayer(WorldId.Primary, "private", "fixture", [new PlayerId(0)]);
         layer.Assign(new SceneEntity(SceneEntityKind.Npc, 7));
         Measure("unrelated_layer", movement, directory);
+        using (var privatePlayers = visibility.CreateLayer(WorldId.Primary, "hidden", "fixture", []))
+        {
+            for (int slot = 0; slot < 255; slot++) privatePlayers.Assign(new SceneEntity(SceneEntityKind.Player, slot));
+            Measure("hidden_from_all", movement, directory, cancelled: true);
+            privatePlayers.SetObservers(Enumerable.Range(0, 255).Select(slot => new PlayerId(slot)));
+            Measure("visible_to_all", movement, directory);
+        }
         movement.MsgType = (int)PacketTypes.NpcUpdate;
         movement.Number = 7;
         movement.RemoteClient = 1;
@@ -35,13 +42,14 @@ internal static class SceneBroadcastBenchmark
             throw new InvalidOperationException("A layer observer lost access.");
     }
 
-    private static void Measure(string scenario, Hooks.NetMessage.SendDataEventArgs packet, OnlinePlayers directory)
+    private static void Measure(string scenario, Hooks.NetMessage.SendDataEventArgs packet, OnlinePlayers directory, bool cancelled = false)
     {
         void Send(int i)
         {
             packet.Number = packet.IgnoreClient = i % 255;
-            if (Hooks.NetMessage.InvokeSendData(packet) == HookResult.Cancel)
-                throw new InvalidOperationException("Unrestricted broadcast was cancelled.");
+            packet.Result = null;
+            if ((Hooks.NetMessage.InvokeSendData(packet) == HookResult.Cancel) != cancelled)
+                throw new InvalidOperationException("Incorrect broadcast decision.");
         }
         for (int i = 0; i < 10_000; i++) Send(i);
         int scans = directory.Snapshots;

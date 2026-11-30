@@ -2,32 +2,39 @@ namespace Vega.Terraria.Worlds;
 
 public sealed record NativeTileStorageOptions(bool Enabled, IReadOnlyList<string> ServerArguments)
 {
+    public bool Packed { get; init; }
+
     public static NativeTileStorageOptions Parse(IEnumerable<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         string[] input = arguments.ToArray();
         var nativeArguments = new List<string>(input.Length);
         bool enabled = true;
-        const string option = "--vega-paged-tiles";
+        bool packed = false;
         for (int index = 0; index < input.Length; index++)
         {
             string argument = input[index];
-            if (argument.StartsWith(option + "=", StringComparison.OrdinalIgnoreCase))
-                enabled = ParseValue(argument[(option.Length + 1)..]);
-            else if (string.Equals(argument, option, StringComparison.OrdinalIgnoreCase))
+            int separator = argument.IndexOf('=');
+            string option = separator < 0 ? argument : argument[..separator];
+            bool isPacked = option.Equals("--vega-packed-tiles", StringComparison.OrdinalIgnoreCase);
+            if (!isPacked && !option.Equals("--vega-paged-tiles", StringComparison.OrdinalIgnoreCase))
             {
-                if (++index >= input.Length) throw new ArgumentException($"{option} requires 'on' or 'off'.");
-                enabled = ParseValue(input[index]);
+                nativeArguments.Add(argument);
+                continue;
             }
-            else nativeArguments.Add(argument);
+            if (separator < 0 && ++index >= input.Length)
+                throw new ArgumentException($"{option} requires 'on' or 'off'.");
+            bool selected = ParseValue(separator >= 0 ? argument[(separator + 1)..] : input[index]);
+            if (isPacked) packed = selected;
+            else enabled = selected;
         }
-        return new NativeTileStorageOptions(enabled, Array.AsReadOnly(nativeArguments.ToArray()));
+        return new NativeTileStorageOptions(enabled || packed, Array.AsReadOnly(nativeArguments.ToArray())) { Packed = packed };
     }
 
     private static bool ParseValue(string value) => value.Trim().ToLowerInvariant() switch
     {
         "on" or "true" or "1" or "yes" => true,
         "off" or "false" or "0" or "no" => false,
-        _ => throw new ArgumentException("--vega-paged-tiles must be 'on' or 'off'.")
+        _ => throw new ArgumentException("Tile storage switch must be 'on' or 'off'.")
     };
 }

@@ -4,6 +4,10 @@ using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
 using Vega.Core.Commands;
+using Vega.Core.Modules;
+using Vega.Contracts.Operations;
+using Vega.Contracts.Threading;
+using Vega.Contracts.Worlds;
 using Vega.Modules.Administration;
 using Vega.Persistence.Sqlite;
 
@@ -76,6 +80,93 @@ public sealed class AccountCommandTests
             Is.EqualTo(CommandExecutionStatus.Forbidden));
         Assert.That((await dispatcher.DispatchAsync(create with { Arguments = ["del", "Alice"] })).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(await database.Accounts.FindByNameAsync("Alice"), Is.Null);
+    }
+
+    [Test]
+    public async Task UserCommandPublishesCredentialFreePoliciesAndCommittedResultsThroughPluginActivation()
+    {
+        var database = await SqliteVegaDatabase.OpenAsync(new SqliteVegaDatabaseOptions(Path.Combine(directory, "vega.db")));
+        var command = new UserCommand(new AccountCommand(database.Accounts, database.Authorization));
+        var dispatcher = new CommandDispatcher([command]);
+        var game = new ObservationQueue();
+        await using var scope = new HotModuleRegistrationScope(
+            new(dispatcher, new QuietLogger()) {
+                Identity = new() { UserCommands = command }, World = new(WorldId.Primary), Players = new(GameThread: game)
+            }, new("UserAudit", directory));
+        var before = new List<UserCommandContext>();
+        var completed = new List<UserCommandCompleted>();
+        bool vetoDeletion = true;
+        scope.Activity.BeforeUserCommand(context =>
+        {
+            before.Add(context);
+            return context.Action == UserCommandAction.Delete && vetoDeletion
+                ? CommandPolicyDecision.Reject("protected") : CommandPolicyDecision.Allow;
+        });
+        scope.Activity.OnUserCommandCompleted(completed.Add);
+        var request = new CommandInvocation("user", [], ServerPrincipal.Instance, NullOutput.Instance);
+        ValueTask<CommandExecutionResult> Run(params string[] args) =>
+            dispatcher.DispatchAsync(request with { Arguments = args });
+        const string first = "private initial user password", next = "private replacement password";
+
+        Assert.That((await Run()).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await Run("password", "Alice")).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await Run("list")).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await dispatcher.DispatchAsync(request with { Principal = new InspectorPrincipal(),
+            Arguments = ["del", "Alice"] })).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That(before, Is.Empty);
+        Assert.That((await Run("help")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await Run("add", "Alice", first, "default")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await Run("password", "Alice", next)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(await database.Accounts.VerifyPasswordAsync("Alice", next), Is.True);
+        Assert.That(await database.Accounts.VerifyPasswordAsync("Alice", first), Is.False);
+        Assert.That((await Run("group", "Alice", "admin")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await database.Accounts.FindByNameAsync("Alice"))?.GroupName, Is.EqualTo("admin"));
+        Assert.That((await Run("del", "Alice")).ErrorCode, Is.EqualTo("command.policy_rejected"));
+        Assert.That(await database.Accounts.FindByNameAsync("Alice"), Is.Not.Null);
+        vetoDeletion = false;
+        Assert.That((await Run("del", "Alice")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(await database.Accounts.FindByNameAsync("Alice"), Is.Null);
+        var missing = await Run("del", "Alice");
+        Assert.That(missing.Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That(completed, Is.Empty);
+        game.Drain();
+        Assert.That(completed.Select(value => value.Command), Is.EqualTo(before));
+        Assert.That(before.Select(value => (value.Action, value.TargetAccount, value.TargetGroup)), Is.EqualTo(new[]
+        {
+            (UserCommandAction.Help, (string?)null, (string?)null), (UserCommandAction.Add, "Alice", "default"),
+            (UserCommandAction.Password, "Alice", null), (UserCommandAction.Group, "Alice", "admin"),
+            (UserCommandAction.Delete, "Alice", null), (UserCommandAction.Delete, "Alice", null),
+            (UserCommandAction.Delete, "Alice", null)
+        }));
+        Assert.That(completed[4].Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That(completed[4].ErrorCode, Is.EqualTo("command.policy_rejected"));
+        Assert.That(completed[6].ErrorCode, Is.EqualTo(missing.ErrorCode));
+        Assert.That(completed.All(value => value.Command.IsServer && value.Command.ActorName == "Server"), Is.True);
+        var visible = System.Text.Json.JsonSerializer.Serialize(completed);
+        Assert.That(visible, Does.Not.Contain(first).And.Not.Contain(next));
+
+        await Run("help");
+        await scope.DisposeAsync();
+        await Run("help");
+        game.Drain();
+        Assert.That(before, Has.Count.EqualTo(8));
+        Assert.That(completed, Has.Count.EqualTo(7));
+    }
+
+    private sealed class QuietLogger : IOperationsLogger
+    {
+        public void Log(OperationsLogLevel level, string source, string text, Exception? exception = null, string? correlationId = null) { }
+    }
+
+    private sealed class ObservationQueue : IGameThreadDispatcher
+    {
+        private readonly Queue<Action> pending = new();
+        public bool IsGameThreadKnown => true;
+        public bool IsGameThread => false;
+        public void AssertGameThread() => throw new NotSupportedException();
+        public bool TryPost(string name, Action action) { pending.Enqueue(action); return true; }
+        public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
+        public void Drain() { while (pending.TryDequeue(out var action)) action(); }
     }
 
     [Test]

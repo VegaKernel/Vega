@@ -1,5 +1,7 @@
 # Vega roadmap
 
+Packed native tile storage is available for opt-in memory testing. On the 255-peer fixture the two packed runs used less private memory and had higher p99 tick times. The release default remains the paged grid. Further work should profile GC pauses during reference promotion and repeat the load test on large worlds. [Implementation and measurements](paged-native-tiles.md#vega-packed-versus-paged-30-november-2026)
+
 The RC1 ownership audit covers activation retirement, scene projection, SSC reconnect, NPC motion and player effects. Its qualification record tracks the native tail-latency and stock-client checks that remain open. [Audit and validation](rc1-ownership-audit.md)
 
 ## RC1 targeted architecture audit

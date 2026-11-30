@@ -61,24 +61,25 @@ internal sealed class NativeSceneVisibilityHooks(
 
     private void ForwardRestrictedBroadcast(Hooks.NetMessage.SendDataEventArgs args, SceneEntity entity)
     {
-        PlayerId[] recipients = players.SnapshotOnlinePlayers()
-            .Where(player => player.WorldId == worldId)
-            .Select(static player => player.Id)
-            .Where(player => player.Slot != args.IgnoreClient)
-            .ToArray();
-        PlayerId[] allowed = recipients
-            .Where(player => visibility.CanObserve(worldId, player, entity))
-            .ToArray();
-        if (allowed.Length == recipients.Length)
+        var online = players.SnapshotOnlinePlayers();
+        Span<PlayerId> recipients = online.Count <= byte.MaxValue
+            ? stackalloc PlayerId[online.Count] : new PlayerId[online.Count];
+        int count = 0;
+        for (int i = 0; i < online.Count; i++)
         {
-            return;
+            var player = online[i];
+            if (player.WorldId == worldId && player.Id.Slot != args.IgnoreClient)
+                recipients[count++] = player.Id;
         }
+
+        int allowed = visibility.FilterObservers(worldId, entity, recipients[..count]);
+        if (allowed == count) return;
 
         args.Result = HookResult.Cancel;
         forwarding = true;
         try
         {
-            foreach (PlayerId recipient in allowed)
+            foreach (PlayerId recipient in recipients[..allowed])
             {
                 global::Terraria.NetMessage.SendData(
                     args.MsgType,

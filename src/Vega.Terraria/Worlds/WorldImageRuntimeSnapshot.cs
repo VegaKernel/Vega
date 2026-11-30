@@ -51,6 +51,11 @@ internal sealed record WorldImageRuntimeSnapshot(
         return new(sourceHash, width, height, [], []) { CapturedTileChunks = CaptureTileRuns(width, height) };
     }
 
+    private static PackedTile Read(int x, int y) =>
+        global::Terraria.Main.tile is PackedNativeTileCollection packed
+            ? packed.Read(x, y)
+            : PackedTile.From(global::Terraria.Main.tile[x, y]);
+
     private static TileRunChunk[] CaptureTileRuns(int maxTilesX, int maxTilesY)
     {
         int chunkCount = (maxTilesX + VegaWorldImageFormat.TileChunkColumns - 1) /
@@ -65,13 +70,13 @@ internal sealed record WorldImageRuntimeSnapshot(
 
             for (int x = startX; x < startX + columnCount; x++)
             {
-                PackedTile current = PackedTile.From(global::Terraria.Main.tile[x, 0]);
+                PackedTile current = Read(x, 0);
                 ushort runLength = 0;
                 // Read each native tile exactly once, including the tile at a
                 // run boundary. The detached records contain values, not ITile references.
                 for (int y = 1; y < maxTilesY; y++)
                 {
-                    PackedTile next = PackedTile.From(global::Terraria.Main.tile[x, y]);
+                    PackedTile next = Read(x, y);
                     if (runLength < ushort.MaxValue && current == next)
                     {
                         runLength++;
@@ -165,44 +170,6 @@ internal sealed record WorldImageRuntimeSnapshot(
         if ((uint)x >= (uint)maxTilesX || (uint)y >= (uint)maxTilesY)
         {
             throw new InvalidOperationException(GetText("Terraria liquid queue contains out-of-world coordinates."));
-        }
-    }
-
-    private readonly record struct PackedTile(
-        ushort Type,
-        ushort Wall,
-        byte Liquid,
-        ushort STileHeader,
-        byte BTileHeader,
-        byte BTileHeader2,
-        byte BTileHeader3,
-        short FrameX,
-        short FrameY)
-    {
-        public static PackedTile From(global::Terraria.ITile tile) =>
-            new(
-                tile.type,
-                tile.wall,
-                tile.liquid,
-                tile.sTileHeader,
-                tile.bTileHeader,
-                tile.bTileHeader2,
-                tile.bTileHeader3,
-                tile.frameX,
-                tile.frameY);
-
-        public void Write(BinaryWriter writer, ushort runLength)
-        {
-            writer.Write(Type);
-            writer.Write(Wall);
-            writer.Write(Liquid);
-            writer.Write(STileHeader);
-            writer.Write(BTileHeader);
-            writer.Write(BTileHeader2);
-            writer.Write(BTileHeader3);
-            writer.Write(FrameX);
-            writer.Write(FrameY);
-            writer.Write(runLength);
         }
     }
 }

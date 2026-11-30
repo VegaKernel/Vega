@@ -404,5 +404,14 @@ public interface ISceneVisibilityRuntime
 
     bool CanObserve(WorldId worldId, PlayerId observer, SceneEntity entity);
 
+    /// <summary>Compacts candidate observers in place, preserving their order. Returns the number allowed.</summary>
+    int FilterObservers(WorldId worldId, SceneEntity entity, Span<PlayerId> candidates)
+    {
+        int allowed = 0;
+        foreach (var player in candidates)
+            if (CanObserve(worldId, player, entity)) candidates[allowed++] = player;
+        return allowed;
+    }
+
     IReadOnlyList<VisibilityLayerSnapshot> SnapshotLayers();
 }

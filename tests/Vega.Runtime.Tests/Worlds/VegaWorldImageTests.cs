@@ -5,6 +5,7 @@ using NUnit.Framework;
 using Vega.Operations;
 using Vega.Operations.Logging;
 using Vega.Terraria.Worlds;
+using TileGrid = TerrariaRuntime.ICollection<Terraria.ITile>;
 
 namespace Vega.Runtime.Tests.Worlds;
 
@@ -286,7 +287,7 @@ public sealed class VegaWorldImageTests
         int oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY;
         try
         {
-            global::TerrariaRuntime.ICollection<global::Terraria.ITile> tiles = paged
+            TileGrid tiles = paged
                 ? new PagedNativeTileCollection(width, height)
                 : new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(width, height);
             for (int x = 0; x < width; x++)

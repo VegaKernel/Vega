@@ -9,6 +9,12 @@ using Vega.Contracts.Players;
 using Vega.Core.Networking;
 using Vega.Terraria.Networking;
 
+if (args.Contains("--player-directory", StringComparer.Ordinal))
+{
+    PlayerDirectoryBenchmark.Run();
+    return;
+}
+
 if (args.Contains("--scene-broadcast", StringComparer.Ordinal))
 {
     SceneBroadcastBenchmark.Run();

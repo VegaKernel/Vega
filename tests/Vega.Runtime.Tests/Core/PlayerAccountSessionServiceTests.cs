@@ -762,6 +762,95 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That(await database.Accounts.IsKnownConnectionAsync(reset.After!, "192.0.2.1", token), Is.False);
     }
 
+    [Test]
+    public async Task AuthenticationVetoCoversEveryVerifiedBindingPathAndRetiresWithThePlugin()
+    {
+        var db = await OpenAsync();
+        const string password = "fixture password", uuid = "CaseSensitive-ID", ip = "192.0.2.2";
+        var account = (await db.Accounts.CreateAsync("alice", password, "default", "server")).After!;
+        account = (await db.Accounts.RecordLoginWithConnectionAsync(account.Name, DateTimeOffset.UtcNow,
+            account.Revision, account.Name, ip, uuid)).After!;
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        var player = new PlayerSnapshot(new(2), "alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
+        {
+            SessionId = lifecycle.Open(new(2)), Connection = new(new(2), ip, ip,
+                Vega.Contracts.Networking.ConnectionForwardingProvenance.Direct, Vega.Contracts.Networking.ClientPlatformInfo.Unknown, uuid,
+                Vega.Contracts.Networking.ConnectionLoginPhase.FullyConnected)
+        };
+        var calls = new System.Collections.Concurrent.ConcurrentQueue<PlayerAuthenticationAttempt>();
+        var reconnect = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var established = new List<PlayerAccountBinding>();
+        sessions.BindingEstablished += established.Add;
+        var scope = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new IdentityLogger())
+            { World = new(Id: WorldId.Primary), Identity = new(Sessions: sessions) }, new("Plugin.LoginPolicy", Path.GetTempPath()));
+        Assert.That(scope.Activity.AuthenticationPolicyAvailable, Is.True);
+        scope.Activity.BeforeAuthentication(attempt =>
+        {
+            calls.Enqueue(attempt);
+            if (attempt.Method == PlayerAuthenticationMethod.UuidReconnect) reconnect.TrySetResult();
+            return AuthenticationPolicyDecision.Reject;
+        });
+        try
+        {
+            Assert.That((await sessions.LoginAsync(player.Id, "alice", "wrong", expectedSession: player.SessionId)).Code, Is.EqualTo("account.invalid-credentials"));
+            Assert.That(calls, Is.Empty);
+            lifecycle.Enter(player);
+            await reconnect.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That((await sessions.LoginAsync(player.Id, "alice", password, expectedSession: player.SessionId)).Code, Is.EqualTo("account.authentication-denied"));
+            Assert.That(await sessions.EstablishTrustedTransferBindingAsync(player, account.Id.Value.ToString()), Is.Null);
+            Assert.That(await sessions.EstablishTrustedTransferBindingAsync(player, account.Id.Value.ToString()), Is.Null);
+            Assert.That((await sessions.RegisterAsync(player.Id, "new-member", password, expectedSession: player.SessionId)).Code, Is.EqualTo("account.authentication-denied"));
+            Assert.That(calls.Select(a => a.Method), Is.EqualTo(new[] { PlayerAuthenticationMethod.UuidReconnect, PlayerAuthenticationMethod.Password,
+                PlayerAuthenticationMethod.TrustedTransfer, PlayerAuthenticationMethod.Registration }));
+            Assert.That(calls.All(a => a.PlayerId == player.Id && a.SessionId == player.SessionId), Is.True);
+            Assert.That(calls.First().AccountId, Is.EqualTo(account.Id));
+            Assert.That(calls.First().AccountName, Is.EqualTo(account.Name));
+            Assert.That(typeof(PlayerAuthenticationAttempt).GetProperties().Select(p => p.Name),
+                Is.EquivalentTo(new[] { "PlayerId", "SessionId", "AccountId", "AccountName", "Method" }),
+                "The policy payload must not begin exposing credentials or connection metadata.");
+            Assert.That((await db.Accounts.FindByNameAsync("alice"))!.Revision, Is.EqualTo(account.Revision));
+            Assert.That((await db.Accounts.FindByNameAsync("new-member"))!.LastSeenUtc, Is.Null);
+            Assert.That(sessions.TryGetBinding(player, out _), Is.False);
+            Assert.That(established, Is.Empty);
+        }
+        finally { await scope.DisposeAsync(); }
+        Assert.That((await sessions.LoginAsync(player.Id, "alice", password, expectedSession: player.SessionId)).Succeeded, Is.True);
+        Assert.That(established, Has.Count.EqualTo(1));
+        Assert.That(calls, Has.Count.EqualTo(4));
+    }
+
+    [Test]
+    public async Task AuthenticationPolicyCannotBindAReplacementSessionOrSuppressSubsequentVetoAfterFault()
+    {
+        var db = await OpenAsync();
+        var account = (await db.Accounts.CreateAsync("alice", "fixture password", "default", "server")).After!;
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        var slot = new PlayerId(5);
+        var original = lifecycle.Open(slot);
+        await using var fault = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new IdentityLogger())
+            { World = new(Id: WorldId.Primary), Identity = new(Sessions: sessions) }, new("Plugin.Fault", Path.GetTempPath()));
+        fault.Activity.BeforeAuthentication(_ => throw new InvalidOperationException("test"));
+        await using var second = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new IdentityLogger())
+            { World = new(Id: WorldId.Primary), Identity = new(Sessions: sessions) }, new("Plugin.Other", Path.GetTempPath()));
+        bool reject = true;
+        second.Activity.BeforeAuthentication(attempt =>
+        {
+            if (reject) return AuthenticationPolicyDecision.Reject;
+            lifecycle.Open(attempt.PlayerId);
+            return AuthenticationPolicyDecision.Allow;
+        });
+        Assert.That((await sessions.LoginAsync(slot, "alice", "fixture password", expectedSession: original)).Code, Is.EqualTo("account.authentication-denied"));
+        reject = false;
+        Assert.That((await sessions.LoginAsync(slot, "alice", "fixture password", expectedSession: original)).Code, Is.EqualTo("account.session-changed"));
+        Assert.That(fault.Faults.Count, Is.GreaterThan(0));
+        Assert.That(sessions.TryGetAccount(slot, out _), Is.False);
+        Assert.That((await db.Accounts.FindByNameAsync("alice"))!.Revision, Is.EqualTo(account.Revision));
+    }
+
     private sealed class FakeLifecycle : IPlayerSessionLifecycle, IPlayerSessionEnteredWorld
     {
         public event Action<PlayerSnapshot>? EnteredWorld;

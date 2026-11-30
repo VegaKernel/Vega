@@ -3912,6 +3912,9 @@ msgstr "У этого аккаунта нет активной временно�
 msgid "This account is already in use on the server."
 msgstr "Эта учетная запись уже используется на сервере."
 
+msgid "Authentication was denied by server policy."
+msgstr "Правило сервера запретило вход в аккаунт."
+
 msgid "This account is banned."
 msgstr "Этот аккаунт запрещен."
 
@@ -4433,6 +4436,9 @@ msgstr "Vega должен запускаться из собственного �
 
 msgid "Vega operations sampling failed: {0}"
 msgstr "Операции Vega не удались: {0}"
+
+msgid "Vega packed native tile storage: {0}x{1}."
+msgstr "Плотное хранилище тайлов Vega: {0}x{1}."
 
 msgid "Vega paged native tile storage: {0}x{1}."
 msgstr "Vega Страница нативного хранилища плитки: {0} x {1}."

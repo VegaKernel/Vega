@@ -32,7 +32,11 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
         IPublicChatObservations? Chat = null, IWorldPublicWarpReader? Warps = null, IPlayerPlaytimeSessionReader? Playtime = null);
 
     public sealed record IdentityServices(IPlayerAccountSessionService? Sessions = null, IAccountService? Accounts = null,
-        IAuthorizationService? Groups = null, IPlayerAuthorizationService? Permissions = null, IRoleLeaseService? RoleLeases = null);
+        IAuthorizationService? Groups = null, IPlayerAuthorizationService? Permissions = null, IRoleLeaseService? RoleLeases = null)
+    {
+        public IUserCommandEvents? UserCommands { get; init; }
+        public IUserInfoContributions? UserInfo { get; init; }
+    }
 
     public sealed record ExtensionServices(IPluginDocumentStore? Documents = null, PluginNpcEconomyRegistry? NpcEconomy = null,
         PluginRestRegistry? Rest = null, PluginClusterRegistry? Cluster = null, IClusterNotificationSender? ClusterSender = null,

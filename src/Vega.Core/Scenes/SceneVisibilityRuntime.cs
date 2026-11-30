@@ -101,6 +101,20 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         }
     }
 
+    public int FilterObservers(WorldId worldId, SceneEntity entity, Span<PlayerId> candidates)
+    {
+        lock (sync)
+        {
+            if (!assignments.TryGetValue((worldId, entity), out var id) || !layers.TryGetValue(id, out var layer))
+                return candidates.Length;
+
+            int allowed = 0;
+            foreach (var player in candidates)
+                if (layer.Observers.Contains(player)) candidates[allowed++] = player;
+            return allowed;
+        }
+    }
+
     public bool MayRestrictObservers(WorldId worldId, SceneEntity entity)
     {
         lock (sync) return assignments.Count != 0 && assignments.ContainsKey((worldId, entity));

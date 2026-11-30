@@ -43,7 +43,7 @@
     <PackageReference Include="Multiplicity" Version="4.0.2" />
     <PackageReference Include="MySqlConnector" Version="3.0.0" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
-    <PackageReference Include="TerrariaRuntime" Version="1.1.9" />
+    <PackageReference Include="TerrariaRuntime" Version="1.1.10" />
     <PackageReference Include="XenoAtom.Terminal.UI" Version="3.12.0" />
   </ItemGroup>
 

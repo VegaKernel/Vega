@@ -9,6 +9,73 @@ namespace Vega.Runtime.Tests;
 [TestFixture]
 public sealed class TerrariaPlayerBoundaryTests
 {
+    [Test]
+    [NonParallelizable]
+    public void RefreshProjectsActivityAfterSessionObserversHaveRun()
+    {
+        var originalPlayers = global::Terraria.Main.player;
+        var originalClient = global::Terraria.Netplay.Clients[1];
+        global::Terraria.Net.Sockets.ISocket socket = new global::Terraria.Net.Sockets.TcpSocket();
+        try
+        {
+            var players = global::Terraria.Main.player =
+            [
+                new global::Terraria.Player { active = false, whoAmI = 0 },
+                new global::Terraria.Player { active = true, whoAmI = 1 }
+            ];
+            var client = global::Terraria.Netplay.Clients[1] = new global::Terraria.RemoteClient { Id = 1 };
+            client.Activate(socket);
+            var directory = new TerrariaPlayerDirectory(new(), WorldId.Primary);
+            directory.Opened += _ => players[0].active = true;
+            directory.Refresh();
+            Assert.That(directory.SnapshotOnlinePlayers().Select(p => p.Id.Slot), Is.EqualTo(new[] { 0, 1 }));
+        }
+        finally
+        {
+            global::Terraria.Main.player = originalPlayers;
+            global::Terraria.Netplay.Clients[1] = originalClient;
+            socket.Close();
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public void DirectoryReusesUnchangedProjectionsAndPreservesPublishedTicks()
+    {
+        var original = global::Terraria.Main.player;
+        var registry = new Vega.Terraria.Networking.TerrariaConnectionMetadataRegistry();
+        var directory = new TerrariaPlayerDirectory(registry, WorldId.Primary);
+        try
+        {
+            var players = global::Terraria.Main.player = Enumerable.Range(0, 3).Select(slot =>
+                new global::Terraria.Player { whoAmI = slot, name = $"Player{slot}", active = true }).ToArray();
+            foreach (var player in players)
+                registry.ObserveInbound((byte)Multiplicity.Packets.PacketTypes.ClientUUID, new byte[] { 1, 65 },
+                    player.whoAmI, Vega.Terraria.Networking.TerrariaConnectionState.ProtocolAccepted);
+            directory.Refresh();
+            var initial = directory.SnapshotOnlinePlayers();
+            directory.Refresh();
+            Assert.That(directory.SnapshotOnlinePlayers(), Is.SameAs(initial));
+
+            players[1].numberOfDeathsPVP++;
+            directory.Refresh();
+            var changed = directory.SnapshotOnlinePlayers();
+            Assert.That(changed[0], Is.SameAs(initial[0]));
+            Assert.That(changed[2], Is.SameAs(initial[2]));
+            Assert.That(changed[1].DeathsPvp, Is.EqualTo(initial[1].DeathsPvp + 1));
+            players[0].active = false;
+            directory.Refresh();
+            Assert.That(directory.SnapshotOnlinePlayers().Select(p => p.Id.Slot), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(initial.Count, Is.EqualTo(3));
+
+            registry.Remove(2);
+            directory.Refresh();
+            Assert.That(directory.SnapshotOnlinePlayers()[1].Connection!.ClientUuid, Is.Null);
+            Assert.That(initial[2].Connection!.ClientUuid, Is.EqualTo("A"));
+        }
+        finally { global::Terraria.Main.player = original; }
+    }
+
 	[Test]
 	[NonParallelizable]
 	public void EmptyRefreshStillDetectsFirstSessionAndClosesTheLastOne()

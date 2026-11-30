@@ -4,6 +4,7 @@ using Multiplicity.Packets.Views;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
+using System.Collections.Concurrent;
 using System.Net;
 
 namespace Vega.Terraria.Networking;
@@ -11,8 +12,8 @@ namespace Vega.Terraria.Networking;
 public sealed class TerrariaConnectionMetadataRegistry
 {
 
-    private readonly object sync = new();
-    private readonly Dictionary<int, MutableMetadata> connections = [];
+    private readonly Lock sync = new();
+    private readonly ConcurrentDictionary<int, MutableMetadata> connections = new();
     private HashSet<IPAddress> trustedDimensionsPeers = [];
     private sealed record AdmissionPolicy(ISandboxTransferAdmissionService? Service, WorldId World, bool Required);
     private AdmissionPolicy admission = new(null, WorldId.Primary, false);
@@ -66,7 +67,7 @@ public sealed class TerrariaConnectionMetadataRegistry
         {
             lock (sync)
             {
-                connections.Remove(senderSlot);
+                connections.TryRemove(senderSlot, out _);
             }
 
             return new ConnectionMetadataObservation(Allow(), false);
@@ -92,7 +93,7 @@ public sealed class TerrariaConnectionMetadataRegistry
             if (!connections.TryGetValue(senderSlot, out metadata!))
             {
                 metadata = new MutableMetadata();
-                connections.Add(senderSlot, metadata);
+                connections[senderSlot] = metadata;
             }
 
             PacketProcessingDecision decision = packet.PacketType == PacketTypes.ClientUUID
@@ -128,6 +129,7 @@ public sealed class TerrariaConnectionMetadataRegistry
             if (!result.Accepted && (policy.Required || result.ErrorCode != "sandbox.transfer.admission_required"))
                 return new(Reject(result.ErrorCode ?? "sandbox.transfer.admission_rejected"), false);
             metadata.TrustedTransferAccountId = result.Ticket?.AccountId;
+            metadata.Published = null;
             metadata.AdmissionBlocked = false;
             return new(Allow(), false);
         }
@@ -138,18 +140,23 @@ public sealed class TerrariaConnectionMetadataRegistry
         string? transportEndpoint,
         TerrariaConnectionState state)
     {
+        ConnectionLoginPhase phase = ToLoginPhase(state);
+        // A fast reader only sees a complete immutable snapshot. Remove/ConnectRequest retire the
+        // slot entry, and metadata writers invalidate Published under the handshake lock.
+        if (connections.TryGetValue(slot, out var entry) && entry.Published is { } cached &&
+            cached.TransportEndpoint == transportEndpoint && cached.LoginPhase == phase)
+            return cached;
+
         lock (sync)
         {
-            connections.TryGetValue(slot, out MutableMetadata? metadata);
-            ConnectionLoginPhase phase = ToLoginPhase(state);
-            // A connection's metadata changes rarely compared with player/tick sampling.
-            // Publish a new immutable record only when one of its projected values changes.
-            if (metadata?.Published is { } cached &&
-                cached.TransportEndpoint == transportEndpoint && cached.EffectiveEndpoint == (metadata.EffectiveEndpoint ?? transportEndpoint) &&
-                cached.ForwardingProvenance == metadata.ForwardingProvenance && cached.Platform == metadata.Platform &&
-                cached.ClientUuid == metadata.ClientUuid && cached.LoginPhase == phase &&
-                cached.TrustedTransferAccountId == metadata.TrustedTransferAccountId)
-                return cached;
+            if (!connections.TryGetValue(slot, out var metadata) && (uint)slot < byte.MaxValue)
+            {
+                // Native slots can be active before any optional client metadata is received.
+                metadata = new MutableMetadata();
+                connections[slot] = metadata;
+            }
+            if (metadata?.Published is { } published && published.TransportEndpoint == transportEndpoint && published.LoginPhase == phase)
+                return published;
 
             var snapshot = new ConnectionMetadataSnapshot(
                 new ConnectionId(slot),
@@ -223,12 +230,14 @@ public sealed class TerrariaConnectionMetadataRegistry
                 if (!connections.TryGetValue(senderSlot, out MutableMetadata? metadata))
                 {
                     metadata = new MutableMetadata();
-                    connections.Add(senderSlot, metadata);
+                    connections[senderSlot] = metadata;
                 }
 
                 string address = effective.ToString();
                 if ((metadata.ClientUuid is not null || metadata.EffectiveEndpoint is not null) && metadata.EffectiveEndpoint != address)
                     return new(Reject("connection_metadata.dimensions_invalid_address"), true);
+                if (metadata.EffectiveEndpoint != address || metadata.ForwardingProvenance != ConnectionForwardingProvenance.TrustedForwarder)
+                    metadata.Published = null;
                 metadata.EffectiveEndpoint = address;
                 metadata.ForwardingProvenance = ConnectionForwardingProvenance.TrustedForwarder;
                 return new ConnectionMetadataObservation(Allow(), true);
@@ -263,7 +272,7 @@ public sealed class TerrariaConnectionMetadataRegistry
     {
         lock (sync)
         {
-            connections.Remove(slot);
+            connections.TryRemove(slot, out _);
         }
     }
 
@@ -301,6 +310,7 @@ public sealed class TerrariaConnectionMetadataRegistry
             // Terraria persists ClientUUID as an opaque string. Preserve the exact token so
             // reconnect, transfer-ticket and moderation comparisons use vanilla semantics.
             metadata.ClientUuid = value;
+            metadata.Published = null;
             return Allow();
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or FormatException)
@@ -328,6 +338,7 @@ public sealed class TerrariaConnectionMetadataRegistry
             if (metadata.Platform.ReportedCode.HasValue && metadata.Platform != platform)
                 return Reject("connection_metadata.platform_changed");
             // Account strings and host flag are client-reported, not an authentication source.
+            if (metadata.Platform != platform) metadata.Published = null;
             metadata.Platform = platform;
             return Allow();
         }
@@ -366,7 +377,7 @@ public sealed class TerrariaConnectionMetadataRegistry
 
     private sealed class MutableMetadata
     {
-        public ConnectionMetadataSnapshot? Published { get; set; }
+        public volatile ConnectionMetadataSnapshot? Published;
         public ClientPlatformInfo Platform { get; set; } = ClientPlatformInfo.Unknown;
 
         public string? ClientUuid { get; set; }

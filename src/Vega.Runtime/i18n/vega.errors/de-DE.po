@@ -9,6 +9,9 @@ msgstr "Bereits authentifiziert."
 msgid "account.authentication-changed"
 msgstr "Die Authentifizierung hat sich geändert."
 
+msgid "account.authentication-denied"
+msgstr "Die Anmeldung wurde durch eine Serverregel abgelehnt."
+
 msgid "account.banned"
 msgstr "Verboten."
 

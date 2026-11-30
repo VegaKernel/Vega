@@ -64,6 +64,32 @@ public sealed class ConnectionMetadataRegistryTests
     }
 
     [Test]
+    public void CachedMetadataReflectsHandshakeChangesAtTheSamePhase()
+    {
+        const int slot = 3;
+        const TerrariaConnectionState phase = TerrariaConnectionState.ProtocolAccepted;
+        var registry = new TerrariaConnectionMetadataRegistry();
+        var platform = new PlayerPlatformInfo { PlayerSlot = slot, Platform = PlayerPlatform.Steam, PlatformUserId = "test" };
+        registry.ObserveInbound((byte)PacketTypes.PlayerPlatformInfo, platform.ToPayloadArray(), slot, phase);
+        var initial = registry.Snapshot(slot, null, phase);
+        registry.ObserveInbound((byte)PacketTypes.ClientUUID, EncodeString("fixture"), slot, phase);
+        var withUuid = registry.Snapshot(slot, null, phase);
+        Assert.That(initial.ClientUuid, Is.Null);
+        Assert.That(withUuid.ClientUuid, Is.EqualTo("fixture"));
+
+        var next = registry.Snapshot(slot, "127.0.0.1:12345", phase);
+        Assert.That(next.EffectiveEndpoint, Is.EqualTo("127.0.0.1:12345"));
+        Assert.That(withUuid.EffectiveEndpoint, Is.Null);
+
+        registry.Remove(slot);
+        registry.ObserveInbound((byte)PacketTypes.ClientUUID, EncodeString("replacement"), slot, phase);
+        var reads = new ConnectionMetadataSnapshot[32];
+        Parallel.For(0, reads.Length, i => reads[i] = registry.Snapshot(slot, null, phase));
+        Assert.That(reads.All(snapshot => ReferenceEquals(snapshot, reads[0]) && snapshot.ClientUuid == "replacement"), Is.True);
+        Assert.That(withUuid.ClientUuid, Is.EqualTo("fixture"));
+    }
+
+    [Test]
     public void OrdinaryGameplayDoesNotAllocateNewMetadataDecisions()
     {
         var registry = new TerrariaConnectionMetadataRegistry();
@@ -92,6 +118,7 @@ public sealed class ConnectionMetadataRegistryTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(registry.Snapshot(7, "192.0.2.10:7777", TerrariaConnectionState.FullyConnected), Is.SameAs(snapshot));
             Assert.That(snapshot.Platform, Is.EqualTo(ClientPlatformInfo.Unknown));
             Assert.That(snapshot.TransportEndpoint, Is.EqualTo("192.0.2.10:7777"));
             Assert.That(snapshot.EffectiveEndpoint, Is.EqualTo("192.0.2.10:7777"));

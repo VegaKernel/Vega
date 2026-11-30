@@ -444,8 +444,10 @@ public sealed class UserInfoCommand(
     IPlayerDirectory players,
     IPlayerAccountSessionService? accounts = null,
     IRoleLeaseService? roleLeases = null,
-    IIpMetadataProvider? geoIp = null) : ICommandHandler
+    IIpMetadataProvider? geoIp = null) : ICommandHandler, IUserInfoContributions
 {
+    public event Func<UserInfoQuery, UserInfoLine>? CollectLine;
+
     private const string Source = "vega.userinfo";
     public CommandDescriptor Descriptor { get; } = new(
         "userinfo",
@@ -502,6 +504,19 @@ public sealed class UserInfoCommand(
             ClientPlatformKind.Pc => Success("command.userinfo.platform", "Platform: {0}", "PC"),
             _ => Success("command.userinfo.platform", "Platform: {0}", PlatformCommand.Label(player.Platform.Kind))
         });
+        if (CollectLine is { } contributors)
+        {
+            var query = new UserInfoQuery(invocation.WorldId, player.Id, session, player.Name, invocation.Principal);
+            foreach (var contribute in Delegate.EnumerateInvocationList(contributors))
+            {
+                try { if (contribute(query).Message is { } line) messages.Add(line); }
+                catch (Exception exception) { System.Diagnostics.Trace.TraceWarning("User info contributor failed ({0}).", exception.GetType().Name); }
+            }
+
+            if (!players.TryGet(player.Id, out var currentTarget) || currentTarget?.SessionId != session ||
+                currentTarget.WorldId != invocation.WorldId)
+                return ValueTask.FromResult(Failure("command.userinfo.invalid_player", "Invalid player."));
+        }
         return ValueTask.FromResult(CommandExecutionResult.WithMessages([.. messages]));
     }
 

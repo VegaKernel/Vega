@@ -141,7 +141,7 @@ internal static partial class RuntimeHost
             World = new(runtimeWorldId, worldEvents, identity.Chat,
                 new WorldPublicWarpReader(world.WorldEnvironment, world.WarpStore), identity.Playtime),
             Identity = new(identity.AccountSessions, database.Accounts, database.Authorization,
-                foundation.PlayerAuthorization, database.RoleLeases),
+                foundation.PlayerAuthorization, database.RoleLeases) { UserInfo = identity.UserInfo, UserCommands = identity.UserCommands },
             Extensions = new(database.PluginData, characters.NpcEconomy, operations.PluginRest,
                 Cluster: clusterTransport is null ? null : pluginCluster, ClusterSender: clusterTransport, Windows: windows)
         };

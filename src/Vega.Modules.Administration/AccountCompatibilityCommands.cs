@@ -24,37 +24,6 @@ public sealed class SetupCommand(IAccountService accounts) : ICommandHandler
     }
 }
 
-public sealed class UserCommand(AccountCommand accounts) : ICommandHandler
-{
-    private static readonly (string Name, string Right, string Syntax, int Count)[] Actions =
-    [
-        ("add", "add", "add <name> <password> <group>", 4),
-        ("del", "delete", "del <name>", 2),
-        ("password", "password", "password <name> <password>", 3),
-        ("group", "group", "group <name> <group>", 3)
-    ];
-
-    public CommandDescriptor Descriptor { get; } = new("user", [], ["vega.superadmin.user", "vega.accounts.manage"], Syntax: "user help");
-    public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
-    {
-        string? action = invocation.Arguments.FirstOrDefault()?.ToLowerInvariant();
-        bool May(string right) => invocation.Principal.IsServer || invocation.Principal.HasPermission("vega.accounts.manage") ||
-            invocation.Principal.HasPermission("vega.superadmin.user." + right);
-        if (action is null or "help")
-            return ValueTask.FromResult(CommandExecutionResult.WithMessages(Actions.Where(a => May(a.Right))
-                .Select(a => MessageDescriptor.Info("command.help.line", "/user " + a.Syntax).WithDefaultText("{0}")).ToArray()));
-        foreach (var entry in Actions)
-        {
-            if (action != entry.Name) continue;
-            if (!May(entry.Right)) return ValueTask.FromResult(new CommandExecutionResult(CommandExecutionStatus.Forbidden, "command.permission_denied"));
-            if (invocation.Arguments.Count == entry.Count) return accounts.ExecuteAsync(invocation, token);
-            return ValueTask.FromResult(new CommandExecutionResult(CommandExecutionStatus.InvalidUsage, "command.user.usage",
-                [MessageDescriptor.Error("command.syntax", "/user " + entry.Syntax).WithDefaultText("Usage: {0}.")]));
-        }
-        return ValueTask.FromResult(new CommandExecutionResult(CommandExecutionStatus.InvalidUsage, "command.user.usage"));
-    }
-}
-
 /// <summary>Read-only account inspection uses the same account service and output as account show.</summary>
 public sealed class AccountInfoCommand(AccountCommand account, bool byId = false) : ICommandHandler
 {

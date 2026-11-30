@@ -9,6 +9,9 @@ msgstr "Already authenticated."
 msgid "account.authentication-changed"
 msgstr "Authentication changed."
 
+msgid "account.authentication-denied"
+msgstr "Authentication was denied by server policy."
+
 msgid "account.banned"
 msgstr "Banned."
 

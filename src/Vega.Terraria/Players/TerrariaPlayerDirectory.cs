@@ -1,4 +1,5 @@
 using Terraria.ID;
+using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Networking;
@@ -22,6 +23,8 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
     }
 
     private Session?[] sessions = [];
+    // Only the game thread reads the backing array. SDK readers receive a read-only wrapper.
+    private PlayerSnapshot[] projectedPlayers = [];
     private IReadOnlyList<PlayerSnapshot> onlinePlayers = Array.Empty<PlayerSnapshot>();
     private PlayerCombatSnapshot?[] combatSnapshots = [];
 
@@ -105,6 +108,7 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
         var timestamp = DateTimeOffset.UtcNow;
         for (int slot = 0; slot < sessions.Length; slot++)
             if (sessions[slot] is { } current) Closed?.Invoke(current.Close(slot, timestamp));
+        projectedPlayers = [];
         Volatile.Write(ref onlinePlayers, Array.Empty<PlayerSnapshot>());
         Volatile.Write(ref combatSnapshots, Array.Empty<PlayerCombatSnapshot?>());
         sessions = [];
@@ -130,25 +134,18 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
     internal void Refresh()
     {
         var players = global::Terraria.Main.player;
-        RefreshSessions(players);
-        var count = 0;
-
-        for (var slot = 0; slot < players.Length; slot++)
-        {
-            if (players[slot] is { active: true })
-            {
-                count++;
-            }
-        }
+        int count = RefreshSessions(players);
 
         if (count == 0)
         {
+            projectedPlayers = [];
             Volatile.Write(ref onlinePlayers, Array.Empty<PlayerSnapshot>());
             Volatile.Write(ref combatSnapshots, Array.Empty<PlayerCombatSnapshot?>());
             return;
         }
 
-        var snapshots = new PlayerSnapshot[count];
+        var previousOnline = projectedPlayers;
+        PlayerSnapshot[]? snapshots = count == previousOnline.Length ? null : new PlayerSnapshot[count];
         var previousCombat = Volatile.Read(ref combatSnapshots);
         PlayerCombatSnapshot?[]? nextCombat = previousCombat.Length == players.Length ? null : new PlayerCombatSnapshot?[players.Length];
         var index = 0;
@@ -171,36 +168,67 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
                 slot,
                 remoteEndpoint,
                 GetConnectionState(slot));
-            snapshots[index++] = new PlayerSnapshot(
-                playerId,
-                player.name,
-                player.dead,
-                player.statLife,
-                player.statLifeMax2,
-                player.statMana,
-                player.statManaMax2,
-                new PlayerPosition(player.position.X, player.position.Y),
-                player.hostile,
-                player.team)
+            var previous = index < previousOnline.Length ? previousOnline[index] : null;
+            bool unchanged = previous is not null && previous.Id == playerId &&
+                previous.Position.X == player.position.X && previous.Position.Y == player.position.Y &&
+                HasSamePlayerState(player, session, connection, previous);
+            var snapshot = unchanged ? previous! : CreatePlayerSnapshot(player, playerId, session, connection);
+            if (snapshots is null && !ReferenceEquals(previous, snapshot))
             {
-                WorldId = worldId,
-                SessionId = session?.Id,
-                ConnectedAt = session?.StartedAt,
-                RemoteEndpoint = connection.EffectiveEndpoint,
-                Platform = connection.Platform,
-                Connection = connection,
-                DeathsPve = player.numberOfDeathsPVE,
-                DeathsPvp = player.numberOfDeathsPVP
-            };
+                snapshots = new PlayerSnapshot[count];
+                if (index > 0) Array.Copy(previousOnline, snapshots, index);
+            }
+            if (snapshots is not null) snapshots[index] = snapshot;
+            index++;
 
             global::Terraria.Item heldItem = player.HeldItem;
             UpdateCombatSnapshot(previousCombat, ref nextCombat, slot, checked((short)heldItem.type),
                 heldItem.prefix, heldItem.useAmmo == AmmoID.Arrow);
         }
 
-        Volatile.Write(ref onlinePlayers, Array.AsReadOnly(snapshots));
+        if (snapshots is not null)
+        {
+            projectedPlayers = snapshots;
+            Volatile.Write(ref onlinePlayers, Array.AsReadOnly(snapshots));
+        }
         if (nextCombat is not null)
             Volatile.Write(ref combatSnapshots, nextCombat);
+    }
+
+    private static bool HasSamePlayerState(global::Terraria.Player player, Session? session,
+        ConnectionMetadataSnapshot connection, PlayerSnapshot previous) =>
+        ReferenceEquals(previous.Connection, connection) && previous.SessionId == session?.Id &&
+        previous.Life == player.statLife && previous.MaxLife == player.statLifeMax2 &&
+        previous.Mana == player.statMana && previous.MaxMana == player.statManaMax2 &&
+        previous.IsDead == player.dead && previous.IsHostile == player.hostile && previous.Team == player.team &&
+        previous.DeathsPve == player.numberOfDeathsPVE && previous.DeathsPvp == player.numberOfDeathsPVP &&
+        previous.Name == player.name;
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private PlayerSnapshot CreatePlayerSnapshot(global::Terraria.Player player, PlayerId playerId, Session? session,
+        ConnectionMetadataSnapshot connection)
+    {
+        return new PlayerSnapshot(
+            playerId,
+            player.name,
+            player.dead,
+            player.statLife,
+            player.statLifeMax2,
+            player.statMana,
+            player.statManaMax2,
+            new PlayerPosition(player.position.X, player.position.Y),
+            player.hostile,
+            player.team)
+        {
+            WorldId = worldId,
+            SessionId = session?.Id,
+            ConnectedAt = session?.StartedAt,
+            RemoteEndpoint = connection.EffectiveEndpoint,
+            Platform = connection.Platform,
+            Connection = connection,
+            DeathsPve = player.numberOfDeathsPVE,
+            DeathsPvp = player.numberOfDeathsPVP
+        };
     }
 
     // Readers may retain snapshots from earlier ticks. Clone the slot array only on the
@@ -217,7 +245,7 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
         next[slot] = heldItemType is short type ? new PlayerCombatSnapshot(new PlayerId(slot), type, prefix, arrowAmmo) : null;
     }
 
-    private void RefreshSessions(global::Terraria.Player[] players)
+    private int RefreshSessions(global::Terraria.Player[] players)
     {
         var timestamp = DateTimeOffset.UtcNow;
         if (sessions.Length != players.Length)
@@ -227,14 +255,19 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
             Array.Resize(ref sessions, players.Length);
         }
 
+        int activeCount = 0;
+        bool sessionsChanged = false;
         for (int slot = 0; slot < players.Length; slot++)
         {
             var player = players[slot];
-            var socket = GetSocket(slot);
             var current = sessions[slot];
+            if (player is { active: true }) activeCount++;
+            else if (current is null) continue;
+            var socket = GetSocket(slot);
             if (current is not null)
             {
                 if (player is { active: true } && ReferenceEquals(current.Socket, socket)) continue;
+                sessionsChanged = true;
                 Closed?.Invoke(current.Close(slot, timestamp));
                 sessions[slot] = null;
             }
@@ -243,9 +276,18 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
             {
                 var next = new Session(socket, player.name, timestamp);
                 sessions[slot] = next;
+                sessionsChanged = true;
                 Opened?.Invoke(new PlayerSessionOpened(next.Id, new PlayerId(slot), player.name, timestamp));
             }
         }
+        // Synchronous session observers can change a slot already counted during this pass.
+        if (sessionsChanged)
+        {
+            activeCount = 0;
+            foreach (var player in players)
+                if (player is { active: true }) activeCount++;
+        }
+        return activeCount;
     }
 
     internal static ISocket? GetSocket(int slot) =>

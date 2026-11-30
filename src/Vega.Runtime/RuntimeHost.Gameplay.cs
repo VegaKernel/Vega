@@ -103,8 +103,8 @@ internal static partial class RuntimeHost
         {
             foundation.Logger.Log(OperationsLogLevel.Warning, "geoip", ServerText("Could not open the configured GeoIP databases."), ex);
         }
-        resources.Own(commandDispatcher.Register(
-            new UserInfoCommand(playerBoundary, accountSessions, database.RoleLeases, geoIp)));
+        var userInfo = new UserInfoCommand(playerBoundary, accountSessions, database.RoleLeases, geoIp);
+        resources.Own(commandDispatcher.Register(userInfo));
         resources.Own(commandDispatcher.Register(
             new InventoryCommand(playerBoundary, inventoryService)));
         var chat = new ChatPipeline(
@@ -121,7 +121,7 @@ internal static partial class RuntimeHost
             return new(color.R, color.G, color.B);
         }));
 
-        return new(database, banService, accountSessions, playtime, inventoryService, chat);
+        return new(database, banService, accountSessions, playtime, inventoryService, chat, userInfo);
     }
 
     private static Characters? CreateCharacters(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity)
@@ -286,7 +286,7 @@ internal static partial class RuntimeHost
         return transfer;
     }
 
-    private static void RegisterAdministration(RuntimeResourceScope resources, Foundation foundation, Admission admission, World world, Identity identity)
+    private static UserCommand RegisterAdministration(RuntimeResourceScope resources, Foundation foundation, Admission admission, World world, Identity identity)
     {
         var playerBoundary = foundation.PlayerBoundary;
         var commandDispatcher = foundation.CommandDispatcher;
@@ -308,7 +308,8 @@ internal static partial class RuntimeHost
         var accountCommand = new AccountCommand(database.Accounts, database.Authorization, database.RoleLeases, groupAssignments: groupOptions?.Groups, playerAuthorization: foundation.PlayerAuthorization);
         resources.Own(commandDispatcher.Register(new SetupCommand(database.Accounts)));
         resources.Own(commandDispatcher.Register(accountCommand));
-        resources.Own(commandDispatcher.Register(new UserCommand(accountCommand)));
+        var userCommand = new UserCommand(accountCommand);
+        resources.Own(commandDispatcher.Register(userCommand));
         resources.Own(commandDispatcher.RegisterBatch([new AccountInfoCommand(accountCommand), new AccountInfoCommand(accountCommand, byId: true)]));
         resources.Own(commandDispatcher.RegisterBatch([new TempGroupCommand(accountCommand), new TempGroupCommand(accountCommand, extended: true)]));
         resources.Own(commandDispatcher.Register(new TempStatusCommand(accountCommand)));
@@ -328,6 +329,7 @@ internal static partial class RuntimeHost
             foundation.Logger,
             accounts: accountSessions,
             dispatcher: foundation.GameThreadDispatcher));
+        return userCommand;
     }
 
     private sealed record Identity(
@@ -336,7 +338,11 @@ internal static partial class RuntimeHost
         PlayerAccountSessionService AccountSessions,
         PlayerPlaytimeService Playtime,
         TerrariaPlayerInventoryService InventoryService,
-        ChatPipeline Chat);
+        ChatPipeline Chat,
+        UserInfoCommand UserInfo)
+    {
+        public UserCommand? UserCommands { get; init; }
+    }
     private sealed record Characters(
         GameplayEnforcementOptions GameplayOptions,
         PrimaryCharacterPersistenceOptions PrimaryCharacterOptions,

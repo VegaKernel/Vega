@@ -306,7 +306,7 @@ internal sealed class PacedLoopbackTransport : IDisposable
         }
 #endif
 
-        private SocketSendCallback PrepareSend(ReadOnlySpan<byte> packet, SocketSendCallback callback)
+        internal SocketSendCallback PrepareSend(ReadOnlySpan<byte> packet, SocketSendCallback callback)
         {
             Sends++;
             Bytes += packet.Length;

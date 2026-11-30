@@ -9,6 +9,9 @@ msgstr "Уже аутентифицировано."
 msgid "account.authentication-changed"
 msgstr "Аутентификация изменилась."
 
+msgid "account.authentication-denied"
+msgstr "Правило сервера запретило вход в аккаунт."
+
 msgid "account.banned"
 msgstr "Запрещено."
 

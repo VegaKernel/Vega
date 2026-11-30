@@ -5,6 +5,7 @@ using System.Text.Json;
 using Vega.Terraria.Worlds;
 using ITile = global::Terraria.ITile;
 using Tile = global::Terraria.Tile;
+using TileGrid = TerrariaRuntime.ICollection<Terraria.ITile>;
 
 if (args.Length != 2 || args[0] is not ("default" or "paged") || args[1] is not ("small" or "medium"))
     throw new ArgumentException("Usage: Vega.TileStorage.Benchmarks default|paged small|medium");
@@ -12,7 +13,7 @@ if (args.Length != 2 || args[0] is not ("default" or "paged") || args[1] is not 
 bool paged = args[0] == "paged";
 using var scope = paged ? new NativeTileStorageScope() : null;
 global::Terraria.Program.SavePath = Path.GetTempPath();
-global::TerrariaRuntime.ICollection<ITile> grid = scope?.Complete() ?? GetNativeGrid();
+TileGrid grid = scope?.Complete() ?? GetNativeGrid();
 if (paged != (grid is PagedNativeTileCollection)) throw new InvalidOperationException("Canonical tile factory was not selected.");
 
 // Synthetic references isolate grid overhead from the unchanged native Tile objects.
@@ -70,7 +71,7 @@ Console.WriteLine(JsonSerializer.Serialize(new
 }, new JsonSerializerOptions { WriteIndented = true }));
 
 [MethodImpl(MethodImplOptions.NoInlining)]
-static global::TerrariaRuntime.ICollection<ITile> GetNativeGrid() => global::Terraria.Main.tile;
+static TileGrid GetNativeGrid() => global::Terraria.Main.tile;
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 struct PackedTilePayload

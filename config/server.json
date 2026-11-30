@@ -12,5 +12,6 @@
   "disableHardmode": false,
   "uiMode": "auto",
   "worldImageEnabled": true,
-  "pagedTileStorageEnabled": true
+  "pagedTileStorageEnabled": true,
+  "packedTileStorageEnabled": false
 }

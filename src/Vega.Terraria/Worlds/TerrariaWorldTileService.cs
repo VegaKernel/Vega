@@ -3,6 +3,7 @@ using Vega.Contracts.Runtime;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
+using TileGrid = TerrariaRuntime.ICollection<Terraria.ITile>;
 
 namespace Vega.Terraria.Worlds;
 
@@ -136,7 +137,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
     }
 
     internal static (SceneTileArea Area, long Fingerprint) CaptureArea(
-        global::TerrariaRuntime.ICollection<global::Terraria.ITile> nativeTiles, SceneBounds bounds)
+        TileGrid nativeTiles, SceneBounds bounds)
     {
         var hash = new HashCode();
         hash.Add(bounds.Width);
@@ -268,7 +269,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
         return true;
     }
 
-    private static void ApplyArea(global::TerrariaRuntime.ICollection<global::Terraria.ITile> native,
+    private static void ApplyArea(TileGrid native,
         SceneBounds bounds, SceneTileArea tiles, SceneTileArea? previous = null)
     {
         for (int y = 0; y < bounds.Height; y++)

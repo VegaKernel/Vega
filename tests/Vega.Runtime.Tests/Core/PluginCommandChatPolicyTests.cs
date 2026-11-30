@@ -7,6 +7,7 @@ using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
 using Vega.Core.Messaging;
 using Vega.Core.Modules;
+using Vega.Modules.Administration;
 
 namespace Vega.Runtime.Tests.Core;
 
@@ -123,6 +124,50 @@ public sealed class PluginCommandChatPolicyTests
         await scope.DisposeAsync();
         Assert.That(Process("hello").PublicContent, Is.EqualTo("hello"));
         Assert.That(observed, Has.Count.EqualTo(callbacks));
+    }
+
+    [Test]
+    public async Task UserInfoAddsScopedLinesOnlyForResolvedAuthorizedTargetsAndDetaches()
+    {
+        var player = Player();
+        var directory = new Players { Current = player };
+        var userInfo = new UserInfoCommand(directory);
+        userInfo.CollectLine += _ => throw new InvalidOperationException("raw subscriber");
+        var dispatcher = new CommandDispatcher([userInfo]);
+        var viewer = new Principal(player);
+        await using var scope = new HotModuleRegistrationScope(
+            new(dispatcher, new Logger())
+            {
+                Players = new(Directory: directory), World = new(Id: player.WorldId),
+                Identity = new() { UserInfo = userInfo }
+            }, new("ProfilePlugin", Path.GetTempPath()));
+        var invocation = new CommandInvocation("ui", [player.Name], viewer, Output.Instance) { WorldId = player.WorldId };
+        int calls = 0;
+        Assert.That(scope.Activity.UserInfoAvailable, Is.True);
+        scope.Activity.OnUserInfo(_ => throw new InvalidOperationException("bad contributor"));
+        scope.Activity.OnUserInfo(q =>
+        {
+            calls++;
+            Assert.That(q.TargetSession, Is.EqualTo(player.SessionId));
+            Assert.That(q.Viewer, Is.SameAs(viewer));
+            return MessageDescriptor.Info("rank", q.TargetName).WithDefaultText("Rank of {0}");
+        });
+        Assert.That((await dispatcher.DispatchAsync(invocation)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        viewer.Authorized = true;
+        await dispatcher.DispatchAsync(invocation with { Arguments = ["missing"] });
+        Assert.That(calls, Is.Zero);
+        foreach (string alias in new[] { "ui", "userinfo" })
+        {
+            var result = await dispatcher.DispatchAsync(invocation with { Name = alias });
+            Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That(result.Messages!.Last().Key, Is.EqualTo("rank"));
+            Assert.That(result.Messages!.Any(m => m.Key.StartsWith("command.userinfo.platform")), Is.True);
+        }
+        Assert.That(calls, Is.EqualTo(2));
+        await scope.DisposeAsync();
+        var retired = await dispatcher.DispatchAsync(invocation);
+        Assert.That(retired.Messages!.Any(m => m.Key == "rank"), Is.False);
+        Assert.That(calls, Is.EqualTo(2));
     }
 
     private static PlayerSnapshot Player() => new(new(1), "fixture", false, 100, 100, 20, 20, new(0, 0), false, 0)

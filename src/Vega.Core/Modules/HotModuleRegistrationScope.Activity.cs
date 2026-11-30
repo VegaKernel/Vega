@@ -11,12 +11,42 @@ namespace Vega.Core.Modules;
 
 internal sealed partial class HotModuleRegistrationScope
 {
-    private sealed class PluginActivity(HotModuleRegistrationScope owner, WorldId? worldId,
+    private sealed partial class PluginActivity(HotModuleRegistrationScope owner, WorldId? worldId,
         IPlayerDirectory? players, IPlayerMessenger? messenger, IGameThreadDispatcher? gameThread,
         IPlayerAccountSessionService? authentication, IPublicChatObservations? publicChat,
-        ICommandCompletionObservations? commands, ICommandPolicyEvents? commandPolicy) : IPluginActivity
+        ICommandCompletionObservations? commands, ICommandPolicyEvents? commandPolicy,
+        ServerPluginHostServices.IdentityServices identityServices) : IPluginActivity
     {
         public bool AuthenticationAvailable => worldId.HasValue && players is not null && gameThread is not null && authentication is not null;
+        public bool AuthenticationPolicyAvailable => worldId.HasValue && authentication is IAuthenticationPolicyEvents;
+        public bool UserInfoAvailable => worldId.HasValue && players is not null && identityServices.UserInfo is not null;
+
+        public void OnUserInfo(Func<UserInfoQuery, MessageDescriptor?> contribute)
+        {
+            ArgumentNullException.ThrowIfNull(contribute);
+            Ensure(UserInfoAvailable);
+            SubscribePolicy<UserInfoQuery, UserInfoLine>("userinfo", query => SnapshotLine(contribute(query)),
+                handler => identityServices.UserInfo!.CollectLine += handler,
+                handler => identityServices.UserInfo!.CollectLine -= handler,
+                query => IsCurrentSession(query.WorldId, query.TargetId, query.TargetSession));
+        }
+
+        // Formatting happens after the callback. Materialize plugin-owned arguments while the guard is active.
+        private static UserInfoLine SnapshotLine(MessageDescriptor? message)
+        {
+            if (message is null) return default;
+            ArgumentException.ThrowIfNullOrWhiteSpace(message.Key);
+            ArgumentException.ThrowIfNullOrWhiteSpace(message.Source);
+            var arguments = message.Arguments.ToArray();
+            for (int i = 0; i < arguments.Length; i++)
+            {
+                if (arguments[i] is null or string or bool or char or byte or sbyte or short or ushort or int or uint or
+                    long or ulong or float or double or decimal or DateTime or DateTimeOffset or TimeSpan or Guid) continue;
+                arguments[i] = Convert.ToString(arguments[i], System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return new(message with { Arguments = arguments });
+        }
+
         public bool PublicChatAvailable => worldId.HasValue && gameThread is not null && publicChat is not null;
         public bool CommandCompletionAvailable => worldId.HasValue && gameThread is not null && commands is not null;
         public bool PlayerCommandPolicyAvailable => worldId.HasValue && players is not null && commandPolicy is not null;
@@ -69,6 +99,18 @@ internal sealed partial class HotModuleRegistrationScope
             Subscribe("authentication-ended", handler,
                 callback => authentication!.AuthenticationEnded += callback,
                 callback => authentication!.AuthenticationEnded -= callback);
+        }
+
+        public void BeforeAuthentication(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision> policy)
+        {
+            Ensure(AuthenticationPolicyAvailable);
+            var events = (IAuthenticationPolicyEvents)authentication!;
+            // The account service belongs to this world and verifies the session before and after policies.
+            // A trusted transfer may arrive before the native player directory exposes the player.
+            SubscribePolicy("before-authentication", policy,
+                callback => events.BeforeAuthentication += callback,
+                callback => events.BeforeAuthentication -= callback,
+                static _ => true);
         }
 
         public void OnPublicChatAccepted(Action<PublicChatAcceptedObservation> handler)

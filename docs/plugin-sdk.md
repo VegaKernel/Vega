@@ -182,6 +182,8 @@ tenure with `Logout`, `Disconnected` or `SessionReplaced`. Neither exposes crede
 Obsolete queued establishments are dropped. An ended tenure must never be treated as
 authentication for a newer connection on the same slot.
 
+`plugin.Activity.BeforeAuthentication` can veto password login, a remembered UUID reconnect, trusted transfer or the login following registration before the account is bound. Check `AuthenticationPolicyAvailable` first. `OnUserInfo` adds a localized message to the authorized viewer's `/ui` or `/userinfo` response. `BeforeUserCommand` and `OnUserCommandCompleted` expose the typed `/user` operation and its outcome, including policy rejections. Availability is reported by `UserInfoAvailable` and `UserCommandsAvailable`. [SDK examples](ru/plugin-account-events.md)
+
 `OnPublicChatAccepted` reports common transformed text, exact sender session,
 world and audience count after the chat pipeline accepts an ordinary public
 message, before recipient-specific rendering/delivery is confirmed. It excludes

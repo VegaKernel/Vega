@@ -6,10 +6,17 @@ using Vega.Contracts.Players;
 namespace Vega.PluginSdk;
 
 /// <summary>World-local observations and restrictive player command/public chat policies.</summary>
-public interface IPluginActivity
+public partial interface IPluginActivity
 {
     /// <summary>Reports whether the host provides authentication observations for player sessions.</summary>
     bool AuthenticationAvailable { get; }
+    /// <summary>Reports whether restrictive policies can run before authentication commits in this world.</summary>
+    bool AuthenticationPolicyAvailable => false;
+    /// <summary>Whether this world accepts additional lines for the built-in /ui and /userinfo reply.</summary>
+    bool UserInfoAvailable => false;
+    /// <summary>Return a localized line for the viewer or null to omit it. Called synchronously for a resolved target. Check Viewer.HasPermission before disclosing restricted details.</summary>
+    void OnUserInfo(Func<UserInfoQuery, MessageDescriptor?> contribute) =>
+        throw new NotSupportedException("User information contributions are unavailable in this host.");
     /// <summary>Reports whether accepted public chat can be observed.</summary>
     bool PublicChatAvailable { get; }
     /// <summary>Publish ordinary player text through the public chat pipeline. Call on the game thread, e.g. from a RunIo completion.</summary>
@@ -28,6 +35,11 @@ public interface IPluginActivity
 
     /// <summary>Obsolete queued establishments are omitted; revalidate before subsequent operations.</summary>
     void OnAuthenticationEstablished(Action<PlayerAccountBinding> handler);
+    /// <summary>Runs inline on the authenticating thread after identity checks and before a binding exists.
+    /// Return Reject to veto this attempt. Keep the callback short and thread-safe.
+    /// For registration the account already exists. The event carries no passwords, UUIDs or transfer tokens.</summary>
+    void BeforeAuthentication(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision> policy) =>
+        throw new NotSupportedException("Authentication policy is unavailable in this host.");
     /// <summary>Historical tenure end, even if the connection slot has already been reused.</summary>
     void OnAuthenticationEnded(Action<PlayerAuthenticationEnded> handler);
     /// <summary>Subscribes to public chat after it passes the host's chat policies.</summary>

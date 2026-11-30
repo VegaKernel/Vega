@@ -3912,6 +3912,9 @@ msgstr "Ce compte n'a pas de groupe temporaire actif."
 msgid "This account is already in use on the server."
 msgstr "Ce compte est déjà utilisé sur le serveur."
 
+msgid "Authentication was denied by server policy."
+msgstr "Une règle du serveur a refusé la connexion."
+
 msgid "This account is banned."
 msgstr "Ce compte est interdit."
 
@@ -4433,6 +4436,9 @@ msgstr "Vega doit fonctionner à partir de son propre répertoire serveur, pas �
 
 msgid "Vega operations sampling failed: {0}"
 msgstr "L'échantillonnage des opérations Vega a échoué : {0}"
+
+msgid "Vega packed native tile storage: {0}x{1}."
+msgstr "Stockage compact des tuiles Vega: {0}x{1}."
 
 msgid "Vega paged native tile storage: {0}x{1}."
 msgstr "Stockage de tuiles natives paged de Vega: {0} x {1}."

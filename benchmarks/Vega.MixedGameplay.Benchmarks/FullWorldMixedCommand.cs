@@ -12,6 +12,7 @@ using TerrariaRuntime;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 using Vega.Core.Messaging;
 using Vega.Modules.Mentions;
@@ -94,10 +95,13 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private uint lastWorldUpdate;
         private long verifiedWorldUpdates;
         private double previousInject, previousPump, previousFlush;
-        private TimeSpan cpu, pause;
+        private TimeSpan cpu, pause, previousPause;
+        private readonly double[] tickGcPauseMs = new double[ticks];
         private float x, y;
         private bool attached, initialized, disposed;
         private IPluginVisibilityLayer? privateLayer;
+        private readonly bool privatePlayers = Environment.GetEnvironmentVariable("VEGA_BENCH_PRIVATE_PLAYERS") == "1";
+        private readonly MovementProbe? probe = Environment.GetEnvironmentVariable("VEGA_BENCH_SEND_STAGES") == "1" ? new() : null;
 
         public void Start()
         {
@@ -115,7 +119,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             {
                 string name = $"P{i:D3}";
                 Main.player[i] = new Player { whoAmI = i, active = true, name = name, statLife = 400, statLifeMax = 400, position = new(x, y) };
-                sockets[i] = new(loopback?.GetPeer(i));
+                var peer = loopback?.GetPeer(i);
+                sockets[i] = probe is null ? new PassiveSocket(peer) : new TimedSocket(peer, probe, i);
                 var client = new RemoteClient { Id = i };
                 client.Activate(sockets[i]); client.State = 10;
                 Netplay.Clients[i] = client; NetMessage.buffer[i].broadcast = true;
@@ -135,6 +140,14 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             try
             {
                 long now = Stopwatch.GetTimestamp();
+                if (privatePlayers && tick == -Warmup / 2)
+                {
+                    var online = plugin.Players.Online.Select(SceneSessionObserver.From).ToArray();
+                    if (online.Length != Players) throw new InvalidOperationException("Incomplete player directory.");
+                    privateLayer = plugin.World.FakeProvider.CreateVisibilityLayer("private-players", online.Where(p => p.Player.Slot % 8 == 0));
+                    foreach (var player in online)
+                        if (!privateLayer.AssignPlayer(player)) throw new InvalidOperationException("Retired player session.");
+                }
                 if (tick > 0)
                 {
                     int index = tick - 1;
@@ -144,6 +157,9 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                         throw new InvalidOperationException($"Dedicated loop did not run exactly one full native world update (observed {updates}).");
                     lastWorldUpdate = current;
                     verifiedWorldUpdates += updates;
+                    var currentPause = GC.GetTotalPauseDuration();
+                    tickGcPauseMs[index] = (currentPause - previousPause).TotalMilliseconds;
+                    previousPause = currentPause;
                     dispatched[index] = dispatcher.Steps;
                     dispatchMs[index] = Stopwatch.GetElapsedTime(0, dispatcher.Elapsed).TotalMilliseconds;
                     nativeMs[index] = nativeDuration.TotalMilliseconds;
@@ -162,7 +178,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                         throw new InvalidOperationException("Scene broadcast fixture requires all 255 players in the directory.");
                     loopback?.ResetMeasurement();
                     foreach (var socket in sockets) socket.Reset();
-                    allocated = GC.GetTotalAllocatedBytes(true); cpu = process.TotalProcessorTime; pause = GC.GetTotalPauseDuration();
+                    allocated = GC.GetTotalAllocatedBytes(true); cpu = process.TotalProcessorTime; previousPause = pause = GC.GetTotalPauseDuration();
                     lastWorldUpdate = Main.GameUpdateCount;
                     startedAt = Stopwatch.GetTimestamp();
                 }
@@ -189,8 +205,11 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                         player.position = new(x + MathF.Cos(angle) * 180, y + MathF.Sin(angle) * 100);
                         player.velocity = Vector2.Zero;
                         long sendStart = Stopwatch.GetTimestamp();
+                        bool sample = probe is not null && tick >= 0 && movements % 64 == 0;
+                        if (sample) probe!.Begin(sendStart);
                         NetMessage.SendData(MessageID.PlayerControls, -1, i, null, i);
                         long end = Stopwatch.GetTimestamp();
+                        if (sample) probe!.End(end, i, privatePlayers);
                         movement += end - start;
                         movementSend += end - sendStart;
                         if (tick >= 0) movements++;
@@ -254,6 +273,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             int[] slow = Enumerable.Range(0, completed).Where(i => busyMs[i] > tickBudgetMs).ToArray();
             double? Mean(double[] values) => slow.Length == 0 ? null : slow.Average(i => values[i]);
             var slowTicks = new { Count = slow.Length, BudgetMs = tickBudgetMs, BusyMeanMs = Mean(busyMs), NativeMeanMs = Mean(nativeMs),
+                WithGcPause = slow.Count(i => tickGcPauseMs[i] > 0), IntervalGcPauseMs = slow.Sum(i => tickGcPauseMs[i]),
                 DispatcherSteps = slow.Sum(i => dispatched[i]), DispatcherMeanMs = Mean(dispatchMs),
                 MovementMeanMs = Mean(movementMs), CombatMeanMs = Mean(combatMs), ChatMeanMs = Mean(chatMs),
                 MovementSendMeanMs = Mean(movementSendMs), ChatSendMeanMs = Mean(chatSendMs),
@@ -263,7 +283,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = measuredCpu.TotalMilliseconds,
                 AllocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, GcPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds,
                 PrivateBytes = process.PrivateMemorySize64, MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
-                PrivateLayer = privateLayer is not null, MovementSend = Stats(movementSendMs),
+                PrivateLayer = privateLayer is not null, PrivatePlayers = privatePlayers, MovementStages = probe?.Report(), MovementSend = Stats(movementSendMs),
                 Sends = sends, OutputBytes = bytes, BorrowedSends = sockets.Sum(s => s.Borrowed), Loopback = result,
                 DispatcherSteps = dispatched.Sum(), DispatcherTotalMs = dispatchMs.Sum(), SlowTicks = slowTicks, BusyOverruns = slow.Length, CadenceOverruns = wallPeriods.Count(ms => ms > tickBudgetMs), Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
             Dispose(); Write(report);
@@ -297,22 +317,111 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         return new { MeanMs = values.Average(), P50Ms = P(.5), P95Ms = P(.95), P99Ms = P(.99), MaxMs = values[^1] };
     }
 
-    private sealed class PassiveSocket(PacedLoopbackTransport.Peer? peer) : ISocket, IBorrowedPacketSocket
+    // The benchmark samples synchronous work on the injecting game thread only.
+    private sealed class MovementProbe
     {
+        private readonly int[] seen = new int[255];
+        private int thread, recipients, samples;
+        private long start, first, handoff, totalTicks, firstTicks, handoffTicks, socketTicks;
+        public void Begin(long timestamp)
+        {
+            start = timestamp;
+            first = handoff = recipients = 0;
+            thread = Environment.CurrentManagedThreadId;
+        }
+        public long Enter(int slot)
+        {
+            if (thread != Environment.CurrentManagedThreadId) return 0;
+            long now = Stopwatch.GetTimestamp();
+            seen[slot] = samples + 1;
+            if (recipients++ == 0) first = now;
+            return now;
+        }
+        public void Leave(long before, long socketStart)
+        {
+            long end = Stopwatch.GetTimestamp();
+            handoff += end - before;
+            if (socketStart != 0) socketTicks += end - socketStart;
+        }
+        public void End(long end, int sender, bool privatePlayers)
+        {
+            thread = 0;
+            int expected = 0;
+            for (int slot = 0; slot < seen.Length; slot++)
+            {
+                bool allowed = slot != sender && (!privatePlayers || slot % 8 == 0);
+                if ((seen[slot] == samples + 1) != allowed) throw new InvalidOperationException($"Unexpected movement delivery for {sender} to {slot}.");
+                if (allowed) expected++;
+            }
+            if (recipients != expected) throw new InvalidOperationException($"Movement reached {recipients} sockets, expected {expected}.");
+            samples++;
+            totalTicks += end - start;
+            firstTicks += first - start;
+            handoffTicks += handoff;
+        }
+        public object Report()
+        {
+            double Us(long ticks) => Stopwatch.GetElapsedTime(0, ticks).TotalMicroseconds / samples;
+            return new { samples, BeforeFirstSocketUs = Us(firstTicks), SocketCallUs = Us(socketTicks), FixtureHandoffUs = Us(handoffTicks - socketTicks),
+                RemainingDispatchUs = Us(totalTicks - firstTicks - handoffTicks) };
+        }
+    }
+
+    private sealed class TimedSocket(PacedLoopbackTransport.Peer? peer, MovementProbe probe, int slot) : PassiveSocket(peer)
+    {
+        public override void AsyncSend(byte[] data, int offset, int size, SocketSendCallback callback, object? state = null)
+        {
+            long start = probe.Enter(slot);
+            if (start == 0 || Peer is null)
+            {
+                base.AsyncSend(data, offset, size, callback, state);
+                if (start != 0) probe.Leave(start, 0);
+                return;
+            }
+            Sends++;
+            Bytes += size;
+            var wrapped = Peer.PrepareSend(data.AsSpan(offset, size), callback);
+            long queued = Stopwatch.GetTimestamp();
+            Peer.Socket.AsyncSend(data, offset, size, wrapped, state);
+            probe.Leave(start, queued);
+        }
+        public override void SendBorrowed(ReadOnlySpan<byte> packet, SocketSendCallback callback, object? state)
+        {
+            long start = probe.Enter(slot);
+            if (start == 0 || Peer is null)
+            {
+                base.SendBorrowed(packet, callback, state);
+                if (start != 0) probe.Leave(start, 0);
+                return;
+            }
+            Borrowed++;
+            Sends++;
+            Bytes += packet.Length;
+            var wrapped = Peer.PrepareSend(packet, callback);
+            long queued = Stopwatch.GetTimestamp();
+            if (Peer.Socket is IBorrowedPacketSocket socket) socket.SendBorrowed(packet, wrapped, state);
+            else Peer.Socket.AsyncSend(packet.ToArray(), 0, packet.Length, wrapped, state);
+            probe.Leave(start, queued);
+        }
+    }
+
+    private class PassiveSocket(PacedLoopbackTransport.Peer? peer) : ISocket, IBorrowedPacketSocket
+    {
+        protected PacedLoopbackTransport.Peer? Peer { get; } = peer;
         public long Sends, Bytes, Borrowed;
         public void Reset() => Sends = Bytes = Borrowed = 0;
-        public void Close() => peer?.Socket.Close();
-        public bool IsConnected() => peer?.Socket.IsConnected() ?? true;
+        public void Close() => Peer?.Socket.Close();
+        public bool IsConnected() => Peer?.Socket.IsConnected() ?? true;
         public bool IsDataAvailable() => false;
-        public RemoteAddress GetRemoteAddress() => peer?.Socket.GetRemoteAddress() ?? new TcpAddress(System.Net.IPAddress.Loopback, 0);
+        public RemoteAddress GetRemoteAddress() => Peer?.Socket.GetRemoteAddress() ?? new TcpAddress(System.Net.IPAddress.Loopback, 0);
         public void Connect(RemoteAddress remoteAddress) => throw new NotSupportedException();
         public bool StartListening(SocketConnectionAccepted callback) => throw new NotSupportedException();
         public void StopListening() => throw new NotSupportedException();
         // Native may post one read; passive local receivers never provide input.
         public void AsyncReceive(byte[] data, int offset, int size, SocketReceiveCallback callback, object? state = null) { }
-        public void AsyncSend(byte[] data, int offset, int size, SocketSendCallback callback, object? state = null)
-        { Sends++; Bytes += size; if (peer is null) callback(state); else peer.Send(data, offset, size, callback, state); }
-        public void SendBorrowed(ReadOnlySpan<byte> packet, SocketSendCallback callback, object? state)
-        { Borrowed++; Sends++; Bytes += packet.Length; if (peer is null) callback(state); else peer.SendBorrowed(packet, callback, state); }
+        public virtual void AsyncSend(byte[] data, int offset, int size, SocketSendCallback callback, object? state = null)
+        { Sends++; Bytes += size; if (Peer is null) callback(state); else Peer.Send(data, offset, size, callback, state); }
+        public virtual void SendBorrowed(ReadOnlySpan<byte> packet, SocketSendCallback callback, object? state)
+        { Borrowed++; Sends++; Bytes += packet.Length; if (Peer is null) callback(state); else Peer.SendBorrowed(packet, callback, state); }
     }
 }

@@ -10,7 +10,7 @@ using Vega.Contracts.Networking;
 
 namespace Vega.Core.Authorization;
 
-public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, IRuntimeStartupParticipant, IDisposable
+public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, IAuthenticationPolicyEvents, IRuntimeStartupParticipant, IDisposable
 {
     private readonly object sync = new();
     private readonly IAccountService accounts;
@@ -30,6 +30,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
 
     public event Action<PlayerAccountBinding>? BindingClosing;
     public event Action<PlayerAccountBinding>? BindingEstablished;
+    public event Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision>? BeforeAuthentication;
     public event Action<PlayerAuthenticationEnded>? AuthenticationEnded;
     public event Action<PlayerAccountBinding>? BindingEnded;
 
@@ -159,6 +160,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             playerId,
             account,
             stamp,
+            PlayerAuthenticationMethod.TrustedTransfer,
             cancellationToken,
             expectedAuthenticationEpoch: authenticationEpoch, rememberConnection: false).ConfigureAwait(false);
     }
@@ -229,7 +231,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             return PlayerAccountSessionResult.Failure(created.Code);
         }
 
-        return await EstablishAsync(playerId, created.After, stamp, cancellationToken).ConfigureAwait(false);
+        return await EstablishAsync(playerId, created.After, stamp, PlayerAuthenticationMethod.Registration, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<PlayerAccountSessionResult> LoginAsync(
@@ -275,7 +277,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         finally { loginAttempts.Finish(key, invalid, verified); }
 
         // EstablishAsync compares the revision obtained before password verification with the committed login.
-        return await EstablishAsync(playerId, account!, stamp, cancellationToken).ConfigureAwait(false);
+        return await EstablishAsync(playerId, account!, stamp, PlayerAuthenticationMethod.Password, cancellationToken).ConfigureAwait(false);
     }
 
     public PlayerAccountSessionResult Logout(PlayerId playerId, PlayerSessionId? expectedSession = null)
@@ -394,6 +396,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         PlayerId playerId,
         AccountSnapshot account,
         SessionStamp? stamp,
+        PlayerAuthenticationMethod method,
         CancellationToken cancellationToken,
         long? expectedAuthenticationEpoch = null,
         bool rememberConnection = true)
@@ -413,6 +416,11 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             return PlayerAccountSessionResult.Failure("account.banned");
         }
 
+        if (BeforeAuthentication is { } policies &&
+            EvaluatePolicies(policies, playerId, account, stamp, method, ref expectedAuthenticationEpoch) is { } denial)
+            return PlayerAccountSessionResult.Failure(denial);
+        cancellationToken.ThrowIfCancellationRequested();
+
         AccountMutationResult seen = await accounts.RecordLoginWithConnectionAsync(
             account.Name,
             DateTimeOffset.UtcNow,
@@ -426,18 +434,8 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         PlayerAccountBinding? establishedBinding = null;
         lock (sync)
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            if (!ReferenceEquals(sessionStamps.GetValueOrDefault(playerId), stamp))
-                return PlayerAccountSessionResult.Failure("account.session-changed");
-            if (expectedAuthenticationEpoch is long expected && stamp?.AuthenticationEpoch != expected)
-                return PlayerAccountSessionResult.Failure("account.authentication-changed");
-            if (authenticated.ContainsKey(playerId)) return PlayerAccountSessionResult.Failure("account.already-authenticated");
-            if (authenticated.Any(pair =>
-                    pair.Key != playerId &&
-                    pair.Value.Name.Equals(current.Name, StringComparison.OrdinalIgnoreCase)))
-            {
-                return PlayerAccountSessionResult.Failure("account.in-use");
-            }
+            if (BindingConflictLocked(playerId, current, stamp, expectedAuthenticationEpoch) is { } error)
+                return PlayerAccountSessionResult.Failure(error);
 
             authenticated[playerId] = current;
             if (stamp is not null) stamp.AuthenticationEpoch++;
@@ -461,6 +459,36 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         if (establishedBinding is { } binding) NotifyBinding(BindingEstablished, binding, "established");
 
         return PlayerAccountSessionResult.Success(current) with { Binding = establishedBinding };
+    }
+
+    private string? EvaluatePolicies(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision> policies,
+        PlayerId playerId, AccountSnapshot account, SessionStamp? stamp, PlayerAuthenticationMethod method, ref long? epoch)
+    {
+        if (stamp?.Id is not { } session) return "account.session-changed";
+        lock (sync)
+        {
+            epoch ??= stamp.AuthenticationEpoch;
+            if (BindingConflictLocked(playerId, account, stamp, epoch) is { } error) return error;
+        }
+
+        // External callbacks never hold the account lock. Check the same tenure again before recording the login.
+        var attempt = new PlayerAuthenticationAttempt(playerId, session, account.Id, account.Name, method);
+        foreach (var policy in Delegate.EnumerateInvocationList(policies))
+        {
+            try { if (policy(attempt).Rejected) return "account.authentication-denied"; }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Authentication policy failed ({0}).", ex.GetType().Name); }
+        }
+        lock (sync) return BindingConflictLocked(playerId, account, stamp, epoch);
+    }
+
+    private string? BindingConflictLocked(PlayerId playerId, AccountSnapshot account, SessionStamp? stamp, long? epoch)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!ReferenceEquals(sessionStamps.GetValueOrDefault(playerId), stamp)) return "account.session-changed";
+        if (epoch.HasValue && stamp?.AuthenticationEpoch != epoch) return "account.authentication-changed";
+        if (authenticated.ContainsKey(playerId)) return "account.already-authenticated";
+        return authenticated.Any(pair => pair.Value.Name.Equals(account.Name, StringComparison.OrdinalIgnoreCase))
+            ? "account.in-use" : null;
     }
 
     private void OnEnteredWorld(PlayerSnapshot player)
@@ -518,7 +546,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     {
         var account = await FindKnownAccountAsync(player.Name, ClientAddress(player), player.Connection!.ClientUuid, default).ConfigureAwait(false);
         if (account is null) return;
-        var result = await EstablishAsync(player.Id, account, stamp, default, 0, rememberConnection: false).ConfigureAwait(false);
+        var result = await EstablishAsync(player.Id, account, stamp, PlayerAuthenticationMethod.UuidReconnect, default, 0, rememberConnection: false).ConfigureAwait(false);
         if (result.Succeeded && lifecycle is IPlayerMessenger messenger && cultures is ILocalizationService localization)
         {
             using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(player.Id)));

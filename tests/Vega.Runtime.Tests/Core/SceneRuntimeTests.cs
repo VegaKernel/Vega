@@ -21,6 +21,23 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class SceneRuntimeTests
 {
     [Test]
+    public void BroadcastFilterPreservesOrderWorldAndObserverChanges()
+    {
+        var visibility = new SceneVisibilityRuntime();
+        var entity = new SceneEntity(SceneEntityKind.Npc, 7);
+        PlayerId[] candidates = [new(6), new(5), new(1), new(7)];
+        using var layer = visibility.CreateLayer(WorldId.Primary, "layer", "test", [new(1), new(6)]);
+        layer.Assign(entity);
+        Assert.That(visibility.FilterObservers(new WorldId("other"), entity, candidates), Is.EqualTo(4));
+        Assert.That(visibility.FilterObservers(WorldId.Primary, entity, candidates), Is.EqualTo(2));
+        Assert.That(candidates[..2], Is.EqualTo(new PlayerId[] { new(6), new(1) }));
+        layer.SetObservers([]);
+        Assert.That(visibility.FilterObservers(WorldId.Primary, entity, candidates), Is.Zero);
+        layer.Dispose();
+        Assert.That(visibility.FilterObservers(WorldId.Primary, entity, candidates), Is.EqualTo(4));
+    }
+
+    [Test]
     public void IndexedRegionQueriesMatchFlatProjectionAcrossBucketsWithoutDuplicates()
     {
         var runtime = new SceneRuntime();

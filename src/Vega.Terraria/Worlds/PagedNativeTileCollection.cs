@@ -1,10 +1,12 @@
+using TileGrid = TerrariaRuntime.ICollection<Terraria.ITile>;
+
 namespace Vega.Terraria.Worlds;
 
 /// <summary>
 /// Sparse reference pages for the native maximum-sized tile grid. Tiles themselves remain
 /// Terraria's objects: assignment, aliases, nulls and detached object lifetime are unchanged.
 /// </summary>
-public sealed class PagedNativeTileCollection : global::TerrariaRuntime.ICollection<global::Terraria.ITile>
+public sealed class PagedNativeTileCollection : TileGrid
 {
     private const int PageShift = 6;
     private const int PageSize = 1 << PageShift;

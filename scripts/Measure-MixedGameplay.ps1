@@ -13,10 +13,14 @@ param(
     [ValidateRange(1,32)][int]$BatchRequests,
     [switch]$FullWorld,
     [switch]$PrivateLayer,
+    [switch]$PrivatePlayerLayer,
+    [switch]$MeasureMovementStages,
     [ValidateRange(0.25,2)][double]$DeferredWakeMilliseconds = 1,
     [int]$TimeoutSeconds = 300
 )
 $ErrorActionPreference = 'Stop'
+if ($PrivateLayer -and $PrivatePlayerLayer) { throw 'Select one private layer workload.' }
+if (($PrivatePlayerLayer -or $MeasureMovementStages) -and !$FullWorld) { throw 'This measurement requires FullWorld.' }
 if ($ServerTransportDefaults -and ($DeferredWake -or $ProducerBatching -or $TransportModes -contains 'recording' -or $TransportModes -contains 'native')) {
     throw 'ServerTransportDefaults requires ordered transport and uses its own wake and batching settings.'
 }
@@ -82,6 +86,8 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
     # Readiness and unload assertions consume English operation messages.
     $start.EnvironmentVariables['VEGA_DEFAULT_CULTURE'] = 'en-US'
     $start.EnvironmentVariables['VEGA_BENCH_WRITE_AGE'] = if ($MeasureWriteAge) { '1' } else { '0' }
+    $start.EnvironmentVariables['VEGA_BENCH_SEND_STAGES'] = if ($MeasureMovementStages) { '1' } else { '0' }
+    $start.EnvironmentVariables['VEGA_BENCH_PRIVATE_PLAYERS'] = if ($PrivatePlayerLayer) { '1' } else { '0' }
     $start.EnvironmentVariables['VEGA_BENCH_PRIVATE_LAYER'] = if ($PrivateLayer) { '1' } else { '0' }
     if ($BatchRequests) { $start.EnvironmentVariables['VEGA_BENCH_BATCH_REQUESTS'] = [string]$BatchRequests }
     else { $start.EnvironmentVariables.Remove('VEGA_BENCH_BATCH_REQUESTS') }

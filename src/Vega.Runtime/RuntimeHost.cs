@@ -54,9 +54,10 @@ internal static partial class RuntimeHost
         if (ReadLaunch(args) is not { } launch) return 2;
 
         string[] serverArgs = launch.TileStorageOptions.ServerArguments.ToArray();
-        using var tileStorage = launch.TileStorageOptions.Enabled ? new NativeTileStorageScope() : null;
+        using var tileStorage = launch.TileStorageOptions.Enabled ? new NativeTileStorageScope(launch.TileStorageOptions.Packed) : null;
         TerrariaServerHost.PrepareSavePath(serverArgs);
         if (!PrepareWorld(launch, tileStorage)) return 2;
+        using var packedHooks = launch.TileStorageOptions.Packed ? new PackedNativeTileHooks() : null;
 
         // Every successfully created resource is released in the original reverse construction order.
         var foundation = CreateFoundation(resources, launch, processStartedAt, localization);
@@ -68,7 +69,7 @@ internal static partial class RuntimeHost
         if (CreateCharacters(resources, launch, foundation, admission, world, identity) is not { } characters) return 2;
         var packetPolicies = CreatePacketPolicies(resources, foundation, admission, world, identity, characters);
         var playerTransfer = RegisterSandboxCommands(resources, foundation, admission, identity);
-        RegisterAdministration(resources, foundation, admission, world, identity);
+        identity = identity with { UserCommands = RegisterAdministration(resources, foundation, admission, world, identity) };
         if (CreateOperations(resources, launch, foundation, admission, world, identity) is not { } operations) return 2;
         if (StartPlugins(resources, launch, foundation, world, identity, characters, operations, admission, softRestart) is not { } plugins) return 2;
         StartDashboard(resources, launch, foundation, admission, world, identity, operations, plugins, playerTransfer);
@@ -138,8 +139,9 @@ internal static partial class RuntimeHost
         {
             try
             {
-                PagedNativeTileCollection canonical = tileStorage.Complete();
-                Console.WriteLine(ServerText($"Vega paged native tile storage: {canonical.Width}x{canonical.Height}."));
+                var canonical = tileStorage.Complete();
+                if (launch.TileStorageOptions.Packed) Console.WriteLine(ServerText($"Vega packed native tile storage: {canonical.Width}x{canonical.Height}."));
+                else Console.WriteLine(ServerText($"Vega paged native tile storage: {canonical.Width}x{canonical.Height}."));
             }
             catch (Exception ex) when (ex is InvalidOperationException or TypeInitializationException)
             {

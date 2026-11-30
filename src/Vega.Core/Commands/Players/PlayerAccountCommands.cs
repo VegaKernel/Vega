@@ -126,6 +126,7 @@ internal static class PlayerAccountCommandResult
                 "account.invalid-credentials" => "Invalid account name or password.",
                 "account.exists" => "That account already exists.",
                 "account.banned" => "This account is banned.",
+                "account.authentication-denied" => "Authentication was denied by server policy.",
                 "account.in-use" => "This account is already in use on the server.",
                 "account.invalid-password" => "Password length must be between 8 and 1024 characters.",
                 "account.invalid-name" => "Account name is invalid.",
