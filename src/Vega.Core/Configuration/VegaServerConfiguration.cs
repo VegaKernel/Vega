@@ -1,5 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Vega.Contracts.Worlds;
@@ -19,7 +21,8 @@ public sealed record VegaServerConfiguration(
     int? DefaultMaximumSpawns = null,
     bool MentionsEnabled = true,
     bool UuidLoginEnabled = true,
-    bool DisableHardmode = false);
+    bool DisableHardmode = false,
+    string? ChatFormat = null);
 
 public sealed record EffectiveConfigurationValue(string DisplayValue, string Source);
 
@@ -29,7 +32,8 @@ public sealed record EffectiveVegaServerConfiguration(
     WorldSpawnDefaults SpawnDefaults,
     bool MentionsEnabled = true,
     bool UuidLoginEnabled = true,
-    bool DisableHardmode = false);
+    bool DisableHardmode = false,
+    CompositeFormat? ChatFormat = null);
 
 public sealed class VegaServerConfigurationState
 {
@@ -120,7 +124,16 @@ public static class VegaServerConfigurationStore
 
         return new EffectiveVegaServerConfiguration(
             Array.AsReadOnly(arguments.ToArray()),
-            new Dictionary<string, EffectiveConfigurationValue>(values, StringComparer.OrdinalIgnoreCase), spawn, file.MentionsEnabled, file.UuidLoginEnabled, file.DisableHardmode);
+            new Dictionary<string, EffectiveConfigurationValue>(values, StringComparer.OrdinalIgnoreCase), spawn, file.MentionsEnabled, file.UuidLoginEnabled, file.DisableHardmode, ParseChatFormat(file.ChatFormat));
+    }
+
+    private static CompositeFormat? ParseChatFormat(string? format)
+    {
+        if (format is null) return null;
+        if (string.IsNullOrWhiteSpace(format) || format.Length > 256 ||
+            !Regex.IsMatch(format, @"\A(?:[^{}\p{Cc}]|\{[0-4]\}|\{\{|\}\})+\z", RegexOptions.CultureInvariant))
+            throw new InvalidDataException(GetText("chatFormat must be a single line of up to 256 characters using placeholders numbered 0 to 4 or doubled braces."));
+        return CompositeFormat.Parse(format);
     }
 
     /// <summary>Choose the language for startup diagnostics and offline commands before validating other settings.</summary>

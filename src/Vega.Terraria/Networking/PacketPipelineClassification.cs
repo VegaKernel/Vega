@@ -46,6 +46,7 @@ internal static class PacketPipelineClassification
             PacketTypes.Emoji or
             PacketTypes.PlayerBuff or
             PacketTypes.NumberOfAnglerQuestsCompleted or
+            PacketTypes.PlayerHealOther or
             PacketTypes.PlayerHp or
             PacketTypes.PlayerMana or
             PacketTypes.PlayerTeam or
@@ -101,7 +102,7 @@ internal static class PacketPipelineClassification
             _ => PacketFamily.Other
         };
 
-        bool processed = family != PacketFamily.Other || packetType == PacketTypes.SyncExtraValue;
+        bool processed = family != PacketFamily.Other || packetType is PacketTypes.SyncExtraValue or PacketTypes.NpcStrike;
         if (!processed)
         {
             return new PacketPipelineProfile(

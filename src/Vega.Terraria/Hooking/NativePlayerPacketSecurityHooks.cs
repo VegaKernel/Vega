@@ -211,7 +211,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
                 : OperationsLogLevel.Debug,
             "packet-security",
             ServerText($"Inbound packet {args.PacketId} from slot {slot}: {decision.Kind} ({decision.Reason ?? "no-reason"})."));
-        if (ShouldTerminateConnection(connectionState, decision.Kind))
+        if (decision.Disconnect || ShouldTerminateConnection(connectionState, decision.Kind))
         {
             TerminateConnection(slot, decision.Reason);
         }
@@ -236,33 +236,32 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
                 slot,
                 global::Terraria.Localization.NetworkText.FromLiteral(reason switch
                 {
+                    string limit when limit.StartsWith("packet.rate_limit.", StringComparison.Ordinal) => GetText("Gameplay action rate limit exceeded."),
                     "admission.whitelist" => GetText("This server requires a whitelisted IP address."),
                     "admission.whitelist_unavailable" => GetText("The shared whitelist is temporarily unavailable. Contact the server operator."),
                     _ => GetText("Invalid connection handshake.")
                 }));
-            logger.Log(
-                OperationsLogLevel.Debug,
-                "packet-security",
-                ServerText($"Rejected pre-login connection from slot {slot} ({reason ?? "no-reason"})."));
         }
         catch (Exception ex)
         {
-            client.RequestTermination(GetText("Rejected connection handshake"));
+            client.RequestTermination(GetText("Connection rejected"));
             logger.Log(
                 OperationsLogLevel.Warning,
                 "packet-security",
-                ServerText($"Failed to send disconnect packet to rejected pre-login slot {slot}; connection marked for termination."),
+                ServerText($"Could not send the disconnect packet to slot {slot}. Closing the connection."),
                 ex);
         }
     }
 
-    private static string? TryGetRemoteEndpoint(Hooks.MessageBuffer.GetDataEventArgs args)
+    private static string? TryGetRemoteEndpoint(Hooks.MessageBuffer.GetDataEventArgs args) =>
+        (uint)args.Instance.whoAmI < (uint)global::Terraria.Netplay.Clients.Length
+            ? GetRemoteEndpoint(global::Terraria.Netplay.Clients[args.Instance.whoAmI]?.Socket) : null;
+
+    internal static string? GetRemoteEndpoint(global::Terraria.Net.Sockets.ISocket? socket)
     {
         try
         {
-            return global::Terraria.Netplay.Clients[args.Instance.whoAmI]?.Socket?
-                .GetRemoteAddress()
-                .GetIdentifier();
+            return socket?.GetRemoteAddress()?.GetIdentifier();
         }
         catch (Exception)
         {

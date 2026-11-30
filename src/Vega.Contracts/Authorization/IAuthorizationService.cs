@@ -20,6 +20,7 @@ internal interface IPlayerPermissionSnapshot : IGroupPermissionReader
 internal interface IPlayerPermissionSnapshotSource
 {
     IPlayerPermissionSnapshot? PlayerPermissionSnapshot { get; }
+    IPlayerPermissionSnapshot? ReadAdmissionSnapshot(AccountId account);
 }
 
 public interface IAuthorizationService : IGroupPermissionReader

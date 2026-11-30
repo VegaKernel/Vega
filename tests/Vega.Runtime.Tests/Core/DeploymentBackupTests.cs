@@ -29,7 +29,7 @@ public sealed class DeploymentBackupTests
             string[] gameplayFiles = ["data/sandboxes/ssc.json", "data/whitelist.json", "data/restrictions.json",
                 "data/sandboxes/catalog.json", "data/sandboxes/instances/arena/world.wld",
                 "data/sandboxes/templates/example/world.wld", "data/warps/world.json", "data/npc-account-progress/account.json",
-                "data/sandboxes/instances/arena/runtime/data/build-protection.json"];
+                "data/sandboxes/instances/arena/runtime/data/restrictions.json"];
             foreach (string relative in gameplayFiles)
             {
                 string path = Path.Combine(root, relative);

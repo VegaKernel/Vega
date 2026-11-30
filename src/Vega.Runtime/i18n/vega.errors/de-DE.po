@@ -15,6 +15,9 @@ msgstr "Verboten."
 msgid "account.in-use"
 msgstr "In Gebrauch."
 
+msgid "account.login-throttled"
+msgstr "Anmeldeversuche sind vorübergehend begrenzt. Versuche es später erneut."
+
 msgid "account.invalid-credentials"
 msgstr "Ungültige Referenzen."
 

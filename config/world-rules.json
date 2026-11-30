@@ -1,0 +1,9 @@
+{
+  "primary": {
+    "pvpMode": "normal",
+    "respawnSeconds": 0,
+    "respawnBossSeconds": 0,
+    "reservedSlots": 0,
+    "buildProtection": { "globalDisabled": false, "spawnProtected": false, "spawnRadius": 20 }
+  }
+}

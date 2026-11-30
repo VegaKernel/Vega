@@ -99,6 +99,16 @@ try {
         }
         $network | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $networkPath -Encoding UTF8
     }
+    if ($TestSandboxIsolation) {
+        $fixtureProject = Join-Path $PSScriptRoot '../tests/Vega.HotReload.HealthyTestPlugin/Vega.HotReload.HealthyTestPlugin.csproj'
+        $fixtureOutput = Join-Path $smokeRoot 'fixture-plugin'
+        dotnet build $fixtureProject -c Release -o $fixtureOutput --nologo
+        if ($LASTEXITCODE -ne 0) { throw 'Could not build the sandbox SDK smoke plugin.' }
+        $moduleConfigPath = Join-Path $deploy 'config/modules.json'
+        $moduleConfig = Get-Content -LiteralPath $moduleConfigPath -Raw | ConvertFrom-Json
+        $moduleConfig.enabled = $true
+        $moduleConfig | ConvertTo-Json | Set-Content -LiteralPath $moduleConfigPath -Encoding UTF8
+    }
     $world = Join-Path $deploy 'worlds/smoke.wld'
     New-Item -ItemType Directory -Path (Split-Path -Parent $world) -Force | Out-Null
     if ($WorldFile) { Copy-Item -LiteralPath (Resolve-Path -LiteralPath $WorldFile).Path -Destination $world }
@@ -200,7 +210,7 @@ try {
 
     if ($TestSandboxIsolation) {
         Send-SmokeCommand 'antibuild on'
-        $buildPolicy = Join-Path $deploy 'data/build-protection.json'
+        $buildPolicy = Join-Path $deploy 'config/world-rules.json'
         Wait-SmokeText $buildPolicy '"globalDisabled": true'
         # File publication precedes release of the asynchronous mutation gate.
         Start-Sleep -Milliseconds 500
@@ -213,10 +223,17 @@ try {
         $backendPort = Get-LoopbackPort
         Send-SmokeCommand "sandbox create arena Arena $quotedWorld persistent 4 disabled $backendPort"
         Wait-SmokeText $operationsLog 'action=create arena.*outcome=Success'
-        Send-SmokeCommand 'sandbox start arena'
+        foreach ($verb in @('start', 'restart', 'rolling-update')) {
+            Send-SmokeCommand "sandbox $verb arena"
+            Wait-SmokeText $operationsLog "action=$verb arena.*outcome=InvalidUsage"
+        }
+        $probeData = Join-Path $deploy 'data/plugins/Vega.Test.HealthyPlugin'
+        New-Item -ItemType Directory -Path $probeData -Force | Out-Null
+        New-Item -ItemType File -Path (Join-Path $probeData 'start-smoke-arena') | Out-Null
+        Copy-Item -LiteralPath (Join-Path $fixtureOutput 'Vega.HotReload.HealthyTestPlugin.dll') -Destination (Join-Path $deploy 'ServerPlugins')
         $backendLog = Join-Path $deploy 'logs/sandboxes/arena/vega-operations.jsonl'
         Wait-SmokeText $backendLog 'NetworkReady' $TimeoutSeconds
-        Wait-SmokeText $operationsLog 'action=start arena.*outcome=Success'
+        Wait-SmokeText $operationsLog 'Smoke arena SDK start: Applied'
         $instanceRuntime = Join-Path $deploy 'data/sandboxes/instances/arena/runtime'
         if (-not (Test-Path -LiteralPath (Join-Path $instanceRuntime 'saves')) -or
             (Test-Path -LiteralPath (Join-Path $instanceRuntime 'data/build-protection.json')) -or

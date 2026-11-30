@@ -213,14 +213,16 @@ public sealed class RegionBuildAuthorizationPolicyTests
     public async Task WorldBuildProtectionIsDurableAndIndependentOfRegionPermissions()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-build-protection", Guid.NewGuid().ToString("N"));
-        string path = Path.Combine(root, "build-protection.json");
+        string path = Path.Combine(root, "world-rules.json");
+        BuildProtectionState? Read() => Vega.Terraria.Worlds.WorldGameplayRules.Load(path, WorldId.Primary).BuildProtection;
+        void Save(BuildProtectionState state) => Vega.Terraria.Worlds.WorldGameplayRules.SavePrimaryBuildProtection(path, state);
         try
         {
             var authorization = new FakeAuthorization([RegionBuildAuthorizationPolicy.BypassPermission]);
             WorldTilePosition spawn = new(100, 100);
-            var protection = new WorldBuildProtection(path, WorldId.Primary, authorization, () => spawn);
+            var protection = new WorldBuildProtection(Read, Save, WorldId.Primary, authorization, () => spawn);
             await protection.ChangeAsync(s => s with { SpawnProtected = true, SpawnRadius = 10 });
-            var reopened = new WorldBuildProtection(path, WorldId.Primary, authorization, () => spawn);
+            var reopened = new WorldBuildProtection(Read, Save, WorldId.Primary, authorization, () => spawn);
             var policy = new RegionBuildAuthorizationPolicy(new FakeRegions(Region()), new FakeDirectory(), authorization, worldProtection: reopened);
             Assert.That(Process(policy, new Tile { Action = TileAction.PlaceTile, TileX = 100, TileY = 100, Value = 1 }).Reason,
                 Is.EqualTo("packet.build.spawn_protected"));
@@ -233,7 +235,7 @@ public sealed class RegionBuildAuthorizationPolicyTests
             await reopened.ChangeAsync(s => s with { GlobalDisabled = true });
             Assert.That(Process(policy, new Tile { Action = TileAction.PlaceTile, TileX = 200, TileY = 200, Value = 1 }).Reason,
                 Is.EqualTo("packet.build.disabled"));
-            var bypass = new WorldBuildProtection(path, WorldId.Primary,
+            var bypass = new WorldBuildProtection(Read, Save, WorldId.Primary,
                 new FakeAuthorization([WorldBuildProtection.GlobalBypass, WorldBuildProtection.SpawnBypass]), () => spawn);
             Assert.That(bypass.Evaluate(WorldId.Primary, new(4), 80, 80, 80, 80).Kind, Is.EqualTo(PacketDecisionKind.Allow));
             Assert.That(bypass.Evaluate(new("another"), new(4), 80, 80, 80, 80).Reason, Is.EqualTo("packet.build.wrong_world"));

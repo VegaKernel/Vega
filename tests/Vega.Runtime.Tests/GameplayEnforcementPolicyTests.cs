@@ -13,6 +13,28 @@ namespace Vega.Runtime.Tests;
 public sealed class GameplayEnforcementPolicyTests
 {
     [Test]
+    public void DamageAndBuildingChecksUseTheirOwnSettings()
+    {
+        var options = GameplayEnforcementOptions.Default with { MaxDamage = 100, MaxProjDamage = 100 };
+        using var alive = CreatePolicy(options, Player(false));
+        using var dead = CreatePolicy(options, Player(true));
+        using var bypass = CreatePolicy(options, Player(false), true);
+        using var allowDead = CreatePolicy(options with { PreventDeadModification = false }, Player(true));
+        var now = DateTimeOffset.UtcNow;
+        var tile = new Tile { Action = TileAction.PlaceWall };
+        Assert.That(Process(alive, tile, now).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(dead, tile, now).Reason, Is.EqualTo("packet.gameplay.dead_modification"));
+        Assert.That(Process(allowDead, tile, now).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(alive, new NpcStrike { Damage = 99 }, now).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(alive, new NpcStrike { Damage = 100 }, now).Reason, Is.EqualTo("packet.combat.damage_limit"));
+        Assert.That(Process(bypass, new NpcStrike { Damage = 100 }, now).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(alive, new PlayerHurtV2 { PlayerId = 7, Damage = 100 }, now).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(alive, new PlayerHurtV2 { PlayerId = 7, Damage = 101 }, now).Reason, Is.EqualTo("packet.combat.damage_limit"));
+        Assert.That(Process(alive, new PlayerHurtV2 { PlayerId = 4, Damage = 101 }, now).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(alive, new ProjectileNew { Flags = ProjectileNewFlags.HasDamage, Damage = 101 }, now).Reason, Is.EqualTo("packet.combat.damage_limit"));
+    }
+
+    [Test]
     public void PublishedSecurityConfigurationTrustsNoProxiesByDefault()
     {
         string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "config", "security.json");
@@ -89,7 +111,7 @@ public sealed class GameplayEnforcementPolicyTests
     [Test]
     public void RepeatedDeathAndRemoteWorldMutationAreRejected()
     {
-        GameplayEnforcementOptions options = GameplayEnforcementOptions.Default with { Enabled = true };
+        GameplayEnforcementOptions options = GameplayEnforcementOptions.Default with { Enabled = true, PreventDeadModification = false };
         using GameplayEnforcementPolicy policy = CreatePolicy(options, Player(dead: true));
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
@@ -139,7 +161,7 @@ public sealed class GameplayEnforcementPolicyTests
             options,
             new FakeAuthorization(bypass),
             new FakeDirectory(player),
-            sessions);
+            sessions, _ => player.IsDead);
     }
 
     private static PacketProcessingDecision Process(

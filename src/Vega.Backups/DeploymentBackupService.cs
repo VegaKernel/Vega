@@ -262,7 +262,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
 
         async Task CopyWorldStateAsync(string root)
         {
-            foreach (string file in new[] { "restrictions.json", "build-protection.json", "chest-templates.json", "motd.txt", "rules.txt" })
+            foreach (string file in new[] { "restrictions.json", "chest-templates.json", "motd.txt", "rules.txt" })
                 await CopyStateFileAsync(Path.Combine(root, file)).ConfigureAwait(false);
             foreach (string directory in new[] { "warps", "npc-account-progress" })
             {

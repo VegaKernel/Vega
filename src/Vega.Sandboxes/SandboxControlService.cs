@@ -86,6 +86,8 @@ public sealed class SandboxControlService : ISandboxControlService
         {
             var worldId = new WorldId(request.WorldId.Trim());
             SandboxMaterializer.ValidateWorldId(worldId);
+            ArgumentNullException.ThrowIfNull(request.BuildProtection);
+            request.BuildProtection.Validate();
             if (states.TryGetValue(worldId, out var existing))
                 return DescribeExistingCreation(worldId, request, existing);
 
@@ -164,6 +166,7 @@ public sealed class SandboxControlService : ISandboxControlService
                existing.Descriptor.Persistence == request.Persistence &&
                existing.Descriptor.PlayerCapacity == request.PlayerCapacity &&
                existing.Descriptor.SscMode == request.SscMode &&
+               existing.Descriptor.InitialBuildProtection == request.BuildProtection &&
                existing.Descriptor.Access.Mode == request.Access.Mode &&
                string.Equals(existing.Descriptor.Access.Permission, request.Access.Permission, StringComparison.OrdinalIgnoreCase) &&
                (existing.Descriptor.Access.AllowedAccounts ?? new HashSet<string>()).SetEquals(request.Access.AllowedAccounts ?? new HashSet<string>()) &&
@@ -211,7 +214,7 @@ public sealed class SandboxControlService : ISandboxControlService
             port,
             1,
             DateTimeOffset.UtcNow,
-            SandboxMaterializer.ComputeRevision(source));
+            SandboxMaterializer.ComputeRevision(source)) { InitialBuildProtection = request.BuildProtection };
     }
 
     public async ValueTask<SandboxOperationResult> StartAsync(
@@ -236,7 +239,7 @@ public sealed class SandboxControlService : ISandboxControlService
         await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await StopCoreAsync(worldId, false, cancellationToken).ConfigureAwait(false);
+            return await StopCoreAsync(worldId, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -251,10 +254,14 @@ public sealed class SandboxControlService : ISandboxControlService
         await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            SandboxOperationResult stopped = await StopCoreAsync(worldId, true, cancellationToken).ConfigureAwait(false);
-            return stopped.IsSuccess
-                ? await StartCoreAsync(worldId, cancellationToken).ConfigureAwait(false)
-                : stopped;
+            if (!TryGet(worldId, out SandboxRuntimeState? state)) return NotFound(worldId);
+            bool wasRunning = state.Process is { HasExited: false };
+            SandboxOperationResult stopped = await processes.StopAsync(state, cancellationToken).ConfigureAwait(false);
+            if (!stopped.IsSuccess) return stopped;
+            SandboxOperationResult started = await StartCoreAsync(worldId, cancellationToken).ConfigureAwait(false);
+            if (!wasRunning || !started.IsSuccess) return started;
+            state.RestartCount++;
+            return started with { Sandbox = state.Snapshot() };
         }
         finally
         {
@@ -285,8 +292,7 @@ public sealed class SandboxControlService : ISandboxControlService
                 return Rejected("sandbox.external_reset", GetText("Externally managed worlds cannot be reset by Vega."));
             }
 
-            bool restart = state.DesiredRunning || state.Process is { HasExited: false };
-            SandboxOperationResult stopped = await StopCoreAsync(worldId, restart, cancellationToken).ConfigureAwait(false);
+            SandboxOperationResult stopped = await StopCoreAsync(worldId, cancellationToken).ConfigureAwait(false);
             if (!stopped.IsSuccess) return stopped;
             state.State = SandboxLifecycleState.Resetting;
             string source = replacementSource is null
@@ -303,9 +309,7 @@ public sealed class SandboxControlService : ISandboxControlService
             catalog.Replace(state.Descriptor);
             state.State = SandboxLifecycleState.Stopped;
             state.Log(logger, "reset");
-            return restart
-                ? await StartCoreAsync(worldId, cancellationToken).ConfigureAwait(false)
-                : state.Applied(GetText($"Sandbox '{worldId}' reset."));
+            return state.Applied(GetText($"Sandbox '{worldId}' reset."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -339,7 +343,7 @@ public sealed class SandboxControlService : ISandboxControlService
                 if (state.Descriptor.Persistence == SandboxPersistenceMode.External)
                     return Rejected("sandbox.external_destroy", GetText("Confirmed management only applies to Vega-owned sandbox instances."));
             }
-            SandboxOperationResult stopped = await StopCoreAsync(worldId, false, cancellationToken).ConfigureAwait(false);
+            SandboxOperationResult stopped = await StopCoreAsync(worldId, cancellationToken).ConfigureAwait(false);
             if (!stopped.IsSuccess) return stopped;
             state.State = SandboxLifecycleState.Destroying;
             materializer.Destroy(state.Descriptor);
@@ -378,7 +382,7 @@ public sealed class SandboxControlService : ISandboxControlService
                 if (state.Process is null) continue;
                 try
                 {
-                    processes.StopAsync(state, false, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+                    processes.StopAsync(state, CancellationToken.None).AsTask().GetAwaiter().GetResult();
                 }
                 catch (Exception ex)
                 {
@@ -438,15 +442,15 @@ public sealed class SandboxControlService : ISandboxControlService
         }
     }
 
-    private ValueTask<SandboxOperationResult> StopCoreAsync(WorldId worldId, bool preserveDesiredRunning, CancellationToken cancellationToken) =>
+    private ValueTask<SandboxOperationResult> StopCoreAsync(WorldId worldId, CancellationToken cancellationToken) =>
         TryGet(worldId, out SandboxRuntimeState? state)
-            ? processes.StopAsync(state, preserveDesiredRunning, cancellationToken)
+            ? processes.StopAsync(state, cancellationToken)
             : ValueTask.FromResult(NotFound(worldId));
 
     private async Task MonitorAsync(CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-        List<(SandboxRuntimeState State, Guid InstanceId, SandboxProcessAction Action)> pending = [];
+        List<(SandboxRuntimeState State, Guid InstanceId)> pending = [];
         while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
         {
             if (!await operationGate.WaitAsync(0, cancellationToken).ConfigureAwait(false)) continue;
@@ -458,26 +462,21 @@ public sealed class SandboxControlService : ISandboxControlService
                     foreach (SandboxRuntimeState state in states.Values)
                     {
                         var action = processes.Observe(state, now);
-                        if (action != SandboxProcessAction.None) pending.Add((state, state.InstanceId, action));
+                        if (action != SandboxProcessAction.None) pending.Add((state, state.InstanceId));
                     }
                 }
             }
             finally { operationGate.Release(); }
 
-            foreach (var (state, instanceId, action) in pending)
+            foreach (var (state, instanceId) in pending)
             {
-                bool restart = action == SandboxProcessAction.Restart;
-                if (restart)
-                    await Task.Delay(TimeSpan.FromSeconds(options.RestartBackoffSeconds), cancellationToken).ConfigureAwait(false);
                 await operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
                     WorldId id = state.Descriptor.WorldId;
                     if (!TryGet(id, out var current) || current != state || state.InstanceId != instanceId) continue;
-                    if (restart && state.State == SandboxLifecycleState.Degraded)
-                        await StartCoreAsync(id, cancellationToken).ConfigureAwait(false);
-                    else if (!restart && state.Process is not null && !state.DesiredRunning)
-                        await processes.StopAsync(state, false, cancellationToken).ConfigureAwait(false);
+                    if (state.Process is not null && !state.DesiredRunning)
+                        await processes.StopAsync(state, cancellationToken).ConfigureAwait(false);
                 }
                 finally { operationGate.Release(); }
             }

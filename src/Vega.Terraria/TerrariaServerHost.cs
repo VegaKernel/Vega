@@ -75,6 +75,12 @@ public static class TerrariaServerHost
             }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)) : null;
         using var connectionLifecycleHooks = new NativeConnectionLifecycleHooks(services.Network.Connections);
         using var worldDecisionHooks = new NativeWorldDecisionHooks(world.HardmodeStarting, world.DisableHardmode);
+        var rules = world.GameplayRules ?? new();
+        using var reservedSlots = rules.ReservedSlots > 0
+            ? new NativeReservedSlots(rules.ReservedSlots, services.Network.Connections,
+                services.Network.VerifyReservedSlot ?? throw new InvalidOperationException("Missing reserved-slot verifier."), logger) : null;
+        using var gameplayRules = rules.PvpMode != WorldPvpMode.Normal || rules.RespawnSeconds > 0 || rules.RespawnBossSeconds > 0
+            ? new NativeWorldGameplayRules(rules, playerBoundary) : null;
         using var npcCombatAuthority = new NativeNpcCombatAuthorityHooks(services.Network.Metrics);
         Func<PlayerSnapshot, bool>? validatedReadiness = characters.GameplayReadiness is null ? null : player =>
             gameThreadDispatcher.IsGameThread && NativeGameplayReadinessHooks.IsFullyConnected(player.Id.Slot) &&
@@ -159,6 +165,8 @@ public static class TerrariaServerHost
             npcCombatAuthority.Attach();
             gameplayReadinessHooks?.Attach();
             playerPacketSecurityHooks.Attach();
+            reservedSlots?.Attach();
+            gameplayRules?.Attach();
             consoleCommandHooks.Attach();
             playerCommandHooks.Attach();
             chestPolicyHooks.Attach();

@@ -9,8 +9,7 @@ never starts another control plane.
 
 `config/sandboxes.json` defines admission and failure budgets. The defaults allow eight
 active backends, serialize starts, require signed readiness within 60 seconds, consider
-a heartbeat stale after 15 seconds, allow 15 seconds for graceful shutdown, and cap
-automatic crash restarts at three with five-second backoff. CPU, working-set and world
+a heartbeat stale after 15 seconds and allow 15 seconds for graceful shutdown. CPU, working-set and world
 image sizes have explicit limits. Temporary worlds default to a 30-minute idle TTL.
 
 Descriptors are atomically stored in `data/sandboxes/catalog.json`. The generated
@@ -23,7 +22,7 @@ backup. `external` worlds are never reset or deleted by Vega.
 
 Descriptors record `WorldId`, display name, source and instance paths, temporary,
 persistent or external ownership, capacity, public/permission/allow-list access, idle
-TTL, SSC policy, enabled bundled modules, listener port, revision and template hash.
+TTL, SSC policy, build protection, enabled bundled modules, listener port, revision and template hash.
 An empty enabled-module set means all bundled modules. Backend command and region
 contexts carry the sandbox `WorldId`; accounts, bans and baseline authorization use the
 same configured database, while regions and module policy remain world-scoped.
@@ -54,12 +53,11 @@ The authorized `sandbox` command supports:
 ```text
 sandbox list
 sandbox status <id>
-sandbox create <id> <name> <template.wld> <temporary|persistent|external> <capacity> [disabled|inherit|copyonenter|isolated] [port]
-sandbox create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary|persistent> <capacity> [ssc-mode] [port]
-sandbox start|stop|restart <id>
+sandbox create <id> <name> <template.wld> <temporary|persistent|external> <capacity> [disabled|inherit|copyonenter|isolated] [port] [--antibuild] [--spawn-radius=N]
+sandbox create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary|persistent> <capacity> [ssc-mode] [port] [--antibuild] [--spawn-radius=N]
+sandbox stop <id>
 sandbox reset <id> [replacement.wld] confirm
 sandbox destroy <id> confirm
-sandbox rolling-update confirm
 worldtransfer <exact-player> <target-world>
 ```
 
@@ -71,7 +69,7 @@ exits, resource pressure and version mismatches are degraded/failed states, not 
 reroutes. Parent restart adopts a live signed PID; orphan instance directories are
 reported and preserved for manual recovery.
 
-The [typed REST administration surface](operations.md#typed-administration) additionally supports managed create, start, stop, restart, reset and destroy through a separately configured administration token. Source selections are limited to the operator-curated REST template directory; reset/destroy require the exact observed revision and creation time plus confirmation, checked under the operation gate. No external world ownership or arbitrary source path is accepted by REST.
+The [typed REST administration surface](operations.md#typed-administration) additionally supports managed create, stop, reset and destroy through a separately configured administration token. Source selections are limited to the operator-curated REST template directory; reset/destroy require the exact observed revision and creation time plus confirmation, checked under the operation gate. No external world ownership or arbitrary source path is accepted by REST.
 
 `create-schematic` builds a template for a new managed world ID. In the TUI,
 open `+ Sandbox`, choose `Browse schematic` and enter the destination tile
@@ -100,9 +98,7 @@ materialized separately into a ready idle sandbox. See [schematics](schematics.m
 for supported object types and placement constraints.
 
 Temporary backends stop after their idle TTL. Persistent instance files are retained;
-controller shutdown stops processes but does not remove world data. Rolling update
-restarts desired-running worlds one at a time and stops at the first failed readiness
-check.
+controller shutdown stops processes and retains world data. Start or restart a world from its TUI context menu or through the Plugin SDK. Loading the catalog, creating a sandbox and resetting one leave the world offline. The supervisor can reattach to an existing authenticated process. A crashed backend awaits an explicit start.
 
 ## Routing and security
 

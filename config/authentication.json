@@ -1,0 +1,8 @@
+{
+  "allowRegisterAnyUsername": false,
+  "allowLoginAnyUsername": true,
+  "guestGroup": "guest",
+  "registrationGroup": "default",
+  "maximumLoginAttempts": 3,
+  "loginCooldownSeconds": 60
+}

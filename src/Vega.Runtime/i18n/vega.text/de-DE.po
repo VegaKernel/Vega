@@ -5447,3 +5447,82 @@ msgstr "Die Plugin-Klasse '{0}' muss [ApiVersion({1}, {2})] deklarieren."
 
 msgid "Plugin '{0}' {1} was stopped. Restore the working DLL and configuration, then reload '{2}'."
 msgstr "Das Plugin '{0}' {1} wurde beendet. Stellen Sie die funktionierende DLL und Konfiguration wieder her und laden Sie '{2}' erneut."
+
+msgid "Empty authentication configuration."
+msgstr "Leere Anmeldekonfiguration."
+
+msgid "Invalid login attempt limit or cooldown in authentication.json."
+msgstr "Ungültiges Versuchslimit oder Warteintervall in authentication.json."
+
+msgid "Unknown authentication group '{0}'."
+msgstr "Unbekannte Anmeldegruppe „{0}“."
+
+msgid "SSC starter health must be 1–500 and mana 0–200."
+msgstr "SSC-Startleben muss zwischen 1 und 500, Startmana zwischen 0 und 200 liegen."
+
+msgid "Invalid or duplicate SSC starter inventory slot, item, stack or prefix."
+msgstr "Ungültiger Platz, Gegenstand, Stapel oder Präfix im SSC-Startinventar oder doppelt belegter Platz."
+
+msgid "Login attempts are temporarily limited. Try again later."
+msgstr "Anmeldeversuche sind vorübergehend begrenzt. Versuche es später erneut."
+
+msgid "Gameplay action rate limit exceeded."
+msgstr "Zu viele Spielaktionen pro Sekunde."
+
+msgid "Only reserved slots are available."
+msgstr "Es sind nur reservierte Plätze verfügbar."
+
+msgid "Reserved slot lookup failed."
+msgstr "Prüfung des reservierten Platzes fehlgeschlagen."
+
+
+msgid "Empty world-rules.json."
+msgstr "world-rules.json ist leer."
+
+msgid "Invalid gameplay settings for world '{0}' in world-rules.json."
+msgstr "Ungültige Einstellungen für Welt '{0}' in world-rules.json."
+
+msgid "Action budgets must be zero or greater."
+msgstr "Aktionslimits müssen mindestens null sein."
+
+msgid "Connection rejected"
+msgstr "Verbindung abgelehnt"
+
+msgid "Could not send the disconnect packet to slot {0}. Closing the connection."
+msgstr "Das Trennpaket konnte nicht an Platz {0} gesendet werden. Die Verbindung wird geschlossen."
+
+msgid "Server is full."
+msgstr "Der Server ist voll."
+
+msgid "Damage limits must be zero or greater."
+msgstr "Schadensgrenzen müssen mindestens null sein."
+
+msgid "Sandbox descriptor is missing."
+msgstr "Die Sandbox-Beschreibung fehlt."
+
+msgid "Sandbox catalog is empty."
+msgstr "Der Sandbox-Katalog ist leer."
+
+msgid "Sandbox process exited."
+msgstr "Der Sandbox-Prozess wurde beendet."
+
+msgid "Allow building"
+msgstr "Bauen erlauben"
+
+msgid "Spawn protection radius (0 = off)"
+msgstr "Spawnschutzradius (0 = aus)"
+
+msgid "Enter a spawn radius from 0 to 500 tiles."
+msgstr "Gib einen Spawnschutzradius von 0 bis 500 Feldern ein."
+
+msgid "On"
+msgstr "Ein"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Usage: sandbox list | status/create/stop/reset/destroy/transfer ..."
+msgstr "Verwendung: sandbox list | status/create/stop/reset/destroy/transfer ..."
+
+msgid "chatFormat must be a single line of up to 256 characters using placeholders numbered 0 to 4 or doubled braces."
+msgstr "chatFormat muss eine einzelne Zeile mit höchstens 256 Zeichen enthalten. Verwenden Sie Platzhalter von 0 bis 4 oder doppelte geschweifte Klammern."

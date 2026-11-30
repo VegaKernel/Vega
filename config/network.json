@@ -9,5 +9,5 @@
   "distantMovementUpdatesPerSecond": 5,
   "orderedCallbacksPerPass": 8192,
   "orderedCompletionDrainBatch": 8,
-  "orderedBatchRequests": 16
+  "orderedBatchRequests": 32
 }

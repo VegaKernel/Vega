@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using Multiplicity.Packets;
+using Terraria.DataStructures;
+using Terraria.Net.Sockets;
+using TerrariaRuntime;
+using Vega.Terraria.Worlds;
+using Vega.Terraria.Players;
+using Native = global::Terraria;
+using PlayerHooks = On.Terraria.Player;
+
+namespace Vega.Terraria.Hooking;
+
+internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, TerrariaPlayerBoundary players) : IDisposable
+{
+    private readonly Dictionary<int, (ISocket Socket, long Deadline)> respawns = [];
+    private bool ControlsRespawn => rules.RespawnSeconds != 0 || rules.RespawnBossSeconds != 0;
+
+    public void Attach()
+    {
+        if (rules.PvpMode != WorldPvpMode.Normal) Hooks.Netplay.ServerPlayerEnteringWorld += OnEnter;
+        if (ControlsRespawn)
+        {
+            players.RespawnRequested += OnAdminRespawn;
+            PlayerHooks.KillMe += OnKill;
+            Hooks.Main.DedicatedTickCompleted += OnTick;
+        }
+        Hooks.MessageBuffer.GetData += OnPacket;
+    }
+
+    public void Dispose()
+    {
+        Hooks.MessageBuffer.GetData -= OnPacket;
+        if (rules.PvpMode != WorldPvpMode.Normal) Hooks.Netplay.ServerPlayerEnteringWorld -= OnEnter;
+        if (ControlsRespawn)
+        {
+            players.RespawnRequested -= OnAdminRespawn;
+            PlayerHooks.KillMe -= OnKill;
+            Hooks.Main.DedicatedTickCompleted -= OnTick;
+        }
+    }
+
+    private void OnEnter(int slot, ISocket socket)
+    {
+        var player = Native.Main.player[slot];
+        player.hostile = rules.PvpMode != WorldPvpMode.Disabled;
+        Native.NetMessage.TrySendData((int)PacketTypes.TogglePvp, slot, -1, null, slot);
+        if (rules.PvpMode == WorldPvpMode.PvpWithNoTeam)
+        {
+            player.team = 0;
+            Native.NetMessage.TrySendData((int)PacketTypes.PlayerTeam, slot, -1, null, slot);
+        }
+    }
+
+    private void OnPacket(object? sender, Hooks.MessageBuffer.GetDataEventArgs args)
+    {
+        if (args.Result == HookResult.Cancel) return;
+        var type = (PacketTypes)args.PacketId;
+        if (type is not (PacketTypes.PlayerSpawn or PacketTypes.TogglePvp or PacketTypes.PlayerTeam or PacketTypes.TeamChangeFromUI)) return;
+        int slot = args.Instance.whoAmI;
+        if ((uint)slot >= Native.Main.maxPlayers || Native.Netplay.Clients[slot] is not { } client) return;
+        if (type == PacketTypes.PlayerSpawn)
+        {
+            if (client.State == 10 && respawns.TryGetValue(slot, out var pending) &&
+                ReferenceEquals(pending.Socket, client.Socket) && Stopwatch.GetTimestamp() < pending.Deadline)
+            {
+                args.Result = HookResult.Cancel;
+                return;
+            }
+            if (rules.PvpMode == WorldPvpMode.PvpWithNoTeam)
+            {
+                // PlayerSpawn carries the team after the two death counters.
+                if (args.GetPayloadLength() != 15) args.Result = HookResult.Cancel;
+                else args.Instance.readBuffer[args.ReadOffset + 13] = 0;
+            }
+            return;
+        }
+        if (client.State != 10) return;
+        if (type == PacketTypes.TogglePvp && rules.PvpMode != WorldPvpMode.Normal)
+        {
+            Native.Main.player[slot].hostile = rules.PvpMode != WorldPvpMode.Disabled;
+            Native.NetMessage.TrySendData((int)PacketTypes.TogglePvp, slot, -1, null, slot);
+            args.Result = HookResult.Cancel;
+        }
+        else if (type != PacketTypes.TogglePvp && rules.PvpMode == WorldPvpMode.PvpWithNoTeam)
+        {
+            Native.Main.player[slot].team = 0;
+            Native.NetMessage.TrySendData((int)PacketTypes.PlayerTeam, slot, -1, null, slot);
+            args.Result = HookResult.Cancel;
+        }
+    }
+
+    private void OnAdminRespawn(int slot)
+    {
+        if (respawns.Remove(slot)) Native.Main.player[slot].respawnTimer = 0;
+    }
+
+    private void OnKill(PlayerHooks.orig_KillMe orig, Native.Player player, PlayerDeathReason reason,
+        double damage, int direction, bool pvp)
+    {
+        bool wasDead = player.dead;
+        orig(player, reason, damage, direction, pvp);
+        if (wasDead || !player.dead || player.difficulty == 2 || (uint)player.whoAmI >= Native.Main.maxPlayers ||
+            Native.Netplay.Clients[player.whoAmI] is not { State: 10 } client) return;
+        int seconds = rules.RespawnSeconds;
+        if (seconds != rules.RespawnBossSeconds)
+        {
+            foreach (var npc in Native.Main.npc)
+                if (npc is { active: true } && (npc.boss || npc.type is 13 or 14 or 15) &&
+                    Math.Abs(player.Center.X - npc.Center.X) + Math.Abs(player.Center.Y - npc.Center.Y) < 4000f)
+                {
+                    seconds = rules.RespawnBossSeconds;
+                    break;
+                }
+        }
+        if (seconds > 0)
+            respawns[player.whoAmI] = (client.Socket, Stopwatch.GetTimestamp() + seconds * Stopwatch.Frequency);
+    }
+
+    private void OnTick(TimeSpan duration)
+    {
+        if (respawns.Count == 0) return;
+        long now = Stopwatch.GetTimestamp();
+        foreach (var (slot, pending) in respawns)
+        {
+            var client = Native.Netplay.Clients[slot];
+            bool connected = client?.State == 10 && ReferenceEquals(client.Socket, pending.Socket);
+            if (connected && Native.Main.player[slot].dead && now < pending.Deadline) continue;
+            respawns.Remove(slot);
+            if (connected && Native.Main.player[slot].dead && !Native.Main.player[slot].ghost)
+            {
+                Native.Main.player[slot].respawnTimer = 0;
+                Native.NetMessage.TrySendData((int)PacketTypes.PlayerSpawn, slot, -1, null, slot,
+                    (int)Native.PlayerSpawnContext.ReviveFromDeath);
+            }
+        }
+    }
+}

@@ -68,7 +68,7 @@ public sealed class RestAdministration(WorldId world, IAccountService accounts, 
         "accounts/create" or "accounts/delete" or "accounts/group" or "accounts/password" or "accounts/culture" or
         "groups/create" or "groups/delete" or "groups/parent" or "groups/permission" or
         "regions/create" or "regions/delete" or "regions/resize" or "regions/priority" or "regions/owner" or "regions/flag" or "regions/access" or
-        "bans/add" or "bans/revoke" or "mutes/add" or "mutes/revoke" or "sandboxes/start" or "sandboxes/stop" or "sandboxes/restart" or
+        "bans/add" or "bans/revoke" or "mutes/add" or "mutes/revoke" or "sandboxes/stop" or
         "sandboxes/create" or "sandboxes/reset" or "sandboxes/destroy";
 
     public async ValueTask<int> WriteAsync(string route, JsonElement payload, CancellationToken token)
@@ -210,18 +210,10 @@ public sealed class RestAdministration(WorldId world, IAccountService accounts, 
         if (sandboxControl is null) return 404;
         switch (route)
         {
-            case "sandboxes/start":
             case "sandboxes/stop":
-            case "sandboxes/restart":
                 var target = new WorldId(Text(Body<SandboxTarget>(payload).WorldId));
                 if (target == WorldId.Primary) return 400;
-                SandboxOperationResult result = route switch
-                {
-                    "sandboxes/start" => await sandboxControl.StartAsync(target, token),
-                    "sandboxes/stop" => await sandboxControl.StopAsync(target, token),
-                    _ => await sandboxControl.RestartAsync(target, token)
-                };
-                return Status(result);
+                return Status(await sandboxControl.StopAsync(target, token));
             case "sandboxes/create": return await CreateSandboxAsync(sandboxControl, payload, token);
             case "sandboxes/reset":
                 var reset = Body<ResetSandbox>(payload);
@@ -249,7 +241,7 @@ public sealed class RestAdministration(WorldId world, IAccountService accounts, 
         string? template = ResolveTemplate(create.Template);
         if (template is null) return 404;
         return Status(await control.CreateAsync(new SandboxCreateRequest(Text(create.WorldId), Text(create.Name), template,
-            persistence, create.Capacity, new(SandboxAccessMode.Public), null, ssc, new HashSet<string>()), token));
+            persistence, create.Capacity, new(SandboxAccessMode.Public), null, ssc, new HashSet<string>()) { BuildProtection = create.BuildProtection ?? new() }, token));
     }
 
     private static string Text(string value, int max = 128) => !string.IsNullOrWhiteSpace(value) && value.Length <= max && !value.Any(char.IsControl)
@@ -309,7 +301,7 @@ public sealed class RestAdministration(WorldId world, IAccountService accounts, 
     private sealed record MuteRequest(string Kind, string Value, string Reason, int DurationSeconds);
     private sealed record RevisionId(Guid Id, long Revision);
     private sealed record SandboxTarget(string WorldId);
-    private sealed record CreateSandbox(string WorldId, string Name, string Template, string Persistence, int Capacity, string SscMode);
+    private sealed record CreateSandbox(string WorldId, string Name, string Template, string Persistence, int Capacity, string SscMode, BuildProtectionState? BuildProtection = null);
     private sealed record ResetSandbox(string WorldId, long Revision, DateTimeOffset CreatedAt, bool Confirm, string? Template);
     private sealed record DestroySandbox(string WorldId, long Revision, DateTimeOffset CreatedAt, bool Confirm);
 }

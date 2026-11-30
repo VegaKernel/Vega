@@ -11,8 +11,6 @@ public sealed record SandboxOptions(
     int StartTimeoutSeconds,
     int HeartbeatTimeoutSeconds,
     int GracefulStopTimeoutSeconds,
-    int MaximumAutomaticRestarts,
-    int RestartBackoffSeconds,
     int MaximumCpuPercent,
     int MaximumWorkingSetMegabytes,
     int MaximumInstanceMegabytes,
@@ -25,7 +23,7 @@ public sealed record SandboxOptions(
     public bool UseDatabaseForSsc { get; init; }
 
     public static SandboxOptions Default { get; } = new(
-        true, 7780, 8, 1, 60, 15, 15, 3, 5, 100, 2048, 4096, 30) { UseDatabaseForSsc = true };
+        true, 7780, 8, 1, 60, 15, 15, 100, 2048, 4096, 30) { UseDatabaseForSsc = true };
 }
 
 public static class SandboxOptionsStore
@@ -69,8 +67,6 @@ public static class SandboxOptionsStore
             options.StartTimeoutSeconds is < 5 or > 600 ||
             options.HeartbeatTimeoutSeconds is < 5 or > 120 ||
             options.GracefulStopTimeoutSeconds is < 1 or > 120 ||
-            options.MaximumAutomaticRestarts is < 0 or > 20 ||
-            options.RestartBackoffSeconds is < 1 or > 300 ||
             options.MaximumCpuPercent is < 10 or > 100 ||
             options.MaximumWorkingSetMegabytes is < 256 or > 131_072 ||
             options.MaximumInstanceMegabytes is < 64 or > 1_048_576 ||

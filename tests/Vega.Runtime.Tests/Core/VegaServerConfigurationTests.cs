@@ -1,5 +1,10 @@
 using NUnit.Framework;
 using Vega.Core.Configuration;
+using Vega.Core.Messaging;
+using Vega.Contracts.Authorization;
+using Vega.Contracts.Messaging;
+using Vega.Contracts.Players;
+using Vega.Contracts.Worlds;
 
 namespace Vega.Runtime.Tests.Core;
 
@@ -22,6 +27,35 @@ public sealed class VegaServerConfigurationTests
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [Test]
+    public void ConfiguredFormatRendersPublicChatOnceWithTheEffectiveGroup()
+    {
+        var settings = VegaServerConfigurationStore.Compose(Write("""{"chatFormat":"[{{{0}}}] {1}{2}{3} > {4}"}"""), [], _ => null);
+        var group = new GroupSnapshot("admin", null, new HashSet<string>()) { Presentation = new("+", "!") };
+        var pipeline = new ChatPipeline(group: _ => group, chatFormat: settings.ChatFormat);
+        var sender = new PlayerSnapshot(new(1), "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0);
+        var context = new ChatMessageContext(WorldId.Primary, sender, "hello {2}", [sender, sender with { Id = new(2) }]);
+        var result = pipeline.Process(context);
+        Assert.That(result.RequiresCustomDelivery, Is.True);
+        Assert.That(result.Deliveries[0].Content, Is.EqualTo("[{admin}] +Alice! > hello {2}"));
+        Assert.That(result.Deliveries[1].Content, Is.SameAs(result.Deliveries[0].Content));
+        Assert.That(result.PublicContent, Is.EqualTo(context.Content));
+        Assert.That(pipeline.Process(context with { IsCommandMessage = true }).Deliveries[0].Content,
+            Is.EqualTo("+Alice!: hello {2}"));
+        var plain = new ChatPipeline(chatFormat: settings.ChatFormat).Process(context);
+        Assert.That(plain.RequiresCustomDelivery, Is.True);
+    }
+
+    [TestCase("{5}")]
+    [TestCase("{2")]
+    [TestCase("{4,999999999}")]
+    [TestCase("a\nb")]
+    public void InvalidChatFormatIsRejectedAtStartup(string format)
+    {
+        string path = Write(System.Text.Json.JsonSerializer.Serialize(new { chatFormat = format }));
+        Assert.Throws<InvalidDataException>(() => VegaServerConfigurationStore.Compose(path, [], _ => null));
     }
 
     [Test]

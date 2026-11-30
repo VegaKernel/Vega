@@ -15,6 +15,9 @@ msgstr "Banned."
 msgid "account.in-use"
 msgstr "En uso."
 
+msgid "account.login-throttled"
+msgstr "Los intentos de inicio de sesión están limitados temporalmente. Inténtalo de nuevo más tarde."
+
 msgid "account.invalid-credentials"
 msgstr "credenciales inválidas."
 

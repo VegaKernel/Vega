@@ -1,6 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
-using System.Text.Json;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -15,21 +14,22 @@ public sealed class WorldBuildProtection
 {
     public const string GlobalBypass = "vega.world.build.bypass";
     public const string SpawnBypass = "vega.world.spawn.bypass";
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    private readonly string path;
+    private readonly Func<BuildProtectionState?> read;
+    private readonly Action<BuildProtectionState> save;
     private readonly WorldId worldId;
     private readonly IPlayerAuthorizationService authorization;
     private readonly Func<WorldTilePosition?> spawnPosition;
     private readonly SemaphoreSlim writeGate = new(1, 1);
     private BuildProtectionState state;
 
-    public WorldBuildProtection(string path, WorldId worldId, IPlayerAuthorizationService authorization, Func<WorldTilePosition?> spawnPosition)
+    public WorldBuildProtection(Func<BuildProtectionState?> read, Action<BuildProtectionState> save, WorldId worldId, IPlayerAuthorizationService authorization, Func<WorldTilePosition?> spawnPosition)
     {
-        this.path = Path.GetFullPath(path);
+        this.read = read;
+        this.save = save;
         this.worldId = worldId;
         this.authorization = authorization;
         this.spawnPosition = spawnPosition;
-        state = File.Exists(this.path) ? Read(this.path) : new(false, false, 20);
+        state = read()?.Validate() ?? new();
     }
 
     public BuildProtectionState Current => Volatile.Read(ref state);
@@ -40,8 +40,9 @@ public sealed class WorldBuildProtection
         if (!await writeGate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException(GetText("Build protection settings are busy."));
         try
         {
-            if (!File.Exists(path)) return false;
-            var next = await Task.Run(() => Read(path), token).ConfigureAwait(false);
+            var next = await Task.Run(read, token).ConfigureAwait(false);
+            if (next is null) return false;
+            next.Validate();
             token.ThrowIfCancellationRequested();
             Volatile.Write(ref state, next);
             return true;
@@ -69,46 +70,16 @@ public sealed class WorldBuildProtection
         try
         {
             var next = change(Current);
-            Validate(next);
-            if (next == Current) return next;
-            await Task.Run(() =>
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    {
-                        JsonSerializer.Serialize(stream, next, JsonOptions);
-                        stream.Flush(flushToDisk: true);
-                    }
-                    token.ThrowIfCancellationRequested();
-                    File.Move(temporary, path, true);
-                    Volatile.Write(ref state, next);
-                }
-                finally { if (File.Exists(temporary)) File.Delete(temporary); }
-            }, token).ConfigureAwait(false);
+            next.Validate();
+            await Task.Run(() => save(next), token).ConfigureAwait(false);
+            Volatile.Write(ref state, next);
             return next;
         }
         finally { writeGate.Release(); }
     }
 
-    private static BuildProtectionState Read(string path)
-    {
-        if (new FileInfo(path).Length > 4096) throw new InvalidDataException(GetText("Build protection file is too large."));
-        var settings = JsonSerializer.Deserialize<BuildProtectionState>(File.ReadAllText(path), JsonOptions) ??
-            throw new InvalidDataException(GetText("Build protection settings are empty."));
-        Validate(settings);
-        return settings;
-    }
 
-    private static void Validate(BuildProtectionState settings)
-    {
-        if (settings.SpawnRadius is < 1 or > 500) throw new InvalidDataException(GetText("Spawn protection radius must be 1–500 tiles."));
-    }
 }
-
-public sealed record BuildProtectionState(bool GlobalDisabled, bool SpawnProtected, int SpawnRadius);
 
 public sealed class WorldBuildProtectionCommand(WorldBuildProtection policy, bool spawn) : ICommandHandler
 {

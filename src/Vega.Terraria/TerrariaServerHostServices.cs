@@ -45,7 +45,8 @@ public sealed record TerrariaServerHostServices(
         IChestInteractionPolicy ChestPolicy,
         IWorldGameplayEvents? Events = null,
         WorldSpawnDefaults? SpawnDefaults = null,
-        bool DisableHardmode = false);
+        bool DisableHardmode = false,
+        WorldGameplayRules? GameplayRules = null);
 
     public sealed record NetworkServices(
         TerrariaConnectionMetadataRegistry Connections,
@@ -55,7 +56,8 @@ public sealed record TerrariaServerHostServices(
         TerrariaInboundPacketRates PacketRates,
         ServerNetworkOptions? Options = null,
         IConnectionAdmissionPolicy? Admission = null,
-        Action<int>? PublishPrimaryPort = null);
+        Action<int>? PublishPrimaryPort = null,
+        Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<bool>>? VerifyReservedSlot = null);
 
     public sealed record PlayerServices(
         TerrariaPlayerBoundary Boundary,

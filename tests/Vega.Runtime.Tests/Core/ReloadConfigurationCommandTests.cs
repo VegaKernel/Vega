@@ -26,12 +26,13 @@ public sealed class ReloadConfigurationCommandTests
             string configPath = Path.Combine(root, "server.json");
             string whitelistPath = Path.Combine(root, "whitelist.json");
             string restrictionsPath = Path.Combine(root, "restrictions.json");
-            string buildPath = Path.Combine(root, "build-protection.json");
+            string buildPath = Path.Combine(root, "world-rules.json");
             var configuration = new VegaServerConfigurationState(configPath, [], _ => null);
             var whitelist = new ConnectionWhitelist(whitelistPath);
             var restrictions = new RestrictionStore(restrictionsPath, 100, 100, 100);
             var world = new WorldId("isolated");
-            var protection = new WorldBuildProtection(buildPath, world, new Authorization(), () => null);
+            var protection = new WorldBuildProtection(() => Vega.Terraria.Worlds.WorldGameplayRules.Load(buildPath, WorldId.Primary).BuildProtection,
+                state => Vega.Terraria.Worlds.WorldGameplayRules.SavePrimaryBuildProtection(buildPath, state), world, new Authorization(), () => null);
             await restrictions.SetAsync(RestrictedContentKind.Item, 15, true);
             await protection.ChangeAsync(state => state with { GlobalDisabled = true });
             File.WriteAllText(whitelistPath, """{"enabled":true,"addresses":["192.0.2.10"]}""");
@@ -57,7 +58,7 @@ public sealed class ReloadConfigurationCommandTests
             Assert.That(protection.Current.GlobalDisabled, Is.True);
 
             File.WriteAllText(restrictionsPath, "[]");
-            File.WriteAllText(buildPath, """{"globalDisabled":false,"spawnProtected":true,"spawnRadius":25}""");
+            Vega.Terraria.Worlds.WorldGameplayRules.SavePrimaryBuildProtection(buildPath, new(false, true, 25));
             Assert.That((await dispatcher.DispatchAsync(invocation with { Name = "config", Arguments = ["reload"] })).Status,
                 Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That(restrictions.HasRestrictions, Is.False);

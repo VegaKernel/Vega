@@ -309,9 +309,10 @@ public sealed class LoopbackRestServiceTests
             Assert.That(await Post("mutes/revoke", $$"""{"id":"{{muteId}}","revision":1}"""), Is.EqualTo(HttpStatusCode.NoContent));
             Assert.That(database.Mutes.SnapshotActive(DateTimeOffset.UtcNow), Is.Empty);
             using (var page = await Read("sandboxes")) Assert.That(page.RootElement.ToString(), Does.Not.Contain("private-path"));
-            Assert.That(await Post("sandboxes/start", "{\"worldId\":\"arena\"}"), Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That(await Post("sandboxes/start", "{\"worldId\":\"arena\"}"), Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(await Post("sandboxes/stop", "{\"worldId\":\"primary\"}"), Is.EqualTo(HttpStatusCode.BadRequest));
-            Assert.That(sandbox.Actions, Is.EqualTo(new[] { "start:arena" }));
+            Assert.That(await Post("sandboxes/restart", "{\"worldId\":\"arena\"}"), Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(sandbox.Actions, Is.Empty);
             Assert.That(logger.Entries.Any(e => e.Contains("action=admin.accounts.create status=204")), Is.True);
             Assert.That(logger.Entries.Any(e => e.Contains("fixture-password") || e.Contains("rest-user")), Is.False);
         }

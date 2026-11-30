@@ -135,15 +135,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
                     else online.TryAdd(id, null);
                 }
                 if (changedAccount is not null) online.TryAdd(changedAccount.Id, null);
-                using var connection = open();
-                // A deferred SQLite read avoids taking the writer reservation every 450 ms.
-                using var tx = connection is SqliteConnection sqlite ? sqlite.BeginTransaction(deferred: true)
-                    : connection.BeginTransaction(IsolationLevel.RepeatableRead);
-                changes = RelationalAccountService.ReadOnlineChanges(connection, tx, online, out var membership);
-                var rules = new RelationalGroupService.GroupIndex(RelationalGroupService.ReadGroups(connection, tx), observed);
-                var leases = RelationalRoleLeaseService.ReadActive(connection, tx);
-                tx.Commit();
-                Volatile.Write(ref current, new(rules, membership, leases, observed));
+                Volatile.Write(ref current, ReadSnapshot(online, observed, out changes));
                 Volatile.Write(ref lastObservation, observed);
             }
         }
@@ -157,6 +149,24 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         }
         // Session notifications may call back into the database. They run after publication and outside its lock.
         if (!invalidate && changedAccount is null) accounts.PublishOnlineChanges(changes);
+    }
+
+    // Joining accounts are outside the online refresh set. Never publish their single-account view globally.
+    internal IPlayerPermissionSnapshot ReadAdmissionSnapshot(AccountId account) =>
+        ReadSnapshot(new() { [account] = null }, Environment.TickCount64, out _, account);
+
+    private Snapshot ReadSnapshot(Dictionary<AccountId, AccountSnapshot?> online, long observed,
+        out List<AccountChange> changes, AccountId? leaseAccount = null)
+    {
+        using var connection = open();
+        // A deferred SQLite read avoids taking the writer reservation every 450 ms.
+        using var tx = connection is SqliteConnection sqlite ? sqlite.BeginTransaction(deferred: true)
+            : connection.BeginTransaction(IsolationLevel.RepeatableRead);
+        changes = RelationalAccountService.ReadOnlineChanges(connection, tx, online, out var membership);
+        var rules = new RelationalGroupService.GroupIndex(RelationalGroupService.ReadGroups(connection, tx), observed);
+        var leases = RelationalRoleLeaseService.ReadActive(connection, tx, leaseAccount);
+        tx.Commit();
+        return new(rules, membership, leases, observed);
     }
 
     public void Dispose()

@@ -59,7 +59,10 @@ public sealed record SandboxDescriptor(
     int ListenerPort,
     long Revision,
     DateTimeOffset CreatedAt,
-    string TemplateRevision);
+    string TemplateRevision)
+{
+    public BuildProtectionState InitialBuildProtection { get; init; } = new();
+}
 
 public sealed record SandboxCreateRequest(
     string WorldId,
@@ -75,6 +78,7 @@ public sealed record SandboxCreateRequest(
 {
     /// <summary>Place a portable schematic on a copy of SourceWorldPath, or on newly generated terrain when it is null.</summary>
     public SandboxSchematicBootstrap? Schematic { get; init; }
+    public BuildProtectionState BuildProtection { get; init; } = new();
 }
 
 public sealed record SandboxSchematicBootstrap(string SchematicPath, int X, int Y);

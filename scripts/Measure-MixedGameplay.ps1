@@ -9,6 +9,8 @@ param(
     [switch]$DeferredWake,
     [switch]$ProducerBatching,
     [switch]$ServerTransportDefaults,
+    [switch]$MeasureWriteAge,
+    [ValidateRange(1,32)][int]$BatchRequests,
     [switch]$FullWorld,
     [ValidateRange(0.25,2)][double]$DeferredWakeMilliseconds = 1,
     [int]$TimeoutSeconds = 300
@@ -75,6 +77,11 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
+    # Readiness and unload assertions consume English operation messages.
+    $start.EnvironmentVariables['VEGA_DEFAULT_CULTURE'] = 'en-US'
+    $start.EnvironmentVariables['VEGA_BENCH_WRITE_AGE'] = if ($MeasureWriteAge) { '1' } else { '0' }
+    if ($BatchRequests) { $start.EnvironmentVariables['VEGA_BENCH_BATCH_REQUESTS'] = [string]$BatchRequests }
+    else { $start.EnvironmentVariables.Remove('VEGA_BENCH_BATCH_REQUESTS') }
     $start.EnvironmentVariables['VEGA_SYNTHETIC_BENCHMARK'] = '1'
     $start.EnvironmentVariables['VEGA_BENCH_SERVER_DEFAULTS'] = if ($ServerTransportDefaults) { '1' } else { '0' }
     $start.EnvironmentVariables['VEGA_BENCH_PRODUCER_BATCHING'] = if ($ProducerBatching) { '1' } else { '0' }

@@ -151,6 +151,8 @@ protected override void Configure(IVegaPluginContext plugin)
 
 Если файла нет, Vega валидирует и записывает default. `Reload()` перечитывает файл, `Save(value)` валидирует и атомарно заменяет его, `Save()` сохраняет текущее значение. Путь не может выйти за каталог конфигурации плагина.
 
+При переносе конфига из TShock `ConfigFile<T>` возьмите содержимое поля `Settings` и поместите его в корень JSON. В модели C# используйте публичные свойства или атрибут `[JsonInclude]` для полей.
+
 `Storage` предназначен для произвольных данных плагина, а `Configuration` для operator-editable settings с defaults, validation и reload semantics.
 
 Привилегированный DEBUG tooling может перечислять зарегистрированные конфиги, читать, merge-patch, replace и reload их. Запись требует `StateMutation` и всё равно проходит через типизированную десериализацию и валидатор владельца.

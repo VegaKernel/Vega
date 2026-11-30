@@ -18,7 +18,7 @@ public sealed class SandboxCommand(
         "sandbox",
         ["worlds"],
         ["vega.sandboxes.manage"],
-        Syntax: "sandbox list | status <id> | create <id> <name> <source.wld> <temporary|persistent|external> <capacity> [ssc-mode] [port] | create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary|persistent> <capacity> [ssc-mode] [port] | start|stop|restart <id> | reset <id> [source.wld] confirm | destroy <id> confirm | rolling-update confirm | transfer <account> <origin> <target>");
+        Syntax: "sandbox list | status <id> | create <id> <name> <source.wld> <temporary|persistent|external> <capacity> [ssc-mode] [port] [--antibuild] [--spawn-radius=N] | create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary|persistent> <capacity> [ssc-mode] [port] [--antibuild] [--spawn-radius=N] | stop <id> | reset <id> [source.wld] confirm | destroy <id> confirm | transfer <account> <origin> <target>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -32,12 +32,9 @@ public sealed class SandboxCommand(
             "status" => Status(invocation.Arguments),
             "create" => await CreateAsync(invocation.Arguments, null, cancellationToken).ConfigureAwait(false),
             "create-schematic" => await CreateSchematicAsync(invocation.Arguments, cancellationToken).ConfigureAwait(false),
-            "start" => await RunAsync(invocation.Arguments, sandboxes.StartAsync, cancellationToken).ConfigureAwait(false),
             "stop" => await RunAsync(invocation.Arguments, sandboxes.StopAsync, cancellationToken).ConfigureAwait(false),
-            "restart" => await RunAsync(invocation.Arguments, sandboxes.RestartAsync, cancellationToken).ConfigureAwait(false),
             "reset" => await ResetAsync(invocation.Arguments, cancellationToken).ConfigureAwait(false),
             "destroy" => await DestroyAsync(invocation.Arguments, cancellationToken).ConfigureAwait(false),
-            "rolling-update" => await RollingUpdateAsync(invocation.Arguments, cancellationToken).ConfigureAwait(false),
             "transfer" => Transfer(invocation.Arguments),
             _ => Usage()
         };
@@ -67,7 +64,7 @@ public sealed class SandboxCommand(
     {
         if (arguments.Count < 8) return Usage();
         int schema = arguments[3].EndsWith(".trschem", StringComparison.OrdinalIgnoreCase) ? 3 : 4;
-        if (arguments.Count < schema + 5 || arguments.Count > schema + 7 ||
+        if (arguments.Count < schema + 5 || arguments.Count > schema + 9 ||
             !int.TryParse(arguments[schema + 1], NumberStyles.None, CultureInfo.InvariantCulture, out int x) ||
             !int.TryParse(arguments[schema + 2], NumberStyles.None, CultureInfo.InvariantCulture, out int y)) return Usage();
         // Reuse the existing create descriptor parser for ownership, capacity, SSC and port.
@@ -80,6 +77,19 @@ public sealed class SandboxCommand(
         SandboxSchematicBootstrap? schematic,
         CancellationToken cancellationToken)
     {
+        var protection = new BuildProtectionState();
+        int end = arguments.Count;
+        while (end > 6 && arguments[end - 1].StartsWith("--", StringComparison.Ordinal))
+        {
+            string option = arguments[--end];
+            if (option == "--antibuild" && !protection.GlobalDisabled)
+                protection = protection with { GlobalDisabled = true };
+            else if (option.StartsWith("--spawn-radius=", StringComparison.Ordinal) && !protection.SpawnProtected &&
+                int.TryParse(option.AsSpan("--spawn-radius=".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int radius) && radius is >= 1 and <= 500)
+                protection = protection with { SpawnProtected = true, SpawnRadius = radius };
+            else return Usage();
+        }
+        if (end != arguments.Count) arguments = arguments.Take(end).ToArray();
         if (arguments.Count is < 6 or > 8 ||
             !Enum.TryParse(arguments[4], true, out SandboxPersistenceMode persistence) ||
             !int.TryParse(arguments[5], NumberStyles.None, CultureInfo.InvariantCulture, out int capacity))
@@ -123,7 +133,7 @@ public sealed class SandboxCommand(
             null,
             sscMode,
             new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-            port) { Schematic = schematic };
+            port) { Schematic = schematic, BuildProtection = protection };
         return Result(await sandboxes.CreateAsync(request, cancellationToken).ConfigureAwait(false));
     }
 
@@ -180,30 +190,6 @@ public sealed class SandboxCommand(
             }));
     }
 
-    private async ValueTask<CommandExecutionResult> RollingUpdateAsync(
-        IReadOnlyList<string> arguments,
-        CancellationToken cancellationToken)
-    {
-        if (arguments.Count != 2 || !string.Equals(arguments[1], "confirm", StringComparison.OrdinalIgnoreCase))
-        {
-            return Failure("sandbox.confirmation_required", "Use: sandbox rolling-update confirm.");
-        }
-
-        var messages = new List<string>();
-        foreach (WorldId worldId in sandboxes.Snapshot()
-                     .Where(static status => status.DesiredRunning)
-                     .Select(static status => status.Descriptor.WorldId))
-        {
-            SandboxOperationResult result = await sandboxes.RestartAsync(worldId, cancellationToken).ConfigureAwait(false);
-            messages.Add($"{worldId}: {result.Status} ({result.Message})");
-            if (!result.IsSuccess) break;
-        }
-
-        return messages.Count == 0
-            ? Success(GetText("No running sandbox requires an update."))
-            : Messages(messages.ToArray());
-    }
-
     private SandboxStatus? Find(string id) => sandboxes.Snapshot().FirstOrDefault(status =>
         string.Equals(status.Descriptor.WorldId.Value, id, StringComparison.OrdinalIgnoreCase));
 
@@ -231,5 +217,5 @@ public sealed class SandboxCommand(
         CommandExecutionStatus.InvalidUsage,
         "command.sandbox.usage",
         [MessageDescriptor.Error("command.sandbox.usage").WithDefaultText(
-            "Usage: sandbox list | status/create/start/stop/restart/reset/destroy/transfer ...")]);
+            "Usage: sandbox list | status/create/stop/reset/destroy/transfer ...")]);
 }

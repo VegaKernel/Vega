@@ -57,6 +57,8 @@
 | `/mute`, `/unmute` | `mute <online-player> <duration> [reason]`<br>`mute add <player/account> [time] [reason]`<br>`mute del <player/account>`<br>`mute add <name\|account> <value> <duration> [reason]`<br>`mute list [page]`<br>`mute show <id>`<br>`unmute <id>` | `vega.admin.mute`<br>`extendedbans.mute` | Оба |
 | `/whitelist` | `whitelist list [page]`<br>`on`<br>`off`<br>`add <ip\|cidr>`<br>`del <ip\|cidr>` | `vega.admin.whitelist` | Оба |
 
+Форма с отдельным именем аккаунта доступна, когда в `config/authentication.json` включён соответствующий параметр. По умолчанию `allowRegisterAnyUsername` выключен, а `allowLoginAnyUsername` включён.
+
 ## Навигация и регионы
 
 | Команда и алиасы | Синтаксис | Права для вызова (любое из перечисленных) | Откуда |
@@ -132,7 +134,7 @@
 
 | Команда и алиасы | Синтаксис | Права для вызова (любое из перечисленных) | Откуда |
 |---|---|---|---|
-| `/sandbox`, `/worlds` | `sandbox list`<br>`status <id>`<br>`create <id> <name> <source.wld> <temporary\|persistent\|external> <capacity> [ssc-mode] [port]`<br>`create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary\|persistent> <capacity> [ssc-mode] [port]`<br>`start\|stop\|restart <id>`<br>`reset <id> [source.wld] confirm`<br>`destroy <id> confirm`<br>`rolling-update confirm`<br>`transfer <account> <origin> <target>` | `vega.sandboxes.manage` | Оба |
+| `/sandbox`, `/worlds` | `sandbox list`<br>`status <id>`<br>`create <id> <name> <source.wld> <temporary\|persistent\|external> <capacity> [ssc-mode] [port] [--antibuild] [--spawn-radius=N]`<br>`create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary\|persistent> <capacity> [ssc-mode] [port] [--antibuild] [--spawn-radius=N]`<br>`stop <id>`<br>`reset <id> [source.wld] confirm`<br>`destroy <id> confirm`<br>`transfer <account> <origin> <target>` | `vega.sandboxes.manage` | Оба |
 | `/worldtransfer`, `/sendworld` | `worldtransfer <player> <target-world>` | `vega.sandboxes.transfer` | Оба |
 | `/savessc` | `savessc` | `vega.ssc.save`<br>`tshock.admin.savessi` | Оба |
 | `/overridessc`, `/ossc` | `overridessc <authenticated-player>` | `vega.ssc.override`<br>`tshock.admin.savessi` | Оба |

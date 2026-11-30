@@ -284,13 +284,15 @@ internal sealed class RelationalRoleLeaseService(
         }
     }
 
-    internal static Dictionary<AccountId, RoleLeaseSnapshot> ReadActive(DbConnection connection, DbTransaction? transaction)
+    internal static Dictionary<AccountId, RoleLeaseSnapshot> ReadActive(DbConnection connection, DbTransaction? transaction, AccountId? account = null)
     {
         using DbCommand command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText =
             "SELECT id, account_id, group_name, issued_by, issued_at_utc, expires_at_utc, revision, revoked " +
-            "FROM vega_role_leases WHERE revoked = @active ORDER BY issued_at_utc, id;";
+            "FROM vega_role_leases WHERE revoked = @active" +
+            (account.HasValue ? " AND account_id = @account" : "") + " ORDER BY issued_at_utc, id;";
+        if (account is { } id) command.AddParameter("@account", id.Value);
         command.AddParameter("@active", false);
         using DbDataReader reader = command.ExecuteReader();
         var refreshed = new Dictionary<AccountId, RoleLeaseSnapshot>();

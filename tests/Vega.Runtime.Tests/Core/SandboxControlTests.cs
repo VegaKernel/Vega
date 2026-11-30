@@ -13,6 +13,48 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class SandboxControlTests
 {
     [Test]
+    public async Task CreationSettingsAndManualStartSurviveControlPlaneRestart()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "vega-build-rules-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string source = Path.Combine(root, "template.wld");
+            await File.WriteAllBytesAsync(source, [1]);
+            var id = new WorldId("arena");
+            var request = new SandboxCreateRequest(id.Value, "Arena", source, SandboxPersistenceMode.Persistent,
+                8, new(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string>())
+                { BuildProtection = new(true, true, 32) };
+            using (var control = new SandboxControlService(root, SandboxOptions.Default, new RecordingLogger(), FindTestBackend()))
+            {
+                Assert.That((await control.CreateAsync(request)).IsSuccess, Is.True);
+                Assert.That(control.Snapshot().Single().ProcessId, Is.Null);
+                var backend = new SandboxSharedDirectory(root);
+                Assert.That(backend.ReadBuildProtection(id), Is.EqualTo(request.BuildProtection));
+                backend.WriteBuildProtection(id, new(false, true, 45));
+                SandboxOperationResult started = await control.StartAsync(id);
+                Assert.That(started.Sandbox?.ProcessId, Is.Not.Null, started.Message);
+                SandboxOperationResult restarted = await control.RestartAsync(id);
+                Assert.That(restarted.Sandbox?.State, Is.EqualTo(SandboxLifecycleState.Ready), restarted.Message);
+                Assert.That(restarted.Sandbox!.RestartCount, Is.EqualTo(1));
+                SandboxOperationResult reset = await control.ResetAsync(id);
+                Assert.That(reset.IsSuccess, Is.True, reset.Message);
+                Assert.That(reset.Sandbox!.ProcessId, Is.Null);
+                Assert.That(reset.Sandbox.DesiredRunning, Is.False);
+                Assert.That(backend.ReadBuildProtection(id).SpawnRadius, Is.EqualTo(45));
+            }
+            using var reopened = new SandboxControlService(root, SandboxOptions.Default, new RecordingLogger(), FindTestBackend());
+            await Task.Delay(TimeSpan.FromSeconds(2.2));
+            var status = reopened.Snapshot().Single();
+            Assert.That(status.State, Is.EqualTo(SandboxLifecycleState.Stopped));
+            Assert.That(status.DesiredRunning, Is.False);
+            Assert.That(status.ProcessId, Is.Null);
+            Assert.That(new SandboxSharedDirectory(root).ReadBuildProtection(id), Is.EqualTo(new BuildProtectionState(false, true, 45)));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Test]
     public void OfflineNativeTemplateRefusesDroppedItemsBeforeCopyingBase()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-schematic-ephemeral", Guid.NewGuid().ToString("N"));
@@ -565,7 +607,6 @@ public sealed class SandboxControlTests
         {
             SandboxOptions options = SandboxOptions.Default with
             {
-                MaximumAutomaticRestarts = 0,
                 StartTimeoutSeconds = 10,
                 GracefulStopTimeoutSeconds = 5
             };
@@ -597,7 +638,7 @@ public sealed class SandboxControlTests
     }
 
     [Test]
-    public async Task CrashLoopStopsAtRestartBudget()
+    public async Task BackendExitRemainsFailedUntilExplicitStart()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-sandbox-crash-loop", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -607,8 +648,6 @@ public sealed class SandboxControlTests
         {
             SandboxOptions options = SandboxOptions.Default with
             {
-                MaximumAutomaticRestarts = 1,
-                RestartBackoffSeconds = 1,
                 StartTimeoutSeconds = 5
             };
             using var control = new SandboxControlService(root, options, new RecordingLogger(), FindTestBackend());
@@ -623,7 +662,7 @@ public sealed class SandboxControlTests
             SandboxStatus status = control.Snapshot().Single();
             Assert.Multiple(() =>
             {
-                Assert.That(status.RestartCount, Is.EqualTo(1));
+                Assert.That(status.RestartCount, Is.Zero);
                 Assert.That(status.State, Is.EqualTo(SandboxLifecycleState.Failed));
             });
         }
@@ -669,7 +708,7 @@ public sealed class SandboxControlTests
         {
             string source = Path.Combine(root, "template.wld");
             await File.WriteAllBytesAsync(source, [1, 2, 3]);
-            var options = SandboxOptions.Default with { RestartBackoffSeconds = 2 };
+            var options = SandboxOptions.Default;
             using var control = new SandboxControlService(root, options, new RecordingLogger(), FindTestBackend());
             var id = new WorldId("manual-stop");
             var created = await control.CreateAsync(new SandboxCreateRequest(
@@ -683,11 +722,11 @@ public sealed class SandboxControlTests
             await child.WaitForExitAsync();
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            while (control.Snapshot().Single().State != SandboxLifecycleState.Degraded)
+            while (control.Snapshot().Single().State != SandboxLifecycleState.Failed)
                 await Task.Delay(50, timeout.Token);
             var stopped = await control.StopAsync(id);
             Assert.That(stopped.IsSuccess, Is.True, stopped.Message);
-            await Task.Delay(TimeSpan.FromSeconds(options.RestartBackoffSeconds + 1));
+            await Task.Delay(TimeSpan.FromSeconds(3));
             var status = control.Snapshot().Single();
             Assert.Multiple(() =>
             {

@@ -74,7 +74,19 @@ internal static partial class RuntimeHost
             logger.Log(OperationsLogLevel.Critical, "character-persistence", ex.Message, ex);
             return null;
         }
-        var sandboxCharacterAdapter = new TerrariaSandboxSscCharacterAdapter(foundation.GameThreadDispatcher, playerBoundary);
+        PrimaryCharacterPersistenceOptions primaryCharacterOptions;
+        TerrariaSandboxSscCharacterAdapter sandboxCharacterAdapter;
+        try
+        {
+            primaryCharacterOptions = PrimaryCharacterPersistenceOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "primary-character-persistence.json"));
+            sandboxCharacterAdapter = new(foundation.GameThreadDispatcher, playerBoundary, primaryCharacterOptions.Starter,
+                primaryCharacterOptions.KeepPlayerAppearance, allowTeams: launch.GameplayRules.PvpMode != WorldPvpMode.PvpWithNoTeam);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            logger.Log(OperationsLogLevel.Critical, "character-persistence", ServerText("Primary character persistence settings are invalid."), ex);
+            return null;
+        }
         int primaryPort = backendLaunch.IsBackend ? backendLaunch.PrimaryPort :
             int.TryParse(launch.ServerConfiguration.Current.Values["port"].DisplayValue, out int port) ? port : 7777;
         var sandboxControl = resources.Own(backendLaunch.IsBackend
@@ -94,7 +106,7 @@ internal static partial class RuntimeHost
             transferTickets,
             () => new SandboxEndpoint("127.0.0.1", SandboxControlService.ReadPrimaryPort(sandboxDataRoot, primaryPort)),
             sandboxSscStore);
-        return new(whitelist, restrictions, restrictionPolicy, sandboxDataRoot, sandboxSscStore, sandboxCharacterAdapter, sandboxControl, sandboxDirectory, sandboxAdmissions, sandboxRouting);
+        return new(whitelist, restrictions, restrictionPolicy, sandboxDataRoot, sandboxSscStore, sandboxCharacterAdapter, primaryCharacterOptions, sandboxControl, sandboxDirectory, sandboxAdmissions, sandboxRouting);
     }
 
     private static World? CreateWorld(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission)
@@ -159,7 +171,26 @@ internal static partial class RuntimeHost
         var worldSchematics = new SchematicSnapshotService(runtimeWorldId, new TerrariaSchematicCapture(gameThreadDispatcher), gameThreadDispatcher,
             new TerrariaSchematicPlacement(gameThreadDispatcher, runtimeWorldId).Place, WorldEditClipboardReader.Read, TerrariaSchematicCapture.CreateSection);
         WorldBuildProtection buildProtection;
-        try { buildProtection = new WorldBuildProtection(Path.Combine(runtimeDataRoot, "build-protection.json"), runtimeWorldId, foundation.PlayerAuthorization, worldEnvironment.GetSpawnPosition); }
+        try
+        {
+            string rulesPath = Path.Combine(AppContext.BaseDirectory, "config", "world-rules.json");
+            buildProtection = admission.SandboxDirectory is SandboxSharedDirectory backend
+                ? new(() => backend.ReadBuildProtection(runtimeWorldId), state => backend.WriteBuildProtection(runtimeWorldId, state),
+                    runtimeWorldId, foundation.PlayerAuthorization, worldEnvironment.GetSpawnPosition)
+                : new(() => File.Exists(rulesPath) ? WorldGameplayRules.Load(rulesPath, runtimeWorldId).BuildProtection ?? new() : null,
+                    state => WorldGameplayRules.SavePrimaryBuildProtection(rulesPath, state),
+                    runtimeWorldId, foundation.PlayerAuthorization, worldEnvironment.GetSpawnPosition);
+            string legacy = Path.Combine(runtimeDataRoot, "build-protection.json");
+            if (File.Exists(legacy))
+            {
+                if (new FileInfo(legacy).Length > 4096) throw new InvalidDataException(GetText("Build protection file is too large."));
+                var previous = System.Text.Json.JsonSerializer.Deserialize<BuildProtectionState>(File.ReadAllText(legacy),
+                    new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+                    ?? throw new InvalidDataException(GetText("Build protection settings are empty."));
+                buildProtection.ChangeAsync(_ => previous.Validate()).AsTask().GetAwaiter().GetResult();
+                File.Move(legacy, legacy + ".imported", overwrite: true);
+            }
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
         {
             logger.Log(OperationsLogLevel.Critical, "build-protection", ServerText("Build protection settings are invalid."), ex);
@@ -279,6 +310,7 @@ internal static partial class RuntimeHost
         string SandboxDataRoot,
         ISandboxSscStore SandboxSscStore,
         TerrariaSandboxSscCharacterAdapter SandboxCharacterAdapter,
+        PrimaryCharacterPersistenceOptions PrimaryCharacterOptions,
         SandboxControlService? SandboxControl,
         ISandboxDirectory SandboxDirectory,
         SandboxTransferAdmissionService SandboxAdmissions,

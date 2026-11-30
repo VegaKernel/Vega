@@ -19,6 +19,12 @@ public sealed class SandboxSharedDirectory : ISandboxDirectory
         authenticationKey = SandboxKeyFile.LoadOrCreate(Path.Combine(dataRoot, "control.key"));
     }
 
+    public BuildProtectionState ReadBuildProtection(WorldId id) =>
+        new SandboxCatalog(Path.Combine(dataRoot, "catalog.json")).ReadProtection(id);
+
+    public void WriteBuildProtection(WorldId id, BuildProtectionState state) =>
+        new SandboxCatalog(Path.Combine(dataRoot, "catalog.json")).WriteProtection(id, state);
+
     public IReadOnlyList<SandboxStatus> Snapshot()
     {
         var catalog = new SandboxCatalog(Path.Combine(dataRoot, "catalog.json"));

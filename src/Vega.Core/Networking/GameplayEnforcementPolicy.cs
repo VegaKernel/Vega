@@ -13,6 +13,7 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
     private readonly IPlayerAuthorizationService authorization;
     private readonly IPlayerDirectory players;
     private readonly IPlayerSessionLifecycle sessions;
+    private readonly Func<PlayerId, bool> isDead;
     private readonly Dictionary<PlayerId, DateTimeOffset> lastDeaths = [];
     private bool disposed;
 
@@ -20,21 +21,26 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
         GameplayEnforcementOptions options,
         IPlayerAuthorizationService authorization,
         IPlayerDirectory players,
-        IPlayerSessionLifecycle sessions)
+        IPlayerSessionLifecycle sessions, Func<PlayerId, bool> isDead)
     {
         this.options = options ?? throw new ArgumentNullException(nameof(options));
         this.authorization = authorization ?? throw new ArgumentNullException(nameof(authorization));
         this.players = players ?? throw new ArgumentNullException(nameof(players));
+        this.isDead = isDead;
         this.sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         sessions.Closed += OnSessionClosed;
     }
 
     public PacketProcessingDecision Process(scoped in PacketProcessingContext<PacketView> context)
     {
-        if (!options.Enabled ||
-            context.Direction != PacketDirection.Inbound ||
-            context.PlayerId is not PlayerId playerId ||
-            authorization.HasPermission(playerId, options.BypassPermission))
+        if (context.Direction != PacketDirection.Inbound || context.PlayerId is not PlayerId playerId)
+            return PacketProcessingDecision.Allow;
+        var type = context.Packet.PacketType;
+        if (options.PreventDeadModification && ChangesWorld(type) && isDead(playerId))
+            return DeadModification;
+        if (ExceedsDamageCap(context.Packet, playerId.Slot) && !authorization.HasPermission(playerId, "tshock.ignore.damage"))
+            return DamageExceeded;
+        if (!options.Enabled || authorization.HasPermission(playerId, options.BypassPermission))
         {
             return PacketProcessingDecision.Allow;
         }
@@ -70,6 +76,31 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
                 ? PacketProcessingDecision.Reject("packet.gameplay.interaction_too_far")
                 : PacketProcessingDecision.Allow;
     }
+
+    private static readonly PacketProcessingDecision DeadModification = PacketProcessingDecision.Reject("packet.gameplay.dead_modification");
+    private static readonly PacketProcessingDecision DamageExceeded = PacketProcessingDecision.Reject("packet.combat.damage_limit");
+
+    private bool ExceedsDamageCap(PacketView packet, int slot)
+    {
+        switch (packet.PacketType)
+        {
+            case PacketTypes.NpcStrike:
+                return packet.AsNpcStrikeView().Damage >= options.MaxDamage;
+            case PacketTypes.ProjectileNew:
+                var projectile = packet.AsProjectileNewView();
+                return projectile.Damage > options.MaxProjDamage || projectile.OriginalDamage > options.MaxProjDamage;
+            case PacketTypes.PlayerHurtV2:
+                var hit = packet.AsPlayerHurtV2View();
+                return hit.PlayerId != slot && hit.Damage > options.MaxDamage;
+            default:
+                return false;
+        }
+    }
+
+    private static bool ChangesWorld(PacketTypes type) => type is PacketTypes.Tile or PacketTypes.TileSendSquare or
+        PacketTypes.PlaceObject or PacketTypes.PaintTile or PacketTypes.PaintWall or PacketTypes.LiquidSet or
+        PacketTypes.MassWireOperation or PacketTypes.PlaceChest or PacketTypes.SignNew or PacketTypes.PlaceTileEntity or
+        PacketTypes.PlaceItemFrame or PacketTypes.TELeashedEntityAnchorPlaceItem or PacketTypes.GemLockToggle or PacketTypes.DoorUse;
 
     public void Dispose()
     {

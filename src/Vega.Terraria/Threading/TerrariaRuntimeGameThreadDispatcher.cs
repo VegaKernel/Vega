@@ -1,6 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.Tracing;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Threading;
@@ -236,14 +237,28 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
         }
 
         long startedAt = Stopwatch.GetTimestamp();
+        int steps = DrainReady(startedAt);
+        if (DrainEvents.Log.IsEnabled())
+            DrainEvents.Log.Drained(steps, Stopwatch.GetTimestamp() - startedAt);
+    }
+
+    [EventSource(Name = "Vega-GameThread")]
+    private sealed class DrainEvents : EventSource
+    {
+        internal static readonly DrainEvents Log = new();
+        [Event(1, Level = EventLevel.Verbose)]
+        public void Drained(int steps, long elapsedTicks) => WriteEvent(1, steps, elapsedTicks);
+    }
+
+    private int DrainReady(long startedAt)
+    {
         // Capture each lane's ready work once. A yielding step or a newly posted callback
         // must wait for another tick, even when the other lane is empty.
         int ordinaryLeft = Math.Min(maxStepsPerTick, pending.Items.Count);
         if (control.Items.IsEmpty)
         {
             ordinaryStepsUntilControl = 0;
-            DrainOrdinary(ordinaryLeft, startedAt);
-            return;
+            return DrainOrdinary(ordinaryLeft, startedAt);
         }
 
         int controlLeft = control.Items.Count;
@@ -252,7 +267,7 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
         {
             if (controlLeft > 0 && (ordinaryLeft == 0 || ordinaryStepsUntilControl == 0))
             {
-                if (Stopwatch.GetTimestamp() - startedAt >= budgetTicks || !control.Items.TryDequeue(out var item)) return;
+                if (Stopwatch.GetTimestamp() - startedAt >= budgetTicks || !control.Items.TryDequeue(out var item)) break;
                 try { item.Step(); }
                 catch (Exception ex) { ReportFailure(item, ex); }
                 control.Complete();
@@ -266,10 +281,11 @@ public sealed class TerrariaRuntimeGameThreadDispatcher : IGameThreadDispatcher,
             if (controlLeft > 0) count = Math.Min(count, ordinaryStepsUntilControl);
             int processed = DrainOrdinary(count, startedAt);
             ordinaryStepsUntilControl = Math.Max(0, ordinaryStepsUntilControl - processed);
-            if (processed < count) return;
             ordinaryLeft -= processed;
             stepsLeft -= processed;
+            if (processed < count) break;
         }
+        return maxStepsPerTick - stepsLeft;
     }
 
     private int DrainOrdinary(int count, long startedAt)

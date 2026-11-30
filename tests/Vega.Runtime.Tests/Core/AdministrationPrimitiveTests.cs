@@ -117,10 +117,10 @@ public sealed class AdministrationPrimitiveTests
         PlayerSnapshot sender = Player(1, "Alice");
         PlayerSnapshot bob = Player(2, "Bob");
         int resolutions = 0;
-        var pipeline = new ChatPipeline(decorateAccepted: Mentions(), presentation: _ =>
+        var pipeline = new ChatPipeline(decorateAccepted: Mentions(), group: _ =>
         {
             resolutions++;
-            return new Vega.Contracts.Authorization.GroupChatPresentation("[B] ", "!", "12AB34");
+            return new GroupSnapshot("builders", null, new HashSet<string>()) { Presentation = new("[B] ", "!", "12AB34") };
         });
         var result = pipeline.Process(new ChatMessageContext(WorldId.Primary, sender, "hello @Bob", [sender, bob]));
         Assert.That(resolutions, Is.EqualTo(1));

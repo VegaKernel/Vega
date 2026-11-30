@@ -23,14 +23,15 @@ public sealed class PlayerSessionAuthorizationServiceTests
             Guid.NewGuid(), accountId, "moderator", "Server", now, now.AddMinutes(10), 1, false);
         using var service = new PlayerSessionAuthorizationService(lifecycle, time);
 
-        service.ReplaceAccountGroup(playerId, "default", authorization, accountId, leases);
+        var sessionId = PlayerSessionId.New();
+        service.ReplaceAccountGroup(playerId, "default", authorization, accountId, leases, sessionId);
 
         Assert.Multiple(() =>
         {
             Assert.That(service.HasPermission(playerId, "vega.moderate"), Is.True);
             Assert.That(service.HasPermission(playerId, "vega.play"), Is.False);
             Assert.That(service.HasPermission(playerId, "vega.group.moderator"), Is.True);
-            Assert.That(service.GetChatPresentation(playerId)?.Prefix, Is.EqualTo("[Mod] "));
+            Assert.That(service.GetChatGroup(playerId, sessionId)?.Presentation.Prefix, Is.EqualTo("[Mod] "));
         });
 
         time.UtcNow = now.AddMinutes(11);
@@ -40,7 +41,7 @@ public sealed class PlayerSessionAuthorizationServiceTests
             Assert.That(service.HasPermission(playerId, "vega.moderate"), Is.False);
             Assert.That(service.HasPermission(playerId, "vega.play"), Is.True);
             Assert.That(service.HasPermission(playerId, "vega.group.default"), Is.True);
-            Assert.That(service.GetChatPresentation(playerId), Is.EqualTo(GroupChatPresentation.Default));
+            Assert.That(service.GetChatGroup(playerId, sessionId)?.Presentation, Is.EqualTo(GroupChatPresentation.Default));
         });
     }
 

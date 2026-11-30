@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Tracing;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Chat;
@@ -50,6 +51,25 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
 
     private static void Write(object result) => BenchmarkReport.Write("fullworld-optimized.json", result);
 
+    private sealed class DrainProbe : EventListener
+    {
+        public int Steps;
+        public long Elapsed;
+        public int ObservedDrains;
+        protected override void OnEventSourceCreated(EventSource source)
+        {
+            if (source.Name != "Vega-GameThread") return;
+            EnableEvents(source, EventLevel.Verbose);
+        }
+        protected override void OnEventWritten(EventWrittenEventArgs e)
+        {
+            if (e.EventId != 1) return;
+            ObservedDrains++;
+            Steps += (int)e.Payload![0]!;
+            Elapsed += (long)e.Payload[1]!;
+        }
+    }
+
     private sealed class Trial(int ticks, string transport, Action finished) : IDisposable
     {
         private const int Players = 255, Warmup = 300;
@@ -63,6 +83,10 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private readonly ChatPipeline chat = new(decorateAccepted: new MentionRenderer((_, _) => true, _ => "default", _ => { }));
         private readonly double[] nativeMs = new double[ticks], injectMs = new double[ticks], busyMs = new double[ticks], wallPeriods = new double[ticks], pumpMs = new double[ticks], flushMs = new double[ticks];
         private readonly double[] movementMs = new double[ticks], combatMs = new double[ticks], chatMs = new double[ticks], syncMs = new double[ticks];
+        private readonly DrainProbe dispatcher = new();
+        private readonly int[] dispatched = new int[ticks];
+        private readonly double[] dispatchMs = new double[ticks];
+        private readonly double[] movementSendMs = new double[ticks], chatSendMs = new double[ticks];
         private readonly Process process = Process.GetCurrentProcess();
         private PacedLoopbackTransport? loopback;
         private int bossSlot = -1, tick = -Warmup, completed;
@@ -114,6 +138,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                         throw new InvalidOperationException($"Dedicated loop did not run exactly one full native world update (observed {updates}).");
                     lastWorldUpdate = current;
                     verifiedWorldUpdates += updates;
+                    dispatched[index] = dispatcher.Steps;
+                    dispatchMs[index] = Stopwatch.GetElapsedTime(0, dispatcher.Elapsed).TotalMilliseconds;
                     nativeMs[index] = nativeDuration.TotalMilliseconds;
                     injectMs[index] = previousInject;
                     pumpMs[index] = previousPump;
@@ -122,6 +148,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                     wallPeriods[index] = Stopwatch.GetElapsedTime(lastInjection, now).TotalMilliseconds;
                     completed++;
                 }
+                dispatcher.Steps = 0; dispatcher.Elapsed = 0;
                 if (tick == ticks) { Finish(now); return; }
                 if (tick == 0)
                 {
@@ -134,7 +161,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 lastInjection = Stopwatch.GetTimestamp();
                 loopback?.Pump();
                 previousPump = Stopwatch.GetElapsedTime(lastInjection).TotalMilliseconds;
-                long movement = 0, combat = 0, chatTime = 0;
+                long movement = 0, movementSend = 0, combat = 0, chatTime = 0, chatSend = 0;
                 NPC boss = Main.npc[bossSlot];
                 if (!boss.active) throw new InvalidOperationException("Boss despawned during full-world trial.");
                 for (int i = 0; i < Players; i++)
@@ -153,8 +180,11 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                         float angle = i * .17f + tick * .025f;
                         player.position = new(x + MathF.Cos(angle) * 180, y + MathF.Sin(angle) * 100);
                         player.velocity = Vector2.Zero;
+                        long sendStart = Stopwatch.GetTimestamp();
                         NetMessage.SendData(MessageID.PlayerControls, -1, i, null, i);
-                        movement += Stopwatch.GetTimestamp() - start;
+                        long end = Stopwatch.GetTimestamp();
+                        movement += end - start;
+                        movementSend += end - sendStart;
                         if (tick >= 0) movements++;
                     }
                     if ((tick + i) % 30 == 0)
@@ -169,13 +199,16 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                         long start = Stopwatch.GetTimestamp();
                         string content = (i + tick / 120) % 5 == 0 ? $"attack now @P{(i + 1) % Players:D3}!" : "keep moving around the boss";
                         var result = chat.Process(new(WorldId.Primary, snapshots[i], content, snapshots));
+                        long sendStart = Stopwatch.GetTimestamp();
                         if (result.RequiresCustomDelivery)
                         {
                             foreach (var item in result.Deliveries)
                                 ChatHelper.SendChatMessageToClient(NetworkText.FromLiteral(item.Content), Color.White, item.RecipientId.Slot);
                         }
                         else ChatHelper.BroadcastChatMessage(NetworkText.FromLiteral(result.Deliveries[0].Content), Color.White);
-                        chatTime += Stopwatch.GetTimestamp() - start;
+                        long end = Stopwatch.GetTimestamp();
+                        chatTime += end - start;
+                        chatSend += end - sendStart;
                         if (tick >= 0) messages++;
                     }
                 }
@@ -190,6 +223,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                     movementMs[tick] = Stopwatch.GetElapsedTime(0, movement).TotalMilliseconds;
                     combatMs[tick] = Stopwatch.GetElapsedTime(0, combat).TotalMilliseconds;
                     chatMs[tick] = Stopwatch.GetElapsedTime(0, chatTime).TotalMilliseconds;
+                    movementSendMs[tick] = Stopwatch.GetElapsedTime(0, movementSend).TotalMilliseconds;
+                    chatSendMs[tick] = Stopwatch.GetElapsedTime(0, chatSend).TotalMilliseconds;
                     syncMs[tick] = Stopwatch.GetElapsedTime(syncStarted, flushStarted).TotalMilliseconds;
                 }
                 tick++;
@@ -199,6 +234,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
 
         private void Finish(long now)
         {
+            var measuredCpu = process.TotalProcessorTime - cpu;
+            if (dispatcher.ObservedDrains == 0) throw new InvalidOperationException("Dispatcher instrumentation is unavailable.");
             var result = loopback?.Finish();
             long sends = sockets.Sum(s => s.Sends), bytes = sockets.Sum(s => s.Bytes);
             if (completed != ticks || verifiedWorldUpdates != ticks || movements != (long)ticks * Players / 6 || attacks != (long)ticks * Players / 30 || damage <= 0 ||
@@ -209,15 +246,17 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             int[] slow = Enumerable.Range(0, completed).Where(i => busyMs[i] > tickBudgetMs).ToArray();
             double? Mean(double[] values) => slow.Length == 0 ? null : slow.Average(i => values[i]);
             var slowTicks = new { Count = slow.Length, BudgetMs = tickBudgetMs, BusyMeanMs = Mean(busyMs), NativeMeanMs = Mean(nativeMs),
+                DispatcherSteps = slow.Sum(i => dispatched[i]), DispatcherMeanMs = Mean(dispatchMs),
                 MovementMeanMs = Mean(movementMs), CombatMeanMs = Mean(combatMs), ChatMeanMs = Mean(chatMs),
+                MovementSendMeanMs = Mean(movementSendMs), ChatSendMeanMs = Mean(chatSendMs),
                 NpcSyncMeanMs = Mean(syncMs), PumpMeanMs = Mean(pumpMs), FlushMeanMs = Mean(flushMs),
                 FixtureOtherMeanMs = Mean(injectMs) - Mean(movementMs) - Mean(combatMs) - Mean(chatMs) - Mean(syncMs) - Mean(pumpMs) - Mean(flushMs) };
             object report = new { FullNativeWorldTicks = true, VerifiedWorldUpdates = verifiedWorldUpdates, Transport = transport, Players, WarmupTicks = Warmup, Ticks = ticks,
-                WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = (process.TotalProcessorTime - cpu).TotalMilliseconds,
+                WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = measuredCpu.TotalMilliseconds,
                 AllocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, GcPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds,
                 PrivateBytes = process.PrivateMemorySize64, MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
                 Sends = sends, OutputBytes = bytes, BorrowedSends = sockets.Sum(s => s.Borrowed), Loopback = result,
-                SlowTicks = slowTicks, BusyOverruns = slow.Length, Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
+                DispatcherSteps = dispatched.Sum(), DispatcherTotalMs = dispatchMs.Sum(), SlowTicks = slowTicks, BusyOverruns = slow.Length, CadenceOverruns = wallPeriods.Count(ms => ms > tickBudgetMs), Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
             Dispose(); Write(report);
         }
 
@@ -237,7 +276,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                     for (int i = 0; i < Players; i++) NetMessage.buffer[i].broadcast = originalBroadcast[i];
                     Main.dayTime = day; Main.time = time;
                 }
-                process.Dispose(); finished();
+                dispatcher.Dispose(); process.Dispose(); finished();
             }
         }
     }

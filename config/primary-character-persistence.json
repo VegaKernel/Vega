@@ -2,5 +2,15 @@
   "enabled": false,
   "requireLogin": false,
   "requireCharacterReady": false,
-  "authoritative": false
+  "authoritative": false,
+  "keepPlayerAppearance": false,
+  "starter": {
+    "health": 100,
+    "mana": 20,
+    "inventory": [
+      { "slot": 0, "itemId": 3507, "stack": 1, "prefix": 0 },
+      { "slot": 1, "itemId": 3509, "stack": 1, "prefix": 0 },
+      { "slot": 2, "itemId": 3506, "stack": 1, "prefix": 0 }
+    ]
+  }
 }

@@ -1,9 +1,18 @@
 {
   "enabled": false,
+  "maxDamage": 20000,
+  "maxProjDamage": 20000,
+  "preventDeadModification": true,
   "rejectLivingGhost": true,
   "restrictSpectateToDeadPlayers": true,
   "minimumDeathIntervalMilliseconds": 500,
   "maximumInteractionDistanceTiles": 20,
   "bypassPermission": "vega.security.gameplay.bypass",
-  "dimensionsTrustedProxies": []
+  "dimensionsTrustedProxies": [],
+  "actionLimits": {
+    "chestGetContents": 2, "placeChest": 3, "spectatePlayer": 2, "playerDeathV2": 2,
+    "liquidSet": 60, "massWireOperation": 60,
+    "tileBreak": 0, "tilePlace": 0, "tilePaint": 0, "tileSquareCells": 0,
+    "projectileUpdates": 0, "healOther": 0, "disconnectOnLimit": false
+  }
 }

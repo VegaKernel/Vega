@@ -89,6 +89,7 @@ internal sealed partial class OperationsDashboardView
     }
 
     internal event Action? SandboxCreateRequested;
+    internal event Action<WorldId, bool>? SandboxStartRequested;
     internal event Action<OperationsLogLevel?>? ConsoleLogLevelChanged;
     internal event Action<string>? CommandRequested;
     internal event Action<PlayerSnapshot, bool>? ModerationRequested;
@@ -151,8 +152,13 @@ internal sealed partial class OperationsDashboardView
         if (e.Button != TerminalMouseButton.Right) return;
         MenuItem[] items;
         if (row.Context?.Sandbox is { } sandbox)
-            items = new[] { "Status", "Start", "Stop", "Restart" }.Select(verb =>
-                new MenuItem(GetText(verb), () => CommandRequested?.Invoke($"sandbox {verb.ToLowerInvariant()} {sandbox.Descriptor.WorldId.Value}"))).ToArray();
+        {
+            WorldId id = sandbox.Descriptor.WorldId;
+            items = [new MenuItem(GetText("Status"), () => CommandRequested?.Invoke($"sandbox status {id}")),
+                new MenuItem(GetText("Start"), () => SandboxStartRequested?.Invoke(id, false)),
+                new MenuItem(GetText("Stop"), () => CommandRequested?.Invoke($"sandbox stop {id}")),
+                new MenuItem(GetText("Restart"), () => SandboxStartRequested?.Invoke(id, true))];
+        }
         else if (row.Player is { } player)
             items = [new MenuItem(GetText("Kick"), () => ModerationRequested?.Invoke(player, false)),
                 new MenuItem(GetText("Ban"), () => ModerationRequested?.Invoke(player, true)),

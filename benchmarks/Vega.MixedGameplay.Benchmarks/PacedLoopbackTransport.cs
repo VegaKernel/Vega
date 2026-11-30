@@ -29,6 +29,31 @@ internal sealed class PacedLoopbackTransport : IDisposable
     private long peakBytes;
     private double peakSendAgeMs, peakCompletionAgeMs;
     private long initialSocketWrites;
+    private readonly long[]? writeAgeBuckets = null;
+    private long longestWriteTicks;
+
+    private void RecordWriteAge(long ticks)
+    {
+        // World-thread completion pump; buckets are upper bounds in tenths of a millisecond.
+        int bucket = (int)Math.Min(writeAgeBuckets!.Length - 1, Math.Ceiling(ticks * 10000d / Stopwatch.Frequency));
+        writeAgeBuckets[bucket]++;
+        longestWriteTicks = Math.Max(longestWriteTicks, ticks);
+    }
+
+    private object? WriteAgeDistribution(long sends)
+    {
+        if (writeAgeBuckets is not { } buckets) return null;
+        if (buckets.Sum() != sends) throw new InvalidOperationException("Missing completed send timestamps.");
+        double Percentile(double fraction)
+        {
+            long goal = (long)Math.Ceiling(sends * fraction), count = 0;
+            for (int i = 0; i < buckets.Length - 1; i++)
+                if ((count += buckets[i]) >= goal) return i / 10d;
+            return Stopwatch.GetElapsedTime(0, longestWriteTicks).TotalMilliseconds;
+        }
+        return new { Samples = sends, P50Ms = Percentile(.5), P95Ms = Percentile(.95), P99Ms = Percentile(.99),
+            MaxMs = Stopwatch.GetElapsedTime(0, longestWriteTicks).TotalMilliseconds };
+    }
 
     public PacedLoopbackTransport(string mode, int count)
     {
@@ -45,6 +70,13 @@ internal sealed class PacedLoopbackTransport : IDisposable
                     Environment.GetEnvironmentVariable("VEGA_BENCH_PRODUCER_BATCHING") == "1",
                 DeferredWakeFlushInterval = TimeSpan.FromMilliseconds(double.TryParse(Environment.GetEnvironmentVariable("VEGA_BENCH_DEFER_MS"),
                     System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double interval) ? interval : 1) };
+            if (Environment.GetEnvironmentVariable("VEGA_BENCH_WRITE_AGE") == "1")
+            {
+                writeAgeBuckets = new long[10001];
+                options = options with { MeasureQueueAge = true, ObserveCompletedWriteTicks = RecordWriteAge };
+            }
+            if (int.TryParse(Environment.GetEnvironmentVariable("VEGA_BENCH_BATCH_REQUESTS"), out int requests))
+                options = options with { MaxBatchRequests = requests };
             measuresQueueAge = options.MeasureQueueAge;
             ordered = new NativeTcpTransportHost(options,
                 currentSocket: slot => (uint)slot < peers.Length ? peers[slot]?.Socket : null);
@@ -101,6 +133,8 @@ internal sealed class PacedLoopbackTransport : IDisposable
     {
         Drain();
         foreach (Peer? peer in peers) peer!.ResetMeasurement();
+        if (writeAgeBuckets is not null) Array.Clear(writeAgeBuckets);
+        longestWriteTicks = 0;
         paced = false;
         overruns = peakEntries = 0;
         peakBytes = 0;
@@ -158,7 +192,8 @@ internal sealed class PacedLoopbackTransport : IDisposable
             peers.Sum(p => p!.MeasuredCallbacks), peers.Sum(p => p!.MeasuredReceivedBytes), peers.Length,
             true, paced ? overruns : null, peakEntries, peakBytes,
             measuresQueueAge ? peakSendAgeMs : null, measuresQueueAge ? peakCompletionAgeMs : null,
-            Stopwatch.GetElapsedTime(started).TotalMilliseconds, measuresQueueAge ? ReadSocketWrites() - initialSocketWrites : null);
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds, measuresQueueAge ? ReadSocketWrites() - initialSocketWrites : null,
+            WriteAgeDistribution(peers.Sum(p => p!.MeasuredSends)));
     }
 
     private long ReadSocketWrites()
@@ -221,7 +256,7 @@ internal sealed class PacedLoopbackTransport : IDisposable
 
     public sealed record Result(long ScheduledCallbacks, long SentBytes, long CompletedCallbacks, long ReceivedBytes,
         int ValidatedPeers, bool PayloadHashVerified, int? TickOverruns, int PeakRetainedEntries, long PeakRetainedBytes,
-        double? PeakSendQueueAgeMs, double? PeakCompletionQueueAgeMs, double FinalDrainMs, long? SocketWriteCalls);
+        double? PeakSendQueueAgeMs, double? PeakCompletionQueueAgeMs, double FinalDrainMs, long? SocketWriteCalls, object? EnqueueToWrite);
 
     internal sealed class Peer
     {

@@ -47,13 +47,20 @@ internal static partial class RuntimeHost
         }
     }
 
-    private static Identity? CreateIdentity(RuntimeResourceScope resources, Foundation foundation, World world, IVegaDatabase database, bool uuidLoginEnabled)
+    private static Identity? CreateIdentity(RuntimeResourceScope resources, Launch launch, Foundation foundation, World world, IVegaDatabase database)
     {
         var playerBoundary = foundation.PlayerBoundary;
         var commandDispatcher = foundation.CommandDispatcher;
         var worldEnvironment = world.WorldEnvironment;
         world.RegionReset.Bind(new RegionWorldResetParticipant(database.Regions));
         resources.Own(database.StartAuthorizationRefresh());
+        AuthenticationOptions authentication;
+        try { authentication = AuthenticationOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "authentication.json")); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            foundation.Logger.Log(OperationsLogLevel.Critical, "authentication", ex.Message, ex);
+            return null;
+        }
         var banService = new GlobalBanService(database.GlobalBans);
         var accountSessions = resources.Own(new PlayerAccountSessionService(
             database.Accounts,
@@ -62,7 +69,7 @@ internal static partial class RuntimeHost
             foundation.Localization,
             playerBoundary,
             banService,
-            database.RoleLeases, uuidLoginEnabled));
+            database.RoleLeases, launch.ServerConfiguration.Current.UuidLoginEnabled && !launch.BackendLaunch.IsBackend, authentication));
         var playtime = resources.Own(new PlayerPlaytimeService(playerBoundary, playerBoundary, playerBoundary,
             accountSessions, database.Playtime, foundation.RuntimeWorldId, foundation.Logger));
         resources.Own(commandDispatcher.Register(new HomeCommand(HomeCommandAction.Set,
@@ -75,9 +82,9 @@ internal static partial class RuntimeHost
         resources.Own(commandDispatcher.Register(new RocketCommand(playerBoundary,
             (player, token) => playerBoundary.RocketAsync(player, accountSessions, token))));
         resources.Own(commandDispatcher.Register(
-            new RegisterAccountCommand(accountSessions)));
+            new RegisterAccountCommand(accountSessions, authentication.AllowRegisterAnyUsername)));
         resources.Own(commandDispatcher.Register(
-            new LoginAccountCommand(accountSessions)));
+            new LoginAccountCommand(accountSessions, authentication.AllowLoginAnyUsername)));
         resources.Own(commandDispatcher.Register(
             new LogoutAccountCommand(accountSessions)));
         resources.Own(commandDispatcher.Register(
@@ -104,8 +111,8 @@ internal static partial class RuntimeHost
             logger: foundation.Logger,
             moderation: [new MuteChatModerationRule(accountSessions, database.Mutes)],
             decorateAccepted: foundation.ModuleRouter,
-            presentation: player => accountSessions.TryGetBinding(player, out var binding) &&
-                accountSessions.TryRunWithBinding(binding, () => foundation.PlayerAuthorization.GetChatPresentation(player.Id), out var style) ? style : null);
+            chatFormat: launch.ServerConfiguration.Current.ChatFormat,
+            group: player => player.SessionId is { } session ? foundation.PlayerAuthorization.GetChatGroup(player.Id, session) : null);
         resources.Own(new PlayerChatCommands(commandDispatcher, playerBoundary, playerBoundary, playerBoundary, chat, static team =>
         {
             var colors = global::Terraria.Main.teamColor;
@@ -124,9 +131,13 @@ internal static partial class RuntimeHost
         var playerBoundary = foundation.PlayerBoundary;
         var commandDispatcher = foundation.CommandDispatcher;
         var logger = foundation.Logger;
-        GameplayEnforcementOptions gameplayOptions = GameplayEnforcementOptionsStore.Load(
-            Path.Combine(AppContext.BaseDirectory, "config", "security.json"),
-            logger);
+        GameplayEnforcementOptions gameplayOptions;
+        try { gameplayOptions = GameplayEnforcementOptionsStore.Load(Path.Combine(AppContext.BaseDirectory, "config", "security.json"), logger); }
+        catch (InvalidDataException ex)
+        {
+            logger.Log(OperationsLogLevel.Critical, "gameplay-enforcement", ex.Message, ex);
+            return null;
+        }
         try
         {
             foundation.ConnectionMetadata.ConfigureDimensions(gameplayOptions.DimensionsTrustedProxies);
@@ -140,13 +151,7 @@ internal static partial class RuntimeHost
             logger.Log(OperationsLogLevel.Critical, "connection-metadata", ServerText("Dimensions trust configuration is invalid."), ex);
             return null;
         }
-        PrimaryCharacterPersistenceOptions primaryCharacterOptions;
-        try { primaryCharacterOptions = PrimaryCharacterPersistenceOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "primary-character-persistence.json")); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
-        {
-            logger.Log(OperationsLogLevel.Critical, "character-persistence", ServerText("Primary character persistence settings are invalid."), ex);
-            return null;
-        }
+        var primaryCharacterOptions = admission.PrimaryCharacterOptions;
         bool authoritativeCharacters = backendLaunch.IsBackend
             ? backendLaunch.SscMode != SandboxSscMode.Disabled : primaryCharacterOptions.Authoritative;
         if (!backendLaunch.IsBackend && primaryCharacterOptions.Enabled && File.Exists(Path.Combine(foundation.RuntimeDataRoot, "primary-characters.json")))
@@ -186,8 +191,8 @@ internal static partial class RuntimeHost
             characters.GameplayOptions,
             foundation.PlayerAuthorization,
             playerBoundary,
-            playerBoundary));
-        var packetRateLimits = resources.Own(new PacketRateLimitPolicy(playerBoundary));
+            playerBoundary, TerrariaPacketSecurityLimits.IsDead));
+        var packetRateLimits = resources.Own(new PacketRateLimitPolicy(playerBoundary, characters.GameplayOptions.ActionLimits));
         var inventoryPolicy = new PlayerInventorySanityPolicy(
             static () => TerrariaPacketSecurityLimits.CharacterSlotCount,
             static () => TerrariaPacketSecurityLimits.LoadoutCount,

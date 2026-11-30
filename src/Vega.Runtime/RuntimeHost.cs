@@ -63,7 +63,7 @@ internal static partial class RuntimeHost
         if (CreateAdmission(resources, launch, foundation, database) is not { } admission) return 2;
         if (CreateWorld(resources, launch, foundation, admission) is not { } world) return 2;
         if (StartModules(resources, launch, foundation, world, configuredWorldPath) is not { } softRestart) return 1;
-        if (CreateIdentity(resources, foundation, world, database, launch.ServerConfiguration.Current.UuidLoginEnabled && !launch.BackendLaunch.IsBackend) is not { } identity) return 1;
+        if (CreateIdentity(resources, launch, foundation, world, database) is not { } identity) return 1;
         if (CreateCharacters(resources, launch, foundation, admission, world, identity) is not { } characters) return 2;
         var packetPolicies = CreatePacketPolicies(resources, foundation, admission, world, identity, characters);
         var playerTransfer = RegisterSandboxCommands(resources, foundation, admission, identity);
@@ -88,14 +88,17 @@ internal static partial class RuntimeHost
         }
 
         VegaServerConfigurationState serverConfiguration;
+        WorldGameplayRules rules;
         try
         {
             serverConfiguration = new VegaServerConfigurationState(
                 Path.Combine(AppContext.BaseDirectory, "config", "server.json"),
                 backendLaunch.ServerArguments);
+            rules = WorldGameplayRules.Load(Path.Combine(AppContext.BaseDirectory, "config", "world-rules.json"),
+                backendLaunch.IsBackend ? backendLaunch.WorldId : WorldId.Primary);
         }
         catch (Exception ex) when (
-            ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            ex is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             Console.Error.WriteLine(ex.Message);
             return null;
@@ -124,7 +127,7 @@ internal static partial class RuntimeHost
             Console.Error.WriteLine(ex.Message);
             return null;
         }
-        return new(backendLaunch, serverConfiguration, uiOptions, worldImageOptions, tileStorageOptions);
+        return new(backendLaunch, serverConfiguration, uiOptions, worldImageOptions, tileStorageOptions, rules);
     }
 
     private static bool PrepareWorld(Launch launch, NativeTileStorageScope? tileStorage, out string configuredWorldPath)
@@ -235,14 +238,15 @@ internal static partial class RuntimeHost
         var authoritativeCharacters = characters.AuthoritativeCharacters;
         var services = new TerrariaServerHostServices(
             Runtime: new(foundation.Lifecycle, foundation.GameThreadDispatcher, foundation.OperationsState,
-                [identity.Database], foundation.Logger),
+                [identity.Database, identity.AccountSessions], foundation.Logger),
             World: new(foundation.RuntimeWorldId, foundation.HardmodeStarting, operations.WorldImages,
                 world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults,
-                launch.ServerConfiguration.Current.DisableHardmode),
+                launch.ServerConfiguration.Current.DisableHardmode, launch.GameplayRules),
             Network: new(foundation.ConnectionMetadata, packetPolicies.PlayerPacketPolicies,
                 foundation.NetworkMetrics, foundation.SecuritySignals, world.PacketRates,
                 ServerNetworkOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "network.json"), foundation.Logger),
-                admission.Whitelist, admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null),
+                admission.Whitelist, admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null,
+                identity.AccountSessions.CanUseReservedSlotAsync),
             Players: new(foundation.PlayerBoundary, foundation.PlayerAuthorization, identity.AccountSessions),
             Commands: new(foundation.CommandDispatcher, identity.Chat, foundation.Localization, foundation.Localization),
             Scenes: new(world.Scenes, world.Visibility, world.SceneRenderer),
@@ -263,7 +267,8 @@ internal static partial class RuntimeHost
         VegaServerConfigurationState ServerConfiguration,
         OperationsUiOptions UiOptions,
         WorldImageOptions WorldImageOptions,
-        NativeTileStorageOptions TileStorageOptions);
+        NativeTileStorageOptions TileStorageOptions,
+        WorldGameplayRules GameplayRules);
     private sealed record Foundation(
         LocalizationService Localization,
         IEventPipeline<WorldHardmodeStarting> HardmodeStarting,

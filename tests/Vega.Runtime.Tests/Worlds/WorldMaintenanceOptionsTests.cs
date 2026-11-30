@@ -20,6 +20,23 @@ public sealed class WorldMaintenanceOptionsTests
     }
 
     [Test]
+    public void GameplayRulesSelectOneWorldAndValidateTheWholeFile()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """{"primary":{"pvpMode":"always","respawnSeconds":4},"*":{"reservedSlots":2}}""");
+            Assert.That(WorldGameplayRules.Load(path, Vega.Contracts.Worlds.WorldId.Primary), Is.EqualTo(new WorldGameplayRules(WorldPvpMode.Always, 4)));
+            Assert.That(WorldGameplayRules.Load(path, new("arena")).ReservedSlots, Is.EqualTo(2));
+            File.WriteAllText(path, """{"arena":{"respawnBossSeconds":-1}}""");
+            Assert.Throws<InvalidDataException>(() => WorldGameplayRules.Load(path, Vega.Contracts.Worlds.WorldId.Primary));
+            File.WriteAllText(path, """{"arena":{"pvpMode":"unknown"}}""");
+            Assert.Throws<System.Text.Json.JsonException>(() => WorldGameplayRules.Load(path, new("arena")));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
     public void ConfigurationLoadsAutosaveParameters()
     {
         string path = Path.Combine(

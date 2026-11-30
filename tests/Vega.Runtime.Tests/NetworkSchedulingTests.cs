@@ -24,8 +24,8 @@ public sealed class NetworkSchedulingTests
         Assert.That(ServerNetworkOptions.Normalize(new() { OrderedCompletionDrainBatch = 0 }).OrderedCompletionDrainBatch, Is.EqualTo(1));
         Assert.That(ServerNetworkOptions.Normalize(new() { OrderedCompletionDrainBatch = int.MaxValue }).OrderedCompletionDrainBatch, Is.EqualTo(8));
         Assert.That(new NativeTcpTransportOptions().SingleCancellationWake, Is.True);
-        Assert.That(new ServerNetworkOptions().OrderedBatchRequests, Is.EqualTo(16));
-        Assert.That(ServerNetworkOptions.Normalize(new() { OrderedBatchRequests = int.MaxValue }).OrderedBatchRequests, Is.EqualTo(16));
+        Assert.That(new ServerNetworkOptions().OrderedBatchRequests, Is.EqualTo(32));
+        Assert.That(ServerNetworkOptions.Normalize(new() { OrderedBatchRequests = int.MaxValue }).OrderedBatchRequests, Is.EqualTo(32));
         Assert.That(ServerNetworkOptions.Normalize(new() { OrderedBatchRequests = 0 }).OrderedBatchRequests, Is.EqualTo(1));
         Assert.That(ServerNetworkOptions.Normalize(new() { OrderedBatchRequests = 4 }).OrderedBatchRequests, Is.EqualTo(4));
     }

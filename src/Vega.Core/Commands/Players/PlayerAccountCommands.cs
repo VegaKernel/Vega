@@ -5,20 +5,20 @@ using Vega.Core.Authorization;
 
 namespace Vega.Core.Commands.Players;
 
-public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
+public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions, bool allowAnyUsername) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
         "register", [], ["tshock.account.register"], AllowServer: false,
-        Syntax: "register <password> | register <account> <password>");
+        Syntax: allowAnyUsername ? "register <password> | register <account> <password>" : "register <password>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
         CancellationToken cancellationToken)
     {
         if (invocation.Principal is not IPlayerCommandPrincipal player ||
-            invocation.Arguments.Count is < 1 or > 2)
+            invocation.Arguments.Count is < 1 or > 2 || (invocation.Arguments.Count == 2 && !allowAnyUsername))
         {
-            return PlayerAccountCommandResult.Usage("register <password> | register <account> <password>");
+            return PlayerAccountCommandResult.Usage(Descriptor.Syntax!);
         }
 
         string accountName = invocation.Arguments.Count == 2 ? invocation.Arguments[0] : player.PlayerName;
@@ -29,20 +29,20 @@ public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions)
     }
 }
 
-public sealed class LoginAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
+public sealed class LoginAccountCommand(PlayerAccountSessionService sessions, bool allowAnyUsername) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
         "login", [], ["tshock.account.login"], AllowServer: false,
-        Syntax: "login <password> | login <account> <password>");
+        Syntax: allowAnyUsername ? "login <password> | login <account> <password>" : "login <password>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
         CancellationToken cancellationToken)
     {
         if (invocation.Principal is not IPlayerCommandPrincipal player ||
-            invocation.Arguments.Count is < 1 or > 2)
+            invocation.Arguments.Count is < 1 or > 2 || (invocation.Arguments.Count == 2 && !allowAnyUsername))
         {
-            return PlayerAccountCommandResult.Usage("login <password> | login <account> <password>");
+            return PlayerAccountCommandResult.Usage(Descriptor.Syntax!);
         }
 
         string accountName = invocation.Arguments.Count == 2 ? invocation.Arguments[0] : player.PlayerName;
@@ -122,6 +122,7 @@ internal static class PlayerAccountCommandResult
             {
                 "account.already-authenticated" => "You are already authenticated. Use /logout first.",
                 "account.not-authenticated" => "You are not authenticated.",
+                "account.login-throttled" => "Login attempts are temporarily limited. Try again later.",
                 "account.invalid-credentials" => "Invalid account name or password.",
                 "account.exists" => "That account already exists.",
                 "account.banned" => "This account is banned.",

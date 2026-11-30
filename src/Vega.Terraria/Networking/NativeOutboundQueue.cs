@@ -29,7 +29,7 @@ internal readonly record struct NativeOutboundQueueAge(TimeSpan Send, TimeSpan C
 /// </summary>
 internal sealed class NativeOutboundQueue
 {
-    internal const int BatchRequestLimit = 16;
+    internal const int BatchRequestLimit = 32;
     internal const int BatchByteLimit = 32 * 1024;
     private const int ProducerPacketLimit = 256;
     private const int ProducerBlockLimit = 2048;

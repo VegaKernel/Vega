@@ -74,11 +74,10 @@ internal sealed class SandboxProcessSupervisor(
 
     public async ValueTask<SandboxOperationResult> StopAsync(
         SandboxRuntimeState state,
-        bool preserveDesiredRunning,
         CancellationToken cancellationToken)
     {
         WorldId worldId = state.Descriptor.WorldId;
-        if (!preserveDesiredRunning) state.DesiredRunning = false;
+        state.DesiredRunning = false;
         Process? process = state.Process;
         if (process is null || process.HasExited)
         {
@@ -190,13 +189,10 @@ internal sealed class SandboxProcessSupervisor(
         if (process.HasExited)
         {
             state.ReleaseProcess();
-            bool restart = state.DesiredRunning && state.RestartCount < options.MaximumAutomaticRestarts;
-            state.State = restart ? SandboxLifecycleState.Degraded : SandboxLifecycleState.Failed;
-            state.Failure = restart ? GetText("Backend exited; restart scheduled.") : GetText("Backend exited; restart budget exhausted.");
-            if (!restart) return SandboxProcessAction.None;
+            state.State = SandboxLifecycleState.Failed;
+            state.Failure = GetText("Sandbox process exited.");
             state.DesiredRunning = false;
-            state.RestartCount++;
-            return SandboxProcessAction.Restart;
+            return SandboxProcessAction.None;
         }
 
         TryRefreshHeartbeat(state);
@@ -335,4 +331,4 @@ internal sealed class SandboxProcessSupervisor(
     }
 }
 
-internal enum SandboxProcessAction { None, Restart, Stop }
+internal enum SandboxProcessAction { None, Stop }

@@ -5447,3 +5447,82 @@ msgstr "Класс плагина '{0}' должен объявлять [ApiVers
 
 msgid "Plugin '{0}' {1} was stopped. Restore the working DLL and configuration, then reload '{2}'."
 msgstr "Плагин '{0}' {1} остановлен. Восстановите рабочие DLL и конфигурацию, затем перезагрузите '{2}'."
+
+msgid "Empty authentication configuration."
+msgstr "Пустая конфигурация аутентификации."
+
+msgid "Invalid login attempt limit or cooldown in authentication.json."
+msgstr "Недопустимый лимит попыток входа или период ожидания в authentication.json."
+
+msgid "Unknown authentication group '{0}'."
+msgstr "Неизвестная группа аутентификации «{0}»."
+
+msgid "SSC starter health must be 1–500 and mana 0–200."
+msgstr "Начальное здоровье SSC должно быть от 1 до 500, мана — от 0 до 200."
+
+msgid "Invalid or duplicate SSC starter inventory slot, item, stack or prefix."
+msgstr "Недопустимый слот, предмет, количество или префикс в стартовом инвентаре SSC, либо слот указан дважды."
+
+msgid "Login attempts are temporarily limited. Try again later."
+msgstr "Вход временно ограничен. Попробуйте позже."
+
+msgid "Gameplay action rate limit exceeded."
+msgstr "Превышена допустимая частота игровых действий."
+
+msgid "Only reserved slots are available."
+msgstr "Доступны только резервные слоты."
+
+msgid "Reserved slot lookup failed."
+msgstr "Ошибка проверки резервного слота."
+
+
+msgid "Empty world-rules.json."
+msgstr "Файл world-rules.json пуст."
+
+msgid "Invalid gameplay settings for world '{0}' in world-rules.json."
+msgstr "Некорректные настройки мира '{0}' в world-rules.json."
+
+msgid "Action budgets must be zero or greater."
+msgstr "Лимиты игровых действий должны быть неотрицательными."
+
+msgid "Connection rejected"
+msgstr "Соединение отклонено"
+
+msgid "Could not send the disconnect packet to slot {0}. Closing the connection."
+msgstr "Не удалось отправить пакет отключения в слот {0}. Соединение закрывается."
+
+msgid "Server is full."
+msgstr "Сервер заполнен."
+
+msgid "Damage limits must be zero or greater."
+msgstr "Пределы урона должны быть неотрицательными."
+
+msgid "Sandbox descriptor is missing."
+msgstr "Описание песочницы отсутствует."
+
+msgid "Sandbox catalog is empty."
+msgstr "Каталог песочниц пуст."
+
+msgid "Sandbox process exited."
+msgstr "Процесс песочницы завершился."
+
+msgid "Allow building"
+msgstr "Разрешить строительство"
+
+msgid "Spawn protection radius (0 = off)"
+msgstr "Радиус защиты спавна (0 = выкл.)"
+
+msgid "Enter a spawn radius from 0 to 500 tiles."
+msgstr "Введите радиус защиты спавна от 0 до 500 тайлов."
+
+msgid "On"
+msgstr "Вкл."
+
+msgid "Off"
+msgstr "Выкл."
+
+msgid "Usage: sandbox list | status/create/stop/reset/destroy/transfer ..."
+msgstr "Использование: sandbox list | status/create/stop/reset/destroy/transfer ..."
+
+msgid "chatFormat must be a single line of up to 256 characters using placeholders numbered 0 to 4 or doubled braces."
+msgstr "chatFormat должен быть одной строкой длиной до 256 символов. Используйте подстановки с номерами от 0 до 4 или удвоенные фигурные скобки."

@@ -108,7 +108,8 @@ public sealed partial class TerminalUiHost : IDisposable
     {
         try
         {
-            while (!shutdown.IsCancellationRequested && RunScreen()) { }
+            var windowIsVisible = ConsoleWindowVisibility.CreateProbe();
+            while (!shutdown.IsCancellationRequested && RunScreen(windowIsVisible, shutdown.Token)) { }
         }
         finally
         {
@@ -118,10 +119,10 @@ public sealed partial class TerminalUiHost : IDisposable
         }
     }
 
-    private bool RunScreen()
+    internal bool RunScreen(Func<bool> windowIsVisible, CancellationToken stopping)
     {
         using var language = UseDisplayLanguage(layout.Language);
-        using var screenLifetime = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
+        using var screenLifetime = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         DashboardScreen? screen = null;
         Task? refreshLoop = null;
         try
@@ -130,7 +131,7 @@ public sealed partial class TerminalUiHost : IDisposable
             screen.BindControls();
             screen.App.Post(NotifyStarted);
             var token = screenLifetime.Token;
-            refreshLoop = Task.Run(() => RefreshDashboardAsync(screen, token), token);
+            refreshLoop = Task.Run(() => RefreshDashboardAsync(screen, windowIsVisible, token), token);
             screen.App.Run(token);
         }
         catch (OperationCanceledException) when (screenLifetime.IsCancellationRequested) { }
@@ -155,10 +156,11 @@ public sealed partial class TerminalUiHost : IDisposable
         initialized.Set();
     }
 
-    private async Task RefreshDashboardAsync(DashboardScreen screen, CancellationToken token)
+    private async Task RefreshDashboardAsync(DashboardScreen screen, Func<bool> windowIsVisible, CancellationToken token)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(layout.RefreshIntervalMilliseconds));
         int refreshPending = 0;
+        bool wasHidden = false;
         long nextWarning = 0;
         void LogRefreshFailure(Exception ex)
         {
@@ -169,7 +171,13 @@ public sealed partial class TerminalUiHost : IDisposable
         }
         do
         {
-            if (!screen.IsCaptureDue || Interlocked.Exchange(ref refreshPending, 1) != 0) continue;
+            if (!windowIsVisible())
+            {
+                wasHidden = true;
+                continue;
+            }
+            if ((!wasHidden && !screen.IsCaptureDue) || Interlocked.Exchange(ref refreshPending, 1) != 0) continue;
+            wasHidden = false;
             try
             {
                 var snapshot = viewModel.Capture();

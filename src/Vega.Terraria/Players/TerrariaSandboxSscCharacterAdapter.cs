@@ -16,8 +16,10 @@ namespace Vega.Terraria.Players;
 /// The serialized payload is intentionally Vega-owned so the shared sandbox store remains independent
 /// from legacy database schemas and from any one Terraria process.
 /// </summary>
-public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dispatcher, TerrariaPlayerBoundary? players = null) : ISandboxSscCharacterAdapter
+public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dispatcher, TerrariaPlayerBoundary? players = null,
+    SscStarterProfile? starter = null, bool keepPlayerAppearance = false, bool allowTeams = true) : ISandboxSscCharacterAdapter
 {
+    private readonly ItemState[] starterInventory = BuildStarterInventory(starter ?? new());
     private const int SchemaVersion = 1;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly object earlyJoinSync = new();
@@ -101,8 +103,39 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
     public ValueTask<SandboxSscCharacterCaptureResult> CreateInitialAsync(PlayerSnapshot player, IPlayerAccountSessionService accounts,
         PlayerAccountBinding binding, CancellationToken cancellationToken = default) =>
         CaptureDetachedAsync("ssc.primary.initial", () => WithBinding(player, accounts, binding,
-            () => new CaptureSnapshotResult(CreateStarterState(global::Terraria.Main.GameMode == 3, includeItems: true)),
+            CreateInitialSnapshot,
             new CaptureSnapshotResult(null, "ssc.binding_changed")), cancellationToken);
+
+    private CaptureSnapshotResult CreateInitialSnapshot()
+    {
+        foreach (ItemState item in starterInventory)
+        {
+            if (item.Type == 0) continue;
+            var native = new global::Terraria.Item();
+            native.SetDefaults(item.Type);
+            if (item.Stack > native.maxStack)
+                return new(null, "ssc.starter_stack_exceeds_item_limit");
+            if (item.Prefix != 0 && !native.Prefix(item.Prefix))
+                return new(null, "ssc.starter_prefix_incompatible");
+        }
+        return new(CreateStarterState(global::Terraria.Main.GameMode == 3, true, starter, starterInventory));
+    }
+
+    private static ItemState[] BuildStarterInventory(SscStarterProfile profile)
+    {
+        if (profile.Health is < 1 or > 500 || profile.Mana is < 0 or > 200)
+            throw new InvalidDataException(GetText("SSC starter health must be 1–500 and mana 0–200."));
+        if (profile.Inventory is null) return DefaultStarterInventory();
+        var inventory = new ItemState[58];
+        foreach (var item in profile.Inventory)
+        {
+            if (item is null || (uint)item.Slot >= inventory.Length || inventory[item.Slot].Type != 0 ||
+                item.ItemId <= 0 || item.ItemId >= ItemID.Count || item.Stack is < 1 or > 9999 || item.Prefix >= PrefixID.Count)
+                throw new InvalidDataException(GetText("Invalid or duplicate SSC starter inventory slot, item, stack or prefix."));
+            inventory[item.Slot] = new(item.ItemId, item.Stack, item.Prefix, false);
+        }
+        return inventory;
+    }
 
     public ValueTask<SandboxSscCharacterCaptureResult> CaptureAuthenticatedAsync(PlayerSnapshot player, IPlayerAccountSessionService accounts,
         PlayerAccountBinding binding, CancellationToken cancellationToken = default) =>
@@ -271,16 +304,21 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
             player.SpawnY = state.SpawnY;
             player.extraAccessory = state.ExtraAccessory;
             player.difficulty = state.Difficulty;
-            player.skinVariant = state.SkinVariant;
-            player.hair = state.Hair;
-            player.hairDye = state.HairDye;
-            player.hairColor = state.HairColor.ToColor();
-            player.pantsColor = state.PantsColor.ToColor();
-            player.shirtColor = state.ShirtColor.ToColor();
-            player.underShirtColor = state.UnderShirtColor.ToColor();
-            player.shoeColor = state.ShoeColor.ToColor();
-            player.skinColor = state.SkinColor.ToColor();
-            player.eyeColor = state.EyeColor.ToColor();
+            if (!keepPlayerAppearance)
+            {
+                player.skinVariant = state.SkinVariant;
+                player.hair = state.Hair;
+                player.hairDye = state.HairDye;
+                player.hairColor = state.HairColor.ToColor();
+                player.pantsColor = state.PantsColor.ToColor();
+                player.shirtColor = state.ShirtColor.ToColor();
+                player.underShirtColor = state.UnderShirtColor.ToColor();
+                player.shoeColor = state.ShoeColor.ToColor();
+                player.skinColor = state.SkinColor.ToColor();
+                player.eyeColor = state.EyeColor.ToColor();
+                player.voiceVariant = state.VoiceVariant;
+                player.voicePitchOffset = state.VoicePitchOffset;
+            }
             player.hideVisibleAccessory = state.HideVisuals.Length == player.hideVisibleAccessory.Length
                 ? [.. state.HideVisuals]
                 : new bool[player.hideVisibleAccessory.Length];
@@ -300,9 +338,7 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
             player.enabledSuperCart = state.EnabledSuperCart;
             player.numberOfDeathsPVE = state.DeathsPve;
             player.numberOfDeathsPVP = state.DeathsPvp;
-            player.voiceVariant = state.VoiceVariant;
-            player.voicePitchOffset = state.VoicePitchOffset;
-            player.team = state.Team;
+            player.team = allowTeams ? state.Team : 0;
 
             ApplyItems(player.inventory, state.Inventory);
             ApplyItems(player.armor, state.Armor);
@@ -383,14 +419,18 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
         return JsonSerializer.Serialize(state, JsonOptions);
     }
 
-    internal static CharacterState CreateStarterState(bool journey, bool includeItems) => new()
+    private static ItemState[] DefaultStarterInventory() =>
+        [new(ItemID.CopperShortsword, 1, 0, false), new(ItemID.CopperPickaxe, 1, 0, false), new(ItemID.CopperAxe, 1, 0, false)];
+
+    internal static CharacterState CreateStarterState(bool journey, bool includeItems, SscStarterProfile? profile = null,
+        ItemState[]? inventory = null) => new()
     {
-        Version = SchemaVersion, Life = 100, MaxLife = 100, Mana = 20, MaxMana = 20,
+        Version = SchemaVersion, Life = profile?.Health ?? 100, MaxLife = profile?.Health ?? 100, Mana = profile?.Mana ?? 20, MaxMana = profile?.Mana ?? 20,
         SpawnX = -1, SpawnY = -1, Difficulty = journey ? (byte)3 : (byte)0,
         HairColor = new(92, 68, 48, 255), SkinColor = new(255, 205, 148, 255), EyeColor = new(105, 90, 75, 255),
         ShirtColor = new(80, 130, 180, 255), UnderShirtColor = new(160, 160, 160, 255),
         PantsColor = new(80, 90, 110, 255), ShoeColor = new(80, 60, 45, 255),
-        Inventory = includeItems ? [new(ItemID.CopperShortsword, 1, 0, false), new(ItemID.CopperPickaxe, 1, 0, false), new(ItemID.CopperAxe, 1, 0, false)] : []
+        Inventory = includeItems ? inventory ?? DefaultStarterInventory() : []
     };
 
     private static IEnumerable<ItemState> AllItems(CharacterState state) =>

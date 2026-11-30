@@ -11,6 +11,8 @@ Open **Language** (Alt+L) to change the terminal interface immediately. Vega sav
 Players select their own language with `/lang en`, `/lang ru`, `/lang de`, `/lang fr` or `/lang es`.
 Command names, permissions and structured diagnostic fields keep their original spelling.
 
+In `config/server.json`, `chatFormat` sets the public chat layout after restart. The shipped TShock format is `{1}{2}{3}: {4}`. The fields are effective group name (`{0}`), group prefix (`{1}`), player name (`{2}`), group suffix (`{3}`) and message (`{4}`). Use `{{` and `}}` for literal braces. Omit the setting or set it to `null` to use the existing Terraria delivery for undecorated chat. Whispers, team chat and emotes keep their own layouts.
+
 In `config/server.json`, `mentionsEnabled` controls public chat mention decoration and notifications.
 Set it to `false` and restart the server to disable both. `mentions.player` allows `@Nick`, a unique name prefix, a slot, or `@"Player Name"`.
 `mentions.group` allows `@!group` and `mentions.everyone` allows `@!everyone`. Matching uses the current world's audience.
@@ -30,6 +32,14 @@ Select the operations mode with `--vega-ui`:
 ```
 
 The Vega option is removed before arguments are passed to Terraria. TUI initialization is best-effort on a background thread. A missing or incompatible terminal never blocks server startup; structured file logging and normal server execution continue.
+
+## Player login and starter characters
+
+Vega reads `config/authentication.json` at startup. `guestGroup` (default `guest`) applies on connection and logout. `registrationGroup` (default `default`) applies when a player registers. Both groups must exist in the configured database. Create custom groups before selecting them.
+
+`maximumLoginAttempts` defaults to 3 and `loginCooldownSeconds` to 60. The password login budget is per server process, effective peer IP and requested account name. Switching slots or reconnecting does not reset it. Players sharing an IP have independent budgets for different accounts. The cooldown runs from the last failed verification. A successful password check clears the budget. Trusted Dimensions forwarding supplies the effective IP when configured.
+
+In `config/primary-character-persistence.json`, `starter.health` (1–500), `starter.mana` (0–200) and `starter.inventory` define a newly provisioned primary SSC character. The default is 100 HP, 20 mana and the three copper tools. Each item has a unique ordinary inventory `slot` (0–57), `itemId`, `stack` and `prefix`. An empty array starts the character without items. Editing this profile affects future characters. Existing characters and inherited transfers use their saved revision. With `keepPlayerAppearance` enabled, SSC restores gameplay state while preserving the player's current hair, colors, skin and voice.
 
 ## Dashboard
 
@@ -77,6 +87,8 @@ The desktop stays tiled: drag a shared border to grow one window while shrinking
 ```
 
 Layout is loaded from `config/tui.json`. `refreshIntervalMilliseconds` is clamped to 250–5000 ms, `historySamples` to 20–600, and unsafe window geometry is normalized. A missing or malformed file falls back to the built-in layout and produces a structured warning instead of preventing startup. The file is included in development and published server layouts.
+
+On Windows, hiding or minimizing the classic console or a recognized Windows Terminal window pauses periodic dashboard snapshots. Restoring the window refreshes the dashboard on its next configured interval. Visible background windows keep refreshing. Other terminal hosts retain normal sampling when their window visibility is unavailable.
 
 The current network window intentionally exposes only counters that exist in the operations contract. Packet-type, handler-latency and security-action breakdowns will be added with the packet observability work in Phase 13; the TUI does not fabricate them from unavailable data.
 
@@ -197,8 +209,8 @@ Typed JSON `POST` routes (prefix `/v1/admin/`):
 | `bans/revoke` | `id` (GUID), `revision` |
 | `mutes/add` | `kind` (`name`, `account`), `value`, `reason`, `durationSeconds` |
 | `mutes/revoke` | `id` (GUID), `revision` |
-| `sandboxes/start`, `sandboxes/stop`, `sandboxes/restart` | `worldId` |
-| `sandboxes/create` | `worldId`, `name`, `template`, `persistence` (`temporary`, `persistent`), `capacity`, `sscMode` (`inherit`, `copyOnEnter`, `isolated`, `disabled`) |
+| `sandboxes/stop` | `worldId` |
+| `sandboxes/create` | `worldId`, `name`, `template`, `persistence` (`temporary`, `persistent`), `capacity`, `sscMode` (`inherit`, `copyOnEnter`, `isolated`, `disabled`), optional `buildProtection` |
 | `sandboxes/reset` | `worldId`, `revision`, `createdAt`, `confirm` (`true`), `template` (nullable) |
 | `sandboxes/destroy` | `worldId`, `revision`, `createdAt`, `confirm` (`true`) |
 
@@ -241,3 +253,39 @@ Place a MaxMind country database at `config/GeoIP/GeoLite2-Country.mmdb` and opt
 or replacing the files. The server opens the available files using memory mapping. The `/ui <player>`
 command resolves the effective client address and includes the country and ASN when present. These fields
 follow the same permission check as the IP address. Lookup runs locally.
+
+## World gameplay and admission
+
+Edit `config/world-rules.json` and restart the affected world process. The key is `primary` or the sandbox's world ID. A `*` entry supplies a complete profile for worlds without their own entry. Omitted fields take their built-in defaults.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `pvpMode` | `normal` | `normal` gives players control, `disabled` turns PvP off, `always` forces PvP on, and `pvpwithnoteam` also disables teams. |
+| `respawnSeconds` | 0 | Ordinary deaths. Zero uses the vanilla timer. |
+| `respawnBossSeconds` | 0 | Deaths within 4,000 pixels of an active boss, measured as the sum of horizontal and vertical distance. Zero uses the vanilla timer. Hardcore characters retain their own death rules. |
+| `reservedSlots` | 0 | Number of slots within the world's configured maximum reserved for verified accounts with `tshock.reservedslot`. |
+
+With `maximumPlayers: 16` and `reservedSlots: 2`, the first 14 players can enter normally. To enter once those places are occupied, a returning player needs an established login for their character name, UUID and effective IP with UUID login enabled, or a server-verified sandbox transfer. First-time players need an open public slot to authenticate. The physical limit remains 16.
+
+## Gameplay action budgets
+
+`config/security.json` contains `actionLimits`. Each positive value sets a per-connection budget for one second. Zero disables that budget. The budgets also apply when the optional distance and spectate checks under `enabled` are disabled.
+
+| Budget | Default | Charged action |
+| --- | ---: | --- |
+| `chestGetContents`, `placeChest`, `spectatePlayer`, `playerDeathV2` | 2, 3, 2, 2 | Individual packet of the corresponding type |
+| `liquidSet`, `massWireOperation` | 60 each | Liquid change or mass wiring request |
+| `tileBreak`, `tilePlace` | 0 | Tile and wall removal share one budget. Tile and wall placement, replacement and object placement share another. |
+| `tilePaint` | 0 | Tile or wall paint request |
+| `tileSquareCells` | 0 | Width × height of each tile update rectangle |
+| `projectileUpdates`, `healOther` | 0 | Projectile creation/update or player healing request |
+
+An over-budget packet is dropped. Set `disconnectOnLimit` to `true` to disconnect the sender as well. This switch also applies to the six budgets enabled by default.
+
+## Sandbox lifecycle and player policy
+
+Use the world row’s context menu in the TUI or an authorized Plugin SDK sandbox controller to start and restart a sandbox. Creating a sandbox, loading the catalog and resetting a world leave stopped worlds offline. A verified live backend can be reattached after a supervisor crash. An exited backend waits for an explicit start. Sandbox creation accepts `buildProtection` with `globalDisabled`, `spawnProtected` and `spawnRadius` (1–500 tiles). Subsequent build commands persist their settings in the catalog. The primary world uses its entry in `config/world-rules.json`.
+
+In `authentication.json`, `allowRegisterAnyUsername` defaults to false and `allowLoginAnyUsername` defaults to true. Each setting enables the two-argument form of its respective command. The one-argument form uses the character name.
+
+In `security.json`, `maxDamage` and `maxProjDamage` default to 20000. NPC strikes at the limit and PvP hits against other players or projectile damage above the limit are dropped. The damage bypass is `tshock.ignore.damage`. With `preventDeadModification` enabled (default), dead players’ building, painting and wiring requests are dropped.

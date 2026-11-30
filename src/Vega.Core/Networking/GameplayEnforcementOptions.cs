@@ -11,7 +11,9 @@ public sealed record GameplayEnforcementOptions(
     int MinimumDeathIntervalMilliseconds,
     int MaximumInteractionDistanceTiles,
     string BypassPermission,
-    IReadOnlyList<string> DimensionsTrustedProxies)
+    IReadOnlyList<string> DimensionsTrustedProxies,
+    GameplayActionLimits? ActionLimits = null, int MaxDamage = 20000, int MaxProjDamage = 20000,
+    bool PreventDeadModification = true)
 {
     public static GameplayEnforcementOptions Default { get; } = new(
         false,
@@ -42,7 +44,12 @@ public sealed record GameplayEnforcementOptions(
                 .Where(static value => !string.IsNullOrWhiteSpace(value))
                 .Select(static value => value.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray()));
+                .ToArray()), candidate?.ActionLimits?.Validate(),
+            ValidateDamageCap(candidate?.MaxDamage ?? Default.MaxDamage), ValidateDamageCap(candidate?.MaxProjDamage ?? Default.MaxProjDamage),
+            candidate?.PreventDeadModification ?? Default.PreventDeadModification);
+
+    private static int ValidateDamageCap(int value) => value >= 0 ? value :
+        throw new InvalidDataException(GetText("Damage limits must be zero or greater."));
 }
 
 public static class GameplayEnforcementOptionsStore

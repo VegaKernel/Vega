@@ -82,13 +82,36 @@ public sealed class PacketRateLimitPolicyTests
         }
     }
 
+    [Test]
+    public void SharedActionBudgetsChargePerConnectionAndPerAffectedCell()
+    {
+        using var policy = new PacketRateLimitPolicy(new FakeSessions(), new(TileBreak: 1, TilePlace: 1,
+            TilePaint: 1, TileSquareCells: 5, HealOther: 1, DisconnectOnLimit: true));
+        var now = DateTimeOffset.UtcNow;
+        byte[] Tile(TileAction action) => [(byte)action, 0, 0, 0, 0, 0, 0, 0];
+        PacketProcessingDecision Send(PacketTypes type, byte[] payload, int slot = 1) => Process(policy, type, slot, now, payload);
+        Assert.That(Send(PacketTypes.Tile, Tile(TileAction.KillWall)).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Send(PacketTypes.Tile, Tile(TileAction.KillTile)).Disconnect, Is.True);
+        Assert.That(Send(PacketTypes.PlaceObject, []).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Send(PacketTypes.Tile, Tile(TileAction.PlaceWall)).Disconnect, Is.True);
+        Assert.That(Send(PacketTypes.PaintWall, []).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Send(PacketTypes.PaintTile, []).Disconnect, Is.True);
+        Assert.That(Send(PacketTypes.PaintTile, [], 2).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Send(PacketTypes.TileSendSquare, [0,0,0,0,3,2,0]).Disconnect, Is.True);
+        Assert.That(Send(PacketTypes.TileSendSquare, [0,0,0,0,2,2,0]).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Send(PacketTypes.TileSendSquare, [0,0,0,0,1,2,0]).Disconnect, Is.True);
+        Assert.That(Send(PacketTypes.TileSendSquare, [0,0,0,0,1,1,0]).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Send(PacketTypes.PlayerHealOther, []).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Send(PacketTypes.PlayerHealOther, []).Disconnect, Is.True);
+    }
+
     private static PacketProcessingDecision Process(
         PacketRateLimitPolicy policy,
         PacketTypes packetType,
         int slot,
-        DateTimeOffset timestamp)
+        DateTimeOffset timestamp, ReadOnlySpan<byte> payload = default)
     {
-        PacketView packet = PacketView.FromPayload(packetType, ReadOnlySpan<byte>.Empty);
+        PacketView packet = PacketView.FromPayload(packetType, payload);
         var context = new PacketProcessingContext<PacketView>(
             packet,
             PacketDirection.Inbound,

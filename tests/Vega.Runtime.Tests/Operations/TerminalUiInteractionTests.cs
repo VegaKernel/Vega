@@ -8,7 +8,9 @@ using XenoAtom.Terminal.UI.Testing;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Runtime;
+using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
+using Vega.Operations.Logging;
 using Vega.TerminalUI;
 
 namespace Vega.Runtime.Tests.Operations;
@@ -326,6 +328,35 @@ public sealed class TerminalUiInteractionTests
         Assert.That(PlayerDetailsWindow.FindSession(player with { SessionId = null }, [player with { SessionId = null }]), Is.Null);
     }
 
+    [TestCase("Start", false)]
+    [TestCase("Restart", true)]
+    [NonParallelizable]
+    public void WorldMenuRequestsSandboxLifecycleDirectly(string action, bool restart)
+    {
+        var id = new WorldId("arena");
+        var descriptor = new SandboxDescriptor(id, "Arena", "template.wld", "arena.wld",
+            SandboxPersistenceMode.Persistent, 8, new(SandboxAccessMode.Public), null,
+            SandboxSscMode.Disabled, new HashSet<string>(), 7778, 1, default, "");
+        var world = new WorldContextSnapshot(id, "Arena", WorldContextKind.Sandbox,
+            WorldContextSimulationState.Running, [], 0, "", default)
+        {
+            Sandbox = new(descriptor, SandboxLifecycleState.Ready, null, 123, null, null, null,
+                0, 0, new(0, 0, 0), 0, null, true)
+        };
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        var requests = new List<(WorldId, bool)>();
+        dashboard.SandboxStartRequested += (worldId, isRestart) => requests.Add((worldId, isRestart));
+        dashboard.CommandRequested += command => Assert.Fail($"Unexpected command: {command}");
+        using var session = new ScreenSession(dashboard.Desktop);
+        dashboard.Update(new SequencedSnapshotProvider().Capture() with { WorldContexts = [world] }, new());
+        session.Driver.Tick();
+
+        var (x, y) = session.Find("Arena");
+        session.Driver.Click(x + 1, y, TerminalMouseButton.Right);
+        session.Click(action);
+        Assert.That(requests, Is.EqualTo(new[] { (id, restart) }));
+    }
+
     [Test, NonParallelizable]
     public void DragKeepsThePressedSessionUntilReleaseEvenWhenRowsChange()
     {
@@ -436,6 +467,37 @@ public sealed class TerminalUiInteractionTests
             Is.EqualTo(("arena", "Test Arena", fromSchematic ? null : "worlds/my source.wld", 8, 7782)));
         Assert.That(request.Schematic, Is.EqualTo(fromSchematic
             ? new Vega.Contracts.Sandboxes.SandboxSchematicBootstrap("schematics/my arena.trschem", 100, 100) : null));
+    }
+
+    [Test]
+    public void HiddenDashboardSkipsSnapshotsAndSamplesAgainOnRestore()
+    {
+        var provider = new SequencedSnapshotProvider();
+        var backend = new InMemoryTerminalBackend(new TerminalSize(120, 32));
+        using var terminal = new TerminalInstance(backend);
+        using var ambient = Terminal.UseInstance(terminal);
+        var directory = Directory.CreateTempSubdirectory("vega-hidden-dashboard-");
+        try
+        {
+            using var host = new TerminalUiHost(provider, new UnusedOperationsCommands(),
+                new StructuredOperationsLogger([]), layoutPath: Path.Combine(directory.FullName, "layout.json"));
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var samples = new List<int>();
+            bool Visible()
+            {
+                samples.Add(provider.CaptureCount);
+                if (samples.Count == 8) stop.Cancel();
+                return samples.Count is 4 or 6;
+            }
+
+            host.RunScreen(Visible, stop.Token);
+
+            // Each entry is the actual provider count before the next dashboard timer tick.
+            // Both restores must refresh even if the empty-dashboard idle deadline has not passed.
+            Assert.That(samples, Is.EqualTo(new[] { 0, 0, 0, 0, 1, 1, 2, 2 }));
+            Assert.That(backend.GetOutText(), Does.Contain("log 2"));
+        }
+        finally { directory.Delete(true); }
     }
 
     [Test]

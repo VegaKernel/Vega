@@ -21,6 +21,8 @@ internal sealed class SandboxCreateWindow : OperatorWindow
         var ssc = new CyclingSelect<string>(characterModes.Select(mode => GetText(mode.ToString())), 0);
         var capacity = new TextBox("8");
         var port = new TextBox();
+        var building = new CyclingSelect<string>([GetText("On"), GetText("Off")], 0);
+        var radius = new TextBox("0");
         Field(GetText("World ID"), id);
         Field(GetText("Display name"), name);
         Field(GetText("Source .wld"), new DockLayout { Content = world, Bottom = new Button(GetText("Browse")).Click(() =>
@@ -32,8 +34,12 @@ internal sealed class SandboxCreateWindow : OperatorWindow
         Field("SSC", ssc);
         Field(GetText("Player capacity"), capacity);
         Field(GetText("Port (optional)"), port);
+        Field(GetText("Allow building"), building);
+        Field(GetText("Spawn protection radius (0 = off)"), radius);
         ActionButton(GetText("Create"), () =>
         {
+            if (!int.TryParse(radius.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int tiles) || tiles is < 0 or > 500)
+            { Feedback.Text = GetText("Enter a spawn radius from 0 to 500 tiles."); return; }
             int? requestedPort = null;
             if ((port.Text ?? "").Trim().Length != 0)
             {
@@ -60,7 +66,7 @@ internal sealed class SandboxCreateWindow : OperatorWindow
             }
             var request = new SandboxCreateRequest(id.Text.Trim(), name.Text.Trim(), string.IsNullOrWhiteSpace(world.Text) ? null : world.Text.Trim(),
                 persistenceModes[persistence.SelectedIndex], slots, new(SandboxAccessMode.Public), null,
-                characterModes[ssc.SelectedIndex], new HashSet<string>(), requestedPort) { Schematic = placement };
+                characterModes[ssc.SelectedIndex], new HashSet<string>(), requestedPort) { Schematic = placement, BuildProtection = new(building.SelectedIndex == 1, tiles > 0, tiles == 0 ? 20 : tiles) };
             Submit(async () =>
             {
                 var result = await create(request, stopping);

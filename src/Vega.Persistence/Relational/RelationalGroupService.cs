@@ -95,6 +95,9 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
     public bool HasPermission(string groupName, string permission) => PermissionRules.HasPermission(groupName, permission);
     private IGroupPermissionReader PermissionRules => (IGroupPermissionReader?)PlayerPermissionSnapshot ?? ReadGroupIndex();
     public IPlayerPermissionSnapshot? PlayerPermissionSnapshot => Refresh?.Current;
+    public IPlayerPermissionSnapshot? ReadAdmissionSnapshot(Vega.Contracts.Accounts.AccountId account) =>
+        Refresh?.ReadAdmissionSnapshot(account);
+
     internal AuthorizationSnapshotRefresh? Refresh;
 
     public ValueTask<GroupMutationResult> CreateGroupAsync(

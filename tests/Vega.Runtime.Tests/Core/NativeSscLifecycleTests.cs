@@ -110,6 +110,56 @@ public sealed class NativeSscLifecycleTests
                 Is.EqualTo(store.Read(account, WorldId.Primary, SandboxSscMode.Inherit)!.Payload));
     }
 
+    [Test]
+    public void RegisteredCharacterReceivesConfiguredKitOnceAndKeepsLocalAppearance()
+    {
+        using var native = new NativeFixture(true);
+        var db = native.Database;
+        var acl = db.Authorization;
+        var marker = new Dictionary<string, Vega.Contracts.Authorization.PermissionEffect?> {
+            ["guest.marker"] = Vega.Contracts.Authorization.PermissionEffect.Grant };
+        Assert.That(acl.CreateGroupWithPermissionsAsync("visitors", marker, "test").AsTask().Result.Succeeded, Is.True);
+        Assert.That(acl.CreateGroupAsync("members", null, "test").AsTask().Result.Succeeded, Is.True);
+        string path = Path.Combine(native.Root, "authentication.json");
+        File.WriteAllText(path, """{"guestGroup":"visitors","registrationGroup":"members"}""");
+        var options = AuthenticationOptions.Load(path);
+        options.ValidateGroups(acl);
+        Assert.Throws<InvalidDataException>(() => (options with { GuestGroup = "missing-group" }).ValidateGroups(acl));
+        var store = new SandboxSscStore(Path.Combine(native.Root, "ssc.json"));
+        using var boundary = new TerrariaPlayerBoundary(native.Dispatcher, worldId: WorldId.Primary, connectionMetadata: new());
+        using var permissions = new PlayerSessionAuthorizationService(boundary);
+        using var accounts = new PlayerAccountSessionService(db.Accounts, acl, permissions, new LocalizationService("en-US"), boundary, options: options);
+        var adapter = new TerrariaSandboxSscCharacterAdapter(native.Dispatcher, boundary,
+            new SscStarterProfile(180, 60, [new(7, ItemID.StoneBlock, 12)]), keepPlayerAppearance: true, allowTeams: false);
+        using var coordinator = new SandboxSscSessionCoordinator(boundary, boundary, accounts, boundary, store, adapter,
+            WorldId.Primary, SandboxSscMode.Inherit, native.Log, primaryCharacterStore: store);
+        using var hooks = new NativeSscLifecycleHooks(adapter, boundary, accounts, native.Dispatcher, native.Log, true);
+        boundary.Attach(); hooks.Attach();
+        var player = native.Open(boundary);
+        Assert.That(permissions.HasPermission(player.Id, "guest.marker"), Is.True);
+        Assert.That(native.Player.inventory[7].type, Is.Zero);
+        native.Player.hair = 17;
+        var registered = accounts.RegisterAsync(player.Id, "alice", "fixture-password", expectedSession: player.SessionId).AsTask().Result;
+        Assert.That(registered.Account?.GroupName, Is.EqualTo("members"));
+        native.Dispatcher.Until(() => coordinator.IsCharacterReady(player));
+        Assert.That(native.Player.hair, Is.EqualTo(17));
+        Assert.That(native.Player.statLife, Is.EqualTo(180));
+        Assert.That(native.Player.statMana, Is.EqualTo(60));
+        Assert.That(native.Player.inventory[7].stack, Is.EqualTo(12));
+        Assert.That(native.Player.inventory[0].type, Is.Zero);
+        native.Player.team = 2;
+        native.Player.inventory[7].stack = 3;
+        var next = native.Reconnect(boundary);
+        native.Player.hair = 19;
+        Assert.That(Login(accounts, next, "alice").Succeeded, Is.True);
+        native.Dispatcher.Until(() => coordinator.IsCharacterReady(next));
+        Assert.That(native.Player.inventory[7].stack, Is.EqualTo(3));
+        Assert.That(native.Player.hair, Is.EqualTo(19));
+        Assert.That(native.Player.team, Is.Zero);
+        accounts.Logout(next.Id, next.SessionId);
+        Assert.That(permissions.HasPermission(next.Id, "guest.marker"), Is.True);
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void NativeJoinLoginLogoutAndReconnectRespectServerCharacterAuthority(bool authoritative)

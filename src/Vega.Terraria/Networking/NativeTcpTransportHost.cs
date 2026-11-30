@@ -254,6 +254,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
     {
         if (connection.IsClosed || completion.Generation != connection.Generation ||
             !ReferenceEquals(Volatile.Read(ref slots[slot]), connection) || !ReferenceEquals(currentSocket(slot), connection)) return;
+        if (options.MeasureQueueAge) options.ObserveCompletedWriteTicks?.Invoke(completion.WrittenAt - completion.EnqueuedAt);
         try { completion.Callback?.Invoke(completion.State); }
         catch (Exception) { connection.Close(); }
     }

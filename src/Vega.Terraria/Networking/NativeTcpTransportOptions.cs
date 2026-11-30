@@ -15,6 +15,7 @@ internal sealed record NativeTcpTransportOptions
     public int MaxReceiveBytes { get; init; } = 128 * 1024;
     public int MaxCallbacksPerPass { get; init; } = DefaultCallbacksPerPass;
     public bool MeasureQueueAge { get; init; }
+    internal Action<long>? ObserveCompletedWriteTicks { get; init; }
     public TimeSpan CallbackBudget { get; init; } = TimeSpan.FromMilliseconds(2);
     /// <summary>Bounded per-peer completion drain burst; a pass may finish at most this many callbacks after its last time check.</summary>
     public int CompletionDrainBatch { get; init; } = 1;

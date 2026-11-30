@@ -11,6 +11,42 @@ public sealed class NativeOutboundQueueTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
+    [TestCase(1)]
+    [TestCase(33)]
+    public async Task TickFlushSendsPartialProducerBlocksWithoutWaitingForMorePackets(int sends)
+    {
+        var queue = new NativeOutboundQueue(64, 8192, 64, maxBatchRequests: 32, producerBatching: true);
+        var writes = new List<int>();
+        var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int bytes = 0;
+        var writer = queue.RunWriterAsync((buffer, _) =>
+        {
+            writes.Add(buffer.Length);
+            bytes += buffer.Length;
+            if (bytes == sends) delivered.TrySetResult();
+            return ValueTask.FromResult(buffer.Length);
+        });
+        try
+        {
+            Assert.That(SpinWait.SpinUntil(() => queue.IsWriterWaiting, Timeout), Is.True);
+            for (int i = 0; i < sends; i++)
+                Assert.That(queue.TryEnqueue(new byte[] { (byte)i }, 1, deferWake: true), Is.EqualTo(NativeOutboundEnqueueResult.Accepted));
+            queue.FlushDeferredWake();
+            await delivered.Task.WaitAsync(Timeout);
+        }
+        finally
+        {
+            queue.Complete();
+            await writer.WaitAsync(Timeout);
+        }
+        Assert.That(writes, Is.EqualTo(sends == 1 ? new[] { 1 } : new[] { 32, 1 }));
+        for (int i = 1; i <= sends; i++)
+        {
+            Assert.That(queue.TryReadCompletion(out var completion), Is.True);
+            Assert.That(completion.Sequence, Is.EqualTo(i));
+        }
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task ProducerBlockOwnsBorrowedBytesOnceAndPreservesEveryPartialWriteCompletion(bool edgeWake)

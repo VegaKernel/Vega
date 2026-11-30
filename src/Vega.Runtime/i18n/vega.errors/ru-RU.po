@@ -15,6 +15,9 @@ msgstr "Запрещено."
 msgid "account.in-use"
 msgstr "В использовании."
 
+msgid "account.login-throttled"
+msgstr "Вход временно ограничен. Попробуйте позже."
+
 msgid "account.invalid-credentials"
 msgstr "Недействительные полномочия."
 

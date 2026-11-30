@@ -16,6 +16,13 @@ public sealed class HealthyTestPlugin : VegaPlugin
     protected override void Configure(IVegaPluginContext plugin)
     {
         plugin.Commands.Register(new Probe());
+        if (plugin.Sandboxes.CanControl && File.Exists(Path.Combine(plugin.Storage.DataDirectory, "start-smoke-arena")))
+        {
+            plugin.Tasks.RunIo("start-smoke-arena",
+                token => plugin.Sandboxes.StartAsync(new Vega.Contracts.Worlds.WorldId("arena"), token),
+                result => plugin.Log.Write(Vega.Contracts.Operations.OperationsLogLevel.Information,
+                    $"Smoke arena SDK start: {result.Status} {result.Message}"));
+        }
         if (File.Exists(Path.Combine(plugin.Storage.DataDirectory, "soak-mode")))
         {
             plugin.Players.OnJoined(_ => plugin.Tasks.Post("healthy-joined", static () => { }));

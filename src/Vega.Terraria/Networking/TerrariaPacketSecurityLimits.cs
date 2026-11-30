@@ -5,6 +5,9 @@ namespace Vega.Terraria.Networking;
 /// </summary>
 public static class TerrariaPacketSecurityLimits
 {
+    public static bool IsDead(Vega.Contracts.Players.PlayerId id) =>
+        (uint)id.Slot >= global::Terraria.Main.maxPlayers || global::Terraria.Main.player[id.Slot] is not { active: true, dead: false };
+
     public static int ItemTypeCount => global::Terraria.ID.ItemID.Count;
 
     public static int PrefixCount => global::Terraria.ID.PrefixID.Count;

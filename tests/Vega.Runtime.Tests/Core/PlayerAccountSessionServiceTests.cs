@@ -633,6 +633,87 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That(await sessions.EstablishTrustedTransferBindingAsync(replacement, accountId), Is.Not.Null);
     }
 
+    [Test]
+    public async Task FailedPasswordBudgetSurvivesReconnectAndExpires()
+    {
+        var db = await OpenAsync();
+        var lifecycle = new FakeLifecycle();
+        var clock = new LoginClock();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions,
+            new LocalizationService("en-US"), lifecycle, options: new(MaximumLoginAttempts: 2, LoginCooldownSeconds: 30), clock: clock);
+        await db.Accounts.CreateAsync("alice", "correct-password", "default", "test");
+        await db.Accounts.CreateAsync("bob", "correct-password", "default", "test");
+        var id = new PlayerId(1);
+        var session = lifecycle.Open(id);
+        Assert.That((await sessions.LoginAsync(id, "alice", "bad", expectedSession: session)).Code, Is.EqualTo("account.invalid-credentials"));
+        Assert.That((await sessions.LoginAsync(id, "Alice", "bad", expectedSession: session)).Code, Is.EqualTo("account.invalid-credentials"));
+        lifecycle.Close(id, session);
+        session = lifecycle.Open(id);
+        Assert.That((await sessions.LoginAsync(id, "ALICE", "correct-password", expectedSession: session)).Code, Is.EqualTo("account.login-throttled"));
+        Assert.That((await sessions.LoginAsync(id, "bob", "correct-password", expectedSession: session)).Succeeded, Is.True);
+        sessions.Logout(id, session);
+        clock.Seconds = 30;
+        Assert.That((await sessions.LoginAsync(id, "alice", "correct-password", expectedSession: session)).Succeeded, Is.True);
+    }
+
+    [Test]
+    public async Task ReservedSlotRequiresVerifiedConnectionAndCurrentGroup()
+    {
+        var db = await OpenAsync();
+        using var refresh = db.StartAuthorizationRefresh();
+        var admin = (await db.Accounts.CreateAsync("Admin", "example password", "admin", "test")).After!;
+        admin = (await db.Accounts.RecordLoginWithConnectionAsync(admin.Name, DateTimeOffset.UtcNow, admin.Revision,
+            "test", "192.0.2.1", "Admin-UUID")).After!;
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        var identity = new Vega.Contracts.Networking.ConnectionMetadataSnapshot(new(2), "127.0.0.1", "192.0.2.1:12345",
+            Vega.Contracts.Networking.ConnectionForwardingProvenance.TrustedForwarder, Vega.Contracts.Networking.ClientPlatformInfo.Unknown,
+            "Admin-UUID", Vega.Contracts.Networking.ConnectionLoginPhase.ProtocolAccepted);
+        Assert.That(await sessions.CanUseReservedSlotAsync("Admin", identity, default), Is.True);
+        Assert.That(await sessions.CanUseReservedSlotAsync("Admin", identity with { EffectiveEndpoint = "192.0.2.2" }, default), Is.False);
+        Assert.That(await sessions.CanUseReservedSlotAsync("Admin", identity with { ClientUuid = "Unknown" }, default), Is.False);
+        Assert.That(await sessions.CanUseReservedSlotAsync("Admin", identity with { ForwardingProvenance =
+            Vega.Contracts.Networking.ConnectionForwardingProvenance.UntrustedForwardingMetadata }, default), Is.False);
+        using var noUuid = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions, new LocalizationService("en-US"), lifecycle, uuidLoginEnabled: false);
+        Assert.That(await noUuid.CanUseReservedSlotAsync("Admin", identity, default), Is.False);
+        var transfer = identity with { TrustedTransferAccountId = admin.Id.Value.ToString(), ClientUuid = null };
+        Assert.That(await noUuid.CanUseReservedSlotAsync("Admin", transfer, default), Is.True);
+        await db.Accounts.SetGroupAsync(admin.Name, "default", admin.Revision, "test");
+        Assert.That(await sessions.CanUseReservedSlotAsync("Admin", identity, default), Is.False);
+
+    }
+
+    [Test]
+    public async Task CommandSyntaxHonorsIndependentUsernameSettings()
+    {
+        var db = await OpenAsync();
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        var id = new PlayerId(3);
+        var session = lifecycle.Open(id);
+        var principal = new TestPlayer(id, session, permissions);
+        var invocation = new CommandInvocation("register", ["alternate", "fixture-password"], principal, new Sink());
+        var defaults = new AuthenticationOptions();
+        var register = new RegisterAccountCommand(sessions, defaults.AllowRegisterAnyUsername);
+        Assert.That((await register.ExecuteAsync(invocation, default)).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That(await db.Accounts.FindByNameAsync("alternate"), Is.Null);
+        Assert.That((await new RegisterAccountCommand(sessions, true).ExecuteAsync(invocation, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        sessions.Logout(id, session);
+        var login = invocation with { Name = "login" };
+        Assert.That((await new LoginAccountCommand(sessions, false).ExecuteAsync(login, default)).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await new LoginAccountCommand(sessions, defaults.AllowLoginAnyUsername).ExecuteAsync(login, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+    }
+
+    private sealed class LoginClock : TimeProvider
+    {
+        public long Seconds { get; set; }
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Seconds;
+    }
+
     private ValueTask<SqliteVegaDatabase> OpenAsync() => SqliteVegaDatabase.OpenAsync(
         new SqliteVegaDatabaseOptions(Path.Combine(testDirectory, "vega.db")));
 

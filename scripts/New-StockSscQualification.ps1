@@ -119,6 +119,7 @@ if ($RunServer -or $SmokeReady) {
     $processStarted = $false
     $stdout = $null; $stderr = $null
     if ($SmokeReady) {
+        $start.EnvironmentVariables["VEGA_DEFAULT_CULTURE"] = "en-US"
         $start.CreateNoWindow = $true
         $start.RedirectStandardInput = $true
         $start.RedirectStandardOutput = $true

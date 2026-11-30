@@ -15,6 +15,9 @@ msgstr "Interdit."
 msgid "account.in-use"
 msgstr "En cours d'utilisation."
 
+msgid "account.login-throttled"
+msgstr "Les tentatives de connexion sont temporairement limitées. Réessayez plus tard."
+
 msgid "account.invalid-credentials"
 msgstr "Des lettres de créances non valides."
 

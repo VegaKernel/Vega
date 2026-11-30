@@ -6,6 +6,7 @@
   "defaultMaximumSpawns": 5,
   "password": null,
   "defaultCulture": "ru-RU",
+  "chatFormat": "{1}{2}{3}: {4}",
   "mentionsEnabled": true,
   "uuidLoginEnabled": true,
   "disableHardmode": false,

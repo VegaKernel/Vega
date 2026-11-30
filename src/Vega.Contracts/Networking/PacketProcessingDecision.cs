@@ -10,6 +10,8 @@ public enum PacketDecisionKind
 
 public sealed record PacketProcessingDecision(PacketDecisionKind Kind, string? Reason = null)
 {
+    public bool Disconnect { get; init; }
+
     public static PacketProcessingDecision Allow { get; } = new(PacketDecisionKind.Allow);
 
     public static PacketProcessingDecision Reject(string reason) =>

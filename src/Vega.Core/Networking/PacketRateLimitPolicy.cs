@@ -7,56 +7,88 @@ namespace Vega.Core.Networking;
 
 public sealed class PacketRateLimitPolicy : IPacketProcessor<PacketView>, IDisposable
 {
-    private static readonly TimeSpan WindowLength = TimeSpan.FromSeconds(1);
-    private static readonly IReadOnlyDictionary<PacketTypes, RateLimit> Limits =
-        new Dictionary<PacketTypes, RateLimit>
-        {
-            [PacketTypes.ChestGetContents] = CreateLimit(PacketTypes.ChestGetContents, 2),
-            [PacketTypes.PlaceChest] = CreateLimit(PacketTypes.PlaceChest, 3),
-            [PacketTypes.SpectatePlayer] = CreateLimit(PacketTypes.SpectatePlayer, 2),
-            [PacketTypes.PlayerDeathV2] = CreateLimit(PacketTypes.PlayerDeathV2, 2),
-            [PacketTypes.LiquidSet] = CreateLimit(PacketTypes.LiquidSet, 60),
-            [PacketTypes.MassWireOperation] = CreateLimit(PacketTypes.MassWireOperation, 60)
-        };
+    // Byte-sized lookup keeps unconfigured packets on a single indexed read.
+    private readonly RateLimit?[] limits = new RateLimit?[256];
+    private readonly RateLimit? tileBreak;
+    private readonly RateLimit? tilePlace;
 
     private readonly object sync = new();
-    private readonly Dictionary<(ConnectionId Connection, PacketTypes Packet), Window> windows = [];
+    private readonly Dictionary<ConnectionId, Window[]> windows = [];
+    private readonly int ruleCount;
     private readonly IPlayerSessionLifecycle sessions;
     private bool disposed;
 
-    public PacketRateLimitPolicy(IPlayerSessionLifecycle sessions)
+    public PacketRateLimitPolicy(IPlayerSessionLifecycle sessions, GameplayActionLimits? options = null)
     {
         this.sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
+        options ??= new();
+        int nextIndex = 0;
+        RateLimit? Rule(string name, int count)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(count);
+            return count == 0 ? null : new(nextIndex++, count, new(PacketDecisionKind.Reject, $"packet.rate_limit.{name}") { Disconnect = options.DisconnectOnLimit });
+        }
+        limits[(byte)PacketTypes.ChestGetContents] = Rule(nameof(PacketTypes.ChestGetContents), options.ChestGetContents);
+        limits[(byte)PacketTypes.PlaceChest] = Rule(nameof(PacketTypes.PlaceChest), options.PlaceChest);
+        limits[(byte)PacketTypes.SpectatePlayer] = Rule(nameof(PacketTypes.SpectatePlayer), options.SpectatePlayer);
+        limits[(byte)PacketTypes.PlayerDeathV2] = Rule(nameof(PacketTypes.PlayerDeathV2), options.PlayerDeathV2);
+        limits[(byte)PacketTypes.LiquidSet] = Rule(nameof(PacketTypes.LiquidSet), options.LiquidSet);
+        limits[(byte)PacketTypes.MassWireOperation] = Rule(nameof(PacketTypes.MassWireOperation), options.MassWireOperation);
+        limits[(byte)PacketTypes.PaintTile] = limits[(byte)PacketTypes.PaintWall] = Rule("TilePaint", options.TilePaint);
+        limits[(byte)PacketTypes.ProjectileNew] = Rule("ProjectileUpdates", options.ProjectileUpdates);
+        limits[(byte)PacketTypes.PlayerHealOther] = Rule("HealOther", options.HealOther);
+        limits[(byte)PacketTypes.TileSendSquare] = Rule("TileSquareCells", options.TileSquareCells);
+        tilePlace = limits[(byte)PacketTypes.PlaceObject] = Rule("TilePlace", options.TilePlace);
+        tileBreak = Rule("TileBreak", options.TileBreak);
+        ruleCount = nextIndex;
         sessions.Closed += OnSessionClosed;
     }
 
     public PacketProcessingDecision Process(scoped in PacketProcessingContext<PacketView> context)
     {
-        if (!Limits.TryGetValue(context.Packet.PacketType, out RateLimit limit))
+        var type = context.Packet.PacketType;
+        var limit = limits[(byte)type];
+        if (type == PacketTypes.Tile && (tileBreak is not null || tilePlace is not null))
+        {
+            limit = context.Packet.AsTileView().Action switch
+            {
+                TileAction.KillTile or TileAction.KillTileNoItem or TileAction.KillTileKeepTileType or TileAction.KillWall => tileBreak,
+                TileAction.PlaceTile or TileAction.ReplaceTile or TileAction.PlaceWall or TileAction.ReplaceWall => tilePlace,
+                _ => null
+            };
+        }
+        if (limit is null)
         {
             return PacketProcessingDecision.Allow;
         }
 
+        int cost = 1;
+        if (type == PacketTypes.TileSendSquare)
+        {
+            // Only the fixed rectangle header is needed to charge the budget.
+            var reader = context.Packet.CreatePayloadReader();
+            reader.ReadInt16();
+            reader.ReadInt16();
+            cost = Math.Max(1, reader.ReadByte() * reader.ReadByte());
+        }
+
         lock (sync)
         {
-            var key = (context.ConnectionId, context.Packet.PacketType);
-            if (!windows.TryGetValue(key, out Window? window))
+            if (!windows.TryGetValue(context.ConnectionId, out var connectionWindows))
             {
-                windows[key] = new Window(context.Timestamp, 1);
-                return PacketProcessingDecision.Allow;
+                connectionWindows = new Window[ruleCount];
+                windows.Add(context.ConnectionId, connectionWindows);
             }
-
-            if (context.Timestamp - window.Start >= WindowLength || context.Timestamp < window.Start)
+            ref var window = ref connectionWindows[limit.Index];
+            long now = context.Timestamp.UtcTicks;
+            if (now >= window.EndTicks || now < window.EndTicks - TimeSpan.TicksPerSecond)
             {
-                window.Start = context.Timestamp;
-                window.Count = 1;
-                return PacketProcessingDecision.Allow;
+                window.EndTicks = now + TimeSpan.TicksPerSecond;
+                window.Count = 0;
             }
-
-            window.Count++;
-            return window.Count <= limit.Count
-                ? PacketProcessingDecision.Allow
-                : limit.Rejection;
+            if (cost > limit.Count - window.Count) return limit.Rejection;
+            window.Count += cost;
+            return PacketProcessingDecision.Allow;
         }
     }
 
@@ -80,24 +112,15 @@ public sealed class PacketRateLimitPolicy : IPacketProcessor<PacketView>, IDispo
     {
         lock (sync)
         {
-            foreach ((ConnectionId Connection, PacketTypes Packet) key in windows.Keys
-                .Where(key => key.Connection.Slot == closed.PlayerId.Slot)
-                .ToArray())
-            {
-                windows.Remove(key);
-            }
+            windows.Remove(new ConnectionId(closed.PlayerId.Slot));
         }
     }
 
-    private static RateLimit CreateLimit(PacketTypes packetType, int count) =>
-        new(count, PacketProcessingDecision.Reject($"packet.rate_limit.{packetType}"));
+    private sealed record RateLimit(int Index, int Count, PacketProcessingDecision Rejection);
 
-    private readonly record struct RateLimit(int Count, PacketProcessingDecision Rejection);
-
-    private sealed class Window(DateTimeOffset start, int count)
+    private struct Window
     {
-        public DateTimeOffset Start { get; set; } = start;
-
-        public int Count { get; set; } = count;
+        public long EndTicks;
+        public int Count;
     }
 }

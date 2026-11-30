@@ -14,9 +14,10 @@ The RC1 ownership audit covers activation retirement, scene projection, SSC reco
 - [x] Qualify active-plugin fault isolation, reconnect and unload across 1,024 plugin generations. Confirm collectible contexts, worker threads and subscriptions are released.
 - [x] Recover interrupted SSC commits on the built-in stores and serialize final checkpoints per account. Verify third-party ticket/store providers against the original binary contracts.
 - [x] Bound construction and descriptor reads with the plugin startup budget. Bound rejected-image disposal with the unload timeout and retain its path reservation until the worker exits.
-- [ ] Reduce ordinary dispatcher overhead while retaining latency telemetry and control admission. The isolated single-producer benchmark measured 38.54 → 41.48 ns per callback.
-- [ ] Verify sustained 60 TPS and investigate slow ticks in the 255-player native-world fixture. In the latest control series, 49 of 1,200 updates exceeded 16.67 ms. Native update/hooks and movement dominated these ticks.
-- [ ] Exercise cross-world SSC with an unmodified Terraria client and a remote database during a network interruption. Current automated coverage uses native server hooks and real local database processes.
+- [x] Attribute the game-thread dispatcher on slow ticks. The 255-player synthetic workload executed no queued callbacks during measurement. Keep the 38.54 → 41.48 ns single-producer observation for a future trace with real plugin or client ingress.
+- [ ] Verify sustained 60 TPS. The same-build 16/32-request comparison reduced busy overruns from 690 to 530 per 3,600 updates on the quiet host. Movement fan-out and native simulation remain the largest measured contributors. [Measurements and reproduction](performance-255-2026-11-30.md)
+- [x] Exercise SSC recovery through Dimensions using tbot, MySQL and PostgreSQL. Disconnect the database during destination lease acknowledgement, verify the committed character on reconnect, then repeat the round trip. [Fixture](../scripts/Test-DimensionsSscTransfer.py)
+- [ ] Qualify the same transfer with the unmodified graphical client and a remote database.
 
 Release measurements and reproduction commands are recorded in the [architecture review](architecture.md#rc1-runtime-boundaries).
 
@@ -377,7 +378,7 @@ Deliver the first production sandbox implementation as supervised Terraria/Vega 
 
 ### Process supervision and isolation
 
-- [x] Add a backend process supervisor with readiness handshake, heartbeat, graceful shutdown, forced-termination timeout and bounded restart/backoff policy.
+- [x] Add a backend process supervisor with readiness handshake, heartbeat, graceful shutdown, forced-termination timeout and operator- or plugin-initiated restart. Loading the catalog or observing a crashed process does not start a backend.
 - [x] Keep world-local player, entity, region, scheduler and Terraria state inside the backend process; cross-world operations exchange typed commands and immutable snapshots only.
 - [x] Define per-world CPU, memory, disk and concurrent-start limits plus a global admission budget so sandbox creation cannot starve the primary server.
 - [x] Contain backend crashes and unhealthy worlds, preserve diagnostic logs and expose a typed degraded/failed state instead of silently rerouting players.

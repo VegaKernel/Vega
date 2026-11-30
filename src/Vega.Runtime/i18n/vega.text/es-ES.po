@@ -5447,3 +5447,82 @@ msgstr "La clase del complemento '{0}' debe declarar [ApiVersion({1}, {2})]."
 
 msgid "Plugin '{0}' {1} was stopped. Restore the working DLL and configuration, then reload '{2}'."
 msgstr "El complemento '{0}' {1} se detuvo. Restaure la DLL y la configuración que funcionaban y vuelva a cargar '{2}'."
+
+msgid "Empty authentication configuration."
+msgstr "La configuración de autenticación está vacía."
+
+msgid "Invalid login attempt limit or cooldown in authentication.json."
+msgstr "Límite de intentos o tiempo de espera incorrecto en authentication.json."
+
+msgid "Unknown authentication group '{0}'."
+msgstr "Grupo de autenticación desconocido «{0}»."
+
+msgid "SSC starter health must be 1–500 and mana 0–200."
+msgstr "La vida inicial SSC debe estar entre 1 y 500 y el maná entre 0 y 200."
+
+msgid "Invalid or duplicate SSC starter inventory slot, item, stack or prefix."
+msgstr "Casilla, objeto, cantidad o prefijo incorrecto en el inventario inicial SSC, o casilla duplicada."
+
+msgid "Login attempts are temporarily limited. Try again later."
+msgstr "Los intentos de inicio de sesión están limitados temporalmente. Inténtalo de nuevo más tarde."
+
+msgid "Gameplay action rate limit exceeded."
+msgstr "Se ha superado el límite de acciones de juego."
+
+msgid "Only reserved slots are available."
+msgstr "Solo quedan plazas reservadas."
+
+msgid "Reserved slot lookup failed."
+msgstr "Error al comprobar la plaza reservada."
+
+
+msgid "Empty world-rules.json."
+msgstr "world-rules.json está vacío."
+
+msgid "Invalid gameplay settings for world '{0}' in world-rules.json."
+msgstr "Ajustes de juego no válidos para el mundo '{0}' en world-rules.json."
+
+msgid "Action budgets must be zero or greater."
+msgstr "Los límites de acciones deben ser iguales o mayores que cero."
+
+msgid "Connection rejected"
+msgstr "Conexión rechazada"
+
+msgid "Could not send the disconnect packet to slot {0}. Closing the connection."
+msgstr "No se pudo enviar el paquete de desconexión a la plaza {0}. Se cierra la conexión."
+
+msgid "Server is full."
+msgstr "El servidor está lleno."
+
+msgid "Damage limits must be zero or greater."
+msgstr "Los límites de daño deben ser iguales o mayores que cero."
+
+msgid "Sandbox descriptor is missing."
+msgstr "Falta la descripción del mundo aislado."
+
+msgid "Sandbox catalog is empty."
+msgstr "El catálogo de mundos aislados está vacío."
+
+msgid "Sandbox process exited."
+msgstr "El proceso del mundo aislado ha terminado."
+
+msgid "Allow building"
+msgstr "Permitir construir"
+
+msgid "Spawn protection radius (0 = off)"
+msgstr "Radio de protección inicial (0 = desactivado)"
+
+msgid "Enter a spawn radius from 0 to 500 tiles."
+msgstr "Introduce un radio de protección de 0 a 500 bloques."
+
+msgid "On"
+msgstr "Sí"
+
+msgid "Off"
+msgstr "No"
+
+msgid "Usage: sandbox list | status/create/stop/reset/destroy/transfer ..."
+msgstr "Uso: sandbox list | status/create/stop/reset/destroy/transfer ..."
+
+msgid "chatFormat must be a single line of up to 256 characters using placeholders numbered 0 to 4 or doubled braces."
+msgstr "chatFormat debe ser una sola línea de hasta 256 caracteres. Use marcadores del 0 al 4 o llaves dobles."

@@ -4,10 +4,13 @@ using Vega.Contracts.Authorization;
 using Vega.Contracts.Bans;
 using Vega.Contracts.Localization;
 using Vega.Contracts.Players;
+using Vega.Contracts.Runtime;
+using System.Net;
+using Vega.Contracts.Networking;
 
 namespace Vega.Core.Authorization;
 
-public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, IDisposable
+public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, IRuntimeStartupParticipant, IDisposable
 {
     private readonly object sync = new();
     private readonly IAccountService accounts;
@@ -20,6 +23,9 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     private readonly Dictionary<PlayerId, AccountSnapshot> authenticated = [];
     private readonly Dictionary<PlayerId, Guid> authenticationIds = [];
     private readonly Dictionary<PlayerId, SessionStamp> sessionStamps = [];
+    private readonly AuthenticationOptions options;
+    private readonly LoginAttemptLimiter loginAttempts;
+    private readonly bool uuidLoginEnabled;
     private bool disposed;
 
     public event Action<PlayerAccountBinding>? BindingClosing;
@@ -35,13 +41,17 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         IPlayerSessionLifecycle lifecycle,
         IBanService? bans = null,
         IRoleLeaseService? roleLeases = null,
-        bool uuidLoginEnabled = true)
+        bool uuidLoginEnabled = true,
+        AuthenticationOptions? options = null, TimeProvider? clock = null)
     {
+        this.uuidLoginEnabled = uuidLoginEnabled;
         this.accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         this.authorization = authorization ?? throw new ArgumentNullException(nameof(authorization));
         this.playerAuthorization = playerAuthorization ?? throw new ArgumentNullException(nameof(playerAuthorization));
         this.cultures = cultures ?? throw new ArgumentNullException(nameof(cultures));
         this.lifecycle = lifecycle ?? throw new ArgumentNullException(nameof(lifecycle));
+        this.options = options ?? new();
+        loginAttempts = new(this.options, clock ?? TimeProvider.System);
         this.bans = bans;
         this.roleLeases = roleLeases;
         lifecycle.Closed += OnClosed;
@@ -58,6 +68,15 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             ObjectDisposedException.ThrowIf(disposed, this);
             return authenticated.TryGetValue(playerId, out account);
         }
+    }
+
+    string IRuntimeStartupParticipant.Name => "authentication";
+
+    ValueTask IRuntimeStartupParticipant.InitializeAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        options.ValidateGroups(authorization);
+        return ValueTask.CompletedTask;
     }
 
     public bool TryGetBinding(PlayerSnapshot player, out PlayerAccountBinding binding)
@@ -202,7 +221,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         AccountMutationResult created = await accounts.CreateAsync(
             accountName,
             password,
-            "default",
+            options.RegistrationGroup,
             accountName,
             cancellationToken).ConfigureAwait(false);
         if (!created.Succeeded || created.After is null)
@@ -231,20 +250,32 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             return PlayerAccountSessionResult.Failure("account.already-authenticated");
         }
 
-        var account = await accounts.FindByNameAsync(accountName, cancellationToken).ConfigureAwait(false);
-        if (account is null) return PlayerAccountSessionResult.Failure("account.invalid-credentials");
+        IPAddress? address = lifecycle is IPlayerDirectory directory && directory.TryGet(playerId, out var player) &&
+            player is not null && player.SessionId == stamp?.Id ? ClientAddress(player) : null;
+        var key = (address?.MapToIPv6().ToString() ?? "", accountName.Trim().ToLowerInvariant());
+        if (!loginAttempts.TryBegin(key)) return PlayerAccountSessionResult.Failure("account.login-throttled");
+        AccountSnapshot? account;
+        bool invalid = false, verified = false;
         try
         {
-            if (!await accounts.VerifyPasswordAsync(accountName, password, cancellationToken).ConfigureAwait(false))
+            account = await accounts.FindByNameAsync(accountName, cancellationToken).ConfigureAwait(false);
+            verified = account is not null && password is { Length: > 0 and <= 1024 } &&
+                await accounts.VerifyPasswordAsync(accountName, password, cancellationToken).ConfigureAwait(false);
+            if (!verified)
+            {
+                invalid = true;
                 return PlayerAccountSessionResult.Failure("account.invalid-credentials");
+            }
         }
         catch (ArgumentException)
         {
+            invalid = true;
             return PlayerAccountSessionResult.Failure("account.invalid-credentials");
         }
+        finally { loginAttempts.Finish(key, invalid, verified); }
 
         // EstablishAsync compares the revision obtained before password verification with the committed login.
-        return await EstablishAsync(playerId, account, stamp, cancellationToken).ConfigureAwait(false);
+        return await EstablishAsync(playerId, account!, stamp, cancellationToken).ConfigureAwait(false);
     }
 
     public PlayerAccountSessionResult Logout(PlayerId playerId, PlayerSessionId? expectedSession = null)
@@ -371,9 +402,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         if (stamp?.Id is { } capturedSessionId && lifecycle is IPlayerDirectory directory && directory.TryGet(playerId, out var player) && player?.SessionId == capturedSessionId)
         {
             characterName = player.Name;
-            string? endpoint = player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint;
-            if (System.Net.IPAddress.TryParse(endpoint, out var address)) ip = address.ToString();
-            else if (endpoint is not null && System.Net.IPEndPoint.TryParse(endpoint, out var parsed)) ip = parsed.Address.ToString();
+            ip = ClientAddress(player)?.ToString();
             if (player.Connection?.ForwardingProvenance != Vega.Contracts.Networking.ConnectionForwardingProvenance.UntrustedForwardingMetadata)
                 uuid = player.Connection?.ClientUuid;
         }
@@ -456,16 +485,34 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         });
     }
 
+    private async ValueTask<AccountSnapshot?> FindKnownAccountAsync(string name, IPAddress? ip, string? uuid, CancellationToken token)
+    {
+        if (!uuidLoginEnabled || ip is null || !ClientUuidToken.IsValid(uuid)) return null;
+        var account = await accounts.FindByNameAsync(name, token).ConfigureAwait(false);
+        return account is not null && await accounts.IsKnownConnectionAsync(account, ip.ToString(), uuid!, token).ConfigureAwait(false)
+            ? account : null;
+    }
+
+    public async ValueTask<bool> CanUseReservedSlotAsync(string name, ConnectionMetadataSnapshot connection, CancellationToken token)
+    {
+        if (connection.ForwardingProvenance == ConnectionForwardingProvenance.UntrustedForwardingMetadata) return false;
+        var ip = ClientAddress(connection.EffectiveEndpoint);
+        var account = connection.TrustedTransferAccountId is { } transfer
+            ? int.TryParse(transfer, out int id) && id > 0
+                ? await accounts.FindByIdAsync(new(id), token).ConfigureAwait(false) : null
+            : await FindKnownAccountAsync(name, ip, connection.ClientUuid, token).ConfigureAwait(false);
+        if (account is null || bans is not null && await bans.FindActiveBanAsync(
+            new(name, account.Name, connection.ClientUuid, ip), token).ConfigureAwait(false) is not null) return false;
+        token.ThrowIfCancellationRequested();
+        var view = (authorization as IPlayerPermissionSnapshotSource)?.ReadAdmissionSnapshot(account.Id);
+        return view is { Available: true } && view.ResolveGroup(account.Id, account.GroupName,
+            roleLeases is not null, DateTimeOffset.UtcNow) is { } group && view.HasPermission(group, "tshock.reservedslot");
+    }
+
     private async Task TryReconnectAsync(PlayerSnapshot player, SessionStamp stamp)
     {
-        string? endpoint = player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint;
-        if (!System.Net.IPAddress.TryParse(endpoint, out var address))
-        {
-            if (endpoint is null || !System.Net.IPEndPoint.TryParse(endpoint, out var parsed)) return;
-            address = parsed.Address;
-        }
-        var account = await accounts.FindByNameAsync(player.Name).ConfigureAwait(false);
-        if (account is null || !await accounts.IsKnownConnectionAsync(account, address.ToString(), player.Connection!.ClientUuid!).ConfigureAwait(false)) return;
+        var account = await FindKnownAccountAsync(player.Name, ClientAddress(player), player.Connection!.ClientUuid, default).ConfigureAwait(false);
+        if (account is null) return;
         var result = await EstablishAsync(player.Id, account, stamp, default, 0, rememberConnection: false).ConfigureAwait(false);
         if (result.Succeeded && lifecycle is IPlayerMessenger messenger && cultures is ILocalizationService localization)
         {
@@ -548,7 +595,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     private void RestoreGuest(PlayerId id)
     {
         if (sessionStamps.GetValueOrDefault(id)?.Id is { } session)
-            playerAuthorization.ReplaceAccountGroup(id, "guest", authorization, sessionId: session);
+            playerAuthorization.ReplaceAccountGroup(id, options.GuestGroup, authorization, sessionId: session);
         else
             playerAuthorization.Replace(id, []);
     }
@@ -601,6 +648,15 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         public bool EntryAttempted { get; set; }
         public bool TrustedTransferConsumed { get; set; }
         public long AuthenticationEpoch { get; set; }
+    }
+
+    private static IPAddress? ClientAddress(PlayerSnapshot player) =>
+        ClientAddress(player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint);
+
+    private static IPAddress? ClientAddress(string? endpoint)
+    {
+        if (IPAddress.TryParse(endpoint, out var address)) return address;
+        return endpoint is not null && IPEndPoint.TryParse(endpoint, out var parsed) ? parsed.Address : null;
     }
 
     private static string CultureSubject(PlayerId playerId) => $"player:{playerId.Slot}";

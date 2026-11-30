@@ -1,5 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Security.Cryptography;
+using System.Diagnostics;
 using System.Text.Json;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
@@ -13,72 +14,79 @@ internal sealed class SandboxCatalog
         WriteIndented = true
     };
     private readonly string path;
-    private readonly Dictionary<WorldId, SandboxDescriptor> descriptors;
+    public SandboxCatalog(string path) => this.path = Path.GetFullPath(path);
 
-    public SandboxCatalog(string path)
+    public IReadOnlyList<SandboxDescriptor> Snapshot() => Read().Values.Select(entry => entry.ToDescriptor())
+        .OrderBy(descriptor => descriptor.DisplayName, StringComparer.OrdinalIgnoreCase).ToArray();
+
+    public bool TryGet(WorldId id, out SandboxDescriptor? descriptor)
     {
-        this.path = Path.GetFullPath(path);
-        descriptors = Load(this.path).ToDictionary(static descriptor => descriptor.WorldId);
+        descriptor = Read().GetValueOrDefault(id.Value)?.ToDescriptor();
+        return descriptor is not null;
     }
 
-    public IReadOnlyList<SandboxDescriptor> Snapshot() => descriptors.Values
-        .OrderBy(static descriptor => descriptor.DisplayName, StringComparer.OrdinalIgnoreCase)
-        .ToArray();
+    public void Add(SandboxDescriptor descriptor) => Update(entries => entries.Add(descriptor.WorldId.Value, CatalogEntry.From(descriptor)));
 
-    public bool TryGet(WorldId worldId, out SandboxDescriptor? descriptor) =>
-        descriptors.TryGetValue(worldId, out descriptor);
-
-    public void Add(SandboxDescriptor descriptor)
+    public void Replace(SandboxDescriptor descriptor) => Update(entries =>
     {
-        descriptors.Add(descriptor.WorldId, descriptor);
-        try { Save(); }
-        catch { descriptors.Remove(descriptor.WorldId); throw; }
+        var previous = entries[descriptor.WorldId.Value];
+        entries[descriptor.WorldId.Value] = CatalogEntry.From(descriptor) with { CurrentBuildProtection = previous.CurrentBuildProtection };
+    });
+
+    public void Remove(WorldId id) => Update(entries => entries.Remove(id.Value));
+
+    public BuildProtectionState ReadProtection(WorldId id)
+    {
+        var entry = Read().GetValueOrDefault(id.Value) ?? throw new InvalidDataException(GetText("Sandbox descriptor is missing."));
+        return (entry.CurrentBuildProtection ?? entry.InitialBuildProtection ?? new()).Validate();
     }
 
-    public void Replace(SandboxDescriptor descriptor)
+    public void WriteProtection(WorldId id, BuildProtectionState state) => Update(entries =>
     {
-        descriptors[descriptor.WorldId] = descriptor;
-        Save();
-    }
+        var entry = entries.GetValueOrDefault(id.Value) ?? throw new InvalidDataException(GetText("Sandbox descriptor is missing."));
+        entries[id.Value] = entry with { CurrentBuildProtection = state.Validate() };
+    });
 
-    public bool Remove(WorldId worldId)
+    private Dictionary<string, CatalogEntry> Read()
     {
-        if (!descriptors.Remove(worldId))
-        {
-            return false;
-        }
-
-        Save();
-        return true;
-    }
-
-    private static IReadOnlyList<SandboxDescriptor> Load(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return [];
-        }
-
+        if (!File.Exists(path)) return [];
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         try
         {
-            return (JsonSerializer.Deserialize<CatalogEntry[]>(File.ReadAllText(path), JsonOptions) ?? [])
-                .Select(static entry => entry.ToDescriptor())
-                .ToArray();
+            var entries = JsonSerializer.Deserialize<CatalogEntry[]>(input, JsonOptions) ?? throw new InvalidDataException(GetText("Sandbox catalog is empty."));
+            return entries.ToDictionary(entry => entry.WorldId, StringComparer.Ordinal);
         }
-        catch (JsonException ex)
-        {
-            throw new InvalidDataException(GetText($"Sandbox catalog '{path}' is invalid: {ex.Message}"), ex);
-        }
+        catch (JsonException ex) { throw new InvalidDataException(GetText($"Sandbox catalog '{path}' is invalid: {ex.Message}"), ex); }
     }
 
-    private void Save()
+    private void Update(Action<Dictionary<string, CatalogEntry>> change)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var lease = LockForUpdate();
+        var entries = Read();
+        change(entries);
         string temporary = path + ".tmp";
-        File.WriteAllText(
-            temporary,
-            JsonSerializer.Serialize(Snapshot().Select(CatalogEntry.From).ToArray(), JsonOptions));
-        File.Move(temporary, path, true);
+        try
+        {
+            using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(output, entries.Values, JsonOptions);
+                output.Flush(true);
+            }
+            File.Move(temporary, path, true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    private FileStream LockForUpdate()
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            try { return new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) when ((ex.HResult & 0xffff) is 11 or 32 or 33 && elapsed.Elapsed < TimeSpan.FromSeconds(3))
+            { Thread.Sleep(15); }
+        }
     }
 
     private sealed record CatalogEntry(
@@ -97,7 +105,7 @@ internal sealed class SandboxCatalog
         int ListenerPort,
         long Revision,
         DateTimeOffset CreatedAt,
-        string TemplateRevision)
+        string TemplateRevision, BuildProtectionState? InitialBuildProtection = null, BuildProtectionState? CurrentBuildProtection = null)
     {
         public static CatalogEntry From(SandboxDescriptor descriptor) => new(
             descriptor.WorldId.Value,
@@ -115,7 +123,7 @@ internal sealed class SandboxCatalog
             descriptor.ListenerPort,
             descriptor.Revision,
             descriptor.CreatedAt,
-            descriptor.TemplateRevision);
+            descriptor.TemplateRevision, descriptor.InitialBuildProtection);
 
         public SandboxDescriptor ToDescriptor() => new(
             new WorldId(WorldId),
@@ -134,7 +142,7 @@ internal sealed class SandboxCatalog
             ListenerPort,
             Revision,
             CreatedAt,
-            TemplateRevision);
+            TemplateRevision) { InitialBuildProtection = (InitialBuildProtection ?? new()).Validate() };
     }
 }
 

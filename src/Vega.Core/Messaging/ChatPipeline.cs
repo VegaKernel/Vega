@@ -1,4 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Globalization;
+using System.Text;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
 using Vega.Contracts.Operations;
@@ -13,7 +15,8 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
     private readonly IChatContentTransform[] transforms;
     private readonly IChatModerationRule[] moderation;
     private readonly IChatRecipientRenderer[] renderers;
-    private readonly Func<PlayerSnapshot, GroupChatPresentation?>? presentation;
+    private readonly Func<PlayerSnapshot, GroupSnapshot?>? group;
+    private readonly CompositeFormat? chatFormat;
     private readonly IOperationsLogger? logger;
 
     private readonly IChatContentTransform? decorateAccepted;
@@ -22,14 +25,16 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         IEnumerable<IChatContentTransform>? transforms = null,
         IEnumerable<IChatModerationRule>? moderation = null,
         IEnumerable<IChatRecipientRenderer>? renderers = null,
-        Func<PlayerSnapshot, GroupChatPresentation?>? presentation = null,
+        Func<PlayerSnapshot, GroupSnapshot?>? group = null,
         IOperationsLogger? logger = null,
-        IChatContentTransform? decorateAccepted = null)
+        IChatContentTransform? decorateAccepted = null,
+        CompositeFormat? chatFormat = null)
     {
         this.transforms = Order(transforms ?? []);
         this.moderation = Order(moderation ?? []);
         this.renderers = Order(renderers ?? []);
-        this.presentation = presentation;
+        this.group = group;
+        this.chatFormat = chatFormat;
         this.logger = logger;
         this.decorateAccepted = decorateAccepted;
     }
@@ -92,16 +97,24 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
             changed |= decorated.Changed;
         }
 
-        GroupChatPresentation? style = presentation?.Invoke(context.Sender);
+        GroupSnapshot? senderGroup = group?.Invoke(context.Sender);
+        GroupChatPresentation? style = senderGroup?.Presentation is { IsValid: true } valid ? valid : null;
         string senderName = context.Sender.Name;
         ChatColor? color = null;
-        if (style is { IsValid: true } && style != GroupChatPresentation.Default)
+        if (style is not null && style != GroupChatPresentation.Default)
         {
             senderName = style.Prefix + context.Sender.Name + style.Suffix;
             if (style.Color is { } hex)
                 color = new ChatColor(Convert.ToByte(hex[..2], 16), Convert.ToByte(hex[2..4], 16), Convert.ToByte(hex[4..6], 16));
             changed |= senderName != context.Sender.Name || color.HasValue;
         }
+
+        var format = context.IsCommandMessage ? null : chatFormat;
+        changed |= format is not null;
+        string FormatDelivery(string message) => format is null
+            ? $"{senderName}: {message}"
+            : string.Format(CultureInfo.InvariantCulture, format, senderGroup?.Name ?? "", style?.Prefix ?? "",
+                context.Sender.Name, style?.Suffix ?? "", message);
 
         var deliveries = new ChatDelivery[context.Recipients.Count];
         string? defaultDelivery = null;
@@ -119,8 +132,8 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
             deliveries[index] = new ChatDelivery(
                 recipient.Id,
                 rendered == content
-                    ? defaultDelivery ??= $"{senderName}: {content}"
-                    : $"{senderName}: {rendered}")
+                    ? defaultDelivery ??= FormatDelivery(content)
+                    : FormatDelivery(rendered))
             {
                 Color = color,
                 SenderDisplayName = senderName != context.Sender.Name ? senderName : null

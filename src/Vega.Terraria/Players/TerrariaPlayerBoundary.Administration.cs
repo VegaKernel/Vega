@@ -220,12 +220,15 @@ public sealed partial class TerrariaPlayerBoundary
 			return PlayerOperationResult.Applied();
 		}, "slap.failed", cancellationToken);
 
+	internal event Action<int>? RespawnRequested;
+
 	public ValueTask<PlayerOperationResult> RespawnAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
 		DispatchAsync("player.respawn", () =>
 		{
 			if (!TryGetSessionPlayer(player, out var live)) return PlayerOperationResult.NotFound();
 			if (!live.dead) return PlayerOperationResult.Failed("respawn.not_dead");
 			if (live.ghost) return PlayerOperationResult.Failed("respawn.ghost");
+			RespawnRequested?.Invoke(live.whoAmI);
 			global::Terraria.NetMessage.SendData(MessageID.PlayerSpawn, live.whoAmI, -1, null,
 				live.whoAmI, (int)global::Terraria.PlayerSpawnContext.ReviveFromDeath);
 			return PlayerOperationResult.Applied();

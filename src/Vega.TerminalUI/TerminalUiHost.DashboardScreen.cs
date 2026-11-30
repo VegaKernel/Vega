@@ -123,6 +123,12 @@ public sealed partial class TerminalUiHost
             dashboard.CommandRequested += Execute;
             dashboard.EnableSandboxCreation(host.operators?.Sandboxes is not null);
             dashboard.SandboxCreateRequested += CreateSandbox;
+            if (host.operators?.Sandboxes is { } control)
+                dashboard.SandboxStartRequested += (id, restart) => RunAction(async () =>
+                {
+                    var result = await (restart ? control.RestartAsync(id, serverStopping) : control.StartAsync(id, serverStopping));
+                    return result.Message ?? result.ErrorCode ?? result.Status.ToString();
+                });
             dashboard.PlayerDetailsRequested += player => OpenDialog(new PlayerDetailsWindow(player, host.operators?.Players, serverStopping));
             dashboard.ConsoleLogLevelChanged += level => host.viewModel.SetLogFilter(level, host.viewModel.LogFilter.Source, host.viewModel.LogFilter.Text);
             if (host.operators is not null)
