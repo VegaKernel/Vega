@@ -38,7 +38,7 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
         var type = context.Packet.PacketType;
         if (options.PreventDeadModification && ChangesWorld(type) && isDead(playerId))
             return DeadModification;
-        if (ExceedsDamageCap(context.Packet, playerId.Slot) && !authorization.HasPermission(playerId, "tshock.ignore.damage"))
+        if (ExceedsDamageCap(context.Packet, playerId.Slot) && !authorization.HasPermission(playerId, "vega.ignore.damage"))
             return DamageExceeded;
         if (!options.Enabled || authorization.HasPermission(playerId, options.BypassPermission))
         {

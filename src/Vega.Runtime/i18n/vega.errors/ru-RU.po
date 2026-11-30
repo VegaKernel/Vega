@@ -1646,3 +1646,6 @@ msgstr "Выберите тайл для роста."
 
 msgid "grow.outside_world"
 msgstr "Выберите тайл дальше от границы мира."
+
+msgid "ssc.join_capture_disabled"
+msgstr "Для импорта входного инвентаря включите enabled в primary-character-persistence.json и переподключитесь."

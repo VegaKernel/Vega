@@ -101,6 +101,11 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         }
     }
 
+    public bool MayRestrictObservers(WorldId worldId, SceneEntity entity)
+    {
+        lock (sync) return assignments.Count != 0 && assignments.ContainsKey((worldId, entity));
+    }
+
     public IReadOnlyList<VisibilityLayerSnapshot> SnapshotLayers()
     {
         lock (sync)

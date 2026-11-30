@@ -31,16 +31,16 @@ public sealed class NavigationModule(
         if (registrations.Count != 0) return;
         try
         {
-            Register("spawn", "spawn", ["vega.navigation.spawn", "tshock.tp.spawn"], SpawnAsync);
-            Register("home", "home", ["vega.navigation.home", "tshock.tp.home"], HomeAsync);
-            Register("tp", "tp <player> | tp <source|*> <destination>", ["vega.navigation.tp", "tshock.tp.self"], TeleportAsync);
-            Register("tphere", "tphere <player|*>", [OthersPermission, "tshock.tp.others"], TeleportHereAsync);
-            Register("tppos", "tppos <tile-x> <tile-y>", ["vega.navigation.tppos", "tshock.tp.pos"], TeleportPositionAsync);
-            Register("pos", "pos [player]", ["vega.navigation.pos", "tshock.tp.getpos"], PositionAsync);
-            Register("tpallow", "tpallow", ["vega.navigation.allow", "tshock.tp.block"], ToggleAsync);
-            if (npcs is not null) Register("tpnpc", "tpnpc <npc-name|slot:number>", ["vega.navigation.tpnpc", "tshock.tp.npc"], TeleportNpcAsync);
+            Register("spawn", "spawn", ["vega.navigation.spawn", "vega.tp.spawn"], SpawnAsync);
+            Register("home", "home", ["vega.navigation.home", "vega.tp.home"], HomeAsync);
+            Register("tp", "tp <player> | tp <source|*> <destination>", ["vega.navigation.tp", "vega.tp.self"], TeleportAsync);
+            Register("tphere", "tphere <player|*>", [OthersPermission, "vega.tp.others"], TeleportHereAsync);
+            Register("tppos", "tppos <tile-x> <tile-y>", ["vega.navigation.tppos", "vega.tp.pos"], TeleportPositionAsync);
+            Register("pos", "pos [player]", ["vega.navigation.pos", "vega.tp.getpos"], PositionAsync);
+            Register("tpallow", "tpallow", ["vega.navigation.allow", "vega.tp.block"], ToggleAsync);
+            if (npcs is not null) Register("tpnpc", "tpnpc <npc-name|slot:number>", ["vega.navigation.tpnpc", "vega.tp.npc"], TeleportNpcAsync);
             if (environment is not null && warps is not null)
-                registrations.Add(registry.Register(new Handler(new("warp", [], ["vega.navigation.warp", "tshock.warp"],
+                registrations.Add(registry.Register(new Handler(new("warp", [], ["vega.navigation.warp", "vega.warp"],
                     Syntax: "warp <name> | list [page] | add <name> | del <name> | hide <name> <true|false> | send <player> <name>"), WarpAsync)));
             sessions.Closed += OnClosed;
         }
@@ -63,10 +63,10 @@ public sealed class NavigationModule(
         Func<CommandInvocation, CancellationToken, ValueTask<CommandExecutionResult>> execute) =>
         registrations.Add(registry.Register(new Handler(new(name, [], permissions, AllowServer: false, Syntax: syntax), execute)));
 
-    private static bool MayMoveOthers(ICommandPrincipal principal) => principal.HasPermission(OthersPermission) || principal.HasPermission("tshock.tp.others");
+    private static bool MayMoveOthers(ICommandPrincipal principal) => principal.HasPermission(OthersPermission) || principal.HasPermission("vega.tp.others");
     private static bool MayMoveAll(ICommandPrincipal principal) => MayMoveOthers(principal) &&
-        (principal.HasPermission("tshock.tp.allothers") || principal.HasPermission("vega.navigation.allothers"));
-    private static bool MayOverrideBlock(ICommandPrincipal principal) => principal.HasPermission(OverridePermission) || principal.HasPermission("tshock.tp.override");
+        (principal.HasPermission("vega.tp.allothers") || principal.HasPermission("vega.navigation.allothers"));
+    private static bool MayOverrideBlock(ICommandPrincipal principal) => principal.HasPermission(OverridePermission) || principal.HasPermission("vega.tp.override");
 
     private async ValueTask<CommandExecutionResult> SpawnAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -149,7 +149,7 @@ public sealed class NavigationModule(
         var moved = await navigation.ToPlayerAsync(source, target, cancellationToken).ConfigureAwait(false);
         if (!moved.IsSuccess) return Result(moved, "navigation.teleported", GetText("Teleported {0} to {1}."), source.Name, target.Name);
         bool here = invocation.Name.Equals("tphere", StringComparison.OrdinalIgnoreCase);
-        bool silent = invocation.Principal.HasPermission("tshock.tp.silent");
+        bool silent = invocation.Principal.HasPermission("vega.tp.silent");
         if (messenger is not null)
         {
             if (here || source.Id != actor.Id)
@@ -208,7 +208,7 @@ public sealed class NavigationModule(
         if (invocation.Arguments.Count == 0) return Usage("warp <name> | list | add | del | hide | send");
         var args = invocation.Arguments;
         string action = args[0].ToLowerInvariant();
-        bool manage = invocation.Principal.HasPermission("vega.navigation.warp.manage") || invocation.Principal.HasPermission("tshock.admin.warp");
+        bool manage = invocation.Principal.HasPermission("vega.navigation.warp.manage") || invocation.Principal.HasPermission("vega.admin.warp");
         if (action is "add" or "del" or "hide" && !manage) return new(CommandExecutionStatus.Forbidden, "command.permission_denied",
             [MessageDescriptor.Error("command.permission_denied").WithDefaultText("You do not have permission to manage warps.")]);
         if (action == "send" && !MayMoveOthers(invocation.Principal)) return Forbidden();

@@ -14,12 +14,14 @@ internal sealed class NativeLifecycleHooks : IDisposable
 {
     private readonly IRuntimeLifecycleController lifecycle;
     private readonly WorldSpawnDefaults spawn;
+    private readonly Action<string>? beforeLocalWorldLoad;
     private bool attached;
 
-    public NativeLifecycleHooks(IRuntimeLifecycleController lifecycle, WorldSpawnDefaults spawn)
+    public NativeLifecycleHooks(IRuntimeLifecycleController lifecycle, WorldSpawnDefaults spawn, Action<string>? beforeLocalWorldLoad = null)
     {
         this.lifecycle = lifecycle;
         this.spawn = spawn;
+        this.beforeLocalWorldLoad = beforeLocalWorldLoad;
     }
 
     public void Attach()
@@ -50,8 +52,11 @@ internal sealed class NativeLifecycleHooks : IDisposable
         attached = false;
     }
 
-    private void OnWorldLoadStarted(object? sender, HookWorldFile.LoadWorldEventArgs args) =>
+    private void OnWorldLoadStarted(object? sender, HookWorldFile.LoadWorldEventArgs args)
+    {
+        if (global::Terraria.Main.ActiveWorldFileData is { IsCloudSave: false } world) beforeLocalWorldLoad?.Invoke(world.Path);
         AdvanceToWorldLoading();
+    }
 
     private void OnWorldGenerationStarted(object? sender, HookWorldGen.GenerateWorldEventArgs args) =>
         AdvanceToWorldLoading();

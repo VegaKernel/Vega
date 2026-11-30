@@ -82,19 +82,14 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
         """
         CREATE TABLE IF NOT EXISTS vega_groups (
             name VARCHAR(255) NOT NULL PRIMARY KEY,
+            permissions MEDIUMTEXT NULL,
+            chat_prefix VARCHAR(64) NOT NULL DEFAULT '',
+            chat_suffix VARCHAR(64) NOT NULL DEFAULT '',
+            chat_color VARCHAR(6) NULL,
             parent_name VARCHAR(255) NULL,
             revision BIGINT NOT NULL CHECK (revision > 0),
             CONSTRAINT fk_vega_groups_parent FOREIGN KEY (parent_name)
                 REFERENCES vega_groups(name) ON DELETE RESTRICT
-        ) ENGINE=InnoDB;
-
-        CREATE TABLE IF NOT EXISTS vega_group_permissions (
-            group_name VARCHAR(255) NOT NULL,
-            permission VARCHAR(255) NOT NULL,
-            effect SMALLINT NOT NULL CHECK (effect IN (-1, 1)),
-            PRIMARY KEY (group_name, permission),
-            CONSTRAINT fk_vega_permissions_group FOREIGN KEY (group_name)
-                REFERENCES vega_groups(name) ON DELETE CASCADE
         ) ENGINE=InnoDB;
 
         CREATE TABLE IF NOT EXISTS vega_accounts (

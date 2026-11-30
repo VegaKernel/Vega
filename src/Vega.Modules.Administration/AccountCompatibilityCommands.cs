@@ -34,12 +34,12 @@ public sealed class UserCommand(AccountCommand accounts) : ICommandHandler
         ("group", "group", "group <name> <group>", 3)
     ];
 
-    public CommandDescriptor Descriptor { get; } = new("user", [], ["tshock.superadmin.user", "vega.accounts.manage"], Syntax: "user help");
+    public CommandDescriptor Descriptor { get; } = new("user", [], ["vega.superadmin.user", "vega.accounts.manage"], Syntax: "user help");
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         string? action = invocation.Arguments.FirstOrDefault()?.ToLowerInvariant();
         bool May(string right) => invocation.Principal.IsServer || invocation.Principal.HasPermission("vega.accounts.manage") ||
-            invocation.Principal.HasPermission("tshock.superadmin.user." + right);
+            invocation.Principal.HasPermission("vega.superadmin.user." + right);
         if (action is null or "help")
             return ValueTask.FromResult(CommandExecutionResult.WithMessages(Actions.Where(a => May(a.Right))
                 .Select(a => MessageDescriptor.Info("command.help.line", "/user " + a.Syntax).WithDefaultText("{0}")).ToArray()));
@@ -58,7 +58,7 @@ public sealed class UserCommand(AccountCommand accounts) : ICommandHandler
 /// <summary>Read-only account inspection uses the same account service and output as account show.</summary>
 public sealed class AccountInfoCommand(AccountCommand account, bool byId = false) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new(byId ? "ai-id" : "accountinfo", byId ? ["accountinfo-id"] : ["ai"], ["vega.accounts.inspect", "vega.accounts.manage", "tshock.accountinfo.check"], Syntax: byId ? "ai-id <account id>" : "accountinfo <account>");
+    public CommandDescriptor Descriptor { get; } = new(byId ? "ai-id" : "accountinfo", byId ? ["accountinfo-id"] : ["ai"], ["vega.accounts.inspect", "vega.accounts.manage", "vega.accountinfo.check"], Syntax: byId ? "ai-id <account id>" : "accountinfo <account>");
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         static string LocalDate(DateTimeOffset value)
@@ -77,13 +77,13 @@ public sealed class AccountInfoCommand(AccountCommand account, bool byId = false
         if (resolved.LastSeenUtc is { } lastSeen)
             messages.Add(MessageDescriptor.Success("command.ai.last-login", resolved.DisplayName, LocalDate(lastSeen)).WithDefaultText("{0}'s last login occurred {1}."));
         else messages.Add(MessageDescriptor.Info("command.ai.never", resolved.DisplayName).WithDefaultText("{0} has never logged in."));
-        if (invocation.Principal.HasPermission("vega.accounts.inspect") || invocation.Principal.HasPermission("vega.accounts.manage") || invocation.Principal.HasPermission("tshock.accountinfo.details"))
+        if (invocation.Principal.HasPermission("vega.accounts.inspect") || invocation.Principal.HasPermission("vega.accounts.manage") || invocation.Principal.HasPermission("vega.accountinfo.details"))
         {
             messages.Add(MessageDescriptor.Success("command.ai.id", resolved.DisplayName, resolved.Id.Value).WithDefaultText("{0}'s ID is {1}."));
             messages.Add(MessageDescriptor.Success("command.ai.group", resolved.DisplayName, resolved.GroupName).WithDefaultText("{0}'s group is {1}."));
-            if (invocation.Principal.HasPermission("vega.players.sensitive") || invocation.Principal.HasPermission("tshock.accountinfo.details.ip"))
+            if (invocation.Principal.HasPermission("vega.players.sensitive") || invocation.Principal.HasPermission("vega.accountinfo.details.ip"))
                 messages.Add(MessageDescriptor.Success("command.ai.ip", resolved.DisplayName, resolved.LastKnownIp ?? "N/A").WithDefaultText("{0}'s last known IP is {1}."));
-            if (invocation.Principal.HasPermission("vega.players.sensitive") || invocation.Principal.HasPermission("tshock.accountinfo.details.uuid"))
+            if (invocation.Principal.HasPermission("vega.players.sensitive") || invocation.Principal.HasPermission("vega.accountinfo.details.uuid"))
                 messages.Add(MessageDescriptor.Success("command.ai.uuid", resolved.DisplayName, UserInfoCommand.ShortUuid(resolved.LastKnownUuid)).WithDefaultText("{0}'s Short UUID is {1}."));
             if (resolved.RegisteredUtc is { } registered)
                 messages.Add(MessageDescriptor.Success("command.ai.registered", resolved.DisplayName, LocalDate(registered)).WithDefaultText("{0} registered on {1}."));
@@ -95,7 +95,7 @@ public sealed class AccountInfoCommand(AccountCommand account, bool byId = false
 /// <summary>Temporary groups are durable bounded account leases, not an untracked slot override.</summary>
 public sealed class TempGroupCommand(AccountCommand account, bool extended = false) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new(extended ? "tempg" : "tempgroup", extended ? ["tg"] : [], ["vega.accounts.manage", "tshock.admin.tempgroup"],
+    public CommandDescriptor Descriptor { get; } = new(extended ? "tempg" : "tempgroup", extended ? ["tg"] : [], ["vega.accounts.manage", "vega.admin.tempgroup"],
         Syntax: extended ? "tempg add <account name/id> <group> [duration] | tempg del <account> | tempg info <account> | tempg list [page] | tempg help" : "tempgroup <username> <new group> [time]");
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -119,7 +119,7 @@ public sealed class TempGroupCommand(AccountCommand account, bool extended = fal
 
 public sealed class TempStatusCommand(AccountCommand account) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("tempstatus", ["temps", "ts"], ["tshock.admin.tempgroup.status", "vega.accounts.manage"], AllowServer: false, Syntax: "tempstatus");
+    public CommandDescriptor Descriptor { get; } = new("tempstatus", ["temps", "ts"], ["vega.admin.tempgroup.status", "vega.accounts.manage"], AllowServer: false, Syntax: "tempstatus");
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token) =>
         invocation.Arguments.Count == 0 && invocation.Principal is IPlayerCommandPrincipal { AccountName: { } name }
             ? account.TemporaryGroupInfoAsync(invocation with { Arguments = ["temp-info", name] }, token)

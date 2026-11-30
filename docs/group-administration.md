@@ -1,10 +1,10 @@
 # Group commands and chat presentation
 
-On SQLite, MySQL and PostgreSQL each group in this chain inherits the preceding group's grants: `guest` → `default` → `vip` → `newadmin` → `admin` → `trustedadmin` → `owner`. The independent `insecure-guest` group is available for explicit assignment. Fresh databases also have `superadmin` and Vega's `administrator` with the wildcard grant. Direct grants include the initial TShock permission names and the corresponding Vega command permissions. Inspect a profile with `/group show NAME`.
+On SQLite, MySQL and PostgreSQL each group in this chain inherits the preceding group's grants: `guest` → `default` → `vip` → `newadmin` → `admin` → `trustedadmin` → `owner`. The independent `insecure-guest` group is available for explicit assignment. Fresh databases also have `superadmin` and Vega's `administrator` with the wildcard grant. Built-in command and game permissions formerly prefixed with `tshock.` now use `vega.`. Inspect a profile with `/group show NAME`.
 
-Schema version 2 upgrades the previous release database in place. It fills missing startup roles and grants on untouched roles under the schema lock. It preserves roles created, edited or deleted by an operator and never promotes a pre-existing custom role named `superadmin` during the upgrade. Review customized guest groups for the new command permissions, including `tshock.account.login`, `vega.commands.help` and `tshock.world.modify`. Subsequent starts preserve edits.
+Schema version 2 upgrades the previous release database in place. It fills missing startup roles and grants on untouched roles under the schema lock. It preserves roles created, edited or deleted by an operator and never promotes a pre-existing custom role named `superadmin` during the upgrade. Review customized guest groups for the new command permissions, including `vega.account.login`, `vega.commands.help` and `vega.world.modify`. Subsequent starts preserve edits.
 
-To bootstrap a newly registered account from the server console, run `setup NAME`. In game, authenticated players with `tshock.su` can use `/su` to elevate their current session for ten minutes, or `/sudo /command [arguments]` to elevate one dispatch with their player identity. A second `/su` restores the prior group. Logout and disconnect end session elevation.
+To bootstrap a newly registered account from the server console, run `setup NAME`. In game, authenticated players with `vega.su` can use `/su` to elevate their current session for ten minutes, or `/sudo /command [arguments]` to elevate one dispatch with their player identity. A second `/su` restores the prior group. Logout and disconnect end session elevation.
 
 An open unauthenticated session uses `guest`. Registration uses `default`, login applies the account's assigned group, and logout restores `guest` until disconnect.
 
@@ -41,3 +41,7 @@ format. Moderation, recipient/world filtering,
 mention rendering and session-bound delivery remain active.
 
 The initial release schema creates `vega_group_presentation` on SQLite, PostgreSQL and MySQL. Presentation mutations use the group's existing revision and audit transaction.
+
+Schema 6 stores the parent, prefix, suffix, six-digit RGB chat color, revision and comma-separated permissions in each row of `vega_groups`. The default style uses empty text and a null color. A leading `!` denies a permission. Keys containing a comma, a percent sign or a literal leading exclamation mark are percent-encoded. Permission checks use the in-memory snapshot. Group commands refresh it after committing their transaction.
+
+On upgrade, exact `tshock.` nodes change prefix. When two old names map to the same permission, denial wins. Legacy wildcard entries are expanded against the built-in v5 names and explicit legacy names found in the database. This keeps a former `tshock.*` grant from authorizing Vega-only operations. Plugins using additional dynamically constructed names under that old prefix need explicit grants for those names. Stop processes sharing the database before upgrading them to schema 6.

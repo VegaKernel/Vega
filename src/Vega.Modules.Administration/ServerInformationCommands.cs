@@ -38,7 +38,7 @@ public sealed class ServerTextCommand(string name, string worldPath, string depl
 
 public sealed class ServerVersionCommand(string vegaVersion, string terrariaVersion) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("version", [], ["vega.cfg.maintenance", "tshock.cfg.maintenance"], Syntax: "version");
+    public CommandDescriptor Descriptor { get; } = new("version", [], ["vega.cfg.maintenance"], Syntax: "version");
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token) => ValueTask.FromResult(
         invocation.Arguments.Count != 0 ? new(CommandExecutionStatus.InvalidUsage, "version.usage") :
         CommandExecutionResult.WithMessages(MessageDescriptor.Info("version.info", vegaVersion, terrariaVersion)

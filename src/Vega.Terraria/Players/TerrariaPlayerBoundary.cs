@@ -297,6 +297,8 @@ public sealed partial class TerrariaPlayerBoundary :
 	{
 		RefreshOnGameThread();
 		GodMode.ObserveNpcContacts();
+        if (global::Terraria.Main.GameUpdateCount % 15 == 0 && contentRestrictions is { HasRestrictions: true } restrictions)
+            EnforceHeldItemRestrictions(restrictions);
 	}
 
 	private void OnConnectionClosing(int slot, global::Terraria.Net.Sockets.ISocket closingSocket)

@@ -9,6 +9,11 @@ public sealed partial class TerrariaWorldEnvironmentService(
     WorldId worldId,
     IWorldClockController? clock = null) : IWorldEnvironmentService
 {
+    internal ValueTask<(string Path, WorldEnvironmentSnapshot World)?> CaptureForResetAsync(WorldId requestedWorld, CancellationToken token) =>
+        DispatchAsync<(string, WorldEnvironmentSnapshot)?>("world.reset.capture", () =>
+            requestedWorld == worldId && global::Terraria.Main.ActiveWorldFileData is { IsCloudSave: false } file
+                ? (file.Path, Capture()) : null, token);
+
     public WorldTilePosition? GetSpawnPosition()
     {
         if (!dispatcher.IsGameThread || global::Terraria.Main.maxTilesX <= 0 || global::Terraria.Main.maxTilesY <= 0) return null;

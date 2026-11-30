@@ -48,6 +48,7 @@ internal static partial class RuntimeHost
             Console.ResetColor();
             return 1;
         }
+        if (args.FirstOrDefault() == "--vega-generate-wipe") return TerrariaSchematicTemplateHost.GenerateWipe(args);
         if (OfflineMigrationCommands.TryRun(args, AppContext.BaseDirectory) is { } migrationExitCode) return migrationExitCode;
         if (OfflineSchematicTemplateCommand.TryRun(args) is { } schematicExitCode) return schematicExitCode;
         if (ReadLaunch(args) is not { } launch) return 2;
@@ -55,14 +56,14 @@ internal static partial class RuntimeHost
         string[] serverArgs = launch.TileStorageOptions.ServerArguments.ToArray();
         using var tileStorage = launch.TileStorageOptions.Enabled ? new NativeTileStorageScope() : null;
         TerrariaServerHost.PrepareSavePath(serverArgs);
-        if (!PrepareWorld(launch, tileStorage, out string configuredWorldPath)) return 2;
+        if (!PrepareWorld(launch, tileStorage)) return 2;
 
         // Every successfully created resource is released in the original reverse construction order.
         var foundation = CreateFoundation(resources, launch, processStartedAt, localization);
         if (CreateDatabase(foundation) is not { } database) return 1;
         if (CreateAdmission(resources, launch, foundation, database) is not { } admission) return 2;
         if (CreateWorld(resources, launch, foundation, admission) is not { } world) return 2;
-        if (StartModules(resources, launch, foundation, world, configuredWorldPath) is not { } softRestart) return 1;
+        if (StartModules(resources, launch, foundation, world) is not { } softRestart) return 1;
         if (CreateIdentity(resources, launch, foundation, world, database) is not { } identity) return 1;
         if (CreateCharacters(resources, launch, foundation, admission, world, identity) is not { } characters) return 2;
         var packetPolicies = CreatePacketPolicies(resources, foundation, admission, world, identity, characters);
@@ -130,9 +131,9 @@ internal static partial class RuntimeHost
         return new(backendLaunch, serverConfiguration, uiOptions, worldImageOptions, tileStorageOptions, rules);
     }
 
-    private static bool PrepareWorld(Launch launch, NativeTileStorageScope? tileStorage, out string configuredWorldPath)
+    private static bool PrepareWorld(Launch launch, NativeTileStorageScope? tileStorage)
     {
-        configuredWorldPath = "";
+
         if (tileStorage is not null)
         {
             try
@@ -146,7 +147,7 @@ internal static partial class RuntimeHost
                 return false;
             }
         }
-        configuredWorldPath = launch.ServerConfiguration.Current.Values["world"].DisplayValue;
+        string configuredWorldPath = launch.ServerConfiguration.Current.Values["world"].DisplayValue;
         if (!configuredWorldPath.StartsWith('<'))
         {
             try
@@ -241,11 +242,11 @@ internal static partial class RuntimeHost
                 [identity.Database, identity.AccountSessions], foundation.Logger),
             World: new(foundation.RuntimeWorldId, foundation.HardmodeStarting, operations.WorldImages,
                 world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults,
-                launch.ServerConfiguration.Current.DisableHardmode, launch.GameplayRules),
+                launch.ServerConfiguration.Current.DisableHardmode, launch.GameplayRules, path => FileWorldResetBackend.ApplyPending(path)),
             Network: new(foundation.ConnectionMetadata, packetPolicies.PlayerPacketPolicies,
                 foundation.NetworkMetrics, foundation.SecuritySignals, world.PacketRates,
                 ServerNetworkOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "network.json"), foundation.Logger),
-                admission.Whitelist, admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null,
+                new WorldBanAdmission(admission.Whitelist, identity.BanService, identity.AccountSessions).EvaluateAsync, admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null,
                 identity.AccountSessions.CanUseReservedSlotAsync),
             Players: new(foundation.PlayerBoundary, foundation.PlayerAuthorization, identity.AccountSessions),
             Commands: new(foundation.CommandDispatcher, identity.Chat, foundation.Localization, foundation.Localization),

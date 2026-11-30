@@ -132,15 +132,14 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
             }
 
             await using (DbCommand insert = CreateCommand(connection, transaction,
-                "INSERT INTO vega_groups (name, parent_name, revision) VALUES (@name, @parent, 1);"))
+                "INSERT INTO vega_groups (name, parent_name, revision, permissions) VALUES (@name, @parent, 1, @permissions);"))
             {
                 insert.AddParameter("@name", normalized);
                 insert.AddParameter("@parent", parent);
+                insert.AddParameter("@permissions", GroupPermissions.Format(permissions));
                 await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            if (permissions is not null)
-                await WritePermissionsAsync(connection, transaction, normalized, permissions, cancellationToken).ConfigureAwait(false);
             GroupSnapshot after = FindGroup(connection, transaction, normalized, cancellationToken)!;
             await WriteAuditAsync(connection, transaction, actor, "group.create", normalized, 0, 1, cancellationToken)
                 .ConfigureAwait(false);
@@ -170,26 +169,14 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
         if (presentation is null || !presentation.IsValid)
             return ValueTask.FromResult(new GroupMutationResult(false, "group.invalid-presentation"));
         return MutateGroupAsync(name, expectedRevision, actor, "group.presentation",
-            static command => command.CommandText =
-                "UPDATE vega_groups SET revision = revision + 1 WHERE name = @name AND revision = @revision;",
-            cancellationToken: cancellationToken,
-            afterUpdate: async (connection, transaction, normalized, token) =>
+            command =>
             {
-                await using (DbCommand delete = CreateCommand(connection, transaction,
-                    "DELETE FROM vega_group_presentation WHERE group_name = @name;"))
-                {
-                    delete.AddParameter("@name", normalized);
-                    await delete.ExecuteNonQueryAsync(token).ConfigureAwait(false);
-                }
-                if (presentation == GroupChatPresentation.Default) return;
-                await using DbCommand insert = CreateCommand(connection, transaction,
-                    "INSERT INTO vega_group_presentation (group_name, chat_prefix, chat_suffix, chat_color) VALUES (@name, @prefix, @suffix, @color);");
-                insert.AddParameter("@name", normalized);
-                insert.AddParameter("@prefix", presentation.Prefix);
-                insert.AddParameter("@suffix", presentation.Suffix);
-                insert.AddParameter("@color", presentation.Color?.ToUpperInvariant());
-                await insert.ExecuteNonQueryAsync(token).ConfigureAwait(false);
-            });
+                command.CommandText = "UPDATE vega_groups SET chat_prefix=@prefix, chat_suffix=@suffix, chat_color=@color, " +
+                    "revision=revision+1 WHERE name=@name AND revision=@revision";
+                command.AddParameter("@prefix", presentation.Prefix);
+                command.AddParameter("@suffix", presentation.Suffix);
+                command.AddParameter("@color", presentation.Color?.ToUpperInvariant());
+            }, cancellationToken: cancellationToken);
     }
 
     public ValueTask<GroupMutationResult> SetParentAsync(
@@ -229,8 +216,7 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
         Action<DbCommand> configure,
         string? requiredParent = null,
         bool delete = false,
-        CancellationToken cancellationToken = default,
-        Func<DbConnection, DbTransaction, string, CancellationToken, ValueTask>? afterUpdate = null)
+        CancellationToken cancellationToken = default)
     {
         string normalized = NormalizeName(name, nameof(name));
         ValidateRevision(expectedRevision);
@@ -282,8 +268,6 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
                 return new GroupMutationResult(false, "group.revision-conflict", before);
             }
 
-            if (afterUpdate is not null)
-                await afterUpdate(connection, transaction, normalized, cancellationToken).ConfigureAwait(false);
             GroupSnapshot? after = delete ? null :
                 FindGroup(connection, transaction, normalized, cancellationToken);
             await WriteAuditAsync(connection, transaction, actor, operation, normalized,
@@ -324,51 +308,23 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
         DbConnection connection,
         DbTransaction? transaction = null)
     {
-        using DbCommand groupsCommand = CreateCommand(connection, transaction,
-            "SELECT g.name, g.parent_name, g.revision, p.chat_prefix, p.chat_suffix, p.chat_color, a.permission, a.effect " +
-            "FROM vega_groups g LEFT JOIN vega_group_presentation p ON p.group_name = g.name " +
-            "LEFT JOIN vega_group_permissions a ON a.group_name = g.name ORDER BY g.name, a.permission;");
-        using DbDataReader groupsReader = groupsCommand.ExecuteReader();
-        var groups = new Dictionary<string, GroupSnapshot>(StringComparer.OrdinalIgnoreCase);
-        while (groupsReader.Read())
+        using var command = CreateCommand(connection, transaction,
+            "SELECT name, parent_name, revision, chat_prefix, chat_suffix, chat_color, permissions FROM vega_groups ORDER BY name");
+        using var reader = command.ExecuteReader();
+        var groups = new List<GroupSnapshot>();
+        while (reader.Read())
         {
-            string name = groupsReader.GetString(0);
-            if (!groups.TryGetValue(name, out var group))
+            var rules = GroupPermissions.Parse(reader.IsDBNull(6) ? "" : reader.GetString(6));
+            groups.Add(new GroupSnapshot(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1),
+                rules.Where(p => p.Value == PermissionEffect.Grant).Select(p => p.Key).ToFrozenSet(StringComparer.OrdinalIgnoreCase))
             {
-                group = new GroupSnapshot(name, groupsReader.IsDBNull(1) ? null : groupsReader.GetString(1),
-                    new HashSet<string>(StringComparer.OrdinalIgnoreCase))
-                {
-                    DeniedPermissions = new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-                    Revision = Convert.ToInt64(groupsReader.GetValue(2), CultureInfo.InvariantCulture),
-                    Presentation = new GroupChatPresentation(
-                        groupsReader.IsDBNull(3) ? "" : groupsReader.GetString(3),
-                        groupsReader.IsDBNull(4) ? "" : groupsReader.GetString(4),
-                        groupsReader.IsDBNull(5) ? null : groupsReader.GetString(5))
-                };
-                groups.Add(name, group);
-            }
-
-            if (groupsReader.IsDBNull(6)) continue;
-            string permission = groupsReader.GetString(6);
-            int effect = Convert.ToInt32(groupsReader.GetValue(7), CultureInfo.InvariantCulture);
-            if (effect == (int)PermissionEffect.Grant)
-            {
-                ((HashSet<string>)group.Permissions).Add(permission);
-            }
-            else if (effect == (int)PermissionEffect.Deny)
-            {
-                ((HashSet<string>)group.DeniedPermissions).Add(permission);
-            }
+                DeniedPermissions = rules.Where(p => p.Value == PermissionEffect.Deny).Select(p => p.Key).ToFrozenSet(StringComparer.OrdinalIgnoreCase),
+                Revision = Convert.ToInt64(reader.GetValue(2), CultureInfo.InvariantCulture),
+                Presentation = new(reader.GetString(3), reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5))
+            });
         }
-
-        return Array.AsReadOnly(groups.Values
-            .Select(static group => group with
-            {
-                Permissions = group.Permissions.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
-                DeniedPermissions = group.DeniedPermissions.ToFrozenSet(StringComparer.OrdinalIgnoreCase)
-            })
-            .OrderBy(static group => group.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray());
+        groups.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name));
+        return groups.AsReadOnly();
     }
 
     private static GroupSnapshot? FindGroup(

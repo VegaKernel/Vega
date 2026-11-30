@@ -33,15 +33,12 @@ internal static class SqliteSchemaInitializer
         """
             CREATE TABLE vega_groups (
                 name TEXT NOT NULL COLLATE NOCASE PRIMARY KEY,
+                permissions TEXT NULL,
+                chat_prefix VARCHAR(64) NOT NULL DEFAULT '',
+                chat_suffix VARCHAR(64) NOT NULL DEFAULT '',
+                chat_color VARCHAR(6) NULL,
                 parent_name TEXT NULL COLLATE NOCASE REFERENCES vega_groups(name) ON DELETE RESTRICT,
                 revision INTEGER NOT NULL CHECK (revision > 0)
-            );
-
-            CREATE TABLE vega_group_permissions (
-                group_name TEXT NOT NULL COLLATE NOCASE REFERENCES vega_groups(name) ON DELETE CASCADE,
-                permission TEXT NOT NULL COLLATE NOCASE,
-                effect INTEGER NOT NULL CHECK (effect IN (-1, 1)),
-                PRIMARY KEY (group_name, permission)
             );
 
             CREATE TABLE vega_accounts (
@@ -145,7 +142,7 @@ internal static class SqliteSchemaInitializer
         try
         {
             int version = await RelationalSchemaBaseline.InitializeLockedAsync(connection, transaction,
-                BaselineSections.Concat(RelationalSchemaBaseline.AdditionalTables(mysql: false, sqlite: true)), mysql: false, cancellationToken, sqlite: true).ConfigureAwait(false);
+                BaselineSections.Concat(RelationalSchemaBaseline.AdditionalTables(mysql: false)), mysql: false, cancellationToken, sqlite: true).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return version;
         }

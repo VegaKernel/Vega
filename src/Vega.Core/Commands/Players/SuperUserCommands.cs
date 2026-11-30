@@ -7,7 +7,7 @@ namespace Vega.Core.Commands.Players;
 
 public sealed class SuperUserCommand(PlayerSessionAuthorizationService authorization) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("su", [], ["tshock.su"], AllowServer: false, Syntax: "su");
+    public CommandDescriptor Descriptor { get; } = new("su", [], ["vega.su"], AllowServer: false, Syntax: "su");
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -26,12 +26,12 @@ public sealed class SuperUserCommand(PlayerSessionAuthorizationService authoriza
 
 public sealed class SuperUserDoCommand(ICommandDispatcher commands) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("sudo", [], ["tshock.su"], AllowServer: false, Syntax: "sudo /command [arguments]");
+    public CommandDescriptor Descriptor { get; } = new("sudo", [], ["vega.su"], AllowServer: false, Syntax: "sudo /command [arguments]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         if (invocation.Principal is not IPlayerCommandPrincipal { SessionId: not null, AccountName: not null } caller ||
-            !caller.HasPermission("tshock.su"))
+            !caller.HasPermission("vega.su"))
             return CommandExecutionResult.Failed("su.denied", MessageDescriptor.Error("su.denied").WithDefaultText("An authorized account session is required."));
         string? name = invocation.Arguments.FirstOrDefault()?.TrimStart('/', '.');
         if (string.IsNullOrWhiteSpace(name) || caller is ElevatedPrincipal)
@@ -55,7 +55,7 @@ public sealed class SuperUserDoCommand(ICommandDispatcher commands) : ICommandHa
         public PlayerSessionId? SessionId => caller.SessionId;
         public string PlayerName => caller.PlayerName;
         public string? AccountName => caller.AccountName;
-        public bool HasPermission(string permission) => active && caller.HasPermission("tshock.su");
+        public bool HasPermission(string permission) => active && caller.HasPermission("vega.su");
         public void Dispose() => active = false;
     }
 }

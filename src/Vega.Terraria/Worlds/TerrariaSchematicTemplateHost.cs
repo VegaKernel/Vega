@@ -13,18 +13,50 @@ namespace Vega.Terraria.Worlds;
 /// <summary>One-shot native template materialization, with no runtime modules or account services.</summary>
 internal static class TerrariaSchematicTemplateHost
 {
+    internal static int GenerateWipe(string[] input)
+    {
+        if (input.Length != 7 || !int.TryParse(input[2], out int size) || size is < 1 or > 3 ||
+            !int.TryParse(input[3], out int mode) || mode is < 0 or > 3 ||
+            !int.TryParse(input[4], out int evil) || evil is < -1 or > 1 || input[5].Any(char.IsControl) || input[6].Any(char.IsControl)) return 2;
+        string path = Path.GetFullPath(input[1]);
+        if (File.Exists(path) || !path.EndsWith(".wld", StringComparison.OrdinalIgnoreCase)) return 2;
+        string dir = Path.GetDirectoryName(path)!;
+        string config = Path.Combine(dir, "generation.cfg");
+        using (var file = new StreamWriter(new FileStream(config, FileMode.CreateNew, FileAccess.Write)))
+        {
+            file.WriteLine($"difficulty={mode}");
+            file.WriteLine($"seed={input[5]}");
+            file.WriteLine($"worldname={input[6]}");
+        }
+        bool ready = false;
+        void OnReady()
+        {
+            ready = global::Terraria.Main.ActiveWorldFileData is { IsCloudSave: false } active &&
+                Path.GetFullPath(active.Path) == path && File.Exists(path) && global::Terraria.Main.GameMode == mode;
+            if (ready)
+                File.WriteAllText(path + ".ready", string.Join(" ", global::Terraria.Main.maxTilesX, global::Terraria.Main.GameMode,
+                    global::Terraria.WorldGen.crimson, global::Terraria.Main.ActiveWorldFileData.SeedText));
+            global::Terraria.Netplay.SaveOnServerExit = false;
+            global::Terraria.Netplay.Disconnect = true;
+        }
+        string[] args = [.. BuilderArguments(path), "-autocreate", input[2], "-config", config];
+        Hooks.Main.DedicatedWorldReady += OnReady;
+        try
+        {
+            TerrariaServerHost.PrepareSavePath(args);
+            TerrariaServerHost.InitialiseTerrariaInternals();
+            global::Terraria.WorldGen.WorldGenParam_Evil = evil;
+            TerrariaServerHost.LaunchNativeServer(args);
+            return ready ? 0 : 1;
+        }
+        finally { Hooks.Main.DedicatedWorldReady -= OnReady; }
+    }
+
     public static int Build(string worldPath, SchematicDocument document, SceneTileArea tiles, SceneBounds bounds, long maximumBytes, bool generateWorld)
     {
         string path = Path.GetFullPath(worldPath);
         string directory = Path.GetDirectoryName(path)!;
-        string saveDirectory = Path.Combine(directory, "saves");
-        Directory.CreateDirectory(saveDirectory);
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        string[] args = ["-world", path, "-savedirectory", saveDirectory, "-ip", "127.0.0.1", "-port",
-            port.ToString(CultureInfo.InvariantCulture), "-maxplayers", "1", "-password", Guid.NewGuid().ToString("N"), "-noupnp"];
+        string[] args = BuilderArguments(path);
         if (generateWorld)
         {
             string size = (bounds.Right, bounds.Bottom) switch
@@ -86,6 +118,19 @@ internal static class TerrariaSchematicTemplateHost
             return completed ? 0 : 1;
         }
         finally { Hooks.Main.DedicatedWorldReady -= OnReady; }
+    }
+
+    private static string[] BuilderArguments(string path)
+    {
+        string directory = Path.GetDirectoryName(path)!;
+        string saveDirectory = Path.Combine(directory, "saves");
+        Directory.CreateDirectory(saveDirectory);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return ["-world", path, "-savedirectory", saveDirectory, "-ip", "127.0.0.1", "-port",
+            port.ToString(CultureInfo.InvariantCulture), "-maxplayers", "1", "-password", Guid.NewGuid().ToString("N"), "-noupnp"];
     }
 
     private sealed class OwningThread : IGameThreadDispatcher

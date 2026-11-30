@@ -216,7 +216,7 @@ internal static partial class RuntimeHost
         return new(sceneRenderer, scenes, visibility, worldMaintenanceOptions, worldMaintenance, serverControl, runtimeMetrics, worldClock, worldEnvironment, regionReset, worldReset, cleanerOptions, worldEntities, worldTiles, worldNpcs, worldEvents, packetRates, worldSchematics, buildProtection, warpStore, chestService);
     }
 
-    private static SoftRestartCoordinator? StartModules(RuntimeResourceScope resources, Launch launch, Foundation foundation, World world, string configuredWorldPath)
+    private static SoftRestartCoordinator? StartModules(RuntimeResourceScope resources, Launch launch, Foundation foundation, World world)
     {
         var backendLaunch = launch.BackendLaunch;
         var gameThreadDispatcher = foundation.GameThreadDispatcher;
@@ -247,7 +247,7 @@ internal static partial class RuntimeHost
             var wipe = new WipeModule(
                 world.WorldReset,
                 world.ServerControl,
-                configuredWorldPath.StartsWith('<') ? null : configuredWorldPath);
+                world.WorldEnvironment.CaptureForResetAsync);
             var sceneConsumers = new SceneConsumersModule(world.Scenes, world.Visibility, playerBoundary, foundation.RuntimeWorldId);
             IVegaModule[] candidates = [pvp, cleaner, mentions, chests, wipe, sceneConsumers];
             IVegaModule[] configured = backendLaunch.IsBackend && backendLaunch.EnabledModules.Count > 0

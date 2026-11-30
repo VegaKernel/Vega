@@ -25,6 +25,17 @@ public sealed class AdministrationPrimitiveTests
 {
     private static MentionRenderer Mentions() => new((_, _) => true, _ => "default", _ => { });
 
+    [Test]
+    public void WipeAcceptsOriginalKeyValueFormsAndKeepsUnspecifiedSize()
+    {
+        Assert.That(Vega.Modules.Wipe.WipeSettings.Parse([])!.Size, Is.Null);
+        Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["size:medium", "mode:2", "seed:Test Seed"]),
+            Is.EqualTo(new Vega.Modules.Wipe.WipeSettings(2, 2, -1, "Test Seed")));
+        Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["evil:crimson"])!.Evil, Is.EqualTo(1));
+        Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["prepare", "existing.wld"]), Is.Null);
+        Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["size:3", "size:2", "evil:0", "mode:1"]), Is.Null);
+    }
+
     [TestCase("attack now", "attack now", false)]
     [TestCase("@bob, @BOB!", "[c/ff822e:@Bob], [c/ff822e:@Bob]!", true)]
     [TestCase("x@Bob @Bobby @Bob_ @Bob", "x[c/ff822e:@Bob] @Bobby @Bob_ [c/ff822e:@Bob]", true)]

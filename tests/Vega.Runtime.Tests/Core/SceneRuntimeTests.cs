@@ -536,6 +536,9 @@ public sealed class SceneRuntimeTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(runtime.MayRestrictObservers(WorldId.Primary, entity), Is.True);
+            Assert.That(runtime.MayRestrictObservers(new WorldId("arena"), entity), Is.False);
+            Assert.That(runtime.MayRestrictObservers(WorldId.Primary, new(SceneEntityKind.Player, entity.Id)), Is.False);
             Assert.That(runtime.CanObserve(WorldId.Primary, member, entity), Is.True);
             Assert.That(runtime.CanObserve(WorldId.Primary, outsider, entity), Is.False);
             Assert.That(runtime.SnapshotLayers().Single().Entities, Does.Contain(entity));
@@ -545,9 +548,38 @@ public sealed class SceneRuntimeTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(runtime.MayRestrictObservers(WorldId.Primary, entity), Is.False);
             Assert.That(runtime.CanObserve(WorldId.Primary, outsider, entity), Is.True);
             Assert.That(runtime.SnapshotLayers(), Is.Empty);
         });
+    }
+
+    [Test]
+    [NonParallelizable]
+    public void BroadcastScansRecipientsOnlyForTheAssignedEntityInThisWorld()
+    {
+        var visibility = new SceneVisibilityRuntime();
+        var directory = new PlayerDirectory(new PlayerSnapshot(new(4), "viewer", false, 100, 100, 20, 20, new(0, 0), false, 0)
+            { WorldId = WorldId.Primary });
+        using var hooks = new Vega.Terraria.Hooking.NativeSceneVisibilityHooks(visibility, directory, WorldId.Primary);
+        hooks.Attach();
+        using var layer = visibility.CreateLayer(WorldId.Primary, "private", "test", []);
+        var npc = new SceneEntity(SceneEntityKind.Npc, 7);
+        layer.Assign(npc);
+
+        TerrariaRuntime.HookResult? Broadcast(PacketTypes type) =>
+            TerrariaRuntime.Hooks.NetMessage.InvokeSendData(new()
+            {
+                Event = TerrariaRuntime.HookEvent.Before, MsgType = (int)type, Number = npc.Id, RemoteClient = -1, IgnoreClient = -1
+            });
+
+        Assert.That(Broadcast(PacketTypes.PlayerUpdate), Is.Not.EqualTo(TerrariaRuntime.HookResult.Cancel));
+        Assert.That(directory.Snapshots, Is.Zero);
+        Assert.That(Broadcast(PacketTypes.NpcUpdate), Is.EqualTo(TerrariaRuntime.HookResult.Cancel));
+        Assert.That(directory.Snapshots, Is.EqualTo(1));
+        layer.Remove(npc);
+        Assert.That(Broadcast(PacketTypes.NpcUpdate), Is.Not.EqualTo(TerrariaRuntime.HookResult.Cancel));
+        Assert.That(directory.Snapshots, Is.EqualTo(1));
     }
 
     [Test]
@@ -721,7 +753,12 @@ public sealed class SceneRuntimeTests
 
     private sealed class PlayerDirectory(PlayerSnapshot player) : IPlayerDirectory
     {
-        public IReadOnlyList<PlayerSnapshot> SnapshotOnlinePlayers() => [player];
+        public int Snapshots { get; private set; }
+        public IReadOnlyList<PlayerSnapshot> SnapshotOnlinePlayers()
+        {
+            Snapshots++;
+            return [player];
+        }
         public bool TryGet(PlayerId id, out PlayerSnapshot? found) { found = player.Id == id ? player : null; return found is not null; }
         public bool TryFindExact(string name, out PlayerSnapshot? found) { found = player.Name == name ? player : null; return found is not null; }
     }

@@ -11,8 +11,8 @@ public sealed class ItemCommand(IPlayerDirectory players, IPlayerItemDelivery de
     Func<string, int?>? resolvePrefix = null) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = giveOthers
-        ? new("give", ["g"], ["vega.items.give", "tshock.item.give"], Syntax: "give <item> <player> [stack] [prefix-id|name]")
-        : new("item", ["i"], ["vega.items.self", "tshock.item.spawn"], AllowServer: false, Syntax: "item <item> [stack] [prefix-id|name]");
+        ? new("give", ["g"], ["vega.items.give", "vega.item.give"], Syntax: "give <item> <player> [stack] [prefix-id|name]")
+        : new("item", ["i"], ["vega.items.self", "vega.item.spawn"], AllowServer: false, Syntax: "item <item> [stack] [prefix-id|name]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

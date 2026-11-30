@@ -9,7 +9,7 @@ namespace Vega.Modules.Administration;
 
 public sealed class WorldEventCommand(IWorldEnvironmentService world, IPlayerDirectory? players = null, IPlayerMessenger? messenger = null) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("worldevent", [], ["vega.world.events", "tshock.world.events"],
+    public CommandDescriptor Descriptor { get; } = new("worldevent", [], ["vega.world.events"],
         Syntax: "worldevent <event type>") { HelpText = "Enables starting and stopping various world events." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
@@ -141,11 +141,11 @@ public sealed class WorldEventCommand(IWorldEnvironmentService world, IPlayerDir
             NativeWorldEvent.LanternNight => "lanternsnight",
             _ => name
         };
-        string canonical = "tshock.world.events." + category;
+        string canonical = "vega.world.events." + category;
         string? legacy = category switch
         {
-            "meteor" => "tshock.world.time.dropmeteor", "fullmoon" or "bloodmoon" or "eclipse" => "tshock.world.time." + category,
-            "invasion" => "tshock.npc.invade", "sandstorm" or "rain" => "tshock.world." + category, _ => null
+            "meteor" => "vega.world.time.dropmeteor", "fullmoon" or "bloodmoon" or "eclipse" => "vega.world.time." + category,
+            "invasion" => "vega.npc.invade", "sandstorm" or "rain" => "vega.world." + category, _ => null
         };
         string vega = "vega.world.events." + (kind == NativeWorldEvent.CurrentInvasion ? "invasion" : name);
         return legacy is null ? [vega, canonical] : [vega, canonical, legacy];

@@ -110,10 +110,10 @@ public sealed class NavigationModuleTests
     {
         var f = new Fixture();
         using var module = f.Start();
-        Assert.That((await f.Run(f.Alice, "tp", ["*", "tsi:1"], "tshock.tp.others")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await f.Run(f.Alice, "tp", ["*", "tsi:1"], "vega.tp.others")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
         Assert.That(f.Navigation.Last, Is.Null);
         await f.Run(f.Bob, "tpallow", []);
-        var result = await f.Run(f.Alice, "tphere", ["*"], "tshock.tp.others", "tshock.tp.allothers");
+        var result = await f.Run(f.Alice, "tphere", ["*"], "vega.tp.others", "vega.tp.allothers");
         Assert.That(result.Messages!.Single().Arguments, Is.EqualTo(new object[] { 1, 2, "Alice" }));
         Assert.That(f.Navigation.Last, Is.EqualTo((f.Bobby, f.Alice)));
         Assert.That(f.Messenger.Notifications.Select(value => value.Player), Is.EqualTo(new[] { f.Bobby }));
@@ -214,7 +214,7 @@ public sealed class NavigationModuleTests
         public string PlayerName => player.Name;
         public string? AccountName => null;
         public bool HasPermission(string permission) => permission is not ("vega.navigation.others" or "vega.navigation.override" or "vega.navigation.warp.manage" or
-            "tshock.tp.others" or "tshock.tp.override" or "tshock.admin.warp" or "tshock.tp.allothers" or "vega.navigation.allothers") || extra.Contains(permission);
+            "vega.tp.others" or "vega.tp.override" or "vega.admin.warp" or "vega.tp.allothers" or "vega.navigation.allothers") || extra.Contains(permission);
     }
 
     private sealed class ServerPrincipal : ICommandPrincipal

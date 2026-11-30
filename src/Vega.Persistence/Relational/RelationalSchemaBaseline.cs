@@ -7,7 +7,7 @@ namespace Vega.Persistence.Relational;
 /// <summary>The single release baseline shared by all three relational providers. Provider locks are held by callers.</summary>
 internal static class RelationalSchemaBaseline
 {
-    internal const int Version = 5;
+    internal const int Version = 6;
     internal const string Name = "vega-initial";
     internal const string HistoryTableSql = """
         CREATE TABLE IF NOT EXISTS vega_schema_history (
@@ -17,19 +17,8 @@ internal static class RelationalSchemaBaseline
         );
         """;
 
-    private const string GroupPresentationSql = """
-        CREATE TABLE IF NOT EXISTS vega_group_presentation (
-            group_name VARCHAR(255) NOT NULL PRIMARY KEY,
-            chat_prefix VARCHAR(64) NOT NULL,
-            chat_suffix VARCHAR(64) NOT NULL,
-            chat_color VARCHAR(6) NULL,
-            FOREIGN KEY (group_name) REFERENCES vega_groups(name) ON DELETE CASCADE
-        )
-        """;
-
-    internal static IEnumerable<string> AdditionalTables(bool mysql, bool sqlite)
+    internal static IEnumerable<string> AdditionalTables(bool mysql)
     {
-        string presentation = sqlite ? GroupPresentationSql.Replace("group_name VARCHAR(255)", "group_name TEXT COLLATE NOCASE", StringComparison.Ordinal) : GroupPresentationSql;
         string playtime = RelationalPlaytimeStore.SchemaSql;
         string muteIdentity = AccountMetadataSchema.MuteSql;
         string documents = RelationalPluginDocumentStore.SchemaSql;
@@ -43,7 +32,6 @@ internal static class RelationalSchemaBaseline
             homes = Utf8Binary(Utf8Binary(homes, "world_id VARCHAR(255)"), "name_key VARCHAR(32)");
         }
         string Table(string sql) => sql + (mysql ? " ENGINE=InnoDB;" : ";");
-        yield return Table(presentation);
         yield return Table(playtime);
         if (!mysql) yield return RelationalPlaytimeStore.AccountIndexSql;
         yield return Table(AccountMetadataSchema.Sql);
@@ -117,10 +105,13 @@ internal static class RelationalSchemaBaseline
                 : "ALTER TABLE global_bans ADD COLUMN ticket_number BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE;";
             await ExecuteAsync(connection, transaction, ticketSql, token).ConfigureAwait(false);
         }
+        if (previous > 0)
+            await GroupStorageUpgrade.ApplyAsync(connection, transaction, mysql, sqlite, token).ConfigureAwait(false);
         // On MySQL the schema DDL ran under its named lock. Keep the data seed and marker atomic.
         await using var seedTransaction = transaction is null ? await connection.BeginTransactionAsync(token).ConfigureAwait(false) : null;
         var activeTransaction = transaction ?? seedTransaction!;
-        await DefaultGroups.ApplyAsync(connection, activeTransaction, token, existingOnly: previous > 1).ConfigureAwait(false);
+        if (previous < 5)
+            await DefaultGroups.ApplyAsync(connection, activeTransaction, token, existingOnly: previous > 1).ConfigureAwait(false);
         await using var write = connection.CreateCommand();
         write.Transaction = activeTransaction;
         write.CommandText = previous != 0

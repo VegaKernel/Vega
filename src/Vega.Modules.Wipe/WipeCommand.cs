@@ -1,176 +1,166 @@
-using static Vega.Contracts.Localization.VegaText;
+using System.Diagnostics;
 using System.Reflection;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Runtime;
 using Vega.Contracts.Worlds;
+using static Vega.Contracts.Localization.VegaText;
 
 namespace Vega.Modules.Wipe;
 
-public sealed class WipeModule(
-    IWorldResetOrchestrator resets,
-    IServerControl server,
-    string? currentWorldPath,
-    TimeProvider? timeProvider = null) : IVegaModule
+public sealed record WipeSettings(int? Size = null, int? Mode = null, int Evil = -1, string Seed = "")
+{
+    public static WipeSettings? Parse(IReadOnlyList<string> args)
+    {
+        if (args.Count > 3) return null;
+        var settings = new WipeSettings();
+        foreach (string argument in args)
+        {
+            string[] parts = argument.Split(':');
+            if (parts.Length != 2 || parts[1].Any(char.IsControl)) return null;
+            var value = parts[1].ToLowerInvariant();
+            switch (parts[0].ToLowerInvariant())
+            {
+                case "size":
+                    int size = Array.IndexOf(new[] { "small", "medium", "large" }, value) + 1;
+                    if (size == 0 && (!int.TryParse(value, out size) || size is < 1 or > 3)) return null;
+                    settings = settings with { Size = size };
+                    break;
+                case "mode":
+                    int mode = Array.IndexOf(new[] { "classic", "expert", "master", "journey" }, value);
+                    if (mode < 0 && (!int.TryParse(value, out mode) || mode is < 0 or > 3)) return null;
+                    settings = settings with { Mode = mode };
+                    break;
+                case "evil":
+                    int evil = value switch { "random" or "-1" => -1, "corruption" or "0" => 0, "crimson" or "1" => 1, _ => 2 };
+                    if (evil == 2) return null;
+                    settings = settings with { Evil = evil };
+                    break;
+                case "seed":
+                    settings = settings with { Seed = parts[1] };
+                    break;
+                default: return null;
+            }
+        }
+        return settings;
+    }
+}
+
+public sealed class WipeModule(IWorldResetOrchestrator resets, IServerControl server,
+    Func<WorldId, CancellationToken, ValueTask<(string Path, WorldEnvironmentSnapshot World)?>> captureWorld, TimeProvider? timeProvider = null) : IVegaModule
 {
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     private readonly object sync = new();
-    private PendingReset? pending;
+    private Pending? pending;
+    private CancellationTokenSource? running;
+    private sealed record Pending(WipeSettings Settings, WorldId World, object Owner, DateTimeOffset Until);
 
-    public VegaModuleDescriptor Descriptor { get; } = new(
-        "Vega.Modules.Wipe",
-        typeof(WipeModule).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? GetText("unknown"),
-        ["Vega.Contracts"]);
+    public VegaModuleDescriptor Descriptor { get; } = new("Vega.Modules.Wipe",
+        typeof(WipeModule).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown", ["Vega.Contracts"]);
+    public void Start() { }
+    public void Dispose() => Cancel();
 
-    public void Start()
+    private static object? Owner(ICommandPrincipal principal) => principal.IsServer ? "console" :
+        (principal as IPlayerCommandPrincipal)?.SessionId;
+
+    internal bool Prepare(CommandInvocation invocation, WipeSettings settings)
     {
-    }
-
-    public WorldResetStatus Status => resets.Read();
-
-    public string? Prepare(WorldId worldId, string sourcePath, string actor)
-    {
-        if (string.IsNullOrWhiteSpace(currentWorldPath))
-        {
-            return null;
-        }
-
-        string token = Convert.ToHexString(Guid.NewGuid().ToByteArray())[..12].ToLowerInvariant();
-        var plan = new WorldResetPlan(
-            Guid.NewGuid(),
-            worldId,
-            Path.GetFullPath(currentWorldPath),
-            Path.GetFullPath(sourcePath),
-            actor,
-            time.GetUtcNow());
+        if (Owner(invocation.Principal) is not { } owner) return false;
         lock (sync)
         {
-            pending = new PendingReset(token, plan, time.GetUtcNow().AddMinutes(2));
-        }
-
-        return token;
-    }
-
-    public async ValueTask<WorldResetResult?> ConfirmAsync(
-        string token,
-        CancellationToken cancellationToken = default)
-    {
-        PendingReset? selected;
-        lock (sync)
-        {
-            selected = pending;
-            if (selected is null || selected.ExpiresAt <= time.GetUtcNow() ||
-                !string.Equals(selected.Token, token, StringComparison.Ordinal))
-            {
-                pending = null;
-                return null;
-            }
-
-            pending = null;
-        }
-
-        WorldResetResult result = await resets.ExecuteAsync(selected.Plan, cancellationToken)
-            .ConfigureAwait(false);
-        if (result.Succeeded)
-        {
-            await server.ShutdownAsync(
-                GetText($"World reset {selected.Plan.OperationId} prepared; restart applies replacement."),
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        return result;
-    }
-
-    public bool Cancel()
-    {
-        lock (sync)
-        {
-            if (pending is null)
-            {
-                WorldResetStatus active = resets.Read();
-                return active.OperationId is Guid operationId && resets.Cancel(operationId);
-            }
-
-            pending = null;
+            if (running is not null) return false;
+            pending = new(settings, invocation.WorldId, owner, time.GetUtcNow().AddMinutes(1));
             return true;
         }
     }
 
-    public void Dispose()
+    internal bool Cancel()
     {
         lock (sync)
         {
+            bool found = pending is not null || running is not null;
             pending = null;
+            running?.Cancel();
+            return found;
         }
     }
 
-    private sealed record PendingReset(string Token, WorldResetPlan Plan, DateTimeOffset ExpiresAt);
+    internal async ValueTask<bool> ConfirmAsync(CommandInvocation invocation, CancellationToken token)
+    {
+        Pending request;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        lock (sync)
+        {
+            if (running is not null || pending is not { } candidate || candidate.Until <= time.GetUtcNow() ||
+                candidate.World != invocation.WorldId || !Equals(candidate.Owner, Owner(invocation.Principal))) return false;
+            request = candidate;
+            pending = null;
+            running = cancellation;
+        }
+        DirectoryInfo? staging = null;
+        try
+        {
+            if (await captureWorld(invocation.WorldId, cancellation.Token).ConfigureAwait(false) is not { } active || !File.Exists(active.Path))
+                return false;
+            var (path, world) = active;
+            int size = request.Settings.Size ?? (world.WidthTiles switch { 4200 => 1, 6400 => 2, 8400 => 3, _ => 0 });
+            if (size == 0) return false;
+            await invocation.Output.InfoAsync(GetText("World reset confirmed. Use /wipe cancel within 60 seconds to cancel."), cancellation.Token);
+            await Task.Delay(TimeSpan.FromMinutes(1), time, cancellation.Token).ConfigureAwait(false);
+            staging = Directory.CreateTempSubdirectory("vega-wipe-");
+            string output = Path.Combine(staging.FullName, "world.wld");
+            var entry = Assembly.GetEntryAssembly()?.Location;
+            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, WorkingDirectory = staging.FullName };
+            if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) start.ArgumentList.Add(entry!);
+            foreach (string arg in new[] { "--vega-generate-wipe", output, size.ToString(), (request.Settings.Mode ?? world.GameMode ?? 0).ToString(),
+                request.Settings.Evil.ToString(), request.Settings.Seed, world.Name ?? Path.GetFileNameWithoutExtension(path) }) start.ArgumentList.Add(arg);
+            using var process = Process.Start(start) ?? throw new IOException("World generator failed to start.");
+            var drain = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+                timeout.CancelAfter(TimeSpan.FromMinutes(20));
+                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync().ConfigureAwait(false); }
+                await drain.ConfigureAwait(false);
+            }
+            if (process.ExitCode != 0 || !File.Exists(output) || !File.Exists(output + ".ready")) return false;
+            var plan = new WorldResetPlan(Guid.NewGuid(), invocation.WorldId, path, output, invocation.Principal.Name, time.GetUtcNow());
+            var result = await resets.ExecuteAsync(plan, cancellation.Token).ConfigureAwait(false);
+            if (!result.Succeeded) return false;
+            await server.ShutdownAsync(GetText("World reset prepared."), CancellationToken.None).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) { return false; }
+        finally
+        {
+            lock (sync) running = null;
+            staging?.Delete(recursive: true);
+        }
+    }
 }
 
 public sealed class WipeCommand(WipeModule module) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new(
-        "wipe",
-        ["worldreset"],
-        ["vega.world.reset"],
-        Syntax: "wipe <prepare <replacement.wld>|confirm <token>|cancel|status>");
+    public CommandDescriptor Descriptor { get; } = new("wipe", ["worldreset"], ["vega.world.reset"],
+        Syntax: "wipe [size:value] [mode:value] [evil:value] [seed:value] | wipe confirm | wipe cancel");
 
-    public async ValueTask<CommandExecutionResult> ExecuteAsync(
-        CommandInvocation invocation,
-        CancellationToken cancellationToken)
+    public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
-        if (invocation.Arguments.Count == 2 &&
-            string.Equals(invocation.Arguments[0], "prepare", StringComparison.OrdinalIgnoreCase))
-        {
-            string? token = module.Prepare(invocation.WorldId, invocation.Arguments[1], invocation.Principal.Name);
-            return token is null
-                ? Failure("world-reset.no-active-path", "World reset requires an explicit -world/config worldPath.")
-                : CommandExecutionResult.WithMessages(
-                    MessageDescriptor.Warning("command.wipe.prepared").WithDefaultText(
-                        GetText($"Destructive reset prepared for two minutes. Run 'wipe confirm {token}'. The server will save and shut down; replacement applies atomically on restart.")));
-        }
-
-        if (invocation.Arguments.Count == 2 &&
-            string.Equals(invocation.Arguments[0], "confirm", StringComparison.OrdinalIgnoreCase))
-        {
-            WorldResetResult? result = await module
-                .ConfirmAsync(invocation.Arguments[1], cancellationToken)
-                .ConfigureAwait(false);
-            return result is null
-                ? Failure("world-reset.confirmation-invalid", "Reset confirmation is invalid or expired.")
-                : result.Succeeded
-                    ? CommandExecutionResult.WithMessages(
-                        MessageDescriptor.Warning("command.wipe.committed").WithDefaultText(
-                            "Replacement staged. Server shutdown requested; the next start applies it atomically."))
-                    : Failure(result.ErrorCode ?? "world-reset.failed", result.Status.Detail ?? GetText("World reset failed."));
-        }
-
-        if (invocation.Arguments.Count == 1 &&
-            string.Equals(invocation.Arguments[0], "cancel", StringComparison.OrdinalIgnoreCase))
-        {
-            return module.Cancel()
-                ? Info(GetText("World reset cancelled."))
-                : Info(GetText("No world reset is pending."));
-        }
-
-        if (invocation.Arguments.Count == 1 &&
-            string.Equals(invocation.Arguments[0], "status", StringComparison.OrdinalIgnoreCase))
-        {
-            WorldResetStatus status = module.Status;
-            return Info(GetText($"World reset: {status.State}; operation={status.OperationId}; {status.Detail}"));
-        }
-
-        return Failure(
-            "command.wipe.usage",
-            "Usage: wipe prepare <replacement.wld> | wipe confirm <token> | wipe cancel | wipe status");
-
+        if (invocation.Arguments.Count == 1 && invocation.Arguments[0].Equals("cancel", StringComparison.OrdinalIgnoreCase))
+            return Info(module.Cancel() ? GetText("World reset cancelled.") : GetText("No world reset is pending."));
+        if (invocation.Arguments.Count == 1 && invocation.Arguments[0].Equals("confirm", StringComparison.OrdinalIgnoreCase))
+            return await module.ConfirmAsync(invocation, cancellationToken).ConfigureAwait(false) ? Info(GetText("World reset prepared.")) :
+                CommandExecutionResult.Failed("world-reset.failed", MessageDescriptor.Error("world-reset.failed").WithDefaultText("World reset failed."));
+        if (WipeSettings.Parse(invocation.Arguments) is not { } settings)
+            return new(CommandExecutionStatus.InvalidUsage, "command.wipe.usage", [MessageDescriptor.Error("command.syntax", Descriptor.Syntax).WithDefaultText("Usage: {0}.")]);
+        return module.Prepare(invocation, settings) ? Info(GetText("Run /wipe confirm within 60 seconds.")) : CommandExecutionResult.Failed("world-reset.busy");
     }
 
-    private static CommandExecutionResult Info(string text) => CommandExecutionResult.WithMessages(
-        MessageDescriptor.Info("command.wipe.info").WithDefaultText(text));
-
-    private static CommandExecutionResult Failure(string code, string text) =>
-        CommandExecutionResult.Failed(code, MessageDescriptor.Error(code).WithDefaultText(text));
+    private static CommandExecutionResult Info(string text) => CommandExecutionResult.WithMessages(MessageDescriptor.Info("command.wipe.info").WithDefaultText(text));
 }

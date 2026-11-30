@@ -37,7 +37,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         bool posted = plugin.Tasks.Post("full-world-mixed", () =>
         {
             Trial? trial = null;
-            try { trial = new(ticks, transport, () => Volatile.Write(ref active, 0)); trial.Start(); }
+            try { trial = new(ticks, transport, plugin, () => Volatile.Write(ref active, 0)); trial.Start(); }
             catch (Exception ex)
             {
                 trial?.Dispose();
@@ -70,7 +70,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         }
     }
 
-    private sealed class Trial(int ticks, string transport, Action finished) : IDisposable
+    private sealed class Trial(int ticks, string transport, IVegaPluginContext plugin, Action finished) : IDisposable
     {
         private const int Players = 255, Warmup = 300;
         private readonly Player[] originalPlayers = (Player[])Main.player.Clone();
@@ -97,12 +97,18 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private TimeSpan cpu, pause;
         private float x, y;
         private bool attached, initialized, disposed;
+        private IPluginVisibilityLayer? privateLayer;
 
         public void Start()
         {
             if (!Main.dedServ || Main.netMode != 2 || Netplay.Clients.Any(c => c?.IsActive == true))
                 throw new InvalidOperationException("A fresh disposable server without real clients is required.");
             initialized = true;
+            if (Environment.GetEnvironmentVariable("VEGA_BENCH_PRIVATE_LAYER") == "1")
+            {
+                privateLayer = plugin.World.FakeProvider.CreateVisibilityLayer("benchmark", []);
+                privateLayer.AssignNpc(Main.maxNPCs - 1);
+            }
             if (transport != "recording") loopback = new(transport, Players);
             x = Main.spawnTileX * 16; y = Main.spawnTileY * 16 - 250;
             for (int i = 0; i < Players; i++)
@@ -152,6 +158,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 if (tick == ticks) { Finish(now); return; }
                 if (tick == 0)
                 {
+                    if (privateLayer is not null && plugin.Players.Online.Count != Players)
+                        throw new InvalidOperationException("Scene broadcast fixture requires all 255 players in the directory.");
                     loopback?.ResetMeasurement();
                     foreach (var socket in sockets) socket.Reset();
                     allocated = GC.GetTotalAllocatedBytes(true); cpu = process.TotalProcessorTime; pause = GC.GetTotalPauseDuration();
@@ -255,6 +263,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = measuredCpu.TotalMilliseconds,
                 AllocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, GcPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds,
                 PrivateBytes = process.PrivateMemorySize64, MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
+                PrivateLayer = privateLayer is not null, MovementSend = Stats(movementSendMs),
                 Sends = sends, OutputBytes = bytes, BorrowedSends = sockets.Sum(s => s.Borrowed), Loopback = result,
                 DispatcherSteps = dispatched.Sum(), DispatcherTotalMs = dispatchMs.Sum(), SlowTicks = slowTicks, BusyOverruns = slow.Length, CadenceOverruns = wallPeriods.Count(ms => ms > tickBudgetMs), Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
             Dispose(); Write(report);
@@ -276,7 +285,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                     for (int i = 0; i < Players; i++) NetMessage.buffer[i].broadcast = originalBroadcast[i];
                     Main.dayTime = day; Main.time = time;
                 }
-                dispatcher.Dispose(); process.Dispose(); finished();
+                privateLayer?.Dispose(); dispatcher.Dispose(); process.Dispose(); finished();
             }
         }
     }

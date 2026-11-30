@@ -19,13 +19,13 @@ public static class CommandTextParser
             return false;
         }
 
-        var text = commandText.Trim();
+        var text = commandText.TrimEnd();
         var silent = false;
 
         if (text[0] is '/' or '.')
         {
             silent = text[0] == '.';
-            text = text[1..].TrimStart();
+            text = text[1..];
         }
 
         if (text.Length == 0)

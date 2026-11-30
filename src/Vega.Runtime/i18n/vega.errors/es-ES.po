@@ -1646,3 +1646,6 @@ msgstr "Elige una casilla para plantar."
 
 msgid "grow.outside_world"
 msgstr "Elige una casilla más alejada del borde del mundo."
+
+msgid "ssc.join_capture_disabled"
+msgstr "Para importar el inventario inicial, activa la persistencia de personajes y vuelve a conectarte."

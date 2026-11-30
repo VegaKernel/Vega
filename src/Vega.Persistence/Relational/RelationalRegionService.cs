@@ -429,10 +429,12 @@ internal sealed class RelationalRegionService(
         }
 
         reader.Close();
-        ReadSubjects(connection, transaction, regions, "vega_region_members", "account_name", static region => region.Members);
-        ReadSubjects(connection, transaction, regions, "vega_region_groups", "group_name", static region => region.Groups);
+        if (regions.Count == 0) return [];
+        ReadSubjects(connection, transaction, worldId, regions, "vega_region_members", "account_name", static region => region.Members);
+        ReadSubjects(connection, transaction, worldId, regions, "vega_region_groups", "group_name", static region => region.Groups);
         using DbCommand flags = CreateCommand(connection, transaction,
-            "SELECT region_id, flag, value FROM vega_region_flags ORDER BY region_id, flag;");
+            "SELECT f.region_id, f.flag, f.value FROM vega_regions r JOIN vega_region_flags f ON f.region_id=r.id WHERE r.world_id=@world");
+        flags.AddParameter("@world", worldId.Value);
         using DbDataReader flagReader = flags.ExecuteReader();
         while (flagReader.Read())
         {
@@ -457,13 +459,15 @@ internal sealed class RelationalRegionService(
     private static void ReadSubjects(
         DbConnection connection,
         DbTransaction? transaction,
+        WorldId worldId,
         IReadOnlyDictionary<int, RegionSnapshot> regions,
         string table,
         string column,
         Func<RegionSnapshot, IReadOnlySet<string>> select)
     {
         using DbCommand command = CreateCommand(connection, transaction,
-            $"SELECT region_id, {column} FROM {table} ORDER BY region_id, {column};");
+            $"SELECT a.region_id, a.{column} FROM vega_regions r JOIN {table} a ON a.region_id=r.id WHERE r.world_id=@world");
+        command.AddParameter("@world", worldId.Value);
         using DbDataReader reader = command.ExecuteReader();
         while (reader.Read())
         {

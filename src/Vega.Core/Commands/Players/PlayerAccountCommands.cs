@@ -8,7 +8,7 @@ namespace Vega.Core.Commands.Players;
 public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions, bool allowAnyUsername) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "register", [], ["tshock.account.register"], AllowServer: false,
+        "register", [], ["vega.account.register"], AllowServer: false,
         Syntax: allowAnyUsername ? "register <password> | register <account> <password>" : "register <password>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -32,7 +32,7 @@ public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions,
 public sealed class LoginAccountCommand(PlayerAccountSessionService sessions, bool allowAnyUsername) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "login", [], ["tshock.account.login"], AllowServer: false,
+        "login", [], ["vega.account.login"], AllowServer: false,
         Syntax: allowAnyUsername ? "login <password> | login <account> <password>" : "login <password>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -56,7 +56,7 @@ public sealed class LoginAccountCommand(PlayerAccountSessionService sessions, bo
 public sealed class LogoutAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "logout", [], ["tshock.account.logout"], AllowServer: false,
+        "logout", [], ["vega.account.logout"], AllowServer: false,
         Syntax: "logout");
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -80,7 +80,7 @@ public sealed class LogoutAccountCommand(PlayerAccountSessionService sessions) :
 public sealed class PasswordAccountCommand(PlayerAccountSessionService sessions) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "password", [], ["tshock.account.changepassword"], AllowServer: false,
+        "password", [], ["vega.account.changepassword"], AllowServer: false,
         Syntax: "password <current> <new>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(

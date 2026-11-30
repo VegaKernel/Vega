@@ -135,13 +135,13 @@ public sealed class WorldCommandTests
             global::Terraria.Main.dayTime = true;
             global::Terraria.Main.moonPhase = 5;
             global::Terraria.Main.bloodMoon = false;
-            var moon = Invocation("worldevent", "fullmoon") with { Principal = new Grant("tshock.world.events", "tshock.world.time.fullmoon") };
+            var moon = Invocation("worldevent", "fullmoon") with { Principal = new Grant("vega.world.events", "vega.world.time.fullmoon") };
             Assert.That((await commands.DispatchAsync(moon with { Arguments = ["bloodmoon"] })).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
             Assert.That(worldPackets, Is.Zero);
             Assert.That((await commands.DispatchAsync(moon)).Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That((global::Terraria.Main.dayTime, global::Terraria.Main.time, global::Terraria.Main.moonPhase), Is.EqualTo((false, 0d, 0)));
             global::Terraria.Main.time = 6200;
-            var blood = Invocation("worldevent", "bloodmoon") with { Principal = new Grant("tshock.world.events", "tshock.world.events.bloodmoon") };
+            var blood = Invocation("worldevent", "bloodmoon") with { Principal = new Grant("vega.world.events", "vega.world.events.bloodmoon") };
             Assert.That((await commands.DispatchAsync(blood)).Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That((global::Terraria.Main.bloodMoon, global::Terraria.Main.time), Is.EqualTo((true, 0d)));
             Assert.That((await commands.DispatchAsync(blood)).Status, Is.EqualTo(CommandExecutionStatus.Success));
@@ -241,7 +241,7 @@ public sealed class WorldCommandTests
     {
         var world = new RecordingWorld();
         var dispatcher = new CommandDispatcher([new HardmodeCommand(world)]);
-        var call = Invocation("hardmode", "") with { Arguments = [], Principal = new Grant("tshock.world.hardmode") };
+        var call = Invocation("hardmode", "") with { Arguments = [], Principal = new Grant("vega.world.hardmode") };
         Assert.That((await dispatcher.DispatchAsync(call with { Principal = new Grant() })).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
         Assert.That(world.Request, Is.Null);
         Assert.That((await dispatcher.DispatchAsync(call)).Status, Is.EqualTo(CommandExecutionStatus.Success));

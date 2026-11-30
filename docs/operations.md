@@ -263,7 +263,7 @@ Edit `config/world-rules.json` and restart the affected world process. The key i
 | `pvpMode` | `normal` | `normal` gives players control, `disabled` turns PvP off, `always` forces PvP on, and `pvpwithnoteam` also disables teams. |
 | `respawnSeconds` | 0 | Ordinary deaths. Zero uses the vanilla timer. |
 | `respawnBossSeconds` | 0 | Deaths within 4,000 pixels of an active boss, measured as the sum of horizontal and vertical distance. Zero uses the vanilla timer. Hardcore characters retain their own death rules. |
-| `reservedSlots` | 0 | Number of slots within the world's configured maximum reserved for verified accounts with `tshock.reservedslot`. |
+| `reservedSlots` | 0 | Number of slots within the world's configured maximum reserved for verified accounts with `vega.reservedslot`. |
 
 With `maximumPlayers: 16` and `reservedSlots: 2`, the first 14 players can enter normally. To enter once those places are occupied, a returning player needs an established login for their character name, UUID and effective IP with UUID login enabled, or a server-verified sandbox transfer. First-time players need an open public slot to authenticate. The physical limit remains 16.
 
@@ -288,4 +288,4 @@ Use the world row’s context menu in the TUI or an authorized Plugin SDK sandbo
 
 In `authentication.json`, `allowRegisterAnyUsername` defaults to false and `allowLoginAnyUsername` defaults to true. Each setting enables the two-argument form of its respective command. The one-argument form uses the character name.
 
-In `security.json`, `maxDamage` and `maxProjDamage` default to 20000. NPC strikes at the limit and PvP hits against other players or projectile damage above the limit are dropped. The damage bypass is `tshock.ignore.damage`. With `preventDeadModification` enabled (default), dead players’ building, painting and wiring requests are dropped.
+In `security.json`, `maxDamage` and `maxProjDamage` default to 20000. NPC strikes at the limit and PvP hits against other players or projectile damage above the limit are dropped. The damage bypass is `vega.ignore.damage`. With `preventDeadModification` enabled (default), dead players’ building, painting and wiring requests are dropped.

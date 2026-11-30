@@ -135,12 +135,12 @@ public sealed class SqliteVegaDatabaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(first.SchemaVersion, Is.EqualTo(5));
-            Assert.That(second.SchemaVersion, Is.EqualTo(5));
+            Assert.That(first.SchemaVersion, Is.EqualTo(6));
+            Assert.That(second.SchemaVersion, Is.EqualTo(6));
             Assert.That(first.DatabasePath, Is.EqualTo(Path.GetFullPath(databasePath)));
             Assert.That(File.Exists(databasePath), Is.True);
             Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_schema_history;"), Is.EqualTo(1));
-            Assert.That(ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('vega_group_presentation','vega_play_sessions','vega_account_metadata','vega_mute_identity','vega_plugin_documents','vega_homes');"), Is.EqualTo(6));
+            Assert.That(ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('vega_groups','vega_play_sessions','vega_account_metadata','vega_mute_identity','vega_plugin_documents','vega_homes');"), Is.EqualTo(6));
             Assert.That(ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'global_bans';"), Is.EqualTo(1));
             Assert.That(second.Authorization.SnapshotGroups(), Has.Count.EqualTo(10));
         });
@@ -156,23 +156,23 @@ public sealed class SqliteVegaDatabaseTests
             await using var sql = connection.CreateCommand();
             sql.CommandText = """
                 UPDATE vega_schema_history SET version = 1;
-                DELETE FROM vega_group_permissions;
+                UPDATE vega_groups SET permissions='';
                 DELETE FROM vega_groups WHERE name = 'owner';
                 DELETE FROM vega_groups WHERE name = 'trustedadmin';
                 DELETE FROM vega_groups WHERE name = 'admin';
                 DELETE FROM vega_groups WHERE name = 'newadmin';
                 DELETE FROM vega_groups WHERE name IN ('vip','insecure-guest');
                 UPDATE vega_groups SET revision = 2 WHERE name = 'default';
-                INSERT INTO vega_group_permissions VALUES ('default','custom.only',1);
+                UPDATE vega_groups SET permissions='custom.only' WHERE name='default';
                 """;
             await sql.ExecuteNonQueryAsync();
         }
         var reopened = await OpenAsync();
         var roles = reopened.Authorization;
-        Assert.That(roles.HasPermission("guest", "tshock.world.modify"), Is.True);
+        Assert.That(roles.HasPermission("guest", "vega.world.modify"), Is.True);
         Assert.That(roles.HasPermission("guest", "vega.groups.manage"), Is.False);
         Assert.That(roles.HasPermission("admin", "vega.admin.ban"), Is.True);
-        Assert.That(roles.HasPermission("trustedadmin", "tshock.world.events.meteor"), Is.True);
+        Assert.That(roles.HasPermission("trustedadmin", "vega.world.events.meteor"), Is.True);
         Assert.That(roles.HasPermission("default", "custom.only"), Is.True);
         Assert.That(roles.HasPermission("default", "vega.chat.whisper"), Is.False);
         Assert.That(roles.HasPermission("superadmin", "custom.new"), Is.False, "a pre-existing custom role must never be promoted");
@@ -196,7 +196,7 @@ public sealed class SqliteVegaDatabaseTests
         var created = await original.Authorization.CreateGroupAsync("builders", "default", "Server");
         Assert.That(created.Succeeded, Is.True);
         var migrated = await OpenAsync();
-        Assert.That(migrated.SchemaVersion, Is.EqualTo(5));
+        Assert.That(migrated.SchemaVersion, Is.EqualTo(6));
         Assert.That(migrated.Authorization.TryGetGroup("builders", out var before), Is.True);
         Assert.That(before!.Presentation, Is.EqualTo(GroupChatPresentation.Default));
         var style = new GroupChatPresentation("[Builder] ", "!", "12ab34");
@@ -212,10 +212,10 @@ public sealed class SqliteVegaDatabaseTests
         var reopened = await OpenAsync();
         Assert.That(reopened.Authorization.TryGetGroup("builders", out var persisted), Is.True);
         Assert.That(persisted!.Presentation, Is.EqualTo(style with { Color = "12AB34" }));
-        Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_group_presentation;"), Is.EqualTo(1));
+        Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_groups WHERE chat_prefix='[Builder] ';"), Is.EqualTo(1));
         Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_administration_audit WHERE operation = 'group.presentation';"), Is.EqualTo(1));
         Assert.That((await reopened.Authorization.DeleteGroupAsync("builders", persisted.Revision, "Server")).Succeeded, Is.True);
-        Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_group_presentation;"), Is.Zero);
+        Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_groups WHERE chat_prefix='[Builder] ';"), Is.Zero);
     }
 
     [Test]

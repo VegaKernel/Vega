@@ -22,7 +22,7 @@ public sealed class RegionBuildAuthorizationPolicy(
     Action<PlayerSnapshot, WorldTilePosition, WorldTilePosition, MessageDescriptor?>? correct = null) : IPacketProcessor<PacketView>
 {
     public const string BypassPermission = "vega.regions.bypass";
-    public const string BuildPermission = "tshock.world.modify";
+    public const string BuildPermission = "vega.world.modify";
     private readonly Dictionary<PlayerId, (PlayerSessionId? Session, long At)> warnings = [];
 
     public bool CanEditSection(PlayerSnapshot editor, SceneBounds bounds)
@@ -45,7 +45,7 @@ public sealed class RegionBuildAuthorizationPolicy(
     }
 
     private bool BypassesRegions(PlayerId player) => (authorization.HasPermission(player, BypassPermission) ||
-        authorization.HasPermission(player, "tshock.world.editregion")) && (accountSessions is null || accountSessions.TryGetAccount(player, out _));
+        authorization.HasPermission(player, "vega.world.editregion")) && (accountSessions is null || accountSessions.TryGetAccount(player, out _));
 
     public PacketProcessingDecision Process(scoped in PacketProcessingContext<PacketView> context)
     {
@@ -65,7 +65,7 @@ public sealed class RegionBuildAuthorizationPolicy(
         bool rectangle = context.Packet.PacketType == PacketTypes.TileSendSquare;
         bool regionBypass = BypassesRegions(playerId);
         if (rectangle && (last.X - first.X >= 4 || last.Y - first.Y >= 4) &&
-            !(regionBypass && authorization.HasPermission(playerId, "tshock.ignore.sendtilesquare")))
+            !(regionBypass && authorization.HasPermission(playerId, "vega.ignore.sendtilesquare")))
             return PacketProcessingDecision.Reject("packet.region.invalid_tile_rectangle");
 
         if (context.Packet.PacketType is PacketTypes.Tile or PacketTypes.MassWireOperation &&

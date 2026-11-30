@@ -24,7 +24,7 @@ public sealed class BanCommand(
     public CommandDescriptor Descriptor { get; } = new(
         "ban",
         [],
-        [BanPermission, "tshock.admin.ban"],
+        [BanPermission],
         Syntax: "ban add <target> [reason] [duration] [-a] [-u] [-n] [-ip] [-e] | ban del <id> | ban list [page] | ban details <id> | ban help [topic]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -136,7 +136,7 @@ public sealed class BanCommand(
     private async ValueTask<CommandExecutionResult> MutateRangeAsync(CommandInvocation invocation, string action, DateTimeOffset now, CancellationToken token)
     {
         var args = invocation.Arguments;
-        if (!invocation.Principal.IsServer && !invocation.Principal.HasPermission("vega.admin.ban.iprange") && !invocation.Principal.HasPermission("tshock.admin.ban.iprange"))
+        if (!invocation.Principal.IsServer && !invocation.Principal.HasPermission("vega.admin.ban.iprange"))
             return new(CommandExecutionStatus.Forbidden, "command.bt.range.permission");
         if (action == "addrange" && args.Count == 4)
             return await AddTypedAsync(invocation with { Arguments = ["add", "cidr", args[1], args[3], args[2]] }, token).ConfigureAwait(false);

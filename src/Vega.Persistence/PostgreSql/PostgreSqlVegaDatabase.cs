@@ -80,15 +80,12 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
         """
         CREATE TABLE vega_groups (
             name VARCHAR(255) NOT NULL PRIMARY KEY,
+            permissions TEXT NULL,
+            chat_prefix VARCHAR(64) NOT NULL DEFAULT '',
+            chat_suffix VARCHAR(64) NOT NULL DEFAULT '',
+            chat_color VARCHAR(6) NULL,
             parent_name VARCHAR(255) NULL REFERENCES vega_groups(name) ON DELETE RESTRICT,
             revision BIGINT NOT NULL CHECK (revision > 0)
-        );
-
-        CREATE TABLE vega_group_permissions (
-            group_name VARCHAR(255) NOT NULL REFERENCES vega_groups(name) ON DELETE CASCADE,
-            permission VARCHAR(255) NOT NULL,
-            effect SMALLINT NOT NULL CHECK (effect IN (-1, 1)),
-            PRIMARY KEY (group_name, permission)
         );
 
         CREATE TABLE vega_accounts (

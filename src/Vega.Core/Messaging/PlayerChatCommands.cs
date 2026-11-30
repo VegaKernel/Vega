@@ -29,11 +29,11 @@ public sealed partial class PlayerChatCommands : IDisposable
         this.teamColor = teamColor;
         try
         {
-            Register("whisper", ["w", "tell", "pm", "dm"], ["tshock.whisper", "vega.chat.whisper"], true, "whisper <player> <message>", WhisperAsync);
-            Register("reply", ["r"], ["tshock.whisper", "vega.chat.whisper"], true, "reply <message>", ReplyAsync);
-            Register("wallow", ["wa"], ["tshock.whisper", "vega.chat.whisper"], false, "wallow", ToggleAsync);
-            Register("party", ["p"], ["tshock.partychat", "vega.chat.party"], false, "party <message>", PartyAsync);
-            Register("me", [], ["tshock.thirdperson", "vega.chat.me"], true, "me <action>", ActionAsync);
+            Register("whisper", ["w", "tell", "pm", "dm"], ["vega.whisper", "vega.chat.whisper"], true, "whisper <player> <message>", WhisperAsync);
+            Register("reply", ["r"], ["vega.whisper", "vega.chat.whisper"], true, "reply <message>", ReplyAsync);
+            Register("wallow", ["wa"], ["vega.whisper", "vega.chat.whisper"], false, "wallow", ToggleAsync);
+            Register("party", ["p"], ["vega.partychat", "vega.chat.party"], false, "party <message>", PartyAsync);
+            Register("me", [], ["vega.thirdperson", "vega.chat.me"], true, "me <action>", ActionAsync);
             sessions.Closed += OnClosed;
         }
         catch { Dispose(); throw; }

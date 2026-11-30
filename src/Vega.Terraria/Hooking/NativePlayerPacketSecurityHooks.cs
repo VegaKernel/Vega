@@ -19,7 +19,6 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
     private readonly IOperationsLogger logger;
     private readonly INetworkMetricsRecorder metrics;
     private readonly ISecuritySignalRecorder securitySignals;
-    private readonly IConnectionAdmissionPolicy? admission;
     private readonly IPacketProcessor<PacketView>? joinInventoryPolicy;
     private bool attached;
 
@@ -29,7 +28,6 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         IOperationsLogger logger,
         INetworkMetricsRecorder metrics,
         ISecuritySignalRecorder securitySignals,
-        IConnectionAdmissionPolicy? admission = null,
         IPacketProcessor<PacketView>? joinInventoryPolicy = null)
     {
         this.packetProcessor = packetProcessor ??
@@ -40,7 +38,6 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         this.metrics = metrics ?? throw new ArgumentNullException(nameof(metrics));
         this.securitySignals = securitySignals ??
             throw new ArgumentNullException(nameof(securitySignals));
-        this.admission = admission;
         this.joinInventoryPolicy = joinInventoryPolicy;
     }
 
@@ -102,8 +99,6 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
             if (ShouldApplyAdmission(connectionState, args.PacketId))
             {
                 PacketProcessingDecision decision = connectionMetadata.ValidateWorldAdmission(slot);
-                if (decision.Kind == PacketDecisionKind.Allow && admission is not null)
-                    decision = admission.Evaluate(connectionMetadata.Snapshot(slot, TryGetRemoteEndpoint(args), connectionState));
                 if (decision.Kind != PacketDecisionKind.Allow)
                 {
                     RecordRejection(args, slot, decision);

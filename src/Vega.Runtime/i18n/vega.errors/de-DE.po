@@ -1646,3 +1646,6 @@ msgstr "Wähle ein Feld zum Anpflanzen."
 
 msgid "grow.outside_world"
 msgstr "Wähle ein Feld weiter vom Weltrand entfernt."
+
+msgid "ssc.join_capture_disabled"
+msgstr "Zum Importieren des Beitrittsinventars die Charakterspeicherung aktivieren und erneut verbinden."

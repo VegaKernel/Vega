@@ -9,8 +9,8 @@ namespace Vega.Modules.Administration;
 public sealed class WorldSpawnSettingsCommand(IWorldEnvironmentService world, bool rate) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = rate
-        ? new("spawnrate", [], ["vega.world.spawnrate", "tshock.npc.spawnrate"], Syntax: "spawnrate [default|0..60000]")
-        : new("maxspawns", [], ["vega.world.maxspawns", "tshock.npc.maxspawns"], Syntax: "maxspawns [default|0..200]");
+        ? new("spawnrate", [], ["vega.world.spawnrate", "vega.npc.spawnrate"], Syntax: "spawnrate [default|0..60000]")
+        : new("maxspawns", [], ["vega.world.maxspawns", "vega.npc.maxspawns"], Syntax: "maxspawns [default|0..200]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -122,7 +122,7 @@ public sealed class ClearAnglerCommand(IWorldEnvironmentService world) : IComman
 
 public sealed class HardmodeCommand(IWorldEnvironmentService world) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("hardmode", [], ["vega.world.hardmode", "tshock.world.hardmode"], Syntax: "hardmode");
+    public CommandDescriptor Descriptor { get; } = new("hardmode", [], ["vega.world.hardmode"], Syntax: "hardmode");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

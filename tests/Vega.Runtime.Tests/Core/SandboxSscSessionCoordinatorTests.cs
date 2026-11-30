@@ -364,6 +364,32 @@ public sealed class SandboxSscSessionCoordinatorTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
+    [Test]
+    public async Task ManualCheckpointOnDefaultPrimaryWorldPersistsTheLiveInventoryWithoutRestoringAStarter()
+    {
+        var dir = Directory.CreateTempSubdirectory("vega-manual-ssc-");
+        try
+        {
+            var player = Player(new(1), PlayerSessionId.New(), null, WorldId.Primary);
+            var players = new FakePlayers(player);
+            var accounts = new FakeAccounts();
+            var store = new SandboxSscStore(Path.Combine(dir.FullName, "ssc.json"));
+            var native = new FakeCharacters { CapturePayload = "actual-inventory" };
+            using var sessions = new SandboxSscSessionCoordinator(players, new FakeLifecycle(), accounts, new FakeOperations(),
+                store, native, WorldId.Primary, SandboxSscMode.Inherit, new RecordingLogger());
+            accounts.SetBinding(new(player.Id, player.SessionId!.Value, new AccountId(9), Guid.NewGuid()));
+            var principal = new CommandPlayer(player, ["vega.ssc.override", "vega.ssc.save"]);
+            var save = await new OverrideSscCommand(sessions, players).ExecuteAsync(new("overridessc", [player.Name], principal, new Output()), default);
+            Assert.That(save.Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That(store.Read("9", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("actual-inventory"));
+            native.CapturePayload = "new-inventory";
+            await new SaveSscCommand(sessions).ExecuteAsync(new("savessc", [], principal, new Output()), default);
+            Assert.That(store.Read("9", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("new-inventory"));
+            Assert.That(native.InitialCount, Is.Zero);
+        }
+        finally { dir.Delete(true); }
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public async Task LogoutCapturesOnlySynchronouslyBeforeBindingIsRevoked(bool synchronous)
@@ -426,7 +452,7 @@ public sealed class SandboxSscSessionCoordinatorTests
             await EventuallyAsync(() => logger.PrimaryRestores == 1);
             Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("server-starter"));
 
-            var principal = new CommandPlayer(player, ["tshock.ssc.upload", "tshock.admin.savessi"]);
+            var principal = new CommandPlayer(player, ["vega.ssc.upload", "vega.admin.savessi"]);
             CommandInvocation Invoke(string name, params string[] args) => new(name, args, principal, new Output());
             var upload = new UploadSscCommand(coordinator, directory);
             var save = new SaveSscCommand(coordinator);

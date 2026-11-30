@@ -103,7 +103,7 @@ public sealed class PlayerSessionAuthorizationService :
 			group = lease?.GroupName ?? session.GroupName;
 		}
 		if (!allowElevation || session.ElevatedUntil is not { } until) return group;
-		if (until > now && group is not null && rules!.HasPermission(group, "tshock.su")) return "superadmin";
+		if (until > now && group is not null && rules!.HasPermission(group, "vega.su")) return "superadmin";
 		session.ElevatedUntil = null;
 		return group;
 	}
@@ -113,7 +113,7 @@ public sealed class PlayerSessionAuthorizationService :
 		lock (sync)
 		{
 			if (disposed || !permissions.TryGetValue(id, out var session) || session.SessionId != sessionId ||
-				session.AccountId is null || !HasPermission(id, "tshock.su")) return null;
+				session.AccountId is null || !HasPermission(id, "vega.su")) return null;
 			bool enable = session.ElevatedUntil is null;
 			session.ElevatedUntil = enable ? timeProvider.GetUtcNow().AddMinutes(10) : null;
 			return enable;

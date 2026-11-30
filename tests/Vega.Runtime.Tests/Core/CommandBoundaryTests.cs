@@ -22,6 +22,12 @@ public sealed class CommandBoundaryTests
         });
     }
 
+    [TestCase(" /login secret")]
+    [TestCase("    .help")]
+    [TestCase("/  kick someone")]
+    public void WhitespaceBeforeCommandNameNeverDispatches(string input) =>
+        Assert.That(CommandTextParser.TryParse(input, out _), Is.False);
+
     [Test]
     public void SplitsSimpleArguments()
     {

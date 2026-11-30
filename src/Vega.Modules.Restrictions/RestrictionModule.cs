@@ -90,6 +90,7 @@ public sealed class RestrictionStore
 public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuthorizationService authorization, IPlayerItemSelection selection)
     : IPacketProcessor<PacketView>, IContentRestrictionPolicy
 {
+    public bool HasRestrictions => store.HasRestrictions;
     public bool IsAllowed(PlayerId player, RestrictedContentKind kind, int type) => !store.Contains(kind, type) ||
         authorization.HasPermission(player, BypassPermission(kind)) ||
         authorization.HasPermission(player, ContentPermission(kind, type));
@@ -109,13 +110,20 @@ public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuth
         if (!store.HasRestrictions || context.Direction != PacketDirection.Inbound || context.PlayerId is not { } player)
             return PacketProcessingDecision.Allow;
         var packet = context.Packet;
+        if (packet.PacketType is PacketTypes.ProjectileNew or PacketTypes.NpcStrike or PacketTypes.Tile or PacketTypes.PlaceObject or
+            PacketTypes.PlaceChest or PacketTypes.PaintTile or PacketTypes.PaintWall or PacketTypes.LiquidSet or PacketTypes.PlayerAnimation &&
+            selection.TryGetSelectedItemType(player, out int held) && !IsAllowed(player, RestrictedContentKind.Item, held))
+            return PacketProcessingDecision.Reject("restriction.item_use");
         switch (packet.PacketType)
         {
             case PacketTypes.PlayerUpdate:
                 var update = packet.AsPlayerUpdateView();
-                if ((update.ControlFlags & UpdatePlayerControlFlags.ControlUseItem) != 0 &&
-                    selection.TryGetItemType(player, update.SelectedItem, out int item) && !IsAllowed(player, RestrictedContentKind.Item, item))
-                    return PacketProcessingDecision.Reject("restriction.item_use");
+                if (selection.TryGetItemType(player, update.SelectedItem, out int item) && !IsAllowed(player, RestrictedContentKind.Item, item))
+                {
+                    selection.SuppressItemUse(player, update.SelectedItem);
+                    if ((update.ControlFlags & UpdatePlayerControlFlags.ControlUseItem) != 0)
+                        return PacketProcessingDecision.Reject("restriction.item_use");
+                }
                 break;
             case PacketTypes.ProjectileNew:
                 if (!IsAllowed(player, RestrictedContentKind.Projectile, packet.AsProjectileNewView().Type))
@@ -141,7 +149,7 @@ public sealed class RestrictionCommand(RestrictionStore store, RestrictedContent
     public CommandDescriptor Descriptor { get; } = new(kind switch
     {
         RestrictedContentKind.Item => "itemban", RestrictedContentKind.Projectile => "projban", _ => "tileban"
-    }, [], ["vega.restrictions.manage", kind switch { RestrictedContentKind.Item => "tshock.admin.itemban", RestrictedContentKind.Projectile => "tshock.admin.projectileban", _ => "tshock.admin.tileban" }], Syntax: "<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help");
+    }, [], ["vega.restrictions.manage", kind switch { RestrictedContentKind.Item => "vega.admin.itemban", RestrictedContentKind.Projectile => "vega.admin.projectileban", _ => "vega.admin.tileban" }], Syntax: "<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

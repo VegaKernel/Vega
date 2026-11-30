@@ -15,7 +15,7 @@ The RC1 ownership audit covers activation retirement, scene projection, SSC reco
 - [x] Recover interrupted SSC commits on the built-in stores and serialize final checkpoints per account. Verify third-party ticket/store providers against the original binary contracts.
 - [x] Bound construction and descriptor reads with the plugin startup budget. Bound rejected-image disposal with the unload timeout and retain its path reservation until the worker exits.
 - [x] Attribute the game-thread dispatcher on slow ticks. The 255-player synthetic workload executed no queued callbacks during measurement. Keep the 38.54 → 41.48 ns single-producer observation for a future trace with real plugin or client ingress.
-- [ ] Verify sustained 60 TPS. The same-build 16/32-request comparison reduced busy overruns from 690 to 530 per 3,600 updates on the quiet host. Movement fan-out and native simulation remain the largest measured contributors. [Measurements and reproduction](performance-255-2026-11-30.md)
+- [ ] Verify sustained 60 TPS. Increasing the batch cap reduced busy overruns from 690 to 530 per 3,600 updates. In a separate 255-player workload with one private NPC, filtering only assigned entities reduced busy overruns from 609 to 340 per 2,400 updates. Movement fan-out and native simulation remain the largest measured contributors. [Measurements and reproduction](performance-255-2026-11-30.md)
 - [x] Exercise SSC recovery through Dimensions using tbot, MySQL and PostgreSQL. Disconnect the database during destination lease acknowledgement, verify the committed character on reconnect, then repeat the round trip. [Fixture](../scripts/Test-DimensionsSscTransfer.py)
 - [ ] Qualify the same transfer with the unmodified graphical client and a remote database.
 

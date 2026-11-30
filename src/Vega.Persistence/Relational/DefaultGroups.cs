@@ -1,8 +1,9 @@
 using System.Data.Common;
+using Vega.Contracts.Authorization;
 
 namespace Vega.Persistence.Relational;
 
-/// <summary>Built-in first-start roles and their TShock and Vega permission names.</summary>
+/// <summary>Built-in first-start roles and their Vega permission names.</summary>
 internal static class DefaultGroups
 {
     private sealed record Role(string Name, string? Parent, string[] Permissions);
@@ -11,88 +12,94 @@ internal static class DefaultGroups
     [
         new("guest", null,
         [
-            "tshock.world.modify", "tshock.account.register", "tshock.account.login", "tshock.partychat",
-            "tshock.thirdperson", "tshock.canchat", "tshock.synclocalarea", "tshock.sendemoji",
-            "vega.chat.party", "vega.chat.me", "vega.world.sync", "vega.commands.help", "vega.commands.aliases",
+            "vega.world.modify", "vega.account.register", "vega.account.login", "vega.partychat",
+            "vega.thirdperson", "vega.canchat", "vega.synclocalarea", "vega.sendemoji", "vega.chat.party",
+            "vega.chat.me", "vega.world.sync", "vega.commands.help", "vega.commands.aliases",
             "vega.commands.lang", "vega.commands.motd", "vega.commands.rules", "vega.commands.playing",
             "vega.commands.bossdamage", "vega.commands.playtime", "vega.players.deaths.self",
             "vega.players.deaths.others", "vega.players.platform.self"
         ]),
         new("default", "guest",
         [
-            "mentions.player", "tshock.warp", "tshock.account.changepassword", "tshock.account.logout", "tshock.npc.summonboss",
-            "tshock.npc.spawnpets", "tshock.world.worldupgrades", "tshock.whisper", "tshock.tp.wormhole",
-            "tshock.world.paint", "tshock.tp.pylon", "tshock.tp.tppotion", "tshock.tp.magicconch",
-            "tshock.tp.demonconch", "vega.chat.whisper", "vega.navigation.warp"
+            "mentions.player", "vega.warp", "vega.account.changepassword", "vega.account.logout",
+            "vega.npc.summonboss", "vega.npc.spawnpets", "vega.world.worldupgrades", "vega.whisper",
+            "vega.tp.wormhole", "vega.world.paint", "vega.tp.pylon", "vega.tp.tppotion", "vega.tp.magicconch",
+            "vega.tp.demonconch", "vega.chat.whisper", "vega.navigation.warp"
         ]),
         new("vip", "default",
         [
-            "tshock.reservedslot", "tshock.npc.rename", "tshock.npc.startinvasion", "tshock.npc.summonboss",
-            "tshock.whisper", "tshock.tp.wormhole", "vega.world.renamenpc"
+            "vega.reservedslot", "vega.npc.rename", "vega.npc.startinvasion", "vega.npc.summonboss",
+            "vega.whisper", "vega.tp.wormhole", "vega.world.renamenpc"
         ]),
         new("insecure-guest", null,
         [
-            "tshock.world.modify", "tshock.account.register", "tshock.account.login", "tshock.partychat",
-            "tshock.thirdperson", "tshock.canchat", "tshock.synclocalarea", "tshock.sendemoji", "tshock.warp",
-            "tshock.npc.summonboss", "tshock.npc.spawnpets", "tshock.world.worldupgrades",
-            "tshock.npc.startinvasion", "tshock.whisper", "tshock.tp.wormhole", "tshock.world.paint",
-            "tshock.tp.pylon", "tshock.tp.tppotion", "tshock.tp.magicconch", "tshock.tp.demonconch",
-            "tshock.world.movenpc", "tshock.tp.rod", "tshock.npc.hurttown", "tshock.npc.startdd2",
-            "vega.chat.party", "vega.chat.me", "vega.world.sync", "vega.chat.whisper", "vega.navigation.warp",
-            "vega.commands.help", "vega.commands.aliases", "vega.commands.lang", "vega.commands.motd",
-            "vega.commands.rules", "vega.commands.playing", "vega.commands.bossdamage", "vega.commands.playtime", "vega.players.deaths.self",
+            "vega.world.modify", "vega.account.register", "vega.account.login", "vega.partychat",
+            "vega.thirdperson", "vega.canchat", "vega.synclocalarea", "vega.sendemoji", "vega.warp",
+            "vega.npc.summonboss", "vega.npc.spawnpets", "vega.world.worldupgrades", "vega.npc.startinvasion",
+            "vega.whisper", "vega.tp.wormhole", "vega.world.paint", "vega.tp.pylon", "vega.tp.tppotion",
+            "vega.tp.magicconch", "vega.tp.demonconch", "vega.world.movenpc", "vega.tp.rod",
+            "vega.npc.hurttown", "vega.npc.startdd2", "vega.chat.party", "vega.chat.me", "vega.world.sync",
+            "vega.chat.whisper", "vega.navigation.warp", "vega.commands.help", "vega.commands.aliases",
+            "vega.commands.lang", "vega.commands.motd", "vega.commands.rules", "vega.commands.playing",
+            "vega.commands.bossdamage", "vega.commands.playtime", "vega.players.deaths.self",
             "vega.players.deaths.others", "vega.players.platform.self"
         ]),
         new("newadmin", "vip",
         [
-            "tshock.admin.kick", "tshock.world.editspawn", "tshock.reservedslot", "tshock.annoy",
-            "tshock.accountinfo.check", "tshock.tp.getpos", "tshock.admin.mute", "tshock.tp.rod",
-            "tshock.admin.savessi", "tshock.admin.seeplayerids", "tshock.world.time.*", "vega.admin.kick",
-            "vega.admin.mute", "vega.navigation.pos", "vega.players.annoy", "vega.admin.seeplayerids",
-            "vega.world.time", "vega.ssc.save", "vega.world.events", "vega.world.events.fullmoon",
-            "vega.world.events.bloodmoon", "vega.world.events.eclipse", "vega.world.events.meteor"
+            "vega.admin.kick", "vega.world.editspawn", "vega.reservedslot", "vega.annoy",
+            "vega.accountinfo.check", "vega.tp.getpos", "vega.admin.mute", "vega.tp.rod", "vega.admin.savessi",
+            "vega.admin.seeplayerids", "vega.world.time.bloodmoon", "vega.world.time.dropmeteor",
+            "vega.world.time.eclipse", "vega.world.time.fullmoon", "vega.world.time.set", "vega.navigation.pos",
+            "vega.players.annoy", "vega.world.time", "vega.ssc.save", "vega.world.events",
+            "vega.world.events.fullmoon", "vega.world.events.bloodmoon", "vega.world.events.eclipse",
+            "vega.world.events.meteor"
         ]),
         new("admin", "newadmin",
         [
-            "mentions.group", "mentions.everyone", "tshock.admin.ban", "tshock.cfg.whitelist", "tshock.npc.spawnboss", "tshock.npc.spawnmob",
-            "tshock.admin.warp", "tshock.world.time.set", "tshock.tp.self", "tshock.slap", "tshock.kill",
-            "tshock.admin.viewlogs", "tshock.admin.nokick", "tshock.tp.others", "tshock.accountinfo.details",
-            "tshock.admin.broadcast", "tshock.tp.home", "tshock.tp.allothers", "tshock.tp.block",
-            "tshock.tp.npc", "tshock.tp.pos", "tshock.tp.silent", "tshock.admin.userinfo", "tshock.tp.spawn",
-            "vega.admin.ban", "vega.admin.whitelist", "vega.admin.broadcast", "vega.admin.nokick",
-            "vega.world.spawnboss", "vega.world.spawnmob", "vega.navigation.tp", "vega.navigation.others",
-            "vega.navigation.tppos", "vega.navigation.tpnpc", "vega.navigation.warp.manage",
-            "vega.navigation.spawn", "vega.navigation.home", "vega.navigation.allow", "vega.players.slap",
-            "vega.players.kill", "vega.operations.logs", "vega.players.inspect"
+            "mentions.group", "mentions.everyone", "vega.admin.ban", "vega.cfg.whitelist", "vega.npc.spawnboss",
+            "vega.npc.spawnmob", "vega.admin.warp", "vega.world.time.set", "vega.tp.self", "vega.slap",
+            "vega.kill", "vega.admin.viewlogs", "vega.admin.nokick", "vega.tp.others",
+            "vega.accountinfo.details", "vega.admin.broadcast", "vega.tp.home", "vega.tp.allothers",
+            "vega.tp.block", "vega.tp.npc", "vega.tp.pos", "vega.tp.silent", "vega.admin.userinfo",
+            "vega.tp.spawn", "vega.admin.whitelist", "vega.world.spawnboss", "vega.world.spawnmob",
+            "vega.navigation.tp", "vega.navigation.others", "vega.navigation.tppos", "vega.navigation.tpnpc",
+            "vega.navigation.warp.manage", "vega.navigation.spawn", "vega.navigation.home",
+            "vega.navigation.allow", "vega.players.slap", "vega.players.kill", "vega.operations.logs",
+            "vega.players.inspect"
         ]),
         new("trustedadmin", "admin",
         [
-            "tshock.cfg.maintenance", "tshock.npc.butcher", "tshock.item.spawn", "tshock.item.give",
-            "tshock.heal", "tshock.admin.noban", "tshock.item.usebanned", "tshock.ignore.sendtilesquare",
-            "tshock.buff.self", "tshock.buff.others", "tshock.clear", "tshock.npc.clearanglerquests",
-            "tshock.godmode", "tshock.godmode.other", "tshock.ignore.damage", "tshock.ignore.hp",
-            "tshock.ignore.removetile", "tshock.ignore.liquid", "tshock.ignore.mp", "tshock.ignore.paint",
-            "tshock.ignore.placetile", "tshock.ignore.projectile", "tshock.ignore.itemstack",
-            "tshock.npc.invade", "tshock.npc.startdd2", "tshock.ssc.upload", "tshock.ssc.upload.others",
-            "tshock.npc.spawnpets", "tshock.journey.time.freeze", "tshock.journey.time.set",
-            "tshock.journey.time.setspeed", "tshock.journey.godmode", "tshock.journey.wind.strength",
-            "tshock.journey.wind.freeze", "tshock.journey.rain.strength", "tshock.journey.rain.freeze",
-            "tshock.journey.placementrange", "tshock.journey.setdifficulty", "tshock.journey.biomespreadfreeze",
-            "tshock.journey.setspawnrate", "tshock.journey.research", "tshock.cfg.*", "tshock.world.*",
-            "vega.config.manage", "vega.cfg.maintenance", "vega.items.give", "vega.items.self",
-            "vega.players.godmode", "vega.players.godmode.others", "vega.players.heal", "vega.players.buff",
-            "vega.players.buff.others", "vega.world.butcher", "vega.world.clear", "vega.world.clearangler",
-            "vega.world.events", "vega.world.events.*", "vega.ssc.upload"
+            "vega.cfg.maintenance", "vega.npc.butcher", "vega.item.spawn", "vega.item.give", "vega.heal",
+            "vega.admin.noban", "vega.item.usebanned", "vega.ignore.sendtilesquare", "vega.buff.self",
+            "vega.buff.others", "vega.clear", "vega.npc.clearanglerquests", "vega.godmode",
+            "vega.godmode.other", "vega.ignore.damage", "vega.ignore.hp", "vega.ignore.removetile",
+            "vega.ignore.liquid", "vega.ignore.mp", "vega.ignore.paint", "vega.ignore.placetile",
+            "vega.ignore.projectile", "vega.ignore.itemstack", "vega.npc.invade", "vega.npc.startdd2",
+            "vega.ssc.upload", "vega.ssc.upload.others", "vega.npc.spawnpets", "vega.journey.time.freeze",
+            "vega.journey.time.set", "vega.journey.time.setspeed", "vega.journey.godmode",
+            "vega.journey.wind.strength", "vega.journey.wind.freeze", "vega.journey.rain.strength",
+            "vega.journey.rain.freeze", "vega.journey.placementrange", "vega.journey.setdifficulty",
+            "vega.journey.biomespreadfreeze", "vega.journey.setspawnrate", "vega.journey.research",
+            "vega.cfg.createdumps", "vega.cfg.whitelist", "vega.world.editregion", "vega.world.editspawn",
+            "vega.world.events", "vega.world.events.bloodmoon", "vega.world.events.eclipse",
+            "vega.world.events.fullmoon", "vega.world.events.invasion", "vega.world.events.lanternsnight",
+            "vega.world.events.meteor", "vega.world.events.meteorshower", "vega.world.events.rain",
+            "vega.world.events.sandstorm", "vega.world.hardmode", "vega.world.modify", "vega.world.movenpc",
+            "vega.world.paint", "vega.world.rain", "vega.world.sandstorm", "vega.world.time.bloodmoon",
+            "vega.world.time.dropmeteor", "vega.world.time.eclipse", "vega.world.time.fullmoon",
+            "vega.world.time.set", "vega.world.worldupgrades", "vega.config.manage", "vega.items.give",
+            "vega.items.self", "vega.players.godmode", "vega.players.godmode.others", "vega.players.heal",
+            "vega.players.buff", "vega.players.buff.others", "vega.world.butcher", "vega.world.clear",
+            "vega.world.clearangler", "vega.world.events.*"
         ]),
         new("owner", "trustedadmin",
         [
-            "tshock.su", "tshock.ignore.dropbanneditem", "tshock.admin.antibuild",
-            "tshock.projectiles.usebanned", "tshock.tiles.usebanned", "tshock.admin.group",
-            "tshock.admin.itemban", "tshock.admin.projectileban", "tshock.admin.region", "tshock.admin.tileban",
-            "tshock.npc.maxspawns", "tshock.info", "tshock.admin.tempgroup", "tshock.npc.spawnrate",
-            "tshock.tp.override", "tshock.cfg.createdumps", "vega.groups.manage", "vega.accounts.manage",
-            "vega.regions.manage", "vega.restrictions.manage", "vega.world.spawnrate", "vega.world.maxspawns",
-            "vega.navigation.override", "vega.info"
+            "vega.su", "vega.ignore.dropbanneditem", "vega.admin.antibuild", "vega.projectiles.usebanned",
+            "vega.tiles.usebanned", "vega.admin.group", "vega.admin.itemban", "vega.admin.projectileban",
+            "vega.admin.region", "vega.admin.tileban", "vega.npc.maxspawns", "vega.info",
+            "vega.admin.tempgroup", "vega.npc.spawnrate", "vega.tp.override", "vega.cfg.createdumps",
+            "vega.groups.manage", "vega.accounts.manage", "vega.regions.manage", "vega.restrictions.manage",
+            "vega.world.spawnrate", "vega.world.maxspawns", "vega.navigation.override"
         ]),
         new("administrator", "default",
         [
@@ -110,47 +117,38 @@ internal static class DefaultGroups
     {
         var groups = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var edited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var grants = new HashSet<(string Group, string Permission)>();
+        var permissions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT name, revision FROM vega_groups";
+        command.CommandText = "SELECT name, revision, permissions FROM vega_groups";
         await using (var rows = await command.ExecuteReaderAsync(token).ConfigureAwait(false))
             while (await rows.ReadAsync(token).ConfigureAwait(false))
+            {
                 groups.Add(rows.GetString(0), Convert.ToInt64(rows.GetValue(1)));
+                permissions.Add(rows.GetString(0), rows.IsDBNull(2) ? "" : rows.GetString(2));
+            }
         command.CommandText = "SELECT DISTINCT target FROM vega_administration_audit WHERE operation LIKE 'group.%'";
         await using (var rows = await command.ExecuteReaderAsync(token).ConfigureAwait(false))
             while (await rows.ReadAsync(token).ConfigureAwait(false)) edited.Add(rows.GetString(0));
-        command.CommandText = "SELECT group_name, permission FROM vega_group_permissions";
-        await using (var rows = await command.ExecuteReaderAsync(token).ConfigureAwait(false))
-            while (await rows.ReadAsync(token).ConfigureAwait(false))
-                grants.Add((rows.GetString(0).ToLowerInvariant(), rows.GetString(1).ToLowerInvariant()));
-
         foreach (Role role in Roles)
         {
             bool exists = groups.TryGetValue(role.Name, out long revision);
             if (existingOnly && !exists) continue;
             if (edited.Contains(role.Name) || revision > 1 || (role.Name == "superadmin" && exists)) continue;
+            var rules = GroupPermissions.Parse(permissions.GetValueOrDefault(role.Name, ""));
+            foreach (string permission in role.Permissions) rules.TryAdd(permission, PermissionEffect.Grant);
+            command.Parameters.Clear();
+            command.AddParameter("@name", role.Name);
+            command.AddParameter("@permissions", GroupPermissions.Format(rules));
             if (!exists)
             {
                 if (role.Parent is not null && !groups.ContainsKey(role.Parent)) continue;
-                command.CommandText = "INSERT INTO vega_groups (name, parent_name, revision) VALUES (@name, @parent, 1)";
-                command.Parameters.Clear();
-                command.AddParameter("@name", role.Name);
+                command.CommandText = "INSERT INTO vega_groups (name,parent_name,revision,permissions) VALUES (@name,@parent,1,@permissions)";
                 command.AddParameter("@parent", role.Parent);
-                await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
                 groups.Add(role.Name, 1);
             }
-            var missing = role.Permissions.Where(permission => !grants.Contains((role.Name, permission))).ToArray();
-            if (missing.Length == 0) continue;
-            command.Parameters.Clear();
-            command.AddParameter("@name", role.Name);
-            var values = new string[missing.Length];
-            for (int i = 0; i < missing.Length; i++)
-            {
-                command.AddParameter($"@p{i}", missing[i]);
-                values[i] = $"(@name, @p{i}, 1)";
-            }
-            command.CommandText = "INSERT INTO vega_group_permissions (group_name, permission, effect) VALUES " + string.Join(", ", values);
+            else
+                command.CommandText = "UPDATE vega_groups SET permissions=@permissions WHERE name=@name";
             await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
         }
     }

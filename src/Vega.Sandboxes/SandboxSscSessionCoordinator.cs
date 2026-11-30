@@ -343,6 +343,14 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
 
     internal (PlayerSnapshot Player, PlayerAccountBinding Binding)[] SnapshotSaveTargets()
     {
+        if (worldId == WorldId.Primary && primaryCharacterStore is null)
+        {
+            var targets = new List<(PlayerSnapshot, PlayerAccountBinding)>();
+            foreach (var player in players.SnapshotOnlinePlayers())
+                if (TryResolveConnectedPlayer(player, out var live) && accounts.TryGetBinding(live, out var binding))
+                    targets.Add((live, binding));
+            return targets.ToArray();
+        }
         lock (sync)
             return sessions.Values.Where(session => session.AccountBinding.HasValue && session.Initialized &&
                 !session.Failed && !session.Closing && CharacterMode(session) != SandboxSscMode.Disabled)
@@ -352,10 +360,33 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     internal ValueTask<SscManagementResult> SaveCurrentAsync(PlayerSnapshot target, Func<bool> authorized,
         CancellationToken cancellationToken, PlayerAccountBinding? expectedBinding = null)
     {
+        if (worldId == WorldId.Primary && primaryCharacterStore is null)
+            return SaveExplicitPrimaryAsync(target, expectedBinding, authorized, cancellationToken);
         var session = ManagementSession(target);
         if (session is null || expectedBinding.HasValue && session.AccountBinding != expectedBinding)
             return ValueTask.FromResult(SscManagementResult.Failure("ssc.authenticated_session_not_ready"));
         return SaveCurrentAsync(session, authorized, cancellationToken);
+    }
+
+    // Explicit administrator checkpoint on a client-character world. Do not enable automatic restores or starter profiles.
+    private async ValueTask<SscManagementResult> SaveExplicitPrimaryAsync(PlayerSnapshot target, PlayerAccountBinding? expected,
+        Func<bool> authorized, CancellationToken token)
+    {
+        if (!TryResolveConnectedPlayer(target, out var live) || !accounts.TryGetBinding(live, out var binding) ||
+            expected.HasValue && expected != binding) return SscManagementResult.Failure("ssc.authenticated_session_not_ready");
+        if (!authorized()) return SscManagementResult.Failure("ssc.command_identity_changed");
+        string key = binding.AccountId.Value.ToString(CultureInfo.InvariantCulture);
+        var revision = await Task.Run(() => store.Read(key, worldId, SandboxSscMode.Inherit)?.Revision ?? 0, token).ConfigureAwait(false);
+        var capture = await characters.CaptureAuthenticatedAsync(live, accounts, binding, token).ConfigureAwait(false);
+        if (!capture.Succeeded || capture.Payload is null) return SscManagementResult.Failure(capture.ErrorCode ?? "ssc.capture_failed");
+        return await Task.Run(() =>
+        {
+            if (!authorized() || !TryResolveConnectedPlayer(live, out var current) ||
+                !accounts.TryGetBinding(current, out var actual) || actual != binding)
+                return SscManagementResult.Failure("ssc.command_identity_changed");
+            var result = store.Save(key, worldId, SandboxSscMode.Inherit, capture.Payload, revision, timeProvider.GetUtcNow());
+            return result.IsSuccess ? SscManagementResult.Success : SscManagementResult.Failure(result.ErrorCode ?? "ssc.save_failed");
+        }, token).ConfigureAwait(false);
     }
 
     /// <summary>Persist native inventory after an actor transaction before its external ledger may finalize.</summary>
@@ -374,6 +405,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     internal async ValueTask<SscManagementResult> UploadJoinAsync(PlayerSnapshot target, Func<bool> authorized, CancellationToken cancellationToken)
     {
         var session = ManagementSession(target);
+        if (worldId == WorldId.Primary && primaryCharacterStore is null) return SscManagementResult.Failure("ssc.join_capture_disabled");
         if (session?.Binding is not { } binding) return SscManagementResult.Failure("ssc.primary_session_not_ready");
         string? joinPayload = joinSnapshots?.Get(session.SessionId);
         if (joinPayload is null) return SscManagementResult.Failure("ssc.join_snapshot_unavailable");

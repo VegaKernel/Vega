@@ -66,6 +66,37 @@ public sealed partial class TerrariaPlayerBoundary
 
 	public void ConfigureContentRestrictions(IContentRestrictionPolicy policy) => contentRestrictions = policy;
 
+    public bool TryGetSelectedItemType(PlayerId player, out int type)
+    {
+        type = 0;
+        return TerrariaPlayerDirectory.TryGetActivePlayer(player, out var live) && TryGetItemType(player, live.selectedItem, out type);
+    }
+
+    private void EnforceHeldItemRestrictions(IContentRestrictionPolicy restrictions)
+    {
+        foreach (var player in global::Terraria.Main.player)
+        {
+            if (player is not { active: true } || player.whoAmI >= global::Terraria.Main.maxPlayers) continue;
+            var id = new PlayerId(player.whoAmI);
+            if ((uint)player.selectedItem < (uint)player.inventory.Length &&
+                !restrictions.IsAllowed(id, RestrictedContentKind.Item, player.inventory[player.selectedItem].type))
+                SuppressItemUse(id, player.selectedItem);
+        }
+    }
+
+    public void SuppressItemUse(PlayerId player, int selectedSlot)
+    {
+        if (!TerrariaPlayerDirectory.TryGetActivePlayer(player, out var live) || (uint)selectedSlot >= (uint)live.inventory.Length) return;
+        live.controlUseItem = false;
+        live.itemAnimation = live.itemTime = 0;
+        live.selectedItemState.Select(selectedSlot);
+        const int duration = 30;
+        int index = live.FindBuffIndex(BuffID.Cursed);
+        if (index >= 0 && live.buffTime[index] > duration / 2) return;
+        live.AddBuff(BuffID.Cursed, duration, true);
+        global::Terraria.NetMessage.SendData((int)PacketTypes.PlayerAddBuff, player.Slot, -1, null, player.Slot, BuffID.Cursed, duration);
+    }
+
 	public bool TryGetItemType(PlayerId player, int slot, out int type)
 	{
 		if (TerrariaPlayerDirectory.TryGetActivePlayer(player, out var live) && (uint)slot < (uint)live.inventory.Length)

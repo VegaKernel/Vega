@@ -5526,3 +5526,18 @@ msgstr "Utilisation : sandbox list | status/create/stop/reset/destroy/transfer .
 
 msgid "chatFormat must be a single line of up to 256 characters using placeholders numbered 0 to 4 or doubled braces."
 msgstr "chatFormat doit tenir sur une ligne de 256 caractères maximum. Utilisez des paramètres numérotés de 0 à 4 ou des accolades doublées."
+
+msgid "World reset confirmed. Use /wipe cancel within 60 seconds to cancel."
+msgstr "Réinitialisation confirmée. Vous avez 60 secondes pour l’annuler avec /wipe cancel."
+
+msgid "World reset prepared."
+msgstr "Le nouveau monde est prêt."
+
+msgid "Run /wipe confirm within 60 seconds."
+msgstr "Exécutez /wipe confirm dans les 60 secondes."
+
+msgid "World admission could not be verified. Please reconnect."
+msgstr "La vérification de l’accès au monde a échoué. Veuillez vous reconnecter."
+
+msgid "World admission lookup failed."
+msgstr "Échec de la vérification de l’accès au monde."

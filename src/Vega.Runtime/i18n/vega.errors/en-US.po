@@ -1646,3 +1646,6 @@ msgstr "Choose a tile to grow on."
 
 msgid "grow.outside_world"
 msgstr "Choose a tile farther from the edge of the world."
+
+msgid "ssc.join_capture_disabled"
+msgstr "To import a join inventory, enable primary character persistence and reconnect."

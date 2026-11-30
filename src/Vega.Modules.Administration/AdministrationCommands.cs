@@ -450,7 +450,7 @@ public sealed class UserInfoCommand(
     public CommandDescriptor Descriptor { get; } = new(
         "userinfo",
         ["ui"],
-        ["vega.players.inspect", "tshock.admin.userinfo"],
+        ["vega.players.inspect", "vega.admin.userinfo"],
         Syntax: "userinfo <player>");
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -478,7 +478,7 @@ public sealed class UserInfoCommand(
 
         var messages = new List<MessageDescriptor>();
         bool sensitive = invocation.Principal.HasPermission("vega.players.sensitive");
-        if (sensitive || invocation.Principal.HasPermission("tshock.admin.userinfo.ip"))
+        if (sensitive || invocation.Principal.HasPermission("vega.admin.userinfo.ip"))
         {
             var ip = IpAddress(player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint);
             messages.Add(Success("command.userinfo.ip", "IP Address: {0}.", ip));
@@ -490,7 +490,7 @@ public sealed class UserInfoCommand(
                     messages.Add(Success("command.userinfo.asn", "ASN: {0}", $"AS{asn} {metadata.Organization}".TrimEnd()));
             }
         }
-        if (sensitive || invocation.Principal.HasPermission("tshock.accountinfo.details.uuid"))
+        if (sensitive || invocation.Principal.HasPermission("vega.accountinfo.details.uuid"))
             messages.Add(Success("command.userinfo.uuid", "Short UUID: {0}", ShortUuid(player.Connection?.ClientUuid)));
         if (accounts is not null && accounts.TryGetBinding(player, out var binding) &&
             accounts.TryRunWithBinding(binding, () => ReadIdentity(binding), out var identity) && identity is { } current)

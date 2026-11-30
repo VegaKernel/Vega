@@ -34,7 +34,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     public CommandDescriptor Descriptor { get; } = new(
         "region",
         [],
-        ["vega.regions.manage", "tshock.admin.region"],
+        ["vega.regions.manage", "vega.admin.region"],
         Syntax: "region help [page]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
@@ -291,7 +291,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     private async ValueTask<CommandExecutionResult> TeleportAsync(CommandInvocation invocation, CancellationToken token)
     {
         if (invocation.Arguments.Count < 2) return Usage();
-        if (!invocation.Principal.HasPermission("vega.navigation.tp") && !invocation.Principal.HasPermission("tshock.tp.self"))
+        if (!invocation.Principal.HasPermission("vega.navigation.tp") && !invocation.Principal.HasPermission("vega.tp.self"))
             return new(CommandExecutionStatus.Forbidden, "command.region.teleport-forbidden");
         if (navigation is null || Self(invocation) is not { } player) return MissingPlayer();
         var region = FindByName(invocation.WorldId, string.Join(' ', invocation.Arguments.Skip(1)));
@@ -350,7 +350,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             var now = DateTimeOffset.UtcNow;
             if (!selections.TryGetValue(session, out var selection) || selection.World != player.WorldId ||
                 selection.Expires <= now || (selection.Awaiting == 0 && selection.Lookup is null)) return null;
-            if (!permissions.HasPermission(player.Id, "vega.regions.manage") && !permissions.HasPermission(player.Id, "tshock.admin.region"))
+            if (!permissions.HasPermission(player.Id, "vega.regions.manage") && !permissions.HasPermission(player.Id, "vega.admin.region"))
             {
                 selections.Remove(session);
                 return null;

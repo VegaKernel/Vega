@@ -32,9 +32,16 @@ internal sealed partial class RelationalGroupService
                 string name = NormalizeName(target.Key, nameof(expectedRevisions));
                 ValidateRevision(target.Value);
                 if (!beforeByName.TryGetValue(name, out var before)) return new(false, "group.not-found");
-                if (before.Revision != target.Value || !await LockRevisionAsync(db, tx, before, cancellationToken).ConfigureAwait(false))
+                var rules = before.Permissions.ToDictionary(key => key, _ => (PermissionEffect?)PermissionEffect.Grant, StringComparer.OrdinalIgnoreCase);
+                foreach (string key in before.DeniedPermissions) rules[key] = PermissionEffect.Deny;
+                foreach (var (key, effect) in edits) rules[key] = effect;
+                using var update = CreateCommand(db, tx,
+                    "UPDATE vega_groups SET permissions=@permissions,revision=revision+1 WHERE name=@name AND revision=@revision");
+                update.AddParameter("@permissions", GroupPermissions.Format(rules));
+                update.AddParameter("@name", name);
+                update.AddParameter("@revision", target.Value);
+                if (before.Revision != target.Value || await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
                     return new(false, "group.revision-conflict", before);
-                await WritePermissionsAsync(db, tx, name, edits, cancellationToken).ConfigureAwait(false);
                 await WriteAuditAsync(db, tx, actor, "group.permission", name, before.Revision, before.Revision + 1, cancellationToken).ConfigureAwait(false);
                 changed.Add(before);
             }
@@ -79,9 +86,7 @@ internal sealed partial class RelationalGroupService
             // Copy the parent row first, so every FK remains valid throughout the transaction.
             foreach (var sql in new[]
             {
-                "INSERT INTO vega_groups (name,parent_name,revision) SELECT @new,parent_name,revision FROM vega_groups WHERE name=@old",
-                "UPDATE vega_group_permissions SET group_name=@new WHERE group_name=@old",
-                "UPDATE vega_group_presentation SET group_name=@new WHERE group_name=@old",
+                "INSERT INTO vega_groups (name,parent_name,revision,permissions,chat_prefix,chat_suffix,chat_color) SELECT @new,parent_name,revision,permissions,chat_prefix,chat_suffix,chat_color FROM vega_groups WHERE name=@old",
                 "UPDATE vega_groups SET parent_name=@new,revision=revision+1 WHERE parent_name=@old",
                 "UPDATE vega_accounts SET group_name=@new,revision=revision+1 WHERE group_name=@old",
                 "UPDATE vega_role_leases SET group_name=@new,revision=revision+1 WHERE group_name=@old"
@@ -168,26 +173,5 @@ internal sealed partial class RelationalGroupService
             normalized.Add(NormalizeName(name, nameof(permissions)), effect);
         }
         return normalized;
-    }
-
-    private static async Task WritePermissionsAsync(DbConnection db, DbTransaction tx, string group,
-        IReadOnlyDictionary<string, PermissionEffect?> edits, CancellationToken token)
-    {
-        using var remove = CreateCommand(db, tx, "DELETE FROM vega_group_permissions WHERE group_name=@name AND permission=@permission");
-        remove.AddParameter("@name", group);
-        var removeKey = remove.AddParameter("@permission", "");
-        using var add = CreateCommand(db, tx, "INSERT INTO vega_group_permissions (group_name,permission,effect) VALUES (@name,@permission,@effect)");
-        add.AddParameter("@name", group);
-        var addKey = add.AddParameter("@permission", "");
-        var addEffect = add.AddParameter("@effect", 1);
-        foreach (var (key, effect) in edits)
-        {
-            removeKey.Value = key;
-            await remove.ExecuteNonQueryAsync(token).ConfigureAwait(false);
-            if (effect is null) continue;
-            addKey.Value = key;
-            addEffect.Value = (int)effect;
-            await add.ExecuteNonQueryAsync(token).ConfigureAwait(false);
-        }
     }
 }

@@ -49,7 +49,7 @@ public static class TerrariaServerHost
         lifecycle.Advance(RuntimeLifecycleStage.Bootstrap);
 
         AppDomain.CurrentDomain.UnhandledException += ReportUnhandled;
-        using var nativeLifecycleHooks = new NativeLifecycleHooks(lifecycle, world.SpawnDefaults ?? new());
+        using var nativeLifecycleHooks = new NativeLifecycleHooks(lifecycle, world.SpawnDefaults ?? new(), world.BeforeLocalWorldLoad);
         using var packetRates = services.Network.PacketRates;
         using var gameplayEvents = world.Events is null ? null : new NativeGameplayEventHooks(
             world.Id, world.Events, gameThreadDispatcher, logger, playerBoundary);
@@ -76,9 +76,9 @@ public static class TerrariaServerHost
         using var connectionLifecycleHooks = new NativeConnectionLifecycleHooks(services.Network.Connections);
         using var worldDecisionHooks = new NativeWorldDecisionHooks(world.HardmodeStarting, world.DisableHardmode);
         var rules = world.GameplayRules ?? new();
-        using var reservedSlots = rules.ReservedSlots > 0
+        using var reservedSlots = rules.ReservedSlots > 0 || services.Network.Admission is not null
             ? new NativeReservedSlots(rules.ReservedSlots, services.Network.Connections,
-                services.Network.VerifyReservedSlot ?? throw new InvalidOperationException("Missing reserved-slot verifier."), logger) : null;
+                services.Network.VerifyReservedSlot, services.Network.Admission, logger) : null;
         using var gameplayRules = rules.PvpMode != WorldPvpMode.Normal || rules.RespawnSeconds > 0 || rules.RespawnBossSeconds > 0
             ? new NativeWorldGameplayRules(rules, playerBoundary) : null;
         using var npcCombatAuthority = new NativeNpcCombatAuthorityHooks(services.Network.Metrics);
@@ -93,7 +93,6 @@ public static class TerrariaServerHost
             logger,
             services.Network.Metrics,
             services.Network.SecuritySignals,
-            services.Network.Admission,
             characters.JoinInventoryPolicy);
         using var consoleCommandHooks = new NativeConsoleCommandHooks(
             services.Commands.Dispatcher,

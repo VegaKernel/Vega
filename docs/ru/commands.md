@@ -17,14 +17,14 @@
 | `/playtime` | `playtime` | `vega.commands.playtime` | Игрок |
 | `/platform` | `platform [player]` | `vega.players.platform.self`<br>`vega.players.platform.others` | Оба |
 | `/platforms` | `platforms` | `vega.players.platform.others` | Оба |
-| `/accountinfo`, `/ai` | `accountinfo <account>` | `vega.accounts.inspect`<br>`vega.accounts.manage`<br>`tshock.accountinfo.check` | Оба |
-| `/ai-id`, `/accountinfo-id` | `ai-id <account id>` | `vega.accounts.inspect`<br>`vega.accounts.manage`<br>`tshock.accountinfo.check` | Оба |
-| `/userinfo`, `/ui` | `userinfo <player>` | `vega.players.inspect`<br>`tshock.admin.userinfo` | Оба |
-| `/whisper`, `/w`, `/tell`, `/pm`, `/dm` | `whisper <player> <message>` | `tshock.whisper`<br>`vega.chat.whisper` | Оба |
-| `/reply`, `/r` | `reply <message>` | `tshock.whisper`<br>`vega.chat.whisper` | Оба |
-| `/wallow`, `/wa` | `wallow` | `tshock.whisper`<br>`vega.chat.whisper` | Игрок |
-| `/me` | `me <action>` | `tshock.thirdperson`<br>`vega.chat.me` | Оба |
-| `/party`, `/p` | `party <message>` | `tshock.partychat`<br>`vega.chat.party` | Игрок |
+| `/accountinfo`, `/ai` | `accountinfo <account>` | `vega.accounts.inspect`<br>`vega.accounts.manage`<br>`vega.accountinfo.check` | Оба |
+| `/ai-id`, `/accountinfo-id` | `ai-id <account id>` | `vega.accounts.inspect`<br>`vega.accounts.manage`<br>`vega.accountinfo.check` | Оба |
+| `/userinfo`, `/ui` | `userinfo <player>` | `vega.players.inspect`<br>`vega.admin.userinfo` | Оба |
+| `/whisper`, `/w`, `/tell`, `/pm`, `/dm` | `whisper <player> <message>` | `vega.whisper`<br>`vega.chat.whisper` | Оба |
+| `/reply`, `/r` | `reply <message>` | `vega.whisper`<br>`vega.chat.whisper` | Оба |
+| `/wallow`, `/wa` | `wallow` | `vega.whisper`<br>`vega.chat.whisper` | Игрок |
+| `/me` | `me <action>` | `vega.thirdperson`<br>`vega.chat.me` | Оба |
+| `/party`, `/p` | `party <message>` | `vega.partychat`<br>`vega.chat.party` | Игрок |
 | `/broadcast`, `/bc`, `/say` | `broadcast <message>` | `vega.admin.broadcast` | Оба |
 | `/motd` | `motd` | `vega.commands.motd` | Оба |
 | `/rules` | `rules` | `vega.commands.rules` | Оба |
@@ -38,22 +38,22 @@
 
 | Команда и алиасы | Синтаксис | Права для вызова (любое из перечисленных) | Откуда |
 |---|---|---|---|
-| `/register` | `register <password>`<br>`register <account> <password>` | `tshock.account.register` | Игрок |
-| `/login` | `login <password>`<br>`login <account> <password>` | `tshock.account.login` | Игрок |
-| `/logout` | `logout` | `tshock.account.logout` | Игрок |
-| `/password` | `password <current> <new>` | `tshock.account.changepassword` | Игрок |
+| `/register` | `register <password>`<br>`register <account> <password>` | `vega.account.register` | Игрок |
+| `/login` | `login <password>`<br>`login <account> <password>` | `vega.account.login` | Игрок |
+| `/logout` | `logout` | `vega.account.logout` | Игрок |
+| `/password` | `password <current> <new>` | `vega.account.changepassword` | Игрок |
 | `/setup` | `setup <registered-account>` | `vega.accounts.manage` | Консоль |
 | `/account` | `account list [page]`<br>`show <name>`<br>`create\|add <name> <password> [group]`<br>`delete\|del <name>`<br>`group <name> <group>`<br>`password <name> <new-password>`<br>`temp <name> <group> <duration>`<br>`temp-clear <name>`<br>`temp-list`<br>`temp-info <account>`<br>`help` | `vega.accounts.manage` | Оба |
-| `/user` | `user help`<br>`add <name> <password> <group>`<br>`del <name>`<br>`password <name> <password>`<br>`group <name> <group>` | `tshock.superadmin.user`<br>`vega.accounts.manage` | Оба |
-| `/group` | `group help [page]`<br>`list [page]`<br>`show <name>`<br>`listperm <name> [page]`<br>`create <name> [parent]`<br>`add <name> [permissions...]`<br>`delete\|del <name>`<br>`rename <name> <new-name>`<br>`parent <name> [parent\|none]`<br>`grant\|addperm\|deny\|revoke\|delperm <name\|*> <permissions...>`<br>`prefix\|suffix\|color <name> [value\|none]` | `vega.groups.manage`<br>`tshock.admin.group` | Оба |
-| `/tempg`, `/tg` | `tempg add <account name/id> <group> [duration]`<br>`tempg del <account>`<br>`tempg info <account>`<br>`tempg list [page]`<br>`tempg help`<br>`<account> clear` | `vega.accounts.manage`<br>`tshock.admin.tempgroup` | Оба |
-| `/tempgroup` | `tempgroup <username> <new group> [time]`<br>`<account> clear`<br>`add\|del\|info\|list\|help` (как у `/tempg`) | `vega.accounts.manage`<br>`tshock.admin.tempgroup` | Оба |
-| `/tempstatus`, `/temps`, `/ts` | `tempstatus` | `tshock.admin.tempgroup.status`<br>`vega.accounts.manage` | Игрок |
-| `/su` | `su` | `tshock.su` | Игрок |
-| `/sudo` | `sudo /command [arguments]` | `tshock.su` | Игрок |
+| `/user` | `user help`<br>`add <name> <password> <group>`<br>`del <name>`<br>`password <name> <password>`<br>`group <name> <group>` | `vega.superadmin.user`<br>`vega.accounts.manage` | Оба |
+| `/group` | `group help [page]`<br>`list [page]`<br>`show <name>`<br>`listperm <name> [page]`<br>`create <name> [parent]`<br>`add <name> [permissions...]`<br>`delete\|del <name>`<br>`rename <name> <new-name>`<br>`parent <name> [parent\|none]`<br>`grant\|addperm\|deny\|revoke\|delperm <name\|*> <permissions...>`<br>`prefix\|suffix\|color <name> [value\|none]` | `vega.groups.manage`<br>`vega.admin.group` | Оба |
+| `/tempg`, `/tg` | `tempg add <account name/id> <group> [duration]`<br>`tempg del <account>`<br>`tempg info <account>`<br>`tempg list [page]`<br>`tempg help`<br>`<account> clear` | `vega.accounts.manage`<br>`vega.admin.tempgroup` | Оба |
+| `/tempgroup` | `tempgroup <username> <new group> [time]`<br>`<account> clear`<br>`add\|del\|info\|list\|help` (как у `/tempg`) | `vega.accounts.manage`<br>`vega.admin.tempgroup` | Оба |
+| `/tempstatus`, `/temps`, `/ts` | `tempstatus` | `vega.admin.tempgroup.status`<br>`vega.accounts.manage` | Игрок |
+| `/su` | `su` | `vega.su` | Игрок |
+| `/sudo` | `sudo /command [arguments]` | `vega.su` | Игрок |
 | `/kick` | `kick <player> [reason]` | `vega.admin.kick` | Оба |
-| `/ban` | `ban add <target> [reason] [duration] [-a] [-u] [-n] [-ip] [-e]`<br>`ban del <id>`<br>`ban list [page]`<br>`ban details <id>`<br>`ban help [topic]` | `vega.admin.ban`<br>`tshock.admin.ban` | Оба |
-| `/bantools`, `/bantool`, `/bt` | `bantools help`<br>`add <player> <reason> [time]`<br>`addip <ip> <reason> [time]`<br>`addrange <ip/prefix> <reason> <time>`<br>`delrange <ip/prefix>`<br>`listrange [page]`<br>`info <player/IP>` | `vega.admin.ban`<br>`tshock.admin.ban` | Оба |
+| `/ban` | `ban add <target> [reason] [duration] [-a] [-u] [-n] [-ip] [-e]`<br>`ban del <id>`<br>`ban list [page]`<br>`ban details <id>`<br>`ban help [topic]` | `vega.admin.ban` | Оба |
+| `/bantools`, `/bantool`, `/bt` | `bantools help`<br>`add <player> <reason> [time]`<br>`addip <ip> <reason> [time]`<br>`addrange <ip/prefix> <reason> <time>`<br>`delrange <ip/prefix>`<br>`listrange [page]`<br>`info <player/IP>` | `vega.admin.ban` | Оба |
 | `/mute`, `/unmute` | `mute <online-player> <duration> [reason]`<br>`mute add <player/account> [time] [reason]`<br>`mute del <player/account>`<br>`mute add <name\|account> <value> <duration> [reason]`<br>`mute list [page]`<br>`mute show <id>`<br>`unmute <id>` | `vega.admin.mute`<br>`extendedbans.mute` | Оба |
 | `/whitelist` | `whitelist list [page]`<br>`on`<br>`off`<br>`add <ip\|cidr>`<br>`del <ip\|cidr>` | `vega.admin.whitelist` | Оба |
 
@@ -63,29 +63,29 @@
 
 | Команда и алиасы | Синтаксис | Права для вызова (любое из перечисленных) | Откуда |
 |---|---|---|---|
-| `/spawn` | `spawn` | `vega.navigation.spawn`<br>`tshock.tp.spawn` | Игрок |
-| `/home` | `home` | `vega.navigation.home`<br>`tshock.tp.home` | Игрок |
+| `/spawn` | `spawn` | `vega.navigation.spawn`<br>`vega.tp.spawn` | Игрок |
+| `/home` | `home` | `vega.navigation.home`<br>`vega.tp.home` | Игрок |
 | `/myhome` | `myhome [home name\|-l]` | `homes.tp`<br>`vega.navigation.homes.tp` | Игрок |
 | `/sethome` | `sethome [home name]` | `homes.set`<br>`vega.navigation.homes.set` | Игрок |
 | `/delhome` | `delhome [home name]` | `homes.delete`<br>`vega.navigation.homes.delete` | Игрок |
-| `/tp` | `tp <player>`<br>`tp <source\|*> <destination>` | `vega.navigation.tp`<br>`tshock.tp.self` | Игрок |
-| `/tphere` | `tphere <player\|*>` | `vega.navigation.others`<br>`tshock.tp.others` | Игрок |
-| `/tpallow` | `tpallow` | `vega.navigation.allow`<br>`tshock.tp.block` | Игрок |
-| `/tppos` | `tppos <tile-x> <tile-y>` | `vega.navigation.tppos`<br>`tshock.tp.pos` | Игрок |
-| `/pos` | `pos [player]` | `vega.navigation.pos`<br>`tshock.tp.getpos` | Игрок |
-| `/tpnpc` | `tpnpc <npc-name\|slot:number>` | `vega.navigation.tpnpc`<br>`tshock.tp.npc` | Игрок |
-| `/warp` | `warp <name>`<br>`list [page]`<br>`add <name>`<br>`del <name>`<br>`hide <name> <true\|false>`<br>`send <player> <name>` | `vega.navigation.warp`<br>`tshock.warp` | Оба |
-| `/region` | `region list [page]`<br>`show <name>`<br>`info <name> [-d] [page]`<br>`create <name> <x> <y> <width> <height> [priority] [owner]`<br>`delete <name>`<br>`rename <name> <new-name>`<br>`resize <name> <x> <y> <width> <height>`<br>`resize\|expand <name> <u/d/l/r> <amount>`<br>`priority\|z <name> <value>`<br>`owner <name> <owner\|none>`<br>`member\|group <name> add\|remove <subject>`<br>`allow\|remove\|allowg\|removeg <subject> <region>`<br>`flag <name> <flag> <true\|false>`<br>`protect <region> <true\|false>`<br>`set <1/2> [x y]`<br>`clear`<br>`define <name>`<br>`name [-u] [-z] [-p]`<br>`name <x> <y>`<br>`tp <name>`<br>`help [page]` | `vega.regions.manage`<br>`tshock.admin.region` | Оба |
-| `/protectspawn` | `protectspawn [on\|off\|status\|radius <1..500>]` | `vega.world.protectspawn`<br>`tshock.world.editspawn` | Оба |
-| `/antibuild` | `antibuild [on\|off\|status]` | `vega.world.antibuild`<br>`tshock.admin.antibuild` | Оба |
+| `/tp` | `tp <player>`<br>`tp <source\|*> <destination>` | `vega.navigation.tp`<br>`vega.tp.self` | Игрок |
+| `/tphere` | `tphere <player\|*>` | `vega.navigation.others`<br>`vega.tp.others` | Игрок |
+| `/tpallow` | `tpallow` | `vega.navigation.allow`<br>`vega.tp.block` | Игрок |
+| `/tppos` | `tppos <tile-x> <tile-y>` | `vega.navigation.tppos`<br>`vega.tp.pos` | Игрок |
+| `/pos` | `pos [player]` | `vega.navigation.pos`<br>`vega.tp.getpos` | Игрок |
+| `/tpnpc` | `tpnpc <npc-name\|slot:number>` | `vega.navigation.tpnpc`<br>`vega.tp.npc` | Игрок |
+| `/warp` | `warp <name>`<br>`list [page]`<br>`add <name>`<br>`del <name>`<br>`hide <name> <true\|false>`<br>`send <player> <name>` | `vega.navigation.warp`<br>`vega.warp` | Оба |
+| `/region` | `region list [page]`<br>`show <name>`<br>`info <name> [-d] [page]`<br>`create <name> <x> <y> <width> <height> [priority] [owner]`<br>`delete <name>`<br>`rename <name> <new-name>`<br>`resize <name> <x> <y> <width> <height>`<br>`resize\|expand <name> <u/d/l/r> <amount>`<br>`priority\|z <name> <value>`<br>`owner <name> <owner\|none>`<br>`member\|group <name> add\|remove <subject>`<br>`allow\|remove\|allowg\|removeg <subject> <region>`<br>`flag <name> <flag> <true\|false>`<br>`protect <region> <true\|false>`<br>`set <1/2> [x y]`<br>`clear`<br>`define <name>`<br>`name [-u] [-z] [-p]`<br>`name <x> <y>`<br>`tp <name>`<br>`help [page]` | `vega.regions.manage`<br>`vega.admin.region` | Оба |
+| `/protectspawn` | `protectspawn [on\|off\|status\|radius <1..500>]` | `vega.world.protectspawn`<br>`vega.world.editspawn` | Оба |
+| `/antibuild` | `antibuild [on\|off\|status]` | `vega.world.antibuild`<br>`vega.admin.antibuild` | Оба |
 
 ## Предметы, персонажи и NPC
 
 | Команда и алиасы | Синтаксис | Права для вызова (любое из перечисленных) | Откуда |
 |---|---|---|---|
 | `/invsee`, `/inventory` | `invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]` | `vega.inventory.inspect` | Оба |
-| `/item`, `/i` | `item <item> [stack] [prefix-id\|name]` | `vega.items.self`<br>`tshock.item.spawn` | Игрок |
-| `/give`, `/g` | `give <item> <player> [stack] [prefix-id\|name]` | `vega.items.give`<br>`tshock.item.give` | Оба |
+| `/item`, `/i` | `item <item> [stack] [prefix-id\|name]` | `vega.items.self`<br>`vega.item.spawn` | Игрок |
+| `/give`, `/g` | `give <item> <player> [stack] [prefix-id\|name]` | `vega.items.give`<br>`vega.item.give` | Оба |
 | `/buff` | `buff <buff> [seconds]` | `vega.players.buff` | Игрок |
 | `/gbuff`, `/buffplayer` | `gbuff <player> <buff> [seconds]` | `vega.players.buff.others` | Оба |
 | `/heal` | `heal [player] [amount]` | `vega.players.heal` | Оба |
@@ -108,24 +108,24 @@
 |---|---|---|---|
 | `/worldinfo` | `worldinfo` | `vega.world.info` | Оба |
 | `/worldmode`, `/gamemode` | `worldmode [normal\|expert\|master]` | `vega.world.mode` | Оба |
-| `/worldevent` | `worldevent <event> [args]` | `vega.world.events`<br>`tshock.world.events` | Оба |
+| `/worldevent` | `worldevent <event> [args]` | `vega.world.events` | Оба |
 | `/time` | `time [day\|noon\|night\|midnight\|HH:mm]` | `vega.world.time` | Оба |
 | `/wind` | `wind <mph>` | `vega.world.wind` | Оба |
 | `/grow` | `grow <tree-type> [tile-x tile-y (console)]`<br>`grow help` | `vega.world.grow` | Оба |
 | `/evil` | `evil [crimson\|corruption]` | `vega.world.evil` | Оба |
 | `/forcehalloween` | `forcehalloween [on\|off\|status]` | `vega.world.forcehalloween` | Оба |
 | `/forcexmas` | `forcexmas [on\|off\|status]` | `vega.world.forcexmas` | Оба |
-| `/hardmode` | `hardmode` | `vega.world.hardmode`<br>`tshock.world.hardmode` | Оба |
+| `/hardmode` | `hardmode` | `vega.world.hardmode` | Оба |
 | `/setspawn` | `setspawn [tile-x tile-y]` | `vega.world.setspawn` | Оба |
 | `/setdungeon` | `setdungeon [tile-x tile-y]` | `vega.world.setdungeon` | Оба |
 | `/settle` | `settle` | `vega.world.settle` | Оба |
-| `/spawnrate` | `spawnrate [default\|0..60000]` | `vega.world.spawnrate`<br>`tshock.npc.spawnrate` | Оба |
-| `/maxspawns` | `maxspawns [default\|0..200]` | `vega.world.maxspawns`<br>`tshock.npc.maxspawns` | Оба |
+| `/spawnrate` | `spawnrate [default\|0..60000]` | `vega.world.spawnrate`<br>`vega.npc.spawnrate` | Оба |
+| `/maxspawns` | `maxspawns [default\|0..200]` | `vega.world.maxspawns`<br>`vega.npc.maxspawns` | Оба |
 | `/clear` | `clear <item\|items\|i\|npc\|npcs\|n\|projectile\|projectiles\|proj\|p> [radius] [all]` | `vega.world.clear`; для `all` также `vega.world.clear.all` | Оба |
 | `/clearangler` | `clearangler [player-name]` | `vega.world.clearangler` | Оба |
-| `/itemban` | `itemban list [page]`<br>`add\|del <id\|name>`<br>`allow\|disallow <id\|name> <group>`<br>`help` | `vega.restrictions.manage`<br>`tshock.admin.itemban` | Оба |
-| `/projban` | `projban list [page]`<br>`add\|del <id\|name>`<br>`allow\|disallow <id\|name> <group>`<br>`help` | `vega.restrictions.manage`<br>`tshock.admin.projectileban` | Оба |
-| `/tileban` | `tileban list [page]`<br>`add\|del <id\|name>`<br>`allow\|disallow <id\|name> <group>`<br>`help` | `vega.restrictions.manage`<br>`tshock.admin.tileban` | Оба |
+| `/itemban` | `itemban list [page]`<br>`add\|del <id\|name>`<br>`allow\|disallow <id\|name> <group>`<br>`help` | `vega.restrictions.manage`<br>`vega.admin.itemban` | Оба |
+| `/projban` | `projban list [page]`<br>`add\|del <id\|name>`<br>`allow\|disallow <id\|name> <group>`<br>`help` | `vega.restrictions.manage`<br>`vega.admin.projectileban` | Оба |
+| `/tileban` | `tileban list [page]`<br>`add\|del <id\|name>`<br>`allow\|disallow <id\|name> <group>`<br>`help` | `vega.restrictions.manage`<br>`vega.admin.tileban` | Оба |
 | `/dump-reference-data` | `dump-reference-data [item\|npc\|buff\|projectile\|tile\|all]` | `vega.world.reference` | Оба |
 
 У `/clear` радиус задаётся в тайлах, по умолчанию 50. Центр — текущая позиция игрока, для консоли — спавн мира. Граница включена. Ключ `all` включает защищённые категории сущностей в том же радиусе.
@@ -136,9 +136,9 @@
 |---|---|---|---|
 | `/sandbox`, `/worlds` | `sandbox list`<br>`status <id>`<br>`create <id> <name> <source.wld> <temporary\|persistent\|external> <capacity> [ssc-mode] [port] [--antibuild] [--spawn-radius=N]`<br>`create-schematic <id> <name> [base.wld] <file.trschem> <x> <y> <temporary\|persistent> <capacity> [ssc-mode] [port] [--antibuild] [--spawn-radius=N]`<br>`stop <id>`<br>`reset <id> [source.wld] confirm`<br>`destroy <id> confirm`<br>`transfer <account> <origin> <target>` | `vega.sandboxes.manage` | Оба |
 | `/worldtransfer`, `/sendworld` | `worldtransfer <player> <target-world>` | `vega.sandboxes.transfer` | Оба |
-| `/savessc` | `savessc` | `vega.ssc.save`<br>`tshock.admin.savessi` | Оба |
-| `/overridessc`, `/ossc` | `overridessc <authenticated-player>` | `vega.ssc.override`<br>`tshock.admin.savessi` | Оба |
-| `/uploadssc` | `uploadssc [player]` | `vega.ssc.upload`<br>`tshock.ssc.upload` | Оба |
+| `/savessc` | `savessc` | `vega.ssc.save`<br>`vega.admin.savessi` | Оба |
+| `/overridessc`, `/ossc` | `overridessc <authenticated-player>` | `vega.ssc.override`<br>`vega.admin.savessi` | Оба |
+| `/uploadssc` | `uploadssc [player]` | `vega.ssc.upload` | Оба |
 | `/chestpolicy`, `/infchest`, `/chestregen` | `chestpolicy list`<br>`capture <infinite\|regenerate> <x> <y> [delay-seconds]`<br>`restore <x> <y>`<br>`remove <x> <y>` | `vega.chests.manage` | Оба |
 | `/scene`, `/regionvision` | `scene <list\|border <player> <x> <y> <width> <height> [tile]\|clear <player>>` | `vega.scenes.manage` | Оба |
 | `/schematic` | `schematic inspect <file>`<br>`schematic export <file> <x> <y> <width> <height>`<br>`schematic place <file> <x> <y>` | `vega.scenes.manage` | Оба |
@@ -150,7 +150,7 @@
 | Команда и алиасы | Синтаксис | Права для вызова (любое из перечисленных) | Откуда |
 |---|---|---|---|
 | `/serverinfo` | `serverinfo` | `vega.info` | Оба |
-| `/version` | `version` | `vega.cfg.maintenance`<br>`tshock.cfg.maintenance` | Оба |
+| `/version` | `version` | `vega.cfg.maintenance` | Оба |
 | `/checkupdates` | `checkupdates` | `vega.cfg.maintenance` | Оба |
 | `/tps`, `/tpsstats`, `/tpsalerts`, `/tpsreset`, `/tpsmetrics` | `tps`<br>`tpsstats`<br>`tpsalerts`<br>`tpsreset`<br>`tpsmetrics` | `tickrate.check`<br>`tickrate.admin` | Оба |
 | `/config`, `/configuration` | `config show`<br>`config validate`<br>`config reload` | `vega.config.manage` | Оба |
@@ -162,9 +162,9 @@
 | `/displaylogs` | `displaylogs [count:1..20] [information\|warning\|error\|critical]` | `vega.operations.logs` | Оба |
 | `/save` | `save` | `vega.cfg.maintenance` | Оба |
 | `/backup`, `/backupnow` | `backup`<br>`backup status` | `vega.server.backup` | Оба |
-| `/off`, `/exit`, `/stop` | `off [reason]` | `vega.cfg.maintenance`<br>`tshock.cfg.maintenance` | Оба |
+| `/off`, `/exit`, `/stop` | `off [reason]` | `vega.cfg.maintenance` | Оба |
 | `/off-nosave`, `/exit-nosave`, `/stop-nosave` | `off-nosave [reason]` | `vega.cfg.maintenance.nosave` | Оба |
-| `/wipe`, `/worldreset` | `wipe <prepare <replacement.wld>\|confirm <token>\|cancel\|status>` | `vega.world.reset` | Оба |
+| `/wipe`, `/worldreset` | `wipe [size:value] [mode:value] [evil:value] [seed:value]`<br>`wipe confirm`<br>`wipe cancel` | `vega.world.reset` | Оба |
 | `/worldclean`, `/cleanworld` | `worldclean [run\|status]` | `vega.cfg.maintenance` | Оба |
 
 ## Проверки отдельных действий
@@ -174,27 +174,27 @@
 | Команда или действие | Что проверяет обработчик |
 |---|---|
 | `/help <имя>`, `/aliases <имя>` | `/help` фильтрует команды по правам и типу вызывающего. `/aliases` показывает алиасы по точному имени, в том числе для закрытой команды. |
-| `/user add`, `del`, `password`, `group` | Для игрока с `tshock.superadmin.user` дополнительно требуется соответственно `tshock.superadmin.user.add`, `tshock.superadmin.user.delete`, `tshock.superadmin.user.password` или `tshock.superadmin.user.group`. Право `vega.accounts.manage` открывает все четыре действия. `/user help` фильтрует их по тем же правилам. |
+| `/user add`, `del`, `password`, `group` | Для игрока с `vega.superadmin.user` дополнительно требуется соответственно `vega.superadmin.user.add`, `vega.superadmin.user.delete`, `vega.superadmin.user.password` или `vega.superadmin.user.group`. Право `vega.accounts.manage` открывает все четыре действия. `/user help` фильтрует их по тем же правилам. |
 | `/group`, `/account`, `/user`, `/tempg`, `/tempgroup` | При делегировании игрок должен сам обладать выдаваемыми правами, в том числе унаследованными правами назначаемой группы. Для групповых назначений также учитывается список разрешённых целевых групп из `ControlGroupOption.json`, когда он настроен. |
-| `/accountinfo`, `/ai-id` | Для ID и группы нужно одно из `vega.accounts.inspect`, `vega.accounts.manage`, `tshock.accountinfo.details`. Внутри этого блока для IP дополнительно нужно `vega.players.sensitive` или `tshock.accountinfo.details.ip`, для UUID — `vega.players.sensitive` или `tshock.accountinfo.details.uuid`. |
-| `/userinfo` (`/ui`) | IP и доступные данные GeoIP открывает `vega.players.sensitive` или `tshock.admin.userinfo.ip`. Короткий UUID открывает `vega.players.sensitive` или `tshock.accountinfo.details.uuid`. Для поля платформы достаточно права вызова. |
+| `/accountinfo`, `/ai-id` | Для ID и группы нужно одно из `vega.accounts.inspect`, `vega.accounts.manage`, `vega.accountinfo.details`. Внутри этого блока для IP дополнительно нужно `vega.players.sensitive` или `vega.accountinfo.details.ip`, для UUID — `vega.players.sensitive` или `vega.accountinfo.details.uuid`. |
+| `/userinfo` (`/ui`) | IP и доступные данные GeoIP открывает `vega.players.sensitive` или `vega.admin.userinfo.ip`. Короткий UUID открывает `vega.players.sensitive` или `vega.accountinfo.details.uuid`. Для поля платформы достаточно права вызова. |
 | `/playing -i` | Идентификаторы игроков требуют `vega.admin.seeplayerids`. |
 | `/platform <player>` | Для явно указанного игрока требуется `vega.players.platform.others`. |
-| `/bantools addrange`, `delrange` | Для изменения диапазона из игры дополнительно требуется `vega.admin.ban.iprange` или `tshock.admin.ban.iprange`. Для просмотра чувствительных идентификаторов в выводе банов используется `vega.moderation.sensitive`. |
+| `/bantools addrange`, `delrange` | Для изменения диапазона из игры дополнительно требуется `vega.admin.ban.iprange` или `vega.admin.ban.iprange`. Для просмотра чувствительных идентификаторов в выводе банов используется `vega.moderation.sensitive`. |
 | `/kick`, `/mute` | У цели может быть иммунитет к кику из игры `vega.admin.nokick`. Для мута проверяется уровень модератора относительно цели по `extendedbans.mute.<N>`, включая `extendedbans.mute.*`. |
 | `/invsee <player> set …` | Изменение слота требует `vega.inventory.mutate` и актуальной ревизии инвентаря. |
 | `/godmode <player>`, `/respawn <player>`, `/sync <player>` | Указание цели требует соответственно `vega.players.godmode.others`, `vega.players.respawn.others` или `vega.world.sync.others`. |
 | `/slap`, `/butcher`, `/clear … all` | Урон `slap` выше 15 требует `vega.players.kill`. Для удаления босса через `butcher` нужно указать тип NPC и иметь `vega.world.butcher.boss`. Вариант `clear … all` требует `vega.world.clear.all`. |
 | `/itemban`, `/projban`, `/tileban` с `allow` или `disallow` | При изменении разрешения группы игрок должен иметь одновременно `vega.groups.manage` и делегируемое право `vega.restrictions.allow.item.<id>`, `vega.restrictions.allow.projectile.<id>` или `vega.restrictions.allow.tile.<id>`. |
 | `/grow <тип>` | При вызове из игры нужны все три права — `vega.regions.bypass`, `vega.world.build.bypass`, `vega.world.spawn.bypass`. Для shadewood, ebonwood, pearlwood, hallowpalm, crimsonpalm и corruptpalm также нужно `vega.world.grow.evil`. Консоль задаёт координаты. |
-| `/region tp <имя>` | Дополнительно требуется `vega.navigation.tp` или `tshock.tp.self`. В игре `/region set 1` и `/region set 2` ожидают взаимодействия с тайлом. |
-| `/tp <source> <destination>`, `/warp send` | Перемещение другого игрока требует `vega.navigation.others` или `tshock.tp.others`. Для `/tp * <destination>` и `/tphere *` нужны также `vega.navigation.allothers` или `tshock.tp.allothers`. Блокировку телепортации можно обойти с `vega.navigation.override` или `tshock.tp.override`. `tshock.tp.silent` изменяет уведомление об инициаторе. |
-| `/warp add`, `del`, `hide` | Дополнительно требуется `vega.navigation.warp.manage` или `tshock.admin.warp`. При создании точки берутся координаты живого игрока. |
+| `/region tp <имя>` | Дополнительно требуется `vega.navigation.tp` или `vega.tp.self`. В игре `/region set 1` и `/region set 2` ожидают взаимодействия с тайлом. |
+| `/tp <source> <destination>`, `/warp send` | Перемещение другого игрока требует `vega.navigation.others` или `vega.tp.others`. Для `/tp * <destination>` и `/tphere *` нужны также `vega.navigation.allothers` или `vega.tp.allothers`. Блокировку телепортации можно обойти с `vega.navigation.override` или `vega.tp.override`. `vega.tp.silent` изменяет уведомление об инициаторе. |
+| `/warp add`, `del`, `hide` | Дополнительно требуется `vega.navigation.warp.manage` или `vega.admin.warp`. При создании точки берутся координаты живого игрока. |
 | `/sethome` | Базовое право позволяет сохранить один дом. Лимит задаётся через `homes.set.<N>`, например `homes.set.5`. Право `homes.set.*` снимает числовое ограничение. Для персональных домов требуется вход в аккаунт. |
-| `/uploadssc <player>` | При указании имени требуется `vega.ssc.upload.others` или `tshock.ssc.upload.others`. При вызове SSC-команд из игры проверяется текущая привязка сессии к аккаунту. |
+| `/uploadssc <player>` | При указании имени требуется `vega.ssc.upload.others` или `vega.ssc.upload.others`. При вызове SSC-команд из игры проверяется текущая привязка сессии к аккаунту. |
 | `/worldtransfer` | Право команды проверяется у инициатора. Право входа, настроенное для целевой песочницы, проверяется у перемещаемого игрока. |
 | `/tpsstats`, `/tpsalerts`, `/tpsreset`, `/tpsmetrics` | В игре для этих четырёх вариантов требуется `tickrate.admin`. Для обычной `/tps` достаточно `tickrate.check`. |
-| `/su`, `/sudo` | Для повышения полномочий игрок должен войти в аккаунт и обладать `tshock.su`. В `sudo` повышение действует на один вложенный вызов. |
+| `/su`, `/sudo` | Для повышения полномочий игрок должен войти в аккаунт и обладать `vega.su`. В `sudo` повышение действует на один вложенный вызов. |
 
 ## Права на мировые события
 
@@ -202,23 +202,23 @@
 
 | Аргументы после `/worldevent` | Права на действие (любое из перечисленных) |
 |---|---|
-| `meteor` | `vega.world.events.meteor`, `tshock.world.events.meteor`, `tshock.world.time.dropmeteor` |
-| `fullmoon` | `vega.world.events.fullmoon`, `tshock.world.events.fullmoon`, `tshock.world.time.fullmoon` |
-| `bloodmoon` | `vega.world.events.bloodmoon`, `tshock.world.events.bloodmoon`, `tshock.world.time.bloodmoon` |
-| `eclipse` | `vega.world.events.eclipse`, `tshock.world.events.eclipse`, `tshock.world.time.eclipse` |
-| `sandstorm` | `vega.world.events.sandstorm`, `tshock.world.events.sandstorm`, `tshock.world.sandstorm` |
-| `lanterns`, `lanternsnight` | `vega.world.events.lanternnight`, `tshock.world.events.lanternsnight` |
-| `meteorshower` | `vega.world.events.meteorshower`, `tshock.world.events.meteorshower` |
-| `rain` | `vega.world.events.rain`, `tshock.world.events.rain`, `tshock.world.rain` |
-| `rain slime` | `vega.world.events.slimerain`, `tshock.world.events.rain`, `tshock.world.rain` |
-| `rain coin` | `vega.world.events.coinrain`, `tshock.world.events.rain`, `tshock.world.rain` |
-| `invade` | `vega.world.events.invasion`, `tshock.world.events.invasion`, `tshock.npc.invade` |
-| `invade goblin` | `vega.world.events.goblinarmy`, `tshock.world.events.invasion`, `tshock.npc.invade` |
-| `invade snowman` | `vega.world.events.snowlegion`, `tshock.world.events.invasion`, `tshock.npc.invade` |
-| `invade pirate` | `vega.world.events.pirateinvasion`, `tshock.world.events.invasion`, `tshock.npc.invade` |
-| `invade martian` | `vega.world.events.martianmadness`, `tshock.world.events.invasion`, `tshock.npc.invade` |
-| `invade pumpkin [wave]` | `vega.world.events.pumpkinmoon`, `tshock.world.events.invasion`, `tshock.npc.invade` |
-| `invade frost [wave]` | `vega.world.events.frostmoon`, `tshock.world.events.invasion`, `tshock.npc.invade` |
+| `meteor` | `vega.world.events.meteor`, `vega.world.events.meteor`, `vega.world.time.dropmeteor` |
+| `fullmoon` | `vega.world.events.fullmoon`, `vega.world.events.fullmoon`, `vega.world.time.fullmoon` |
+| `bloodmoon` | `vega.world.events.bloodmoon`, `vega.world.events.bloodmoon`, `vega.world.time.bloodmoon` |
+| `eclipse` | `vega.world.events.eclipse`, `vega.world.events.eclipse`, `vega.world.time.eclipse` |
+| `sandstorm` | `vega.world.events.sandstorm`, `vega.world.events.sandstorm`, `vega.world.sandstorm` |
+| `lanterns`, `lanternsnight` | `vega.world.events.lanternnight`, `vega.world.events.lanternsnight` |
+| `meteorshower` | `vega.world.events.meteorshower`, `vega.world.events.meteorshower` |
+| `rain` | `vega.world.events.rain`, `vega.world.events.rain`, `vega.world.rain` |
+| `rain slime` | `vega.world.events.slimerain`, `vega.world.events.rain`, `vega.world.rain` |
+| `rain coin` | `vega.world.events.coinrain`, `vega.world.events.rain`, `vega.world.rain` |
+| `invade` | `vega.world.events.invasion`, `vega.world.events.invasion`, `vega.npc.invade` |
+| `invade goblin` | `vega.world.events.goblinarmy`, `vega.world.events.invasion`, `vega.npc.invade` |
+| `invade snowman` | `vega.world.events.snowlegion`, `vega.world.events.invasion`, `vega.npc.invade` |
+| `invade pirate` | `vega.world.events.pirateinvasion`, `vega.world.events.invasion`, `vega.npc.invade` |
+| `invade martian` | `vega.world.events.martianmadness`, `vega.world.events.invasion`, `vega.npc.invade` |
+| `invade pumpkin [wave]` | `vega.world.events.pumpkinmoon`, `vega.world.events.invasion`, `vega.npc.invade` |
+| `invade frost [wave]` | `vega.world.events.frostmoon`, `vega.world.events.invasion`, `vega.npc.invade` |
 
 Вместо `invade` можно ввести `invasion`. Обработчик также принимает имена `goblins`, `snowmen`, `pirates`, `martians`, `pumpkinmoon` и `frostmoon`. Вызов `invade` без типа завершает текущее вторжение. Для замены уже идущего вторжения требуется также право на завершение.
 

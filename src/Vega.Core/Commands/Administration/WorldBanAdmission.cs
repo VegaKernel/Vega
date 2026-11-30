@@ -1,0 +1,30 @@
+using System.Net;
+using Vega.Core.Authorization;
+using Vega.Contracts.Cluster.Events;
+using Vega.Contracts.Bans;
+using Vega.Contracts.Networking;
+using Vega.Core.Bans;
+using static Vega.Contracts.Localization.VegaText;
+
+namespace Vega.Core.Commands.Administration;
+
+public sealed class WorldBanAdmission(IConnectionAdmissionPolicy whitelist, IBanService bans, PlayerAccountSessionService accounts)
+{
+    public async ValueTask<PacketProcessingDecision> EvaluateAsync(string playerName, ConnectionMetadataSnapshot connection, CancellationToken token)
+    {
+        var decision = whitelist.Evaluate(connection);
+        if (decision.Kind != PacketDecisionKind.Allow) return decision;
+        string? endpoint = connection.EffectiveEndpoint ?? connection.TransportEndpoint;
+        IPAddress? ip = IPAddress.TryParse(endpoint, out var address) ? address :
+            endpoint is not null && IPEndPoint.TryParse(endpoint, out var remote) ? remote.Address : null;
+        var now = DateTimeOffset.UtcNow;
+        var active = bans.SnapshotActive(now);
+        string? account = null;
+        if (active.Any(b => b.Subject.Kind == GlobalBanSubjectKind.Account &&
+            (connection.TrustedTransferAccountId is not null || string.Equals(b.Subject.Value, playerName, StringComparison.OrdinalIgnoreCase))))
+            account = (await accounts.IdentifyConnectionAsync(playerName, connection, token).ConfigureAwait(false))?.Name;
+        var match = GlobalBanService.MatchActive(active, new(playerName, account, connection.ClientUuid, ip), now);
+        return match is null ? PacketProcessingDecision.Allow :
+            PacketProcessingDecision.Reject("admission.banned") with { Disconnect = true, DisconnectMessage = GetText($"Banned: {match.Reason}") };
+    }
+}

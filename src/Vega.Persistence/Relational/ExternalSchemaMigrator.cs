@@ -23,7 +23,7 @@ internal sealed class ExternalSchemaInitializer(
         await using DbConnection connection = await connections.OpenAsync(cancellationToken).ConfigureAwait(false);
         bool mysql = provider == RelationalProvider.MySql;
         IEnumerable<string> sections = new[] { globalBanSchemaSql, identitySchemaSql, regionSchemaSql, moderationSchemaSql }
-            .Concat(RelationalSchemaBaseline.AdditionalTables(mysql, sqlite: false));
+            .Concat(RelationalSchemaBaseline.AdditionalTables(mysql));
         if (mysql)
         {
             // MySQL commits DDL implicitly. All table definitions and seeds are idempotent,

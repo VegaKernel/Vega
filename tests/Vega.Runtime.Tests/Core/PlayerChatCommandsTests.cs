@@ -87,10 +87,10 @@ public sealed class PlayerChatCommandsTests
         pipeline.BeforePublicChat += value => { exposed.Add(value.Content); return PublicChatPolicyDecision.Reject(); };
         using var commands = f.Start(pipeline);
         Assert.That((await f.RunWith(f.Alice, "unrelated", "w", "Bob", "secret")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
-        Assert.That((await f.RunWith(f.Alice, "tshock.whisper", "w", "Bob", "secret")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await f.RunWith(f.Alice, "vega.whisper", "w", "Bob", "secret")).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(f.Deliveries.Select(d => d.Message), Is.EqualTo(new[] { "<From Alice> secret", "<To Bob> secret" }));
-        Assert.That((await f.RunWith(f.Alice, "tshock.partychat", "party", "team")).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That((await f.RunWith(f.Alice, "tshock.thirdperson", "me", "waves")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await f.RunWith(f.Alice, "vega.partychat", "party", "team")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await f.RunWith(f.Alice, "vega.thirdperson", "me", "waves")).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(exposed, Is.Empty);
         pipeline.Process(new(f.Alice.WorldId, f.Alice, "public", [f.Bob]));
         Assert.That(exposed, Is.EqualTo(new[] { "public" }));

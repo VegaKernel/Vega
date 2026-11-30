@@ -70,7 +70,9 @@ public sealed class ContentRestrictionTests
             var policy = new ContentRestrictionPolicy(reopened, auth, new Selection());
             Assert.That(Process(policy, useItem: false).Kind, Is.EqualTo(PacketDecisionKind.Allow));
             Assert.That(Process(policy, useItem: true).Reason, Is.EqualTo("restriction.item_use"));
+            Assert.That(ProjectileDecision(policy).Reason, Is.EqualTo("restriction.item_use"));
             auth.Bypass = true;
+            Assert.That(ProjectileDecision(policy).Kind, Is.EqualTo(PacketDecisionKind.Allow));
             Assert.That(Process(policy, useItem: true).Kind, Is.EqualTo(PacketDecisionKind.Allow));
             Assert.That(reopened.List(RestrictedContentKind.Tile), Is.EqualTo(new[] { 0 }));
             Assert.That(await reopened.SetAsync(RestrictedContentKind.Item, 7, false), Is.True);
@@ -78,6 +80,16 @@ public sealed class ContentRestrictionTests
             Assert.That(Process(policy, useItem: true).Kind, Is.EqualTo(PacketDecisionKind.Allow));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    private static PacketProcessingDecision ProjectileDecision(ContentRestrictionPolicy policy)
+    {
+        var projectile = new ProjectileNew { Type = 1 };
+        using var stream = new MemoryStream();
+        projectile.ToStream(stream, includeHeader: false);
+        var packet = PacketView.FromPayload(PacketTypes.ProjectileNew, stream.ToArray());
+        var context = new PacketProcessingContext<PacketView>(packet, PacketDirection.Inbound, new(1), new PlayerId(1), DateTimeOffset.UtcNow);
+        return policy.Process(in context);
     }
 
     private static PacketProcessingDecision Process(ContentRestrictionPolicy policy, bool useItem)
@@ -116,6 +128,8 @@ public sealed class ContentRestrictionTests
 
     private sealed class Selection : IPlayerItemSelection
     {
+        public bool TryGetSelectedItemType(PlayerId player, out int type) { type = 7; return true; }
+        public void SuppressItemUse(PlayerId player, int selectedSlot) { }
         public bool TryGetItemType(PlayerId player, int slot, out int type) { type = 7; return true; }
     }
 }

@@ -11,14 +11,15 @@ namespace Vega.Terraria.Hooking;
 
 // World requests and tick callbacks are serialized by Terraria's game loop. Workers only see immutable identity data.
 internal sealed class NativeReservedSlots(int reserved, TerrariaConnectionMetadataRegistry metadata,
-    Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<bool>> verify, IOperationsLogger logger) : IDisposable
+    Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<bool>>? verify,
+    Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<PacketProcessingDecision>>? admission, IOperationsLogger logger) : IDisposable
 {
-    private const int MaxPending = 8;
+    private readonly SemaphoreSlim reads = new(8, 8);
     private readonly Dictionary<int, Lookup> pending = [];
     private readonly Native.MessageBuffer replay = new();
-    private ISocket? approved;
+    private Lookup? approved;
     private sealed record Lookup(ISocket Socket, string Name, ConnectionMetadataSnapshot Identity,
-        CancellationTokenSource Timeout, Task<bool> Result)
+        bool CheckedReservation, CancellationTokenSource Timeout, Task<PacketProcessingDecision> Result)
     {
         public bool Rejected { get; set; }
     }
@@ -28,12 +29,14 @@ internal sealed class NativeReservedSlots(int reserved, TerrariaConnectionMetada
         replay.readBuffer[0] = MessageID.RequestWorldData;
         Hooks.MessageBuffer.GetData += OnPacket;
         Hooks.Main.DedicatedTickCompleted += OnTick;
+        Native.Main.OnTickForThirdPartySoftwareOnly += OnIdle;
     }
 
     public void Dispose()
     {
         Hooks.MessageBuffer.GetData -= OnPacket;
         Hooks.Main.DedicatedTickCompleted -= OnTick;
+        Native.Main.OnTickForThirdPartySoftwareOnly -= OnIdle;
         foreach (var item in pending.Values)
         {
             item.Timeout.Cancel();
@@ -73,9 +76,12 @@ internal sealed class NativeReservedSlots(int reserved, TerrariaConnectionMetada
             Native.NetMessage.BootPlayer(slot, Native.Localization.NetworkText.FromLiteral(GetText("Server is full.")));
             return;
         }
-        if (ReferenceEquals(client.Socket, approved) || occupied < Native.Main.maxNetPlayers - reserved) return;
+        bool needsReservation = occupied >= Native.Main.maxNetPlayers - reserved;
+        if (approved is { } completed && ReferenceEquals(client.Socket, completed.Socket) &&
+            (!needsReservation || completed.CheckedReservation)) return;
+        if (!needsReservation && admission is null) return;
         args.Result = HookResult.Cancel;
-        if (pending.Count >= MaxPending || args.GetPayloadLength() != 0)
+        if (args.GetPayloadLength() != 0)
         {
             Reject(slot);
             return;
@@ -84,25 +90,40 @@ internal sealed class NativeReservedSlots(int reserved, TerrariaConnectionMetada
         string name = Native.Main.player[slot].name;
         var identity = Snapshot(slot, socket);
         var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        pending.Add(slot, new(socket, name, identity, timeout, Task.Run(async () =>
+        pending.Add(slot, new(socket, name, identity, needsReservation, timeout,
+            Task.Run(() => CheckAsync(name, identity, needsReservation, timeout.Token))));
+    }
+
+    private async Task<PacketProcessingDecision> CheckAsync(string name, ConnectionMetadataSnapshot identity, bool needsReservation, CancellationToken token)
+    {
+        await reads.WaitAsync(token).ConfigureAwait(false);
+        try
         {
-            try { return await verify(name, identity, timeout.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (timeout.IsCancellationRequested) { return false; }
-            catch (Exception ex)
-            {
-                logger.Log(OperationsLogLevel.Warning, "admission", ServerText("Reserved slot lookup failed."), ex);
-                return false;
-            }
-        })));
+            var decision = admission is null ? PacketProcessingDecision.Allow : await admission(name, identity, token).ConfigureAwait(false);
+            if (decision.Kind != PacketDecisionKind.Allow) return decision;
+            return !needsReservation || verify is not null && await verify(name, identity, token).ConfigureAwait(false)
+                ? PacketProcessingDecision.Allow : PacketProcessingDecision.Reject("admission.reserved");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.Log(OperationsLogLevel.Warning, "admission", ServerText("World admission lookup failed."), ex);
+            return PacketProcessingDecision.Reject("admission.unavailable");
+        }
+        finally { reads.Release(); }
     }
 
     private ConnectionMetadataSnapshot Snapshot(int slot, ISocket socket) =>
         metadata.Snapshot(slot, NativePlayerPacketSecurityHooks.GetRemoteEndpoint(socket), TerrariaConnectionState.ProtocolAccepted);
 
+    private void OnIdle()
+    {
+        if (!Native.Netplay.HasFullyConnectedClients) OnTick(default);
+    }
+
     private void OnTick(TimeSpan duration)
     {
         if (pending.Count == 0) return;
-        foreach (var (slot, item) in pending)
+        foreach (var (slot, item) in pending.ToArray())
         {
             if (!item.Result.IsCompleted && !item.Timeout.IsCancellationRequested) continue;
             var client = Native.Netplay.Clients[slot];
@@ -114,21 +135,27 @@ internal sealed class NativeReservedSlots(int reserved, TerrariaConnectionMetada
                 item.Timeout.Dispose();
             }
             if (!current || item.Rejected) continue;
-            if (expired || !item.Result.IsCompletedSuccessfully || !item.Result.Result ||
+            if (expired || !item.Result.IsCompletedSuccessfully || item.Result.Result.Kind != PacketDecisionKind.Allow ||
                 Native.Main.player[slot].name != item.Name || Snapshot(slot, item.Socket) != item.Identity)
             {
                 item.Rejected = true;
-                Reject(slot);
+                Reject(slot, item.Result.IsCompletedSuccessfully ? item.Result.Result : null);
                 continue;
             }
-            // Re-enter the normal packet path, including whitelist and transfer admission checks.
-            approved = item.Socket;
+            // Replay only the verified socket and identity. Terraria still owns the transition into the world.
+            approved = item;
             replay.whoAmI = slot;
             try { replay.GetData(0, 1, out _); }
             finally { approved = null; }
         }
     }
 
-    private static void Reject(int slot) => Native.NetMessage.BootPlayer(slot,
-        Native.Localization.NetworkText.FromLiteral(GetText("Only reserved slots are available.")));
+    private static void Reject(int slot, PacketProcessingDecision? decision = null) => Native.NetMessage.BootPlayer(slot,
+        Native.Localization.NetworkText.FromLiteral(decision?.DisconnectMessage ?? (decision?.Reason switch
+        {
+            "admission.reserved" => GetText("Only reserved slots are available."),
+            "admission.whitelist" => GetText("This server requires a whitelisted IP address."),
+            "admission.whitelist_unavailable" => GetText("The shared whitelist is temporarily unavailable. Contact the server operator."),
+            _ => GetText("World admission could not be verified. Please reconnect.")
+        })));
 }

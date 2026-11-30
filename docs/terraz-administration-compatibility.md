@@ -10,7 +10,7 @@ The built-in commands reuse the account/role-lease, moderation, world item and t
 | TSExt_UICommand | `/ui <player>`, `/ai <account>`, `/ai-id <id>`; separate sensitive information permissions and platform on `/ui` |
 | TPSChecker | `/tps`, `/tpsstats`, `/tpsalerts`, `/tpsreset`; Vega-specific percentile diagnostics remain available via `/tpsmetrics` |
 
-Durations accept combinations such as `1d2h` and `10h-30m+2m`. TempGroup without expiry lasts until revoked. ExtendedBans uses Vega's durable UUID tickets rather than integer TShock tickets; `0` means permanent. Range operations require `vega.admin.ban.iprange` or `tshock.admin.ban.iprange` in addition to ban permission. TPS administration requires `tickrate.admin`; low-TPS alerts are sent at most once per five seconds when TPS is below 15.
+Durations accept combinations such as `1d2h` and `10h-30m+2m`. TempGroup without expiry lasts until revoked. ExtendedBans uses Vega's durable UUID tickets rather than integer TShock tickets; `0` means permanent. Range operations require `vega.admin.ban.iprange` or `vega.admin.ban.iprange` in addition to ban permission. TPS administration requires `tickrate.admin`; low-TPS alerts are sent at most once per five seconds when TPS is below 15.
 
 ## ControlGroupOption
 

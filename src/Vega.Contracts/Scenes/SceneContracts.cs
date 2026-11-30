@@ -389,6 +389,10 @@ public interface ISceneVisibilityRuntime
 {
     bool HasAssignments { get; }
 
+    /// <summary>Returns false when a broadcast for this entity needs no observer filtering.
+    /// Providers without an entity index can conservatively request filtering for every assignment.</summary>
+    bool MayRestrictObservers(WorldId worldId, SceneEntity entity) => HasAssignments;
+
     IVisibilityLayerLease CreateLayer(
         WorldId worldId,
         string name,

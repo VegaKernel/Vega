@@ -10,7 +10,7 @@ namespace Vega.Sandboxes;
 /// <summary>Explicit checkpoint of all initialized authenticated characters in the current world.</summary>
 public sealed class SaveSscCommand(SandboxSscSessionCoordinator coordinator) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("savessc", [], ["vega.ssc.save", "tshock.admin.savessi"], Syntax: "savessc");
+    public CommandDescriptor Descriptor { get; } = new("savessc", [], ["vega.ssc.save", "vega.admin.savessi"], Syntax: "savessc");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -36,7 +36,7 @@ public sealed class SaveSscCommand(SandboxSscSessionCoordinator coordinator) : I
 /// this requires a successful login and an initialized, current persistence revision.</summary>
 public sealed class OverrideSscCommand(SandboxSscSessionCoordinator coordinator, IPlayerDirectory players) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("overridessc", ["ossc"], ["vega.ssc.override", "tshock.admin.savessi"], Syntax: "overridessc <authenticated-player>");
+    public CommandDescriptor Descriptor { get; } = new("overridessc", ["ossc"], ["vega.ssc.override", "vega.admin.savessi"], Syntax: "overridessc <authenticated-player>");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -55,7 +55,7 @@ public sealed class OverrideSscCommand(SandboxSscSessionCoordinator coordinator,
 /// <summary>Imports the authenticated player's native first-entry client snapshot.</summary>
 public sealed class UploadSscCommand(SandboxSscSessionCoordinator coordinator, IPlayerDirectory players) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("uploadssc", [], ["vega.ssc.upload", "tshock.ssc.upload"], Syntax: "uploadssc [player]");
+    public CommandDescriptor Descriptor { get; } = new("uploadssc", [], ["vega.ssc.upload"], Syntax: "uploadssc [player]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -65,7 +65,7 @@ public sealed class UploadSscCommand(SandboxSscSessionCoordinator coordinator, I
             return new(CommandExecutionStatus.InvalidUsage, "ssc.upload_usage",
                 [MessageDescriptor.Warning("ssc.upload_usage").WithDefaultText("Usage: /uploadssc [player]")]);
         var authorized = coordinator.CommandAuthorization.Bind(invocation, Descriptor,
-            others ? ["vega.ssc.upload.others", "tshock.ssc.upload.others"] : null);
+            others ? ["vega.ssc.upload.others"] : null);
         if (authorized is null) return new(CommandExecutionStatus.Forbidden, "ssc.upload_permission");
         var target = others ? SscTargets.Find(players, invocation, args[0]) : SscTargets.Self(players, invocation);
         if (target is null) return CommandExecutionResult.Failed("ssc.player_not_unique");

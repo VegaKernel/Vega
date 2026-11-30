@@ -141,8 +141,8 @@ public sealed class ExternalVegaDatabaseContractTests
             await reopened.WriteBackupAsync(dump);
             Assert.Multiple(() =>
             {
-                Assert.That(first.SchemaVersion, Is.EqualTo(5));
-                Assert.That(reopened.SchemaVersion, Is.EqualTo(5));
+                Assert.That(first.SchemaVersion, Is.EqualTo(6));
+                Assert.That(reopened.SchemaVersion, Is.EqualTo(6));
                 Assert.That(created.Succeeded, Is.True);
                 Assert.That(reopened.Authorization.HasPermission("vip", "vega.world.renamenpc"), Is.False);
                 Assert.That(reopened.Authorization.SnapshotGroups().Any(group => group.Name == "builders"), Is.True);
@@ -178,8 +178,47 @@ public sealed class ExternalVegaDatabaseContractTests
             reopened = VegaDatabaseFactory.Create(options with { ConnectionString = singleConnection.ConnectionString }, baseDirectory);
             await reopened.InitializeAsync();
         }
-        using var permissions = reopened.StartAuthorizationRefresh();
-        await AssertGroupEditingAsync(reopened, now);
+        using (var permissions = reopened.StartAuthorizationRefresh())
+            await AssertGroupEditingAsync(reopened, now);
+        await AssertV5GroupsUpgradeAsync(reopened, options, baseDirectory);
+    }
+
+    private static async Task AssertV5GroupsUpgradeAsync(IVegaDatabase database, VegaDatabaseOptions options, string baseDirectory)
+    {
+        await using DbConnection connection = database is SqliteVegaDatabase sqlite
+            ? new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = sqlite.DatabasePath }.ToString())
+            : options.Provider == "mysql" ? new MySqlConnector.MySqlConnection(options.ConnectionString)
+            : new Npgsql.NpgsqlConnection(options.ConnectionString);
+        await connection.OpenAsync();
+        using var sql = connection.CreateCommand();
+        sql.CommandText = """
+            INSERT INTO vega_groups (name,parent_name,revision) VALUES ('old-role',NULL,7);
+            ALTER TABLE vega_groups DROP COLUMN permissions;
+            ALTER TABLE vega_groups DROP COLUMN chat_prefix;
+            ALTER TABLE vega_groups DROP COLUMN chat_suffix;
+            ALTER TABLE vega_groups DROP COLUMN chat_color;
+            CREATE TABLE vega_group_permissions (group_name VARCHAR(255), permission VARCHAR(255), effect INTEGER);
+            CREATE TABLE vega_group_presentation (group_name VARCHAR(255), chat_prefix VARCHAR(64), chat_suffix VARCHAR(64), chat_color VARCHAR(6));
+            INSERT INTO vega_group_permissions VALUES ('old-role','tshock.*',1), ('old-role','tshock.admin.ban',1),
+                ('old-role','vega.admin.ban',-1), ('old-role','tshock.world.*',-1), ('old-role','tshock.world.paint',1),
+                ('old-role','!custom,key%2F',1);
+            INSERT INTO vega_group_presentation VALUES ('old-role','[VIP]','!','FA0023');
+            UPDATE vega_schema_history SET version=5;
+            """;
+        await sql.ExecuteNonQueryAsync();
+        var upgraded = VegaDatabaseFactory.Create(options, baseDirectory);
+        await upgraded.InitializeAsync();
+        Assert.That(upgraded.Authorization.TryGetGroup("old-role", out var role), Is.True);
+        Assert.That(role!.Revision, Is.EqualTo(7));
+        Assert.That(role.Presentation, Is.EqualTo(new GroupChatPresentation("[VIP]", "!", "FA0023")));
+        Assert.That(role.Permissions, Does.Contain("!custom,key%2F"));
+        Assert.That(role.Permissions, Does.Contain("vega.world.paint"));
+        Assert.That(role.DeniedPermissions, Does.Contain("vega.world.modify"));
+        Assert.That(role.DeniedPermissions, Does.Contain("vega.admin.ban"));
+        Assert.That(upgraded.Authorization.HasPermission("old-role", "vega.accounts.manage"), Is.False);
+        Assert.That(upgraded.Authorization.HasPermission("old-role", "vega.account.login"), Is.True);
+        sql.CommandText = "SELECT permissions FROM vega_groups WHERE name='old-role'";
+        Assert.That((string?)await sql.ExecuteScalarAsync(), Does.Contain("!vega.admin.ban"));
     }
 
     private static async Task AssertGroupEditingAsync(IVegaDatabase database, DateTimeOffset now)

@@ -39,8 +39,7 @@ internal sealed class NativeSceneVisibilityHooks(
 
     private void OnSendData(object? sender, Hooks.NetMessage.SendDataEventArgs args)
     {
-        if (forwarding || !visibility.HasAssignments ||
-            args.Event != HookEvent.Before || args.Result == HookResult.Cancel ||
+        if (forwarding || args.Event != HookEvent.Before || args.Result == HookResult.Cancel ||
             !TryResolve((PacketTypes)args.MsgType, out SceneEntityKind kind))
         {
             return;
@@ -49,7 +48,7 @@ internal sealed class NativeSceneVisibilityHooks(
         var entity = new SceneEntity(kind, args.Number);
         if (args.RemoteClient >= 0)
         {
-            if (!visibility.CanObserve(worldId, new PlayerId(args.RemoteClient), entity))
+            if (visibility.HasAssignments && !visibility.CanObserve(worldId, new PlayerId(args.RemoteClient), entity))
             {
                 args.Result = HookResult.Cancel;
             }
@@ -57,6 +56,11 @@ internal sealed class NativeSceneVisibilityHooks(
             return;
         }
 
+        if (visibility.MayRestrictObservers(worldId, entity)) ForwardRestrictedBroadcast(args, entity);
+    }
+
+    private void ForwardRestrictedBroadcast(Hooks.NetMessage.SendDataEventArgs args, SceneEntity entity)
+    {
         PlayerId[] recipients = players.SnapshotOnlinePlayers()
             .Where(player => player.WorldId == worldId)
             .Select(static player => player.Id)

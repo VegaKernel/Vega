@@ -493,20 +493,25 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             ? account : null;
     }
 
-    public async ValueTask<bool> CanUseReservedSlotAsync(string name, ConnectionMetadataSnapshot connection, CancellationToken token)
+    internal async ValueTask<AccountSnapshot?> IdentifyConnectionAsync(string name, ConnectionMetadataSnapshot connection, CancellationToken token)
     {
-        if (connection.ForwardingProvenance == ConnectionForwardingProvenance.UntrustedForwardingMetadata) return false;
-        var ip = ClientAddress(connection.EffectiveEndpoint);
-        var account = connection.TrustedTransferAccountId is { } transfer
+        if (connection.ForwardingProvenance == ConnectionForwardingProvenance.UntrustedForwardingMetadata) return null;
+        return connection.TrustedTransferAccountId is { } transfer
             ? int.TryParse(transfer, out int id) && id > 0
                 ? await accounts.FindByIdAsync(new(id), token).ConfigureAwait(false) : null
-            : await FindKnownAccountAsync(name, ip, connection.ClientUuid, token).ConfigureAwait(false);
+            : await FindKnownAccountAsync(name, ClientAddress(connection.EffectiveEndpoint), connection.ClientUuid, token).ConfigureAwait(false);
+    }
+
+    public async ValueTask<bool> CanUseReservedSlotAsync(string name, ConnectionMetadataSnapshot connection, CancellationToken token)
+    {
+        var ip = ClientAddress(connection.EffectiveEndpoint);
+        var account = await IdentifyConnectionAsync(name, connection, token).ConfigureAwait(false);
         if (account is null || bans is not null && await bans.FindActiveBanAsync(
             new(name, account.Name, connection.ClientUuid, ip), token).ConfigureAwait(false) is not null) return false;
         token.ThrowIfCancellationRequested();
         var view = (authorization as IPlayerPermissionSnapshotSource)?.ReadAdmissionSnapshot(account.Id);
         return view is { Available: true } && view.ResolveGroup(account.Id, account.GroupName,
-            roleLeases is not null, DateTimeOffset.UtcNow) is { } group && view.HasPermission(group, "tshock.reservedslot");
+            roleLeases is not null, DateTimeOffset.UtcNow) is { } group && view.HasPermission(group, "vega.reservedslot");
     }
 
     private async Task TryReconnectAsync(PlayerSnapshot player, SessionStamp stamp)
