@@ -87,7 +87,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet new vegaplugin --name RcConsumer --sdkVersion $env:VERSION --output $consumer
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet restore "$consumer/RcConsumer.csproj" --source "$PWD/artifacts/nuget" --source https://api.nuget.org/v3/index.json
+          dotnet new nugetconfig --output $consumer --force
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $feed = (Resolve-Path artifacts/nuget).Path
+          dotnet nuget add source "$feed" --name verified-rc --configfile "$consumer/nuget.config"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet restore "$consumer/RcConsumer.csproj" --configfile "$consumer/nuget.config"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet build "$consumer/RcConsumer.csproj" -c Release --no-restore
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
