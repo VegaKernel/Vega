@@ -1,10 +1,9 @@
 using Vega.Contracts.Modules;
 using Vega.PluginSdk;
 
-[assembly: VegaPluginApiGeneration(VegaPluginApiGenerationAttribute.Current)]
-
 namespace Vega.PluginTemplate;
 
+[ApiVersion(1, 0)]
 public sealed class HelloPlugin : VegaPlugin
 {
     public override VegaModuleDescriptor Descriptor { get; } = new(

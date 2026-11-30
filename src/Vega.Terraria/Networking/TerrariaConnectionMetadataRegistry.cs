@@ -76,7 +76,7 @@ public sealed class TerrariaConnectionMetadataRegistry
 
         if (rawPacketId == (byte)PacketTypes.Placeholder)
         {
-            return ObserveDimensions(payload, senderSlot, transportEndpoint);
+            return ObserveDimensions(payload, senderSlot, connectionState, transportEndpoint);
         }
 
         if (rawPacketId is not ((byte)PacketTypes.ClientUUID) and not ((byte)PacketTypes.PlayerPlatformInfo))
@@ -172,6 +172,7 @@ public sealed class TerrariaConnectionMetadataRegistry
     private ConnectionMetadataObservation ObserveDimensions(
         ReadOnlySpan<byte> payload,
         int senderSlot,
+        TerrariaConnectionState connectionState,
         string? transportEndpoint)
     {
         lock (sync)
@@ -199,16 +200,27 @@ public sealed class TerrariaConnectionMetadataRegistry
                     return new ConnectionMetadataObservation(Allow(), true);
                 }
 
+                // Dimensions sends the address immediately after ContinueConnecting, before the client UUID.
+                if (connectionState != TerrariaConnectionState.ProtocolAccepted)
+                    return new(Reject("connection_metadata.dimensions_wrong_phase"), true);
+                if (payload.Length > sizeof(short) + 1 + 64)
+                    return new(Reject("connection_metadata.dimensions_invalid_address"), true);
+
                 string forwarded = reader.ReadStringUtf8();
                 reader.EnsureEnd();
                 if (!IPAddress.TryParse(forwarded, out IPAddress? effective) ||
-                    effective.Equals(IPAddress.Any) || effective.Equals(IPAddress.IPv6Any) ||
-                    effective.IsIPv6Multicast)
+                    effective.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && forwarded != effective.ToString())
                 {
                     return new ConnectionMetadataObservation(
                         Reject("connection_metadata.dimensions_invalid_address"),
                         true);
                 }
+
+                if (effective.IsIPv4MappedToIPv6) effective = effective.MapToIPv4();
+                if (effective.Equals(IPAddress.Any) || effective.Equals(IPAddress.IPv6Any) ||
+                    effective.Equals(IPAddress.Broadcast) || effective.IsIPv6Multicast ||
+                    effective.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && effective.GetAddressBytes()[0] is >= 224 and <= 239)
+                    return new(Reject("connection_metadata.dimensions_invalid_address"), true);
 
                 if (!connections.TryGetValue(senderSlot, out MutableMetadata? metadata))
                 {
@@ -217,7 +229,7 @@ public sealed class TerrariaConnectionMetadataRegistry
                 }
 
                 string address = effective.ToString();
-                if (metadata.ClientUuid is not null && metadata.EffectiveEndpoint != address)
+                if ((metadata.ClientUuid is not null || metadata.EffectiveEndpoint is not null) && metadata.EffectiveEndpoint != address)
                     return new(Reject("connection_metadata.dimensions_invalid_address"), true);
                 metadata.EffectiveEndpoint = address;
                 metadata.ForwardingProvenance = ConnectionForwardingProvenance.TrustedForwarder;

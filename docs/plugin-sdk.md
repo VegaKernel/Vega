@@ -28,31 +28,38 @@ Buttons are optional. Clicking one executes its command as the server console. U
 From a Vega checkout, install the maintained template and create a project:
 
 ```powershell
-dotnet pack packaging/Vega.Package/Vega.Package.csproj -c Release -p:PackageVersion=1.0.0-preview.7.local -o artifacts/plugin-feed
+$sdkVersion = "1.0.0-dev.$([DateTime]::UtcNow.Ticks)"
+dotnet pack packaging/Vega.Package/Vega.Package.csproj -c Release -p:PackageVersion=$sdkVersion -o artifacts/plugin-feed
 dotnet new install ./templates/vega-plugin
-dotnet new vegaplugin --name MyPlugin
+dotnet new vegaplugin --name MyPlugin --sdkVersion $sdkVersion
 dotnet restore MyPlugin/MyPlugin.csproj "-p:RestoreAdditionalProjectSources=$PWD/artifacts/plugin-feed"
 dotnet build MyPlugin/MyPlugin.csproj --configuration Release --no-restore
 ```
 
-The generated project references the single `Vega` package at the repository's current prerelease baseline. Update that version together with the server/package version when moving the template to another release. Copy only `MyPlugin.dll` to the server's top-level `ServerPlugins/` directory. Set `enabled` to `true` in `config/modules.json` and restart the server to apply this setting. The loader then activates plugins at startup and watches the directory for changes.
+Copy only `MyPlugin.dll` to the server's top-level `ServerPlugins/` directory. Set `enabled` to `true` in `config/modules.json` and restart the server to apply this setting. The loader then activates plugins at startup and watches the directory for changes.
 
 ### SDK compatibility declaration
 
-The plugin template and sample opt into an assembly-level SDK API-generation declaration:
+Declare the required API version directly on the concrete plugin class using the attribute from `Vega.PluginSdk`.
 
 ```csharp
 using Vega.PluginSdk;
-[assembly: VegaPluginApiGeneration(VegaPluginApiGenerationAttribute.Current)]
+
+[ApiVersion(1, 0)]
+public sealed class MyPlugin : VegaPlugin
+{
+    // ...
+}
 ```
 
-The current generation is `1`. The compiler embeds the integer from the referenced SDK assembly. A declared generation must exactly match the host; an incompatible declaration is rejected during metadata preflight, before plugin code is loaded or constructed, and an existing activation is left intact on failed replacement. Older plugins without a declaration continue to be admitted on the existing best-effort basis. This generation is independent of the plugin descriptor version, NuGet package version, .NET target-framework check and runtime capability flags. Increase the generation for intentional incompatible API changes; retain capability checks for optional features. Matching generation is **not a stable binary ABI guarantee**: rebuild and qualify plugins against the exact deployed Vega package before promoting a server update.
+Every dynamic plugin must declare API 1.0. An absent declaration or any other major/minor pair is rejected before the constructor and before retirement of the active plugin. Keep the plugin descriptor version independent. Use the exact NuGet package supplied with the server release and pass its version to the template with `--sdkVersion`.
 
 ## Golden path
 
 Derive one public type from `VegaPlugin`, declare its descriptor and override `Configure`:
 
 ```csharp
+[ApiVersion(1, 0)]
 public sealed class HelloPlugin : VegaPlugin
 {
     public override VegaModuleDescriptor Descriptor { get; } =

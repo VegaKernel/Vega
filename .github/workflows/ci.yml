@@ -13,6 +13,8 @@ permissions:
 jobs:
   vega:
     name: Vega
+    env:
+      VEGA_PACKAGE_VERSION: 1.0.0-ci.${{ github.run_id }}.${{ github.run_attempt }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
@@ -50,14 +52,17 @@ jobs:
           dotnet pack packaging/Vega.Package/Vega.Package.csproj
           --configuration Release
           --no-build
-          -p:PackageVersion=1.0.0-preview.7.local
+          -p:PackageVersion=${{ env.VEGA_PACKAGE_VERSION }}
           --output artifacts/plugin-feed
       - name: Build clean plugin template consumer
         shell: pwsh
         run: |
+          $previous = "$env:VEGA_PACKAGE_VERSION-previous"
+          dotnet pack packaging/Vega.Package/Vega.Package.csproj -c Release --no-build "-p:PackageVersion=$previous" --output artifacts/plugin-feed
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet new install ./templates/vega-plugin
           $consumer = Join-Path $env:RUNNER_TEMP "vega-clean-plugin"
-          dotnet new vegaplugin --name Clean.Plugin --output $consumer
+          dotnet new vegaplugin --name Clean.Plugin --sdkVersion $previous --output $consumer
           dotnet new nugetconfig --output $consumer --force
           dotnet nuget add source "$PWD/artifacts/plugin-feed" `
             --name vega-local `
@@ -67,6 +72,14 @@ jobs:
           dotnet build "$consumer/Clean.Plugin.csproj" `
             --configuration Release `
             --no-restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $project = "$consumer/Clean.Plugin.csproj"
+          (Get-Content $project -Raw).Replace("[$previous]", "[$env:VEGA_PACKAGE_VERSION]") | Set-Content $project
+          dotnet restore $project --configfile "$consumer/nuget.config"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $assets = Get-Content "$consumer/obj/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
+          if (!$assets.libraries.Contains("Vega/$env:VEGA_PACKAGE_VERSION")) { throw "Unexpected Vega SDK version" }
+          dotnet build $project -c Release --no-restore
       - name: Build world-image benchmark harness
         run: dotnet build benchmarks/Vega.WorldImage.Benchmarks/Vega.WorldImage.Benchmarks.csproj --configuration Release --no-restore
 

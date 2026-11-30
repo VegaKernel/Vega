@@ -1,10 +1,9 @@
 using Vega.Contracts.Modules;
 using Vega.PluginSdk;
 
-[assembly: VegaPluginApiGeneration(VegaPluginApiGenerationAttribute.Current)]
-
 namespace Vega.LocalizedGreeting;
 
+[ApiVersion(1, 0)]
 public sealed class GreetingPlugin : VegaPlugin
 {
     public override VegaModuleDescriptor Descriptor { get; } = new("LocalizedGreeting", "1.0.0", ["Vega.PluginSdk"]);

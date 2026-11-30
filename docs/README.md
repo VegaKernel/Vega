@@ -9,6 +9,7 @@ This directory contains Vega's project documentation, implementation notes, road
 - `en/project-guide.md` — complete English guide to architecture, build, startup, modules, packaging, and releases.
 - `ru/project-guide.md` — полное русское руководство по архитектуре, сборке, запуску, модулям, упаковке и релизам.
 - `architecture.md` — target architecture and subsystem boundaries.
+- [Architecture and TShock migration audit, 29 November (Russian)](ru/architecture-and-tshock-migration-audit-2026-11-29.md) — plugin development, command behavior, operator interface, storage and comparative load tests.
 - `roadmap.md` — staged implementation plan and completed validation.
 - [TShock functional parity audit](tshock-parity-2026-11-27.md) — concrete command branch, native hook and public SDK gaps; [95-command live/source inventory](tshock-command-parity-2026-11-27.md).
 - `net11-dependency-audit.md` — resolved package assets, upgrades, known MonoMod exception, and clean-consumer validation for Phase 18.

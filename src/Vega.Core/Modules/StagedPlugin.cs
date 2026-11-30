@@ -1,5 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Vega.Contracts.Modules;
 
 namespace Vega.Core.Modules;
@@ -49,7 +51,10 @@ internal sealed class StagedPlugin
     internal static async Task<StagedPlugin?> TryLoadAsync(string path, CancellationToken cancellationToken)
     {
         byte[] image = await ReadAssemblyAsync(path, cancellationToken).ConfigureAwait(false);
-        if (!ServerPluginMetadata.ValidateIfPlugin(image, path)) return null;
+        using var pe = new PEReader(new MemoryStream(image, writable: false));
+        if (!pe.HasMetadata) return null;
+        var metadata = pe.GetMetadataReader();
+        if (!ServerPluginMetadata.ValidateIfPlugin(metadata, path)) return null;
 
         cancellationToken.ThrowIfCancellationRequested();
         var context = new ServerPluginLoadContext(path);
@@ -77,6 +82,7 @@ internal sealed class StagedPlugin
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            ServerPluginMetadata.ValidateApiVersion(metadata, moduleTypes[0], Path.GetFileName(path));
             module = Activator.CreateInstance(moduleTypes[0]) as IHotReloadableVegaModule;
             if (module is null)
             {

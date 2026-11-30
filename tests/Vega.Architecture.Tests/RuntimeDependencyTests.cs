@@ -444,7 +444,7 @@ public sealed class RuntimeDependencyTests
             Assert.That(sdk, Does.Contain("void RunIo<T>"));
             Assert.That(sdk, Does.Not.Contain("IServiceProvider"));
             Assert.That(templateProject, Does.Contain("PackageReference Include=\"Vega\""));
-            Assert.That(templateProject, Does.Contain("Version=\"[1.0.0-preview.7.local]\""));
+            Assert.That(templateProject, Does.Contain("Version=\"[__VEGA_PACKAGE_VERSION__]\""));
             Assert.That(templateProject, Does.Not.Contain("ProjectReference"));
             Assert.That(template, Does.Contain(": VegaPlugin"));
             Assert.That(template, Does.Contain("plugin.Commands.Register"));

@@ -4,10 +4,9 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Scenes;
 using Vega.PluginSdk;
 
-[assembly: VegaPluginApiGeneration(VegaPluginApiGenerationAttribute.Current)]
-
 namespace Vega.PluginSamples;
 
+[ApiVersion(1, 0)]
 public sealed class UsabilityPlugin : VegaPlugin
 {
     private IVegaPluginContext plugin = null!;

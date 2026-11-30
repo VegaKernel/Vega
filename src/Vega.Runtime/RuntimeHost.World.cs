@@ -151,7 +151,7 @@ internal static partial class RuntimeHost
         AutoWorldCleanerOptions cleanerOptions = AutoWorldCleanerOptionsStore.Load(
             Path.Combine(AppContext.BaseDirectory, "config", "auto-world-cleaner.json"),
             logger);
-        var worldEntities = new TerrariaWorldEntityMaintenance(gameThreadDispatcher, runtimeWorldId);
+        var worldEntities = new TerrariaWorldEntityMaintenance(gameThreadDispatcher, runtimeWorldId, playerBoundary);
         var worldTiles = resources.Own(new TerrariaWorldTileService(gameThreadDispatcher, runtimeWorldId, foundation.Lifecycle));
         var worldNpcs = new TerrariaWorldNpcService(gameThreadDispatcher, runtimeWorldId, playerBoundary);
         var worldEvents = new WorldGameplayEventHub();

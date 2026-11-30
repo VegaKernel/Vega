@@ -517,7 +517,7 @@ public sealed class ServerPluginHotReloadHostTests
     }
 
     [Test]
-    public async Task DeclaredSdkGenerationMismatchIsRejectedBeforeConstructionAndKeepsExistingActivation()
+    public async Task DeclaredApiVersionMismatchIsRejectedBeforeConstructionAndKeepsExistingActivation()
     {
         string compatible = FindTestPlugin("Vega.HotReload.HealthyTestPlugin");
         string incompatible = FindTestPlugin("Vega.HotReload.IncompatibleTestPlugin");
@@ -531,7 +531,7 @@ public sealed class ServerPluginHotReloadHostTests
         host.Start();
         Assert.Multiple(() =>
         {
-            Assert.That(host.Read().Failure, Does.Contain($"declares SDK API generation {int.MaxValue}"));
+            Assert.That(host.Read().Failure, Does.Contain("requires API 1.1"));
             Assert.That(host.Read().Failure, Does.Not.Contain("constructor must not run"));
             Assert.That(host.SnapshotModules().Single().Name, Is.EqualTo("Vega.Test.HealthyPlugin"));
         });
@@ -543,13 +543,52 @@ public sealed class ServerPluginHotReloadHostTests
         {
             Assert.That(replacement.Succeeded, Is.False);
             Assert.That(replacement.RestartRequired, Is.False);
-            Assert.That(replacement.Message, Does.Contain($"supports generation {VegaPluginApiGenerationAttribute.Current}"));
+            Assert.That(replacement.Message, Does.Contain($"supports API {ApiVersionAttribute.Current}"));
             Assert.That(host.SnapshotModules().Single().State, Is.EqualTo(ModuleLoadState.Loaded));
         });
         Assert.That((await Dispatch(dispatcher, "healthyprobe")).Status, Is.EqualTo(CommandExecutionStatus.Success));
         var unload = await host.UnloadAsync("Vega.Test.HealthyPlugin");
         Assert.That(unload.Succeeded, Is.True, unload.Message);
         Assert.That(dispatcher.CanDispatch("healthyprobe"), Is.False);
+    }
+
+    [Test]
+    public async Task UndeclaredApiIsRejectedBeforeConstructor()
+    {
+        var file = Path.Combine(directory, "MissingVersion.dll");
+        byte[] image = File.ReadAllBytes(FindTestPlugin("Vega.HotReload.IncompatibleTestPlugin"));
+        int name = image.AsSpan().IndexOf("ApiVersionAttribute"u8);
+        Assert.That(name, Is.GreaterThanOrEqualTo(0));
+        image[name] = (byte)'X';
+        File.WriteAllBytes(file, image);
+        using var host = new ServerPluginHotReloadHost(directory, new ServerPluginHotReloadOptions(true, 10000, 5000),
+            new ServerPluginHostServices(new CommandDispatcher([]), new RecordingLogger()));
+        var result = await host.ReloadAsync("MissingVersion.dll");
+        Assert.That(result.Message, Does.Contain("must declare"));
+        Assert.That(host.SnapshotModules(), Is.Empty);
+    }
+
+    [Test]
+    public async Task FailedReplacementCanBeRestoredFromTheCatalogWithoutDuplicateCommands()
+    {
+        DeployTestPlugins();
+        var dispatcher = new CommandDispatcher([]);
+        using var host = new ServerPluginHotReloadHost(directory, new ServerPluginHotReloadOptions(true, 10000, 5000),
+            new ServerPluginHostServices(dispatcher, new RecordingLogger()));
+        host.Start();
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.True);
+        var data = Directory.CreateDirectory(Path.Combine(directory, ".data", "Vega.Test.HotPlugin"));
+        string gate = Path.Combine(data.FullName, "configure-failure");
+        File.WriteAllText(gate, "1");
+        var failure = await host.ReloadAsync("Vega.Test.HotPlugin");
+        Assert.That(failure.Succeeded, Is.False);
+        Assert.That(failure.Message, Does.Contain("Restore the working DLL and configuration"));
+        Assert.That(host.SnapshotModules().Single(m => m.Name == "Vega.Test.HotPlugin").Failure, Is.EqualTo(failure.Message));
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.False);
+        File.Delete(gate);
+        var retry = await host.ReloadAsync("Vega.Test.HotPlugin");
+        Assert.That(retry.Succeeded, Is.True, retry.Message);
+        Assert.That((await Dispatch(dispatcher, "hotprobe")).Status, Is.EqualTo(CommandExecutionStatus.Success));
     }
 
     private static ValueTask<CommandExecutionResult> Dispatch(CommandDispatcher dispatcher, string command) =>

@@ -3300,9 +3300,6 @@ msgstr "contraseña del servidor para nuevas conexiones."
 msgid "Server password cleared."
 msgstr "contraseña de servidor despejado."
 
-msgid "Server plugin '{0}' declares SDK API generation {1}, "
-msgstr "plugin de servidor ' {0} ' declara SDK API generación {1}, "
-
 msgid "Server plugin '{0}' declares invalid target framework '{1}'."
 msgstr "plugin de servidor ' {0} ' declara el marco de destino inválido ' {1} '."
 
@@ -3317,12 +3314,6 @@ msgstr "plugin de servidor ' {0} ' no comenzó."
 
 msgid "Server plugin '{0}' failed to stop during shutdown."
 msgstr "plugin de servidor ' {0} ' no se detuvo durante el cierre."
-
-msgid "Server plugin '{0}' has an invalid SDK API generation declaration."
-msgstr "El plugin de servidor ' {0} ' tiene una declaración de generación SDK API inválida."
-
-msgid "Server plugin '{0}' has an invalid or duplicate SDK API generation declaration."
-msgstr "El plugin de servidor ' {0} ' tiene una declaración de generación SDK API inválida o duplicada."
 
 msgid "Server plugin '{0}' is loaded."
 msgstr "plugin de servidor ' {0} ' está cargado."
@@ -4962,9 +4953,6 @@ msgstr "intervalo de respaldo debe ser entre las 00:05:00 y las 30.00:00."
 msgid "busyTimeoutMilliseconds must be between 100 and 60000."
 msgstr "ocupadoTimeoutMilliseconds debe estar entre 100 y 60000."
 
-msgid "but this Vega host supports generation {0}. Rebuild and qualify the plugin against the deployed Vega PluginSdk."
-msgstr "pero este host Vega admite la generación {0}. Recopilar y clasificar el plugin contra el Vega PluginSdk desplegado."
-
 msgid "canonical .wld remains authoritative"
 msgstr "canónica .wld remains authoritative"
 
@@ -5444,3 +5432,18 @@ msgstr "El modo difícil está activado."
 
 msgid "Hardmode is now off."
 msgstr "El modo difícil está desactivado."
+
+msgid "Server plugin '{0}' has an invalid or duplicate plugin API version declaration."
+msgstr "El complemento '{0}' tiene una declaración de versión de API incorrecta o duplicada."
+
+msgid "Server plugin '{0}' has an invalid plugin API version declaration."
+msgstr "La declaración de versión de API del complemento '{0}' no es válida."
+
+msgid "Plugin '{0}' requires API {1}. This host supports API {2}."
+msgstr "El complemento '{0}' requiere la API {1}. El servidor admite la API {2}."
+
+msgid "Plugin class '{0}' must declare [ApiVersion({1}, {2})]."
+msgstr "La clase del complemento '{0}' debe declarar [ApiVersion({1}, {2})]."
+
+msgid "Plugin '{0}' {1} was stopped. Restore the working DLL and configuration, then reload '{2}'."
+msgstr "El complemento '{0}' {1} se detuvo. Restaure la DLL y la configuración que funcionaban y vuelva a cargar '{2}'."

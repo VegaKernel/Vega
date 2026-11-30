@@ -235,15 +235,15 @@ public sealed class AutoWorldCleanerModuleTests
     private static WorldEntityCleanupSnapshot CreateSnapshot() => new(
         WorldId.Primary,
         [
-            new WorldItemCleanupSnapshot(new WorldItemCleanupHandle(0, 299)),
-            new WorldItemCleanupSnapshot(new WorldItemCleanupHandle(1, 300)),
-            new WorldItemCleanupSnapshot(new WorldItemCleanupHandle(2, 900))
+            new WorldItemCleanupSnapshot(new WorldItemCleanupHandle(0, 299), default),
+            new WorldItemCleanupSnapshot(new WorldItemCleanupHandle(1, 300), default),
+            new WorldItemCleanupSnapshot(new WorldItemCleanupHandle(2, 900), default)
         ],
         [
-            new WorldProjectileCleanupSnapshot(new WorldProjectileCleanupHandle(0, 100), false, false),
-            new WorldProjectileCleanupSnapshot(new WorldProjectileCleanupHandle(1, 101), true, false),
-            new WorldProjectileCleanupSnapshot(new WorldProjectileCleanupHandle(2, 102), false, true),
-            new WorldProjectileCleanupSnapshot(new WorldProjectileCleanupHandle(3, 103), false, false)
+            new WorldProjectileCleanupSnapshot(new WorldProjectileCleanupHandle(0, 100), false, false, default),
+            new WorldProjectileCleanupSnapshot(new WorldProjectileCleanupHandle(1, 101), true, false, default),
+            new WorldProjectileCleanupSnapshot(new WorldProjectileCleanupHandle(2, 102), false, true, default),
+            new WorldProjectileCleanupSnapshot(new WorldProjectileCleanupHandle(3, 103), false, false, default)
         ],
         DateTimeOffset.Parse("2026-08-21T12:00:00Z"));
 
@@ -252,6 +252,8 @@ public sealed class AutoWorldCleanerModuleTests
         public int SnapshotCalls { get; private set; }
         public WorldEntityRemovalRequest? LastRemoval { get; private set; }
         public Action? BeforeSnapshot { get; set; }
+
+        public PlayerPosition? GetOrigin(WorldId worldId, (PlayerId Id, PlayerSessionId Session)? player) => throw new NotSupportedException();
 
         public WorldEntityCleanupSnapshot Snapshot(WorldId worldId)
         {

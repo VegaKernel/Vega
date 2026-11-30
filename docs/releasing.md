@@ -19,6 +19,8 @@ The GitHub Release contains the deployable server ZIP, the single `Vega.*.nupkg`
 
 The package ID is `Vega`. Clean-consumer testing showed that public feeds can resolve an unrelated package with the same ID when a version is not exact, so the development template pins the exact local preview version. Any future registry publication must first verify package-ID ownership/collision handling; do not merely restore the removed push step.
 
+Plugin assemblies declare API 1.0. Tagged releases use the tag version for the NuGet package distributed alongside the server ZIP. Local packs use a unique development version by default; CI assigns a version per run and attempt and verifies restoration of an updated consumer project. Pass the version of the package being deployed to `dotnet new vegaplugin --sdkVersion <version>`.
+
 ## Manual server publication
 
 `Publish Manual` is started from the Actions page. It selects and checks out the newest stable `vMAJOR.MINOR.PATCH` tag, verifies that the tag matches `VersionPrefix`, selects that tag's pinned SDK (falling back to .NET 10 for pre-`global.json` tags), restores and publishes only `Vega.Runtime`, and creates or refreshes the matching GitHub Release. It deliberately skips tests, package creation and NuGet publication.

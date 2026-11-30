@@ -3,6 +3,8 @@
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <PackageId>Vega</PackageId>
+    <!-- Release and CI supply PackageVersion explicitly. Keep independent local packs distinct in NuGet caches. -->
+    <PackageVersion>$(VersionPrefix)-dev.$([System.DateTime]::UtcNow.Ticks)</PackageVersion>
     <Title>Vega</Title>
     <Description>Vega native Terraria server contracts, runtime libraries, and bundled modules.</Description>
     <MonoMod_ReallySkipCheckTargetRuntime>true</MonoMod_ReallySkipCheckTargetRuntime>

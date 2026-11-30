@@ -7,6 +7,7 @@ using Vega.Contracts.Operations;
 
 namespace Vega.HotReload.TestPlugin;
 
+[ApiVersion(1, 0)]
 public sealed class TestHotModule : VegaPlugin
 {
     private string? stopGate;
@@ -41,6 +42,8 @@ public sealed class TestHotModule : VegaPlugin
         string gate = Path.Combine(plugin.Storage.DataDirectory, "hold-start");
         while (File.Exists(gate)) Thread.Sleep(10);
         plugin.Commands.Register(new ProbeCommand());
+        if (File.Exists(Path.Combine(plugin.Storage.DataDirectory, "configure-failure")))
+            throw new InvalidOperationException("Test configuration rejected.");
         plugin.Commands.Register(new FaultProbeCommand());
         plugin.Services.Register("probe", 1, ProbeJsonContext.Default.ProbeMessage, ProbeJsonContext.Default.ProbeMessage,
             (request, _) => ValueTask.FromResult(new ProbeMessage(request.Value + 1)));

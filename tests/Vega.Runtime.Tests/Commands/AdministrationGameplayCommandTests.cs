@@ -28,6 +28,28 @@ public sealed class AdministrationGameplayCommandTests
     }
 
     [Test]
+    public async Task ClearUsesCurrentSessionOrWorldSpawnAndIncludesTheRadiusBoundary()
+    {
+        var fixture = new Fixture();
+        var dispatcher = new CommandDispatcher([new ClearCommand(fixture, fixture, fixture)]);
+        var command = fixture.Command("clear", ["i"]);
+        Assert.That((await dispatcher.DispatchAsync(command)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(fixture.Removal!.Items.Select(i => i.Slot), Is.EqualTo(new[] { 1, 2 }));
+        await dispatcher.DispatchAsync(fixture.Command("clear", ["items", "1"]));
+        Assert.That(fixture.Removal!.Items.Select(i => i.Slot), Is.EqualTo(new[] { 1 }));
+        await dispatcher.DispatchAsync(command with { Principal = new Principal(fixture.Alice, server: true) });
+        Assert.That(fixture.Removal!.Items.Select(i => i.Slot), Is.EqualTo(new[] { 4 }));
+        foreach (var invalid in new[] { "0", "-1", "x" })
+            Assert.That((await dispatcher.DispatchAsync(fixture.Command("clear", ["i", invalid]))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That((await dispatcher.DispatchAsync(command with { Principal = new Principal(fixture.Alice with { SessionId = PlayerSessionId.New() }) })).Status,
+            Is.EqualTo(CommandExecutionStatus.Failed));
+        await dispatcher.DispatchAsync(fixture.Command("clear", ["p", "1", "all"]));
+        Assert.That(fixture.Removal!.Projectiles.Select(p => p.Slot), Is.EqualTo(new[] { 1, 2 }));
+        await dispatcher.DispatchAsync(fixture.Command("clear", ["n"]));
+        Assert.That(fixture.Despawned, Is.EqualTo(new[] { 2 }));
+    }
+
+    [Test]
     public async Task ItemHealAndBuffUseSessionBoundTargetsAndValidatedArguments()
     {
         var fixture = new Fixture();
@@ -132,16 +154,24 @@ public sealed class AdministrationGameplayCommandTests
             });
         public ValueTask<NpcOperationResult> SpawnAsync(NpcSpawnRequest request, CancellationToken cancellationToken = default)
         { Spawns.Add(request); return ValueTask.FromResult(new NpcOperationResult(NpcOperationStatus.Applied)); }
-        public ValueTask<IReadOnlyList<NpcSnapshot>> SnapshotAsync(WorldId worldId, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<NpcSnapshot>>([]);
+        public ValueTask<IReadOnlyList<NpcSnapshot>> SnapshotAsync(WorldId worldId, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<NpcSnapshot>>(
+            [Npc(1, 2401), Npc(2, 2400), Npc(3, 1600) with { Friendly = true }]);
+        private static NpcSnapshot Npc(int slot, int x) => new(new(World, slot, 1, 1), 1, "Slime", new(x, 1600),
+            default, 10, 10, false, false, false, 0, DateTimeOffset.UtcNow);
+        public List<int> Despawned { get; } = [];
         public ValueTask<NpcSnapshot?> CaptureAsync(NpcHandle handle, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<NpcOperationResult> TeleportAsync(NpcTeleportRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<NpcOperationResult> DespawnAsync(NpcDespawnRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<NpcOperationResult> DespawnAsync(NpcDespawnRequest request, CancellationToken cancellationToken = default)
+        { Despawned.Add(request.Expected.Slot); return ValueTask.FromResult(new NpcOperationResult(NpcOperationStatus.Applied)); }
         public ValueTask<NpcBatchOperationResult> ButcherAsync(NpcButcherRequest request, CancellationToken cancellationToken = default)
         { Butchered = request; return ValueTask.FromResult(new NpcBatchOperationResult(NpcOperationStatus.Applied, 1)); }
         public ValueTask<NpcBatchOperationResult> RenameAsync(NpcRenameRequest request, CancellationToken cancellationToken = default)
         { Renamed = request; return ValueTask.FromResult(new NpcBatchOperationResult(NpcOperationStatus.Applied, 1)); }
-        public WorldEntityCleanupSnapshot Snapshot(WorldId worldId) => new(worldId, [],
-            [new(new(1, 10), true, false), new(new(2, 20), false, false)], DateTimeOffset.UtcNow);
+        public PlayerPosition? GetOrigin(WorldId worldId, (PlayerId Id, PlayerSessionId Session)? player) =>
+            player is null ? new(3200, 3200) : player == (alice.Id, alice.SessionId!.Value) ? alice.Position : null;
+        public WorldEntityCleanupSnapshot Snapshot(WorldId worldId) => new(worldId,
+            [new(new(1, 10), new(1616, 1600)), new(new(2, 20), new(2400, 1600)), new(new(3, 30), new(2401, 1600)), new(new(4, 40), new(3200, 3200)), new(new(5, 50), new(2250, 2250))],
+            [new(new(1, 10), true, false, alice.Position), new(new(2, 20), false, false, alice.Position)], DateTimeOffset.UtcNow);
         public WorldEntityRemovalResult Remove(WorldEntityRemovalRequest request)
         { Removal = request; return new(0, request.Projectiles.Count, 0, 0); }
         public bool IsGameThreadKnown => true;
@@ -153,9 +183,9 @@ public sealed class AdministrationGameplayCommandTests
 
     private static PlayerSnapshot Player(int id, string name, WorldId world) => new(new(id), name, false, 100, 100, 20, 20, new(1600, 1600), false, 0)
         { SessionId = PlayerSessionId.New(), WorldId = world };
-    private sealed class Principal(PlayerSnapshot player, bool bossPermission = true) : IPlayerCommandPrincipal
+    private sealed class Principal(PlayerSnapshot player, bool bossPermission = true, bool server = false) : IPlayerCommandPrincipal
     {
-        public string Name => player.Name; public bool IsServer => false; public string CultureSubjectId => Name;
+        public string Name => player.Name; public bool IsServer => server; public string CultureSubjectId => Name;
         public PlayerId PlayerId => player.Id; public PlayerSessionId? SessionId => player.SessionId;
         public string PlayerName => player.Name; public string? AccountName => null;
         public bool HasPermission(string permission) => permission != "vega.world.butcher.boss" || bossPermission;

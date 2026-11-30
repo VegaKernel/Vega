@@ -1,7 +1,10 @@
 using NUnit.Framework;
 using Vega.Contracts.Threading;
+using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Worlds;
+using Vega.Terraria.Players;
+using Vega.Terraria.Networking;
 
 namespace Vega.Runtime.Tests.Worlds;
 
@@ -32,7 +35,8 @@ public sealed class TerrariaWorldEntityMaintenanceTests
             global::Terraria.Main.projectile = [projectile];
             global::Terraria.Main.netMode = 0;
             var dispatcher = new GameThreadDispatcher();
-            var maintenance = new TerrariaWorldEntityMaintenance(dispatcher);
+            using var players = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry());
+            var maintenance = new TerrariaWorldEntityMaintenance(dispatcher, WorldId.Primary, players);
 
             WorldEntityCleanupSnapshot snapshot = maintenance.Snapshot(WorldId.Primary);
             WorldProjectileCleanupHandle projectileHandle = snapshot.Projectiles.Single().Handle;
@@ -69,9 +73,55 @@ public sealed class TerrariaWorldEntityMaintenanceTests
     }
 
     [Test]
+    public void ClearOriginFollowsTheLivePlayerBetweenDirectoryRefreshes()
+    {
+        const int slot = 3;
+        var oldPlayer = global::Terraria.Main.player[slot];
+        var oldClient = global::Terraria.Netplay.Clients[slot];
+        bool oldDedicated = global::Terraria.Main.dedServ;
+        int oldNetworkMode = global::Terraria.Main.netMode;
+        global::Terraria.Net.Sockets.ISocket socket = new global::Terraria.Net.Sockets.TcpSocket();
+        var dispatcher = new GameThreadDispatcher();
+        var players = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry());
+        var maintenance = new TerrariaWorldEntityMaintenance(dispatcher, WorldId.Primary, players);
+        try
+        {
+            global::Terraria.Main.dedServ = true;
+            global::Terraria.Main.netMode = 2;
+            var player = new global::Terraria.Player { active = true, whoAmI = slot, name = "clear-origin" };
+            global::Terraria.Main.player[slot] = player;
+            var client = new global::Terraria.RemoteClient { Id = slot };
+            global::Terraria.Netplay.Clients[slot] = client;
+            client.Activate(socket);
+            client.State = 10;
+            players.Attach();
+            TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+            Assert.That(players.TryGet(new(slot), out var snapshot), Is.True);
+            player.position.X = 2345;
+            player.position.Y = 3456;
+            Assert.That(maintenance.GetOrigin(WorldId.Primary, (snapshot!.Id, snapshot.SessionId!.Value)),
+                Is.EqualTo(new PlayerPosition(2345, 3456)));
+            Assert.That(maintenance.GetOrigin(WorldId.Primary, (snapshot.Id, PlayerSessionId.New())), Is.Null);
+            Assert.That(maintenance.GetOrigin(WorldId.Primary, null), Is.EqualTo(new PlayerPosition(
+                global::Terraria.Main.spawnTileX * 16f, global::Terraria.Main.spawnTileY * 16f)));
+        }
+        finally
+        {
+            players.Dispose();
+            socket.Close();
+            global::Terraria.Main.player[slot] = oldPlayer;
+            global::Terraria.Netplay.Clients[slot] = oldClient;
+            global::Terraria.Main.netMode = oldNetworkMode;
+            global::Terraria.Main.dedServ = oldDedicated;
+        }
+    }
+
+    [Test]
     public void NonPrimaryWorldIsRejectedBeforeTerrariaAccess()
     {
-        var maintenance = new TerrariaWorldEntityMaintenance(new GameThreadDispatcher());
+        var dispatcher = new GameThreadDispatcher();
+        using var players = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry());
+        var maintenance = new TerrariaWorldEntityMaintenance(dispatcher, WorldId.Primary, players);
 
         Assert.Throws<NotSupportedException>(() => maintenance.Snapshot(new WorldId("sandbox")));
     }
@@ -80,7 +130,9 @@ public sealed class TerrariaWorldEntityMaintenanceTests
     public void SandboxAdapterRejectsPrimaryBeforeTerrariaAccess()
     {
         var dispatcher = new GameThreadDispatcher();
-        var maintenance = new TerrariaWorldEntityMaintenance(dispatcher, new WorldId("sandbox"));
+        var world = new WorldId("sandbox");
+        using var players = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry(), world);
+        var maintenance = new TerrariaWorldEntityMaintenance(dispatcher, world, players);
         Assert.Throws<NotSupportedException>(() => maintenance.Snapshot(WorldId.Primary));
         Assert.That(dispatcher.AssertCalls, Is.Zero);
     }

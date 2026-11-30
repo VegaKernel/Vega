@@ -315,6 +315,9 @@ public sealed class ServerPluginHotReloadHost :
         lock (sync)
         {
             loaded.TryGetValue(path, out previous);
+            if (previous is not null && loaded.Values.Any(plugin => plugin != previous &&
+                string.Equals(plugin.Name, staged.Name, StringComparison.OrdinalIgnoreCase)))
+                return new(false, false, GetText($"A server plugin named '{staged.Name}' is already loaded."));
             previous ??= loaded.Values.FirstOrDefault(plugin =>
                 string.Equals(plugin.Name, staged.Name, StringComparison.OrdinalIgnoreCase));
             unreclaimed = previous is null && snapshots.Any(pair => pair.Value.State == ModuleLoadState.Degraded &&
@@ -348,7 +351,15 @@ public sealed class ServerPluginHotReloadHost :
         ServerPluginOperationResult activated = await ActivateAsync(staged, cancellationToken).ConfigureAwait(false);
         if (!activated.Succeeded)
         {
-            return activated;
+            if (previous is null || activated.RestartRequired) return activated;
+            string recovery = GetText($"Plugin '{previous.Name}' {previous.Version} was stopped. Restore the working DLL and configuration, then reload '{Path.GetFileName(path)}'.");
+            string failure = $"{activated.Message} {recovery}";
+            lock (sync)
+            {
+                snapshots[path] = snapshots[path] with { Failure = failure };
+            }
+            logger.Log(OperationsLogLevel.Error, "plugin-loader", failure);
+            return activated with { Message = failure };
         }
 
         logger.Log(

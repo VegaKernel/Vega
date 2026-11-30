@@ -2,10 +2,13 @@ using Vega.Contracts.Commands;
 using Vega.Contracts.Modules;
 using Vega.PluginSdk;
 
-[assembly: VegaPluginApiGeneration(VegaPluginApiGenerationAttribute.Current)]
-
 namespace Vega.HotReload.HealthyTestPlugin;
 
+// An unrelated type must never determine the API of the entry point.
+[ApiVersion(2, 0)]
+internal sealed class Unrelated { }
+
+[ApiVersion(1, 0)]
 public sealed class HealthyTestPlugin : VegaPlugin
 {
     public override VegaModuleDescriptor Descriptor { get; } = new("Vega.Test.HealthyPlugin", "1.0.0", []);

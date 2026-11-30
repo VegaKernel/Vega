@@ -21,6 +21,7 @@ namespace Vega.MixedGameplay.Benchmarks;
 
 // Test-only plugin. No inbound client packets are generated; output is either recorded
 // in-process or sent to a private localhost-only passive receiver fixture.
+[ApiVersion(1, 0)]
 public sealed class MixedGameplayBenchmark : VegaPlugin
 {
     public override VegaModuleDescriptor Descriptor { get; } = new("Vega.Benchmarks.MixedGameplay", "1.0.0", ["Vega.PluginSdk"]);

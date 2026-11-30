@@ -332,6 +332,30 @@ public sealed class ConnectionMetadataRegistryTests
     }
 
     [Test]
+    public void DimensionsWireFrameBindsOneAddressDuringTheHandshake()
+    {
+        var registry = new TerrariaConnectionMetadataRegistry();
+        registry.ConfigureDimensions(true, ["127.0.0.1"]);
+        // Dimensions PacketWriter: length, packet 67, little-endian subtype 0, UTF-8 string.
+        byte[] frame = Convert.FromHexString("0F00430000093132372E302E302E32");
+        ConnectionMetadataObservation Forward(TerrariaConnectionState state) =>
+            registry.ObserveInboundDetailed(frame[2], frame.AsSpan(3), 5, state, "127.0.0.1:4567");
+        Assert.That(Forward(TerrariaConnectionState.ProtocolAccepted).Decision.Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Forward(TerrariaConnectionState.ProtocolAccepted).Consumed, Is.True);
+        foreach (string invalid in new[] { "1", "224.0.0.1", "::ffff:0.0.0.0" })
+        {
+            var rejected = registry.ObserveInboundDetailed(frame[2], EncodeDimensions(0, invalid), 6,
+                TerrariaConnectionState.ProtocolAccepted, "127.0.0.1:4567");
+            Assert.That(rejected.Decision.Kind, Is.EqualTo(PacketDecisionKind.Reject), invalid);
+        }
+        Assert.That(registry.ObserveInboundDetailed(frame[2], EncodeDimensions(0, "127.0.0.3"), 5,
+            TerrariaConnectionState.ProtocolAccepted, "127.0.0.1:4567").Decision.Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(registry.Snapshot(5, "127.0.0.1:4567", TerrariaConnectionState.ProtocolAccepted).EffectiveEndpoint,
+            Is.EqualTo("127.0.0.2"));
+        Assert.That(Forward(TerrariaConnectionState.FullyConnected).Decision.Kind, Is.EqualTo(PacketDecisionKind.Reject));
+    }
+
+    [Test]
     public void PublicClientCannotForgeDimensionsAddress()
     {
         var registry = new TerrariaConnectionMetadataRegistry();

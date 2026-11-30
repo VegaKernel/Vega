@@ -3300,9 +3300,6 @@ msgstr "Пароль сервера очищается для новых сое�
 msgid "Server password cleared."
 msgstr "Пароль сервера очистили."
 
-msgid "Server plugin '{0}' declares SDK API generation {1}, "
-msgstr "Серверный плагин {0} объявляет SDK API поколения {1}, "
-
 msgid "Server plugin '{0}' declares invalid target framework '{1}'."
 msgstr "Серверный плагин {0} объявляет недействительной целевую структуру {1}."
 
@@ -3317,12 +3314,6 @@ msgstr "Серверный плагин {0} не удалось запустит
 
 msgid "Server plugin '{0}' failed to stop during shutdown."
 msgstr "Серверный плагин {0} не удалось остановить во время отключения."
-
-msgid "Server plugin '{0}' has an invalid SDK API generation declaration."
-msgstr "Серверный плагин {0} имеет недопустимую декларацию генерации SDK API."
-
-msgid "Server plugin '{0}' has an invalid or duplicate SDK API generation declaration."
-msgstr "Серверный плагин {0} имеет недействительное или дублирующее заявление о генерации SDK API."
 
 msgid "Server plugin '{0}' is loaded."
 msgstr "Загружается серверный плагин {0}."
@@ -4962,9 +4953,6 @@ msgstr "Резервный интервал должен быть между 00:
 msgid "busyTimeoutMilliseconds must be between 100 and 60000."
 msgstr "Занятые миллисекунды должны быть от 100 до 60000."
 
-msgid "but this Vega host supports generation {0}. Rebuild and qualify the plugin against the deployed Vega PluginSdk."
-msgstr "Но этот хост Vega поддерживает поколение {0}. Восстановление и квалификация плагина против развернутого Vega PluginSdk."
-
 msgid "canonical .wld remains authoritative"
 msgstr "Канонический .wld остается авторитетным"
 
@@ -5444,3 +5432,18 @@ msgstr "Сложный режим включён."
 
 msgid "Hardmode is now off."
 msgstr "Сложный режим выключен."
+
+msgid "Server plugin '{0}' has an invalid or duplicate plugin API version declaration."
+msgstr "У плагина '{0}' неверно или повторно объявлена версия API."
+
+msgid "Server plugin '{0}' has an invalid plugin API version declaration."
+msgstr "У плагина '{0}' неверно объявлена версия API."
+
+msgid "Plugin '{0}' requires API {1}. This host supports API {2}."
+msgstr "Плагину '{0}' нужен API {1}. Сервер поддерживает API {2}."
+
+msgid "Plugin class '{0}' must declare [ApiVersion({1}, {2})]."
+msgstr "Класс плагина '{0}' должен объявлять [ApiVersion({1}, {2})]."
+
+msgid "Plugin '{0}' {1} was stopped. Restore the working DLL and configuration, then reload '{2}'."
+msgstr "Плагин '{0}' {1} остановлен. Восстановите рабочие DLL и конфигурацию, затем перезагрузите '{2}'."

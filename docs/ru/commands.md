@@ -119,12 +119,14 @@
 | `/settle` | `settle` | `vega.world.settle` | Оба |
 | `/spawnrate` | `spawnrate [default\|0..60000]` | `vega.world.spawnrate`<br>`tshock.npc.spawnrate` | Оба |
 | `/maxspawns` | `maxspawns [default\|0..200]` | `vega.world.maxspawns`<br>`tshock.npc.maxspawns` | Оба |
-| `/clear` | `clear <item\|projectile\|npc> [all]` | `vega.world.clear` | Оба |
+| `/clear` | `clear <item\|items\|i\|npc\|npcs\|n\|projectile\|projectiles\|proj\|p> [radius] [all]` | `vega.world.clear`; для `all` также `vega.world.clear.all` | Оба |
 | `/clearangler` | `clearangler [player-name]` | `vega.world.clearangler` | Оба |
 | `/itemban` | `itemban list [page]`<br>`add\|del <id\|name>`<br>`allow\|disallow <id\|name> <group>`<br>`help` | `vega.restrictions.manage`<br>`tshock.admin.itemban` | Оба |
 | `/projban` | `projban list [page]`<br>`add\|del <id\|name>`<br>`allow\|disallow <id\|name> <group>`<br>`help` | `vega.restrictions.manage`<br>`tshock.admin.projectileban` | Оба |
 | `/tileban` | `tileban list [page]`<br>`add\|del <id\|name>`<br>`allow\|disallow <id\|name> <group>`<br>`help` | `vega.restrictions.manage`<br>`tshock.admin.tileban` | Оба |
 | `/dump-reference-data` | `dump-reference-data [item\|npc\|buff\|projectile\|tile\|all]` | `vega.world.reference` | Оба |
+
+У `/clear` радиус задаётся в тайлах, по умолчанию 50. Центр — текущая позиция игрока, для консоли — спавн мира. Граница включена. Ключ `all` включает защищённые категории сущностей в том же радиусе.
 
 ## Песочницы, SSC и объекты мира
 

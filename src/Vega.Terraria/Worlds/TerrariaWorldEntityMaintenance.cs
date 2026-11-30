@@ -1,5 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
+using Vega.Contracts.Players;
 using Vega.Contracts.Threading;
+using Vega.Terraria.Players;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Terraria.Worlds;
@@ -7,9 +9,20 @@ namespace Vega.Terraria.Worlds;
 /// <summary>
 /// Terraria-backed bounded entity snapshot/removal capability. All access is game-thread-only.
 /// </summary>
-public sealed class TerrariaWorldEntityMaintenance(IGameThreadDispatcher dispatcher, WorldId? ownedWorld = null) : IWorldEntityMaintenance
+public sealed class TerrariaWorldEntityMaintenance(IGameThreadDispatcher dispatcher, WorldId currentWorld, TerrariaPlayerBoundary players) : IWorldEntityMaintenance
 {
-    private readonly WorldId currentWorld = ownedWorld ?? WorldId.Primary;
+    public PlayerPosition? GetOrigin(WorldId worldId, (PlayerId Id, PlayerSessionId Session)? player)
+    {
+        RequireOwnedWorld(worldId);
+        dispatcher.AssertGameThread();
+        if (player is not { } target)
+            return new(global::Terraria.Main.spawnTileX * 16f, global::Terraria.Main.spawnTileY * 16f);
+        if (players.TryGet(target.Id, out var current) && current?.SessionId == target.Session &&
+            players.TryGetSessionPlayer(current, out var live))
+            return new(live.position.X, live.position.Y);
+        return null;
+    }
+
     public WorldEntityCleanupSnapshot Snapshot(WorldId worldId)
     {
         RequireOwnedWorld(worldId);
@@ -23,7 +36,7 @@ public sealed class TerrariaWorldEntityMaintenance(IGameThreadDispatcher dispatc
             if (item is { active: true })
             {
                 items.Add(new WorldItemCleanupSnapshot(
-                    new WorldItemCleanupHandle(slot, item.timeSinceItemSpawned)));
+                    new WorldItemCleanupHandle(slot, item.timeSinceItemSpawned), new(item.position.X, item.position.Y)));
             }
         }
 
@@ -39,7 +52,7 @@ public sealed class TerrariaWorldEntityMaintenance(IGameThreadDispatcher dispatc
                 projectiles.Add(new WorldProjectileCleanupSnapshot(
                     new WorldProjectileCleanupHandle(slot, projectile.key),
                     projectile.minion,
-                    projectile.sentry));
+                    projectile.sentry, new(projectile.position.X, projectile.position.Y)));
             }
         }
 

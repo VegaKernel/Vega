@@ -66,11 +66,9 @@ jobs:
             --output artifacts/server
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          Copy-Item -LiteralPath README.md -Destination artifacts/server/
+          ./scripts/Write-ReleaseReadmes.ps1 -Destination artifacts/server -Version '${{ steps.tag.outputs.version }}'
           Copy-Item -LiteralPath licenses/LICENSE `
             -Destination artifacts/server/LICENSE
-          Copy-Item -LiteralPath docs/en/README.md `
-            -Destination artifacts/server/README_EN.md
           Set-Content -LiteralPath artifacts/server/VERSION `
             -Value '${{ steps.tag.outputs.version }}' -Encoding ascii
 

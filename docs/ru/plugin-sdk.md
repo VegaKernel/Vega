@@ -19,9 +19,10 @@ page.SetText("Раунд 1\nИгроков на арене: 4");
 Из checkout Vega установите поддерживаемый шаблон и создайте проект:
 
 ```powershell
-dotnet pack packaging/Vega.Package/Vega.Package.csproj -c Release -p:PackageVersion=1.0.0-preview.7.local -o artifacts/plugin-feed
+$sdkVersion = "1.0.0-dev.$([DateTime]::UtcNow.Ticks)"
+dotnet pack packaging/Vega.Package/Vega.Package.csproj -c Release -p:PackageVersion=$sdkVersion -o artifacts/plugin-feed
 dotnet new install ./templates/vega-plugin
-dotnet new vegaplugin --name MyPlugin
+dotnet new vegaplugin --name MyPlugin --sdkVersion $sdkVersion
 dotnet restore MyPlugin/MyPlugin.csproj "-p:RestoreAdditionalProjectSources=$PWD/artifacts/plugin-feed"
 dotnet build MyPlugin/MyPlugin.csproj --configuration Release --no-restore
 ```
@@ -30,20 +31,26 @@ dotnet build MyPlugin/MyPlugin.csproj --configuration Release --no-restore
 
 ### Совместимость SDK
 
-Шаблон и пример плагина объявляют поколение API на уровне сборки:
+Укажите версию API над конкретным классом плагина. Атрибут находится в пространстве имён `Vega.PluginSdk`.
 
 ```csharp
 using Vega.PluginSdk;
-[assembly: VegaPluginApiGeneration(VegaPluginApiGenerationAttribute.Current)]
+
+[ApiVersion(1, 0)]
+public sealed class MyPlugin : VegaPlugin
+{
+    // ...
+}
 ```
 
-Текущее поколение — `1`. Число встраивается при компиляции. Если объявленное поколение не совпадает с сервером, загрузчик отклоняет сборку до создания плагина, сохраняя активную версию при неудачной замене. Старые плагины без атрибута загружаются по прежним правилам. Совпадение поколения **не гарантирует стабильный бинарный ABI**: плагины нужно собирать и проверять на конкретном развёрнутом пакете Vega. Поколение API не заменяет версию плагина, проверку .NET и проверки доступности необязательных возможностей SDK.
+Каждый динамический плагин должен объявлять API 1.0. Загрузчик отклоняет отсутствие атрибута и несовпадение любой части версии до вызова конструктора и остановки работающего плагина. Версия в descriptor относится к самому плагину. Для сборки выберите пакет своего выпуска сервера и передайте его версию шаблону через `--sdkVersion`.
 
 ## Основной путь
 
 Унаследуйте один публичный тип от `VegaPlugin`, объявите descriptor и переопределите `Configure`:
 
 ```csharp
+[ApiVersion(1, 0)]
 public sealed class HelloPlugin : VegaPlugin
 {
     public override VegaModuleDescriptor Descriptor { get; } =
