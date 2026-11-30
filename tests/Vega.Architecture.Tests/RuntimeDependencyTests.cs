@@ -11,6 +11,7 @@ public sealed class RuntimeDependencyTests
     {
         string[] files = Directory.EnumerateFiles(FindRepositoryRoot())
             .Select(Path.GetFileName)
+            .Where(name => name != ".git") // Linked worktrees store the Git directory pointer in a file.
             .Order(StringComparer.Ordinal)
             .ToArray()!;
 
