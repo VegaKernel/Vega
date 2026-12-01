@@ -549,6 +549,18 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             : await FindKnownAccountAsync(name, ClientAddress(connection.EffectiveEndpoint), connection.ClientUuid, token).ConfigureAwait(false);
     }
 
+    /// <summary>The account automatic login would use for this connection, with a permission check on its current group.</summary>
+    internal async ValueTask<(string Name, Func<string, bool> HasPermission)?> IdentifyForAdmissionAsync(string name,
+        ConnectionMetadataSnapshot connection, CancellationToken token)
+    {
+        var account = await IdentifyConnectionAsync(name, connection, token).ConfigureAwait(false);
+        if (account is null) return null;
+        var view = (authorization as IPlayerPermissionSnapshotSource)?.ReadAdmissionSnapshot(account.Id);
+        string? group = view is { Available: true }
+            ? view.ResolveGroup(account.Id, account.GroupName, roleLeases is not null, DateTimeOffset.UtcNow) : null;
+        return (account.Name, permission => group is not null && view!.HasPermission(group, permission));
+    }
+
     public async ValueTask<bool> CanUseReservedSlotAsync(string name, ConnectionMetadataSnapshot connection, CancellationToken token)
     {
         var ip = ClientAddress(connection.EffectiveEndpoint);

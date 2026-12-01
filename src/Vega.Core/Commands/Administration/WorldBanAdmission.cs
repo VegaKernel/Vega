@@ -36,7 +36,11 @@ public sealed class WorldBanAdmission(IConnectionAdmissionPolicy whitelist, IBan
         bool local = ip is not null && IsLocalAddress(ip);
         string? country = ip is not null && !local && geoIp is not null && geoIp.TryLookup(ip.ToString(), out var metadata)
             ? metadata.CountryCode?.ToUpperInvariant() : null;
-        if (characterNames.Evaluate(new PlayerAdmissionRequest(playerName, country, local, connection.Platform)) is { Rejected: true } rejected)
+        var known = characterNames.HasAdmissionPolicies
+            ? await accounts.IdentifyForAdmissionAsync(playerName, connection, token).ConfigureAwait(false) : null;
+        var request = new PlayerAdmissionRequest(playerName, country, local, connection.Platform)
+            { KnownAccount = known?.Name, KnownAccountPermissions = known?.HasPermission };
+        if (characterNames.Evaluate(request) is { Rejected: true } rejected)
             return PacketProcessingDecision.Reject("admission.policy") with
             { Disconnect = true, DisconnectMessage = rejected.Reason ?? GetText("Connection rejected by server policy.") };
         return PacketProcessingDecision.Allow;

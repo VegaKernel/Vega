@@ -8,6 +8,9 @@ public sealed class CharacterNamePolicy : ICharacterNamePolicyEvents
     public event Func<string, CharacterNameDecision>? BeforeCharacterName;
     public event Func<PlayerAdmissionRequest, AdmissionDecision>? BeforeAdmission;
 
+    /// <summary>Lets admission skip the known-account lookup when no plugin needs it.</summary>
+    public bool HasAdmissionPolicies => BeforeAdmission is not null;
+
     public CharacterNameDecision Evaluate(string name)
     {
         if (BeforeCharacterName is not { } handlers) return CharacterNameDecision.Allow;

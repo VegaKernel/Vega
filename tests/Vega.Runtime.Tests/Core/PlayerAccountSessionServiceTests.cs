@@ -767,6 +767,29 @@ public sealed class PlayerAccountSessionServiceTests
     }
 
     [Test]
+    public async Task AdmissionIdentifiesTheRememberedAccountAndItsGroupPermissions()
+    {
+        var database = await OpenAsync();
+        using var refresh = database.StartAuthorizationRefresh();
+        const string token = "CaseSensitive-ID", ip = "192.0.2.1";
+        var account = (await database.Accounts.CreateAsync("Alice", "example password", "default", "server")).After!;
+        await database.Accounts.RecordLoginWithConnectionAsync(account.Name, DateTimeOffset.UtcNow, account.Revision, account.Name, ip, token);
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(database.Accounts, database.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        Vega.Contracts.Networking.ConnectionMetadataSnapshot Connection(string uuid) => new(new(2), ip, ip,
+            Vega.Contracts.Networking.ConnectionForwardingProvenance.Direct, Vega.Contracts.Networking.ClientPlatformInfo.Unknown, uuid,
+            Vega.Contracts.Networking.ConnectionLoginPhase.FullyConnected);
+
+        var known = await sessions.IdentifyForAdmissionAsync("Alice", Connection(token), default);
+        Assert.That(known?.Name, Is.EqualTo("alice"), "Same normalized name as Identity.FindAccountAsync returns.");
+        Assert.That(known!.Value.HasPermission("vega.warp"), Is.True, "Inherited from the default group.");
+        Assert.That(known.Value.HasPermission("serverlock.join"), Is.False);
+        Assert.That(await sessions.IdentifyForAdmissionAsync("Alice", Connection("Another-ID"), default), Is.Null);
+        Assert.That(new PlayerAdmissionRequest("Guest", null, false, default).KnownAccountHasPermission("vega.warp"), Is.False);
+    }
+
+    [Test]
     public async Task EntrySettlesOnceAfterUuidLoginOrImmediatelyWithoutIt()
     {
         var database = await OpenAsync();
