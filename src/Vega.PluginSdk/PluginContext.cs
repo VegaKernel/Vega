@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Vega.Contracts.Commands;
+using Vega.Contracts.Messaging;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
@@ -15,47 +16,47 @@ public interface IVegaPluginContext
     /// <summary>Registers server commands for this activation and exposes the command catalog.</summary>
     IPluginCommands Commands { get; }
     /// <summary>Builds messages using this plugin's translation catalogs and the recipient's language.</summary>
-    IPluginLocalization Localization => throw new NotSupportedException("Plugin localization is unavailable.");
+    IPluginLocalization Localization { get; }
 
     /// <summary>Reads online player snapshots and performs session-bound player operations.</summary>
     IPluginPlayers Players { get; }
 
     /// <summary>Observes per-player packet activity and registers inbound packet policies.</summary>
-    IPluginPackets Packets => throw new NotSupportedException("Inbound packet accounting is unavailable in this host.");
+    IPluginPackets Packets { get; }
 
     /// <summary>Curated immutable-snapshot access to the world hosted by this process.</summary>
-    IPluginWorld World => throw new NotSupportedException("World access is unavailable in this host.");
+    IPluginWorld World { get; }
 
     /// <summary>Game-thread notifications. Subscriptions detach automatically on unload.</summary>
-    IPluginWorldEvents WorldEvents => throw new NotSupportedException("World gameplay events are unavailable in this host.");
+    IPluginWorldEvents WorldEvents { get; }
 
     /// <summary>Observes authenticated sessions, public chat and completed player commands.</summary>
-    IPluginActivity Activity => throw new NotSupportedException("Player activity observations are unavailable in this host.");
+    IPluginActivity Activity { get; }
 
     /// <summary>Queries accounts and permissions and performs delegated group changes.</summary>
-    IPluginIdentity Identity => throw new NotSupportedException("Identity queries are unavailable in this host.");
+    IPluginIdentity Identity { get; }
     /// <summary>Reads player session and playtime statistics.</summary>
-    IPluginStatistics Statistics => throw new NotSupportedException("Player statistics are unavailable in this host.");
+    IPluginStatistics Statistics { get; }
     /// <summary>Reads the public warp directory for the hosted world.</summary>
-    IPluginWarps Warps => throw new NotSupportedException("Warp queries are unavailable in this host.");
+    IPluginWarps Warps { get; }
 
     /// <summary>Publishes and calls versioned services shared between plugins.</summary>
-    IPluginServices Services => throw new NotSupportedException("Inter-plugin services are unavailable in this host.");
+    IPluginServices Services { get; }
     /// <summary>Reads and conditionally writes database documents owned by this plugin.</summary>
-    IPluginData Data => throw new NotSupportedException("Plugin database storage is unavailable in this host.");
+    IPluginData Data { get; }
     /// <summary>Registers or discovers currency providers used by NPC shops.</summary>
-    IPluginNpcEconomy NpcEconomy => throw new NotSupportedException("Named NPC economy providers are unavailable in this host.");
+    IPluginNpcEconomy NpcEconomy { get; }
     /// <summary>Registers operations on the server's administrative REST interface.</summary>
-    IPluginRest Rest => throw new NotSupportedException("Plugin REST operations are unavailable in this host.");
+    IPluginRest Rest { get; }
     /// <summary>Adds plugin-owned pages to the operator's terminal interface.</summary>
-    IPluginWindows Windows => throw new NotSupportedException("Operator windows are unavailable in this host.");
+    IPluginWindows Windows { get; }
     /// <summary>Exchanges versioned notifications with other servers.</summary>
-    IPluginCluster Cluster => throw new NotSupportedException("Plugin cluster notifications are unavailable in this host.");
+    IPluginCluster Cluster { get; }
 
     /// <summary>Schedules work through the host for the lifetime of this activation.</summary>
     IPluginTasks Tasks { get; }
     /// <summary>Plugin-owned disposable resources, retired with this activation.</summary>
-    IPluginResources Resources => throw new NotSupportedException("Resource ownership is unavailable in this host.");
+    IPluginResources Resources { get; }
 
     /// <summary>Managed plugin configuration with typed load, validation, reload and atomic save.</summary>
     IPluginConfiguration Configuration { get; }
@@ -73,7 +74,7 @@ public interface IVegaPluginContext
     /// Process-internal diagnostics. The host always supplies a context; its capabilities may be None
     /// unless DEBUG API access is enabled for this plugin.
     /// </summary>
-    IVegaDebugContext Debug { get; }
+    IPluginDebug Debug { get; }
 }
 
 /// <summary>Registers commands and reads command metadata from the host.</summary>
@@ -83,10 +84,10 @@ public interface IPluginCommands
     void Register(ICommandHandler handler);
 
     /// <summary>Reports whether the host exposes its command catalog.</summary>
-    bool CatalogAvailable => false;
+    bool CatalogAvailable { get; }
 
     /// <summary>Detached descriptors, including registrations from other plugins. Not an authorization grant or executable handle.</summary>
-    IReadOnlyList<CommandDescriptor> Snapshot() => [];
+    IReadOnlyList<CommandDescriptor> Snapshot();
 }
 
 /// <summary>Provides snapshots of connected players and operations on their sessions.</summary>
@@ -96,10 +97,10 @@ public interface IPluginPlayers
     IReadOnlyList<PlayerSnapshot> Online { get; }
 
     /// <summary>Optimistic, game-thread-dispatched access to player inventory.</summary>
-    IPluginPlayerInventory Inventory => throw new NotSupportedException("Player inventory is unavailable in this host.");
+    IPluginPlayerInventory Inventory { get; }
 
     /// <summary>Gets native player actions for the observed session.</summary>
-    IPluginPlayerActions Actions => throw new NotSupportedException("Player actions are unavailable in this host.");
+    IPluginPlayerActions Actions { get; }
 
     /// <summary>Attempts to read the current player snapshot for a slot.</summary>
     bool TryGet(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player);
@@ -125,41 +126,33 @@ public interface IPluginPlayers
     /// <summary>Counts reported platforms among current sessions in the specified world, including Unknown.</summary>
     IReadOnlyList<PlayerPlatformCount> SnapshotPlatformCounts(WorldId worldId) => PlayerPlatformStatistics.Snapshot(Online, worldId);
 
-    /// <summary>Sends a message through a host-tracked player operation.</summary>
-    void Message(PlayerId id, string message);
+    /// <summary>Sends text to the observed session, with optional RGB color. The host tracks delivery until unload.</summary>
+    void SendMessage(PlayerSnapshot player, string message, ChatColor? color = null);
 
-    /// <summary>Send only to the observed session, including when work is dispatched later.</summary>
-    void Message(PlayerSnapshot player, string message) => throw new NotSupportedException("Session-bound messaging is unavailable.");
+    /// <summary>Translates a plugin message for the observed recipient and sends it with optional RGB color.</summary>
+    void SendMessage(PlayerSnapshot player, MessageDescriptor message, ChatColor? color = null);
 
-    /// <summary>Sends a message to the player occupying the specified slot and returns the delivery result.</summary>
-    ValueTask<PlayerOperationResult> MessageAsync(
-        PlayerId id,
-        string message,
+    /// <summary>Sends text only if the observed player session is still current and reports the delivery result.</summary>
+    ValueTask<PlayerOperationResult> SendMessageAsync(PlayerSnapshot player, string message, ChatColor? color = null,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Sends a message only if the observed player session is still current.</summary>
-    ValueTask<PlayerOperationResult> MessageAsync(PlayerSnapshot player, string message, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
+    /// <summary>Formats a localized message for the recipient, revalidates the session and reports the delivery result.</summary>
+    ValueTask<PlayerOperationResult> SendMessageAsync(PlayerSnapshot player, MessageDescriptor message, ChatColor? color = null,
+        CancellationToken cancellationToken = default);
 
-    /// <summary>Requests disconnection of the player in the specified slot with the supplied reason.</summary>
-    ValueTask<PlayerOperationResult> KickAsync(
-        PlayerId id,
-        string reason,
+    /// <summary>Sets the native status text for the exact fully connected recipient without modifying transfer progress. Empty text clears it.</summary>
+    ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, string text, bool shadows = true,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Translates and sends status text for the recipient. The status field is shared by the client; the most recent update wins.</summary>
+    ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, MessageDescriptor text, bool shadows = true,
         CancellationToken cancellationToken = default);
 
     /// <summary>Disconnect only the originally observed session.</summary>
-    ValueTask<PlayerOperationResult> KickAsync(PlayerSnapshot player, string reason, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
-
-    /// <summary>Requests a teleport for the player in the specified slot to a world position.</summary>
-    ValueTask<PlayerOperationResult> TeleportAsync(
-        PlayerId id,
-        PlayerPosition destination,
-        CancellationToken cancellationToken = default);
+    ValueTask<PlayerOperationResult> KickAsync(PlayerSnapshot player, string reason, CancellationToken cancellationToken = default);
 
     /// <summary>Move only the originally observed session in its hosted world.</summary>
-    ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
+    ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default);
 
     /// <summary>Registers a game-thread player-join callback for this plugin lifetime.</summary>
     void OnJoined(Action<PlayerSessionOpened> handler);
@@ -168,10 +161,10 @@ public interface IPluginPlayers
     void OnLeft(Action<PlayerSessionClosed> handler);
 
     /// <summary>Game-thread player entry into the native world, bound to an exact session.</summary>
-    void OnEnteredWorld(Action<PlayerSnapshot> handler) => throw new NotSupportedException("World-entry events are unavailable.");
+    void OnEnteredWorld(Action<PlayerSnapshot> handler);
 
     /// <summary>Game-thread notification before the native character/session is reset.</summary>
-    void OnClosing(Action<PlayerSessionClosed> handler) => throw new NotSupportedException("Pre-reset events are unavailable.");
+    void OnClosing(Action<PlayerSessionClosed> handler);
 }
 
 /// <summary>Tracks disposable resources for cleanup when this plugin activation ends.</summary>
@@ -191,12 +184,10 @@ public interface IPluginResources
 public interface IPluginTasks
 {
     /// <summary>Runs I/O once and reports whether its result was applied on the game thread.</summary>
-    Task<PluginTaskOutcome> RunIoAsync<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply)
-        => Task.FromResult(PluginTaskOutcome.NotAdmitted);
+    Task<PluginTaskOutcome> RunIoAsync<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply);
 
     /// <summary>Runs bounded CPU work once and reports whether its result was applied on the game thread.</summary>
-    Task<PluginTaskOutcome> RunCpuAsync<T>(string name, Func<CancellationToken, T> compute, Action<T> apply)
-        => Task.FromResult(PluginTaskOutcome.NotAdmitted);
+    Task<PluginTaskOutcome> RunCpuAsync<T>(string name, Func<CancellationToken, T> compute, Action<T> apply);
 
     /// <summary>Queues one action on the authoritative game thread.</summary>
     bool Post(string name, Action action);
@@ -222,7 +213,7 @@ public interface IPluginTasks
 
     /// <summary>Admits bounded CPU work on a detached input; publishes the result on the game thread.
     /// Returns false under load or retirement. Do not capture mutable Terraria state. Respect cancellation.</summary>
-    bool TryRunCpu<T>(string name, Func<CancellationToken, T> compute, Action<T> apply) => false;
+    bool TryRunCpu<T>(string name, Func<CancellationToken, T> compute, Action<T> apply);
 }
 
 /// <summary>Terminal outcome of host-tracked work. Only NotAdmitted guarantees the worker never started.</summary>

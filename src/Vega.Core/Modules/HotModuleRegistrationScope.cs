@@ -105,7 +105,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
     public IPluginStorage Storage { get; }
     public IPluginLog Log { get; }
     public IPluginSandboxes Sandboxes { get; }
-    public IVegaDebugContext Debug { get; }
+    public IPluginDebug Debug { get; }
     internal Guid ActivationId { get; }
     public IPluginWindows Windows { get; }
     public IPluginLocalization Localization { get; }
@@ -117,13 +117,13 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
             owner.RegisterOwned(() => (localization ?? throw new NotSupportedException(GetText("Plugin localization is unavailable.")))
                 .RegisterCatalog(owner.logSource, culture, messages));
 
-        public Vega.Contracts.Messaging.MessageDescriptor Message(Vega.Contracts.Messaging.MessageDescriptor descriptor) => descriptor.WithSource(owner.logSource);
+        public Vega.Contracts.Messaging.MessageDescriptor Bind(Vega.Contracts.Messaging.MessageDescriptor descriptor) => descriptor.WithSource(owner.logSource);
 
         public string? Format(PlayerSnapshot recipient, Vega.Contracts.Messaging.MessageDescriptor descriptor) =>
             !owner.stopping.IsCancellationRequested && localization is Vega.Contracts.Localization.IPlayerCultureService cultures &&
             recipient.SessionId.HasValue && recipient.WorldId == world && players is not null && players.TryGet(recipient.Id, out var current) &&
             current?.SessionId == recipient.SessionId && current.WorldId == world
-                ? localization.Format(Message(descriptor), cultures.Resolve($"player:{recipient.Id.Slot}")) : null;
+                ? localization.Format(Bind(descriptor), cultures.Resolve($"player:{recipient.Id.Slot}")) : null;
     }
 
     private sealed class PluginWindows(HotModuleRegistrationScope owner, string plugin, PluginWindowRegistry? registry) : IPluginWindows

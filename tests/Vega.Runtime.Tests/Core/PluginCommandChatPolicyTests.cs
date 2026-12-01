@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Operations;
@@ -14,6 +15,49 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class PluginCommandChatPolicyTests
 {
+    [Test]
+    public async Task PersonalChatStyleKeepsModerationAndEffectiveGroupAndRetiresWithPlugin()
+    {
+        var player = Player();
+        var directory = new Players { Current = player };
+        var group = new GroupSnapshot("default", null, new HashSet<string>())
+        {
+            Presentation = new("[base]", "", "FFFFFF")
+        };
+        var chat = new ChatPipeline(moderation: [new RejectBlocked()], group: _ => group,
+            chatFormat: System.Text.CompositeFormat.Parse("{0} {1}{2}{3}: {4}"));
+        await using var scope = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new Logger())
+        {
+            Players = new(Directory: directory), World = new(Id: player.WorldId, Chat: chat)
+        }, new("PersonalStyle", Path.GetTempPath()));
+        Assert.That(scope.Activity.ChatPresentationAvailable, Is.True);
+        int calls = 0;
+        scope.Activity.OnChatPresentation(context =>
+        {
+            calls++;
+            return context.GroupName == "default" ? ChatPresentationDecision.Replace(new("[VIP]", "!", "FF822E")) : ChatPresentationDecision.Keep;
+        });
+        scope.Activity.OnChatPresentation(_ => ChatPresentationDecision.Replace(new(new string('x',65))));
+        ChatPipelineResult Process(string text, bool command = false) => chat.Process(new(player.WorldId, player, text, [player]) { IsCommandMessage = command });
+        var result = Process("hello");
+        Assert.That(result.PublicContent, Is.EqualTo("hello"));
+        Assert.That(result.Deliveries.Single().Content, Is.EqualTo("default [VIP]fixture!: hello"));
+        Assert.That(result.Deliveries.Single().Color, Is.EqualTo(new ChatColor(255,130,46)));
+        Assert.That(result.RequiresCustomDelivery, Is.True);
+        Assert.That(Process("blocked").Allowed, Is.False);
+        Assert.That(calls, Is.EqualTo(1));
+        group = group with { Name = "temporary", Presentation = new("[temp]") };
+        Assert.That(Process("hello").Deliveries.Single().Content, Is.EqualTo("temporary [temp]fixture: hello"));
+        group = group with { Name = "default", Presentation = new("[base]") };
+        Assert.That(Process("hello", true).Deliveries.Single().SenderDisplayName, Is.EqualTo("[VIP]fixture!"));
+        directory.Current = player with { SessionId = PlayerSessionId.New() };
+        Assert.That(Process("hello").Deliveries.Single().Content, Is.EqualTo("default [base]fixture: hello"));
+        directory.Current = player;
+        await scope.DisposeAsync();
+        Assert.That(Process("hello").Deliveries.Single().Content, Is.EqualTo("default [base]fixture: hello"));
+        Assert.That(scope.Faults.Count, Is.GreaterThan(0));
+    }
+
     [Test]
     public async Task CommandVetoOnlyRunsAfterAuthorizationAndForExactWorldSessionAndRetires()
     {

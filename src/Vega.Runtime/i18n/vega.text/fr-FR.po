@@ -5553,3 +5553,5 @@ msgstr "Échec de la vérification de l’accès au monde."
 msgid "Editor is not authorized to place the schematic."
 msgstr "Le joueur n'est pas autorisé à placer le schéma."
 
+msgid "Chat presentation callback failed."
+msgstr "Échec du rappel de présentation du chat."

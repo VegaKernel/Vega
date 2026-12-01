@@ -15,7 +15,7 @@ public sealed class HelloPlugin : VegaPlugin
     {
         plugin.Commands.Register("hello", "vega.plugin-template.hello",
             command => PluginReply.Success($"Hello, {command.Principal.Name}!"), aliases: ["hi"]);
-        plugin.Players.OnEnteredWorld(player => plugin.Players.Message(player, "Hello from Vega.PluginTemplate!"));
+        plugin.Players.OnEnteredWorld(player => plugin.Players.SendMessage(player, "Hello from Vega.PluginTemplate!"));
         plugin.Log.Info("Hello plugin configured.");
     }
 }

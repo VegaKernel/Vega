@@ -8,10 +8,11 @@ using Vega.Contracts.Authorization;
 
 namespace Vega.Core.Messaging;
 
-public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPublicChatObservationSink, IPublicChatPolicyEvents
+public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPublicChatObservationSink, IPublicChatPolicyEvents, IChatPresentationEvents
 {
     public event Action<PublicChatAcceptedObservation>? Accepted;
     public event Func<PublicChatPolicyContext, PublicChatPolicyDecision>? BeforePublicChat;
+    public event Func<ChatPresentationContext, ChatPresentationDecision>? ResolveChatPresentation;
     private readonly IChatContentTransform[] transforms;
     private readonly IChatModerationRule[] moderation;
     private readonly IChatRecipientRenderer[] renderers;
@@ -99,6 +100,19 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
 
         GroupSnapshot? senderGroup = group?.Invoke(context.Sender);
         GroupChatPresentation? style = senderGroup?.Presentation is { IsValid: true } valid ? valid : null;
+        if (ResolveChatPresentation is { } presentation && context.Sender.WorldId == context.WorldId &&
+            context.Sender.SessionId.HasValue && (context.IsCommandMessage || IsOrdinaryPublicChat(acceptedText)))
+        {
+            foreach (Func<ChatPresentationContext, ChatPresentationDecision> handler in presentation.GetInvocationList())
+            {
+                try
+                {
+                    var decision = handler(new(context.Sender, senderGroup?.Name, style ?? GroupChatPresentation.Default, context.IsCommandMessage));
+                    if (decision.Presentation is { IsValid: true } proposed) style = proposed;
+                }
+                catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Chat presentation callback failed.")); }
+            }
+        }
         string senderName = context.Sender.Name;
         ChatColor? color = null;
         if (style is not null && style != GroupChatPresentation.Default)

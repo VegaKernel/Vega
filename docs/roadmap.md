@@ -710,6 +710,8 @@ Create small real plugins that compile and run against the public SDK and use th
 - [x] Document advanced concepts separately: background work, low-level packet validation, custom lifecycle behavior, hot-reload restrictions and performance-sensitive APIs.
 - [x] Keep XML documentation and IDE completion useful enough that common command/hook/player operations are discoverable without opening Vega source.
 - [x] Provide migration examples from representative TShock plugin patterns while explicitly mapping behavior rather than promising source or binary compatibility.
+- [x] Extend the pre-stable SDK with native chest coordinate lookup, paged search, placement with initial loot, NPC type lookup, boss damage history and session-bound localized chat/status text; require explicit implementations of capability contracts rather than default unsupported stubs.
+- [x] Provide a lifetime-bound chat presentation extension for PlayerChatStyle migration without replacing authorization groups or bypassing moderation.
 
 ### Anti-framework audit
 

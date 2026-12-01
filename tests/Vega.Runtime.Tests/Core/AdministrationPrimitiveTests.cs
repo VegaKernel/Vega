@@ -497,6 +497,12 @@ public sealed class AdministrationPrimitiveTests
     private sealed class StubChestBackend(ChestSnapshot snapshot) : IChestBackend
     {
         public int ReplaceCount { get; private set; }
+        public ValueTask<ChestSearchMatch?> FindAtAsync(WorldId world, int x, int y, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<ChestSearchMatch?>(new(snapshot.Identity, snapshot.Name));
+        public ValueTask<ChestSearchPage?> SearchAsync(WorldId world, ChestSearchQuery query, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<ChestSearchPage?>(new([new(snapshot.Identity, snapshot.Name)], null));
+        public ValueTask<ChestMutationResult> PlaceAsync(WorldId world, ChestPlacementRequest request, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(new ChestMutationResult(ChestMutationStatus.Applied, After: snapshot));
 
         public ValueTask<ChestSnapshot?> CaptureAsync(
             ChestIdentity identity,

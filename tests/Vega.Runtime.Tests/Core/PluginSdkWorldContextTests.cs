@@ -94,6 +94,55 @@ public sealed class PluginSdkWorldContextTests
 
     [Test]
     [NonParallelizable]
+    public async Task NativeStatusTextUsesZeroProgressAndExactSession()
+    {
+        const int slot = 238;
+        var dispatcher = new EventGameThread();
+        using var boundary = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry(), WorldId.Primary);
+        var previousPlayer = Game.player[slot];
+        var clients = global::Terraria.Netplay.Clients;
+        var previousClients = (global::Terraria.RemoteClient[])clients.Clone();
+        var previousMode = (Game.netMode, Game.myPlayer, Game.dedServ);
+        var packets = new List<(string Text, int Progress, float Flags, int Slot)>();
+        void Capture(object? _, global::TerrariaRuntime.Hooks.NetMessage.SendDataEventArgs e)
+        {
+            if (e.Event != global::TerrariaRuntime.HookEvent.Before || e.MsgType != global::Terraria.ID.MessageID.StatusTextSize) return;
+            packets.Add((e.Text.ToString(), e.Number, e.Number2, e.RemoteClient));
+            e.Result = global::TerrariaRuntime.HookResult.Cancel;
+        }
+        global::TerrariaRuntime.Hooks.NetMessage.SendData += Capture;
+        var socket = new StrikeFixtureSocket();
+        try
+        {
+            (Game.netMode, Game.myPlayer, Game.dedServ) = (2, 255, true);
+            for (int i = 0; i < clients.Length; i++) clients[i] ??= new global::Terraria.RemoteClient { Id = i };
+            Game.player[slot] = new global::Terraria.Player { active = true, whoAmI = slot, name = "StatusFixture" };
+            var client = global::Terraria.Netplay.Clients[slot] = new global::Terraria.RemoteClient { Id = slot };
+            client.Activate(socket);
+            client.State = (int)TerrariaConnectionState.FullyConnected;
+            boundary.Attach();
+            global::TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+            Assert.That(boundary.TryGet(new(slot), out var player), Is.True);
+            Assert.That((await boundary.SetStatusTextAsync(player!, "Rewards ready")).IsSuccess, Is.True);
+            Assert.That((await boundary.SetStatusTextAsync(player!, "", false)).IsSuccess, Is.True);
+            Assert.That((await boundary.SetStatusTextAsync(player! with { SessionId = PlayerSessionId.New() }, "stale")).IsSuccess, Is.False);
+            Assert.That((await boundary.SetStatusTextAsync(player!, new string('a', 8193))).IsSuccess, Is.False);
+            client.State = (int)TerrariaConnectionState.SendingWorld;
+            Assert.That((await boundary.SetStatusTextAsync(player!, "loading")).IsSuccess, Is.False);
+            Assert.That(packets, Is.EqualTo(new[] { ("Rewards ready", 0, 3f, slot), ("", 0, 1f, slot) }));
+        }
+        finally
+        {
+            global::TerrariaRuntime.Hooks.NetMessage.SendData -= Capture;
+            Game.player[slot] = previousPlayer;
+            Array.Copy(previousClients, clients, clients.Length);
+            (Game.netMode, Game.myPlayer, Game.dedServ) = previousMode;
+            socket.Close();
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
     public async Task NativeAdminGodModeShowsOneMissForOverlappingHitsAndRetiresOnSlotReuse()
     {
         const int slot = 238, npcSlot = 185;
@@ -1562,6 +1611,9 @@ public sealed class PluginSdkWorldContextTests
         WorldEnvironmentSnapshot? environmentSnapshot = await plugin.World.Environment.CaptureAsync();
         WorldTileAreaSnapshot? tileSnapshot = await plugin.World.Tiles.CaptureAsync(new SceneBounds(10, 20, 2, 2));
         ChestSnapshot? chestSnapshot = await plugin.World.Chests.CaptureAsync(30, 40);
+        Assert.That((await plugin.World.Chests.FindAtAsync(30, 40))?.Identity.WorldId, Is.EqualTo(nativeWorld.WorldId));
+        Assert.That((await plugin.World.Chests.SearchAsync(new()))?.Matches.Single().Identity.WorldId, Is.EqualTo(nativeWorld.WorldId));
+        Assert.That((await plugin.World.Chests.PlaceAsync(new(10, 20))).After?.Identity.WorldId, Is.EqualTo(nativeWorld.WorldId));
         IReadOnlyList<NpcSnapshot> npcSnapshot = await plugin.World.Npcs.SnapshotAsync();
         PlayerInventorySnapshot? inventorySnapshot = await plugin.Players.Inventory.CaptureAsync(new PlayerId(3));
         ISceneLease lease = plugin.World.Scenes.Create("test-scene");
@@ -1671,6 +1723,18 @@ public sealed class PluginSdkWorldContextTests
     private sealed class RecordingChests : IChestService
     {
         public string? LastActor { get; private set; }
+        public WorldId LastSearchWorld { get; private set; }
+
+        public ValueTask<ChestSearchMatch?> FindAtAsync(WorldId world, int x, int y, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<ChestSearchMatch?>(new(new(world, x, y), "test"));
+        public ValueTask<ChestSearchPage?> SearchAsync(WorldId world, ChestSearchQuery query, CancellationToken cancellationToken = default)
+        {
+            LastSearchWorld = world;
+            return ValueTask.FromResult<ChestSearchPage?>(new([new(new(world, 10, 20), "test")], null));
+        }
+        public ValueTask<ChestMutationResult> PlaceAsync(WorldId world, ChestPlacementRequest request, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(new ChestMutationResult(ChestMutationStatus.Applied, After:
+                new(new(world, request.X, request.Y), request.Name ?? "", 1, request.Items ?? [], DateTimeOffset.UtcNow)));
 
         public ValueTask<ChestSnapshot?> CaptureAsync(
             ChestIdentity identity,
@@ -1691,9 +1755,48 @@ public sealed class PluginSdkWorldContextTests
         }
     }
 
-    private sealed class RecordingNpcs : IWorldNpcService
+    [Test]
+    public async Task NpcCatalogHistoryAndTargetedSpawnsStayBoundToTheHostedWorld()
+    {
+        var world = new WorldId("arena");
+        var npcs = new RecordingNpcs();
+        var history = new RecordingBossHistory();
+        await using var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger())
+            {
+                NativeWorld = new VegaPluginRuntimeServices(world, null, null, null, npcs, null, null, BossDamage: history)
+            }, new("Plugin.NpcCatalog", Path.GetTempPath()));
+        var api = scope.World.Npcs;
+        Assert.That(await api.FindTypesAsync("Blue Slime"), Is.EqualTo(new[] { new NpcTypeDefinition(1, "Blue Slime") }));
+        Assert.That((await api.GetBossDamageHistoryAsync())!.WorldId, Is.EqualTo(world));
+        Assert.That(history.LastWorld, Is.EqualTo(world));
+        var target = new PlayerSnapshot(new(1), "Viewer", false, 100, 100, 20, 20, new(10, 20), false, 0)
+            { WorldId = world, SessionId = PlayerSessionId.New() };
+        Assert.That((await api.SpawnAsync(1, new(10, 20), target)).IsSuccess, Is.True);
+        Assert.That(npcs.LastSpawn!.TargetPlayer, Is.EqualTo(target));
+        Assert.That(npcs.LastSpawn.TargetPlayerSlot, Is.Null);
+        Assert.That((await api.SpawnAsync(1, new(10, 20), target with { WorldId = WorldId.Primary })).Status, Is.EqualTo(NpcOperationStatus.Invalid));
+        Assert.That((await api.SpawnAsync(1, new(10, 20), target with { SessionId = null })).Status, Is.EqualTo(NpcOperationStatus.Invalid));
+        Assert.That(npcs.LastSpawn.TargetPlayer, Is.EqualTo(target));
+    }
+
+    private sealed class RecordingBossHistory : IBossDamageHistory
+    {
+        public WorldId LastWorld { get; private set; }
+        public ValueTask<BossDamageHistorySnapshot?> RecentAsync(WorldId worldId, CancellationToken cancellationToken = default)
+        {
+            LastWorld = worldId;
+            return ValueTask.FromResult<BossDamageHistorySnapshot?>(new(worldId, []));
+        }
+    }
+
+    private sealed class RecordingNpcs : IWorldNpcService, IWorldNpcCatalog
     {
         public string? LastActor { get; private set; }
+        public NpcSpawnRequest? LastSpawn { get; private set; }
+
+        public ValueTask<IReadOnlyList<NpcTypeDefinition>> FindTypesAsync(string query, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<NpcTypeDefinition>>(query == "Blue Slime" ? [new(1, "Blue Slime")] : []);
 
         public ValueTask<IReadOnlyList<NpcSnapshot>> SnapshotAsync(
             WorldId worldId,
@@ -1712,6 +1815,7 @@ public sealed class PluginSdkWorldContextTests
             CancellationToken cancellationToken = default)
         {
             LastActor = request.Actor;
+            LastSpawn = request;
             return ValueTask.FromResult(new NpcOperationResult(NpcOperationStatus.Applied, Npc(request.WorldId)));
         }
 

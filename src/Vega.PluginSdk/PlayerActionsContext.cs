@@ -13,7 +13,7 @@ public interface IPluginPlayerActions
     /// <summary>Reports whether the host can refresh world tiles for a player session.</summary>
     bool TileRefreshAvailable { get; }
     /// <summary>Activation-local named native item recipes and optional transient world-item stats.</summary>
-    IPluginCustomItems CustomItems => throw new NotSupportedException("Named item recipes are unavailable in this host.");
+    IPluginCustomItems CustomItems { get; }
 
     /// <summary>Requests healing by the specified amount for the observed player session.</summary>
     ValueTask<PlayerOperationResult> HealAsync(PlayerSnapshot player, int amount, CancellationToken cancellationToken = default);
@@ -38,9 +38,9 @@ public interface IPluginCustomItems
     /// <summary>Reports whether the host provides a catalog for this plugin's item recipes.</summary>
     bool IsAvailable { get; }
     /// <summary>Reports whether spawned world items can receive transient stat overrides.</summary>
-    bool SupportsWorldItemStats => false;
+    bool SupportsWorldItemStats { get; }
     /// <summary>Persistent server-owned virtual identities, independent of physical inventory and world-item tweaks.</summary>
-    IPluginCustomItemInstances Instances => throw new NotSupportedException("Custom item instances are unavailable in this host.");
+    IPluginCustomItemInstances Instances { get; }
     /// <summary>Registers a definition for the current activation; duplicate names are rejected.</summary>
     void Register(CustomItemRecipe recipe);
     /// <summary>Lists the custom item recipes registered by this activation.</summary>

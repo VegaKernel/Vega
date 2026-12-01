@@ -21,11 +21,11 @@ public interface IPluginWorld
     /// <summary>Creates plugin-owned scenes and manages their visibility.</summary>
     IPluginWorldScenes Scenes { get; }
     /// <summary>Captures and places world schematics through the host.</summary>
-    IPluginWorldSchematics Schematics => throw new NotSupportedException("World schematic capture is unavailable in this host.");
+    IPluginWorldSchematics Schematics { get; }
     /// <summary>Creates virtual tile providers and visibility layers for this world.</summary>
-    IPluginFakeProvider FakeProvider => throw new NotSupportedException("FakeProvider is unavailable in this host.");
+    IPluginFakeProvider FakeProvider { get; }
     /// <summary>Reads protected regions and requests audited region changes.</summary>
-    IPluginRegions Regions => throw new NotSupportedException("Region access is unavailable in this host.");
+    IPluginRegions Regions { get; }
 }
 
 /// <summary>Detached region snapshots and audited optimistic mutations in the hosted world only.</summary>
@@ -43,20 +43,16 @@ public interface IPluginRegions
         .ThenBy(region => (long)region.Width * region.Height).ThenBy(region => region.Id).ToArray());
     /// <summary>Creates a protected region using current-world bounds. The host supplies the audit actor.</summary>
     ValueTask<RegionMutationResult> CreateAsync(string name, int x, int y, int width, int height, int priority = 0,
-        string? owner = null, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(new RegionMutationResult(false, "region.mutation-unavailable"));
+        string? owner = null, CancellationToken cancellationToken = default);
     /// <summary>Pass the observed region including its stable ID and revision. Obtain a fresh snapshot on conflict.</summary>
-    ValueTask<RegionMutationResult> UpdateAsync(RegionSnapshot expected, RegionUpdate update, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(new RegionMutationResult(false, "region.mutation-unavailable"));
+    ValueTask<RegionMutationResult> UpdateAsync(RegionSnapshot expected, RegionUpdate update, CancellationToken cancellationToken = default);
     /// <summary>Renames the region if its identity and revision still match the observed snapshot.</summary>
-    ValueTask<RegionMutationResult> RenameAsync(RegionSnapshot expected, string newName, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(new RegionMutationResult(false, "region.mutation-unavailable"));
+    ValueTask<RegionMutationResult> RenameAsync(RegionSnapshot expected, string newName, CancellationToken cancellationToken = default);
     /// <summary>Grants or removes region access for the given subject using the observed revision.</summary>
     ValueTask<RegionMutationResult> SetAccessAsync(RegionSnapshot expected, RegionAccessKind kind, string subject, bool enabled,
-        CancellationToken cancellationToken = default) => ValueTask.FromResult(new RegionMutationResult(false, "region.mutation-unavailable"));
+        CancellationToken cancellationToken = default);
     /// <summary>Deletes the region if it still matches the observed snapshot.</summary>
-    ValueTask<RegionMutationResult> DeleteAsync(RegionSnapshot expected, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(new RegionMutationResult(false, "region.mutation-unavailable"));
+    ValueTask<RegionMutationResult> DeleteAsync(RegionSnapshot expected, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Reads and updates the hosted world's time, weather and native events.</summary>
@@ -80,22 +76,19 @@ public interface IPluginWorldTiles
     ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(PlayerSnapshot editor, WorldTileAreaSnapshot expected,
         int tileType, int style = 0, CancellationToken token = default);
     /// <summary>Capture tiles and complete native object registrations for a bounded live clipboard.</summary>
-    ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(SceneBounds bounds, CancellationToken token = default) =>
-        ValueTask.FromResult<WorldSectionSnapshot?>(null);
+    ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(SceneBounds bounds, CancellationToken token = default);
     /// <summary>Recheck the editor session, build permissions and exact destination state on the world thread. For undo swap After and Before.Image.</summary>
     ValueTask<WorldSectionEditResult> ReplaceSectionAsync(PlayerSnapshot editor, WorldSectionSnapshot expected, WorldSectionImage replacement,
-        CancellationToken token = default) => ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
+        CancellationToken token = default);
 
     /// <summary>Atomically undo or redo recorded ordinary cells after testing their contents and persistent world identity.
     /// Cells in the rectangle outside the change list retain their current values.</summary>
     ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo,
-        CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));
+        CancellationToken cancellationToken = default);
 
     /// <summary>Restores a complete observed native object if its current registration and footprint
     /// still match. Choose undo for After to Before, or false for redo. Valid across loads of the same file.</summary>
-    ValueTask<WorldObjectReplayResult> ReplayObjectAsync(WorldObjectEdit edit, bool undo, CancellationToken token = default) =>
-        ValueTask.FromResult(new WorldObjectReplayResult(WorldTileMutationStatus.Failed, "world.objects.unavailable"));
+    ValueTask<WorldObjectReplayResult> ReplayObjectAsync(WorldObjectEdit edit, bool undo, CancellationToken token = default);
 
     /// <summary>Captures a detached tile snapshot for the given world rectangle when available.</summary>
     ValueTask<WorldTileAreaSnapshot?> CaptureAsync(
@@ -123,7 +116,13 @@ public interface IPluginWorldTiles
 /// <summary>Reads and conditionally edits native chests in the hosted world.</summary>
 public interface IPluginWorldChests
 {
-    /// <summary>Looks up a chest at the given tile coordinates and captures its current contents.</summary>
+    /// <summary>Finds a registered canonical chest covering the specified tile, without copying its items.</summary>
+    ValueTask<ChestSearchMatch?> FindAtAsync(int x, int y, CancellationToken cancellationToken = default);
+    /// <summary>Searches canonical chests by name, area or contained item type. Results are bounded and detached.</summary>
+    ValueTask<ChestSearchPage?> SearchAsync(ChestSearchQuery query, CancellationToken cancellationToken = default);
+    /// <summary>Creates and initializes a native chest at a free top-left tile location using vanilla placement rules. Intended for trusted server/plugin operations.</summary>
+    ValueTask<ChestMutationResult> PlaceAsync(ChestPlacementRequest request, CancellationToken cancellationToken = default);
+    /// <summary>Looks up a chest by its top-left tile coordinates and captures its current contents.</summary>
     ValueTask<ChestSnapshot?> CaptureAsync(
         int x,
         int y,
@@ -140,9 +139,13 @@ public interface IPluginWorldChests
 /// <summary>Creates native NPCs and manages plugin-owned NPC actors.</summary>
 public interface IPluginWorldNpcs
 {
+    /// <summary>Finds native NPC types by numeric ID or name, returning matching detached catalog entries.</summary>
+    ValueTask<IReadOnlyList<NpcTypeDefinition>> FindTypesAsync(string query, CancellationToken cancellationToken = default);
+    /// <summary>Reads Terraria's recent recorded boss damage attempts for this hosted world.</summary>
+    ValueTask<BossDamageHistorySnapshot?> GetBossDamageHistoryAsync(CancellationToken cancellationToken = default);
     /// <summary>Creates a plugin-owned NPC actor using the supplied definition and spawn position.</summary>
     ValueTask<NpcActorCreationResult> CreateActorAsync(NpcActorDefinition definition, PlayerPosition position,
-        CancellationToken cancellationToken = default) => ValueTask.FromResult(new NpcActorCreationResult(NpcOperationStatus.DispatcherUnavailable));
+        CancellationToken cancellationToken = default);
     /// <summary>Lists snapshots of NPCs in the hosted world.</summary>
     ValueTask<IReadOnlyList<NpcSnapshot>> SnapshotAsync(CancellationToken cancellationToken = default);
 
@@ -151,11 +154,11 @@ public interface IPluginWorldNpcs
         NpcHandle handle,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Requests a native NPC spawn at the supplied position.</summary>
+    /// <summary>Requests a native NPC spawn at the supplied position. An optional target must be the exact observed player session.</summary>
     ValueTask<NpcOperationResult> SpawnAsync(
         int type,
         PlayerPosition position,
-        int? targetPlayerSlot = null,
+        PlayerSnapshot? target = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Moves the NPC identified by the handle to the requested position.</summary>
@@ -181,15 +184,13 @@ public interface IPluginWorldScenes
 public interface IPluginWorldSchematics
 {
     /// <summary>Decode a .trschem or WorldEdit 3/4 clipboard into the detached image accepted by Tiles.ReplaceSectionAsync.</summary>
-    ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+    ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default);
     /// <summary>Captures current world data and encodes the portable schematic format outside the game thread.</summary>
     ValueTask<WorldSchematicCaptureResult> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default);
     /// <summary>Materializes supported records into an unoccupied region of the hosted world, including NPCs. This trusted operation does not authorize a player edit.</summary>
     ValueTask<WorldSchematicPlacementResult> PlaceAsync(ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default);
     /// <summary>Checks the editor's current session, build protection, regions and world-edit policies before native placement, including NPCs.</summary>
-    ValueTask<WorldSchematicPlacementResult> PlaceAsync(PlayerSnapshot editor, ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable));
+    ValueTask<WorldSchematicPlacementResult> PlaceAsync(PlayerSnapshot editor, ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Reads player inventory snapshots and conditionally replaces slots.</summary>
@@ -201,8 +202,7 @@ public interface IPluginPlayerInventory
         CancellationToken cancellationToken = default);
 
     /// <summary>Capture only the originally observed player session.</summary>
-    ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult<PlayerInventorySnapshot?>(null);
+    ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default);
 
     /// <summary>Applies a slot replacement if the observed inventory still matches.</summary>
     ValueTask<InventoryMutationResult> ReplaceSlotAsync(

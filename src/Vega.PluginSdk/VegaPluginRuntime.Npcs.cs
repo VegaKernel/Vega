@@ -18,6 +18,22 @@ internal static partial class VegaPluginRuntime
         private bool tracked;
         private bool disposed;
 
+        public ValueTask<IReadOnlyList<NpcTypeDefinition>> FindTypesAsync(string query, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(query);
+            return context.WorldServices.Npcs is IWorldNpcCatalog catalog
+                ? context.RunWorldOperation((catalog, query), static (state, token) => state.catalog.FindTypesAsync(state.query, token), cancellationToken)
+                : ValueTask.FromResult<IReadOnlyList<NpcTypeDefinition>>([]);
+        }
+
+        public ValueTask<BossDamageHistorySnapshot?> GetBossDamageHistoryAsync(CancellationToken cancellationToken = default)
+        {
+            var current = context.WorldServices;
+            return current.BossDamage is { } history
+                ? context.RunWorldOperation((history, current.WorldId), static (state, token) => state.history.RecentAsync(state.WorldId, token), cancellationToken)
+                : ValueTask.FromResult<BossDamageHistorySnapshot?>(null);
+        }
+
         public async ValueTask<NpcActorCreationResult> CreateActorAsync(NpcActorDefinition definition, PlayerPosition position,
             CancellationToken cancellationToken = default)
         {
@@ -138,13 +154,15 @@ internal static partial class VegaPluginRuntime
         public ValueTask<NpcOperationResult> SpawnAsync(
             int type,
             PlayerPosition position,
-            int? targetPlayerSlot = null,
+            PlayerSnapshot? target = null,
             CancellationToken cancellationToken = default)
         {
             VegaPluginRuntimeServices current = context.WorldServices;
+            if (target is not null && (target.SessionId is null || target.WorldId != current.WorldId))
+                return ValueTask.FromResult(new NpcOperationResult(NpcOperationStatus.Invalid, ErrorCode: "npc.target_unavailable"));
             return current.Npcs is { } npcs
                 ? context.RunWorldOperation(bound => npcs.SpawnAsync(
-                new NpcSpawnRequest(current.WorldId, type, position, Actor(context), targetPlayerSlot),
+                new NpcSpawnRequest(current.WorldId, type, position, Actor(context)) { TargetPlayer = target },
                 bound), cancellationToken) : Unavailable();
         }
 

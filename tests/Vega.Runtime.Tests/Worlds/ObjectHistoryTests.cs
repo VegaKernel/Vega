@@ -19,6 +19,67 @@ namespace Vega.Runtime.Tests.Worlds;
 public sealed class ObjectHistoryTests
 {
     [Test]
+    public async Task NativeChestRegenerationCreatesRegistrationAndContentsAndFindsAllFourCells()
+    {
+        var grid = Main.tile;
+        int width = Main.maxTilesX, height = Main.maxTilesY, mode = Main.netMode;
+        var chests = Main.chest; var coords = Chest._chestsByCoords;
+        var data = TileObjectData._data;
+        bool solid = Main.tileSolid[TileID.Stone], container = Main.tileContainer[TileID.Containers];
+        try
+        {
+            Main.maxTilesX = Main.maxTilesY = 40;
+            Main.netMode = 0;
+            Main.tile = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(40,40);
+            for (int y = 0; y < 40; y++)
+            for (int x = 0; x < 40; x++) Main.tile[x,y] = new global::Terraria.Tile();
+            Main.chest = new Chest[chests.Length]; Chest._chestsByCoords = [];
+            Main.tileContainer[TileID.Containers] = true;
+            Main.tileSolid[TileID.Stone] = true;
+            TileObjectData._data = Enumerable.Repeat<TileObjectData>(null!, TileID.Count).ToList();
+            var template = ObjectTemplate(new(10,10,2,2));
+            template.Origin = new Point16(0,1);
+            TileObjectData._data[TileID.Containers] = template;
+            for (int x = 10; x < 12; x++)
+            {
+                Main.tile[x,12].active(true); Main.tile[x,12].type = TileID.Stone;
+            }
+            var backend = new TerrariaChestBackend(new InlineGameThread(), WorldId.Primary);
+            var request = new ChestPlacementRequest(10, 10, Name: "Rewards", Items: [new(3, ItemID.Torch, 12, 0)]);
+            var placed = await backend.PlaceAsync(WorldId.Primary, request);
+            Assert.That(placed.Status, Is.EqualTo(ChestMutationStatus.Applied), placed.ErrorCode);
+            Assert.That(placed.After!.Items[3], Is.EqualTo(request.Items![0]));
+            var identity = placed.After.Identity;
+            for (int y = 10; y < 12; y++)
+            for (int x = 10; x < 12; x++)
+                Assert.That((await backend.FindAtAsync(WorldId.Primary, x, y))?.Identity, Is.EqualTo(identity));
+            Assert.That(await backend.FindAtAsync(new("other"), 10, 10), Is.Null);
+            Assert.That((await backend.SearchAsync(WorldId.Primary, new("reward", new(9,9,4,4), ItemID.Torch)))!.Matches.Single().Identity, Is.EqualTo(identity));
+            Assert.That((await backend.SearchAsync(WorldId.Primary, new(ItemType: ItemID.CopperShortsword)))!.Matches, Is.Empty);
+            Assert.That((await backend.PlaceAsync(WorldId.Primary, request)).IsSuccess, Is.False);
+            Assert.That((await backend.CaptureAsync(identity))!.Items[3], Is.EqualTo(request.Items[0]));
+            var restocked = await backend.ReplaceAsync(new(identity, placed.After.Revision, [new(0, ItemID.Torch, 20, 0)], "regen"));
+            Assert.That(restocked.Status, Is.EqualTo(ChestMutationStatus.Applied));
+            Assert.That(restocked.After!.Items[0].Stack, Is.EqualTo(20));
+            Assert.That(restocked.After.Items[3].ItemType, Is.Zero);
+            Assert.That((await backend.ReplaceAsync(new(identity, placed.After.Revision, [], "stale"))).Status, Is.EqualTo(ChestMutationStatus.RevisionConflict));
+            Chest.RemoveChest(Chest.FindChest(10,10));
+            for (int y = 10; y < 12; y++)
+            for (int x = 10; x < 12; x++) Main.tile[x,y].active(false);
+            var restored = await backend.PlaceAsync(WorldId.Primary, request);
+            Assert.That(restored.Status, Is.EqualTo(ChestMutationStatus.Applied), restored.ErrorCode);
+            Assert.That(restored.After!.Revision, Is.GreaterThan(restocked.After.Revision));
+            Assert.That(restored.After.Items[3], Is.EqualTo(request.Items[0]));
+        }
+        finally
+        {
+            Main.tile = grid; Main.maxTilesX = width; Main.maxTilesY = height; Main.netMode = mode;
+            Main.chest = chests; Chest._chestsByCoords = coords; TileObjectData._data = data;
+            Main.tileSolid[TileID.Stone] = solid; Main.tileContainer[TileID.Containers] = container;
+        }
+    }
+
+    [Test]
     public void HistoricalEntityDataRejectsLiveDummyNpcAndDoesNotSerializeLeashedEntityReferences()
     {
         var oldManager = TileEntity.manager;

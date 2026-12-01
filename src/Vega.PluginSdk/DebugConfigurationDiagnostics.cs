@@ -28,7 +28,7 @@ public static class VegaDebugConfigurationExtensions
 {
     /// <summary>Lists the plugin configurations registered with the running host.</summary>
     public static IReadOnlyList<VegaDebugPluginConfigurationSnapshot> SnapshotPluginConfigurations(
-        this IVegaDebugContext debug)
+        this IPluginDebug debug)
     {
         EnsureRead(debug);
         return VegaManagedConfigurationDiagnostics.Snapshot();
@@ -36,7 +36,7 @@ public static class VegaDebugConfigurationExtensions
 
     /// <summary>Reads the named plugin's registered configuration as JSON.</summary>
     public static VegaDebugPluginConfigurationResult ReadPluginConfiguration(
-        this IVegaDebugContext debug,
+        this IPluginDebug debug,
         string plugin,
         string fileName)
     {
@@ -49,7 +49,7 @@ public static class VegaDebugConfigurationExtensions
     /// validator and atomically persists it only when validation succeeds.
     /// </summary>
     public static VegaDebugPluginConfigurationResult PatchPluginConfiguration(
-        this IVegaDebugContext debug,
+        this IPluginDebug debug,
         string plugin,
         string fileName,
         JsonElement patch)
@@ -60,7 +60,7 @@ public static class VegaDebugConfigurationExtensions
 
     /// <summary>Validates and saves replacement JSON for the specified managed configuration.</summary>
     public static VegaDebugPluginConfigurationResult ReplacePluginConfiguration(
-        this IVegaDebugContext debug,
+        this IPluginDebug debug,
         string plugin,
         string fileName,
         string json)
@@ -71,7 +71,7 @@ public static class VegaDebugConfigurationExtensions
 
     /// <summary>Reloads the specified plugin configuration from its file.</summary>
     public static VegaDebugPluginConfigurationResult ReloadPluginConfiguration(
-        this IVegaDebugContext debug,
+        this IPluginDebug debug,
         string plugin,
         string fileName)
     {
@@ -79,7 +79,7 @@ public static class VegaDebugConfigurationExtensions
         return VegaManagedConfigurationDiagnostics.Reload(plugin, fileName);
     }
 
-    private static void EnsureRead(IVegaDebugContext debug)
+    private static void EnsureRead(IPluginDebug debug)
     {
         ArgumentNullException.ThrowIfNull(debug);
         if (debug.Capabilities == VegaDebugCapabilities.None)
@@ -88,7 +88,7 @@ public static class VegaDebugConfigurationExtensions
         }
     }
 
-    private static void EnsureWrite(IVegaDebugContext debug)
+    private static void EnsureWrite(IPluginDebug debug)
     {
         EnsureRead(debug);
         if ((debug.Capabilities & VegaDebugCapabilities.StateMutation) == 0)

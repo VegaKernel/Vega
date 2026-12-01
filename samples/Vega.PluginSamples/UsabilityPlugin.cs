@@ -36,7 +36,7 @@ public sealed class UsabilityPlugin : VegaPlugin
         plugin.Commands.Register(new ChestRefillCommand(plugin));
         plugin.Commands.Register(new CustomNpcCommand(plugin));
         plugin.Players.OnJoined(_ => state = state with { JoinCount = state.JoinCount + 1 });
-        plugin.Players.OnEnteredWorld(player => plugin.Players.Message(player, settings.WelcomeMessage));
+        plugin.Players.OnEnteredWorld(player => plugin.Players.SendMessage(player, settings.WelcomeMessage));
         plugin.Players.OnLeft(_ => SaveState());
         plugin.WorldEvents.OnNpcKilled(e =>
         {
@@ -90,7 +90,7 @@ public sealed class UsabilityPlugin : VegaPlugin
                 return CommandExecutionResult.Failed("player.not_found");
             }
 
-            plugin.Players.Message(player, "An operator sent you a welcome message.");
+            plugin.Players.SendMessage(player, "An operator sent you a welcome message.");
             return CommandExecutionResult.Success;
         }
     }
@@ -115,8 +115,8 @@ public sealed class UsabilityPlugin : VegaPlugin
 
             var result = invocation.Arguments[1].ToLowerInvariant() switch
             {
-                "message" => await plugin.Players.MessageAsync(
-                    player, "Hello from the usability sample.", cancellationToken),
+                "message" => await plugin.Players.SendMessageAsync(
+                    player, "Hello from the usability sample.", cancellationToken: cancellationToken),
                 "kick" => await plugin.Players.KickAsync(
                     player, "Usability sample requested a kick.", cancellationToken),
                 "teleport" => await plugin.Players.TeleportAsync(

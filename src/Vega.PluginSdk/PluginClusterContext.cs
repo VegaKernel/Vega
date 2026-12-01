@@ -21,11 +21,11 @@ public interface IPluginCluster
     IReadOnlyList<ServerId> Peers { get; }
 
     /// <summary>Fresh authenticated peer observations only; offline/expired peers are absent.</summary>
-    IReadOnlyList<ClusterServerStatus> SnapshotServers() => [];
+    IReadOnlyList<ClusterServerStatus> SnapshotServers();
 
     /// <summary>Suggest a ready configured peer of the specified role, based on its observed free capacity.
     /// This does not admit, reserve, disconnect or transfer a player.</summary>
-    ClusterServerStatus? SelectRoute(ClusterServerRole role) => null;
+    ClusterServerStatus? SelectRoute(ClusterServerRole role);
 
     /// <summary>Receives on the plugin's tracked background scope, not on the game thread. The subscription retires with the plugin.</summary>
     void Subscribe<T>(string topic, int version, JsonTypeInfo<T> payloadType,

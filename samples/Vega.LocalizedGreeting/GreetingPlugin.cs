@@ -1,4 +1,5 @@
 using Vega.Contracts.Modules;
+using Vega.Contracts.Messaging;
 using Vega.PluginSdk;
 
 namespace Vega.LocalizedGreeting;
@@ -12,5 +13,7 @@ public sealed class GreetingPlugin : VegaPlugin
     {
         plugin.Commands.Register("greet", "localizedgreeting.use", cmd =>
             cmd.Reply(GetString($"Hello, {cmd.Principal.Name}!")));
+        plugin.Players.OnEnteredWorld(player =>
+            plugin.Players.SendMessage(player, GetString($"Hello, {player.Name}!"), new ChatColor(100, 220, 255)));
     }
 }

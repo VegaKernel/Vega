@@ -51,6 +51,21 @@ internal sealed partial class HotModuleRegistrationScope
         public bool CommandCompletionAvailable => worldId.HasValue && gameThread is not null && commands is not null;
         public bool PlayerCommandPolicyAvailable => worldId.HasValue && players is not null && commandPolicy is not null;
         public bool PublicChatPolicyAvailable => worldId.HasValue && players is not null && publicChat is IPublicChatPolicyEvents;
+        public bool ChatPresentationAvailable => worldId.HasValue && players is not null && publicChat is IChatPresentationEvents;
+
+        public void OnChatPresentation(Func<ChatPresentationContext, ChatPresentationDecision> resolve)
+        {
+            Ensure(ChatPresentationAvailable);
+            var events = (IChatPresentationEvents)publicChat!;
+            SubscribePolicy("chat-presentation", resolve,
+                callback => events.ResolveChatPresentation += callback,
+                callback => events.ResolveChatPresentation -= callback,
+                value => value.Sender.SessionId is { } session && IsCurrentSession(value.Sender.WorldId, value.Sender.Id, session),
+                decision =>
+                {
+                    if (decision.Presentation is { IsValid: false }) throw new ArgumentException("Invalid chat presentation.");
+                });
+        }
 
         public async ValueTask<PlayerOperationResult> PublishPublicChatAsync(PlayerSnapshot sender, string text, CancellationToken cancellationToken = default)
         {

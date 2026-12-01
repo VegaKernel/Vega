@@ -5553,3 +5553,5 @@ msgstr "Не удалось проверить доступ к миру."
 msgid "Editor is not authorized to place the schematic."
 msgstr "Игроку запрещено размещать схему."
 
+msgid "Chat presentation callback failed."
+msgstr "Ошибка обработчика оформления чата."

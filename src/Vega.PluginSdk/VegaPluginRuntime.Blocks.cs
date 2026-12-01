@@ -164,6 +164,32 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginChests(IPluginWorldContext context) : IPluginWorldChests
     {
+        public ValueTask<ChestSearchMatch?> FindAtAsync(int x, int y, CancellationToken cancellationToken = default)
+        {
+            var current = context.WorldServices;
+            return current.Chests is { } chests
+                ? context.RunWorldOperation(bound => chests.FindAtAsync(current.WorldId, x, y, bound), cancellationToken)
+                : ValueTask.FromResult<ChestSearchMatch?>(null);
+        }
+
+        public ValueTask<ChestSearchPage?> SearchAsync(ChestSearchQuery query, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(query);
+            var current = context.WorldServices;
+            return current.Chests is { } chests
+                ? context.RunWorldOperation(bound => chests.SearchAsync(current.WorldId, query, bound), cancellationToken)
+                : ValueTask.FromResult<ChestSearchPage?>(null);
+        }
+
+        public ValueTask<ChestMutationResult> PlaceAsync(ChestPlacementRequest request, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            var current = context.WorldServices;
+            return current.Chests is { } chests
+                ? context.RunWorldOperation(bound => chests.PlaceAsync(current.WorldId, request, bound), cancellationToken)
+                : ValueTask.FromResult(new ChestMutationResult(ChestMutationStatus.Failed, ErrorCode: "chest.unavailable"));
+        }
+
         public ValueTask<ChestSnapshot?> CaptureAsync(
             int x,
             int y,

@@ -26,6 +26,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	IPlayerItemSelection,
 	IPlayerVitalOperations,
 	IPlayerMessenger,
+	IPlayerStatusText,
 	IPlayerSessionLifecycle,
 	IPlayerSessionClosing,
 	IPlayerSessionEnteredWorld,

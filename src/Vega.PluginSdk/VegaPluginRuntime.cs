@@ -19,7 +19,8 @@ internal sealed record VegaPluginRuntimeServices(
     ISceneVisibilityRuntime? Visibility = null,
     IWorldSchematicService? Schematics = null,
     IWorldNpcActorService? NpcActors = null,
-    IRegionService? Regions = null)
+    IRegionService? Regions = null,
+    IBossDamageHistory? BossDamage = null)
 {
     public static VegaPluginRuntimeServices Empty { get; } = new(
         WorldId.Primary,

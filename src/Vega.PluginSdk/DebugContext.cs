@@ -249,7 +249,7 @@ public sealed record VegaDebugNetworkTraceSnapshot(
 /// Process-internal diagnostics intended for explicitly trusted tooling plugins.
 /// Dangerous capabilities are separately gated by the host configuration.
 /// </summary>
-public interface IVegaDebugContext
+public interface IPluginDebug
 {
     /// <summary>Gets the diagnostic permissions granted to this plugin by the host.</summary>
     VegaDebugCapabilities Capabilities { get; }
@@ -317,9 +317,9 @@ public interface IVegaDebugContext
 public static class VegaDebug
 {
     /// <summary>Gets a context that reports no diagnostic capabilities.</summary>
-    public static IVegaDebugContext Disabled { get; } = new DisabledDebugContext();
+    public static IPluginDebug Disabled { get; } = new DisabledDebugContext();
 
-    private sealed class DisabledDebugContext : IVegaDebugContext
+    private sealed class DisabledDebugContext : IPluginDebug
     {
         public VegaDebugCapabilities Capabilities => VegaDebugCapabilities.None;
 

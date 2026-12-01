@@ -7,15 +7,15 @@ namespace Vega.PluginSdk;
 public interface IPluginManagedDisplayInteraction
 {
     /// <summary>Attempts to start a managed display interaction for the observed player session.</summary>
-    bool TryArmManagedInteraction(PlayerSnapshot player) => false;
+    bool TryArmManagedInteraction(PlayerSnapshot player);
     /// <summary>Consumes a pending item transfer for this display.</summary>
-    bool TryTakeManagedTransfer(out SceneManagedDisplayTransferIntent? intent) { intent = null; return false; }
+    bool TryTakeManagedTransfer(out SceneManagedDisplayTransferIntent? intent);
     /// <summary>Attempts to commit the pending display transfer against the observed inventory.</summary>
-    SceneManagedDisplayTransferResult AcceptManagedTransfer(SceneManagedDisplayTransferIntent intent) => new(ManagedDisplayTransferStatus.Unavailable);
+    SceneManagedDisplayTransferResult AcceptManagedTransfer(SceneManagedDisplayTransferIntent intent);
     /// <summary>Rejects the pending display transfer.</summary>
-    bool RejectManagedTransfer(SceneManagedDisplayTransferIntent intent) => false;
+    bool RejectManagedTransfer(SceneManagedDisplayTransferIntent intent);
     /// <summary>Cancels the managed interaction for the observed player session.</summary>
-    bool CancelManagedInteraction(PlayerSnapshot player) => false;
+    bool CancelManagedInteraction(PlayerSnapshot player);
 }
 
 internal static partial class VegaPluginRuntime

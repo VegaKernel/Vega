@@ -76,7 +76,7 @@ internal sealed class VirtualSignPreviewCommand : ICommandHandler
             if (!sign.TryTakeReadRequest(out var pending) || pending is not { } request ||
                 !plugin.Players.TryGet(request.Observer.Player, out var player) || player is null ||
                 player.SessionId != request.Observer.Session || player.WorldId != request.Sign.WorldId) return;
-            if (!sign.TryPresentRead(request)) plugin.Players.Message(player, request.Sign.Definition.Text);
+            if (!sign.TryPresentRead(request)) plugin.Players.SendMessage(player, request.Sign.Definition.Text);
         }
     }
 

@@ -15,13 +15,13 @@ public interface IPluginVirtualSign : IDisposable
     /// <summary>Consumes a pending request to read this sign.</summary>
     bool TryTakeReadRequest(out SceneVirtualSignReadRequest? request);
     /// <summary>Consumes a player's proposed edit to this sign.</summary>
-    bool TryTakeEditRequest(out SceneVirtualSignEditRequest? request) { request = null; return false; }
+    bool TryTakeEditRequest(out SceneVirtualSignEditRequest? request);
     /// <summary>Accept an opted-in edit after the plugin authorizes the intent. Revalidates the current observer, visibility, reach and revision.</summary>
-    bool TryAcceptEdit(SceneVirtualSignEditRequest request) => false;
+    bool TryAcceptEdit(SceneVirtualSignEditRequest request);
     /// <summary>Open the stock sign response for this exact read on the authoritative game thread.</summary>
-    bool TryPresentRead(SceneVirtualSignReadRequest request) => false;
+    bool TryPresentRead(SceneVirtualSignReadRequest request);
     /// <summary>Refresh logical text without opening the UI (e.g. an explicitly rejected edit).</summary>
-    bool TryRefreshEdit(SceneVirtualSignEditRequest request) => false;
+    bool TryRefreshEdit(SceneVirtualSignEditRequest request);
 }
 
 internal static partial class VegaPluginRuntime

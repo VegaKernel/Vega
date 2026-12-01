@@ -8,6 +8,15 @@ public sealed class ChestService(
     IAsyncEventPipeline<ChestChanging> changing,
     IAsyncEventPipeline<ChestChanged> changed) : IChestService
 {
+    public ValueTask<ChestSearchMatch?> FindAtAsync(WorldId world, int x, int y, CancellationToken cancellationToken = default) =>
+        backend.FindAtAsync(world, x, y, cancellationToken);
+
+    public ValueTask<ChestSearchPage?> SearchAsync(WorldId world, ChestSearchQuery query, CancellationToken cancellationToken = default) =>
+        backend.SearchAsync(world, query, cancellationToken);
+
+    public ValueTask<ChestMutationResult> PlaceAsync(WorldId world, ChestPlacementRequest request, CancellationToken cancellationToken = default) =>
+        backend.PlaceAsync(world, request, cancellationToken);
+
     public ValueTask<ChestSnapshot?> CaptureAsync(
         ChestIdentity identity,
         CancellationToken cancellationToken = default) =>

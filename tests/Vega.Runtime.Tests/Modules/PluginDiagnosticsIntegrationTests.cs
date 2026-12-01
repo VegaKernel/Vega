@@ -24,7 +24,7 @@ public sealed class PluginDiagnosticsIntegrationTests
         var scope = new HotModuleRegistrationScope(
             new(new CommandDispatcher([]), NullLogger.Instance),
             new(pluginName, dataDirectory));
-        IVegaDebugContext debug = new VegaDebugRegistry(Options(allowStateMutation: true))
+        IPluginDebug debug = new VegaDebugRegistry(Options(allowStateMutation: true))
             .CreateContext("VegaToolsMCP");
 
         try
@@ -157,7 +157,7 @@ public sealed class PluginDiagnosticsIntegrationTests
     [Test]
     public void Debug_network_trace_is_bounded_and_collects_pipeline_timings()
     {
-        IVegaDebugContext debug = new VegaDebugRegistry(Options()).CreateContext("VegaToolsMCP");
+        IPluginDebug debug = new VegaDebugRegistry(Options()).CreateContext("VegaToolsMCP");
         debug.StartNetworkTrace(new VegaDebugNetworkTraceOptions(DurationSeconds: 5, MaxEvents: 16));
         try
         {

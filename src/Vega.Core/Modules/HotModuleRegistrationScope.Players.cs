@@ -1,5 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics.CodeAnalysis;
+using Vega.Contracts.Messaging;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
@@ -43,41 +44,68 @@ internal sealed partial class HotModuleRegistrationScope
             return false;
         }
 
-        public void Message(PlayerId id, string message)
-        {
-            ArgumentNullException.ThrowIfNull(message);
-            owner.TrackTask(() => SendMessageCoreAsync(id, message));
-        }
-
-        public void Message(PlayerSnapshot player, string message)
+        public void SendMessage(PlayerSnapshot player, string message, ChatColor? color = null)
         {
             ArgumentNullException.ThrowIfNull(player);
             ArgumentNullException.ThrowIfNull(message);
-            owner.TrackTask(() => SendMessageCoreAsync(player.Id, message, player));
+            owner.TrackTask(() => ObserveMessageAsync(SendMessageAsync(player, message, color, owner.stopping)));
         }
 
-        public ValueTask<PlayerOperationResult> MessageAsync(
-            PlayerId id,
-            string message,
-            CancellationToken cancellationToken = default) =>
-            messenger is null ? ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()) :
-            RunAsync(token => messenger.SendMessageAsync(id, message, token), cancellationToken);
+        public void SendMessage(PlayerSnapshot player, MessageDescriptor message, ChatColor? color = null)
+        {
+            ArgumentNullException.ThrowIfNull(player);
+            ArgumentNullException.ThrowIfNull(message);
+            owner.TrackTask(() => ObserveMessageAsync(SendMessageAsync(player, message, color, owner.stopping)));
+        }
 
-        public ValueTask<PlayerOperationResult> MessageAsync(PlayerSnapshot player, string message, CancellationToken cancellationToken = default)
+        public ValueTask<PlayerOperationResult> SendMessageAsync(PlayerSnapshot player, string message, ChatColor? color = null,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(player);
             ArgumentNullException.ThrowIfNull(message);
             return RunExactAsync(player, messenger?.SupportsSessionBoundMessages == true,
-                token => messenger!.SendMessageAsync(player, message, token), cancellationToken);
+                token => SendRenderedAsync(player, message, color, token), cancellationToken);
         }
 
-        private async Task SendMessageCoreAsync(PlayerId id, string message, PlayerSnapshot? expected = null)
+        public ValueTask<PlayerOperationResult> SendMessageAsync(PlayerSnapshot player, MessageDescriptor message, ChatColor? color = null,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(player);
+            ArgumentNullException.ThrowIfNull(message);
+            return RunExactAsync(player, messenger?.SupportsSessionBoundMessages == true,
+                token => owner.Localization.Format(player, message) is { } text
+                    ? SendRenderedAsync(player, text, color, token)
+                    : ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()), cancellationToken);
+        }
+
+        private ValueTask<PlayerOperationResult> SendRenderedAsync(PlayerSnapshot player, string message, ChatColor? color,
+            CancellationToken token) => color is { } rgb
+            ? messenger!.SendChatMessageAsync(player, message, rgb, token)
+            : messenger!.SendMessageAsync(player, message, token);
+
+        public ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, string text, bool shadows = true,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            return RunExactAsync(player, operations is IPlayerStatusText,
+                token => ((IPlayerStatusText)operations!).SetStatusTextAsync(player, text, shadows, token), cancellationToken);
+        }
+
+        public ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, MessageDescriptor text, bool shadows = true,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            return RunExactAsync(player, operations is IPlayerStatusText, token =>
+                owner.Localization.Format(player, text) is { } rendered
+                    ? ((IPlayerStatusText)operations!).SetStatusTextAsync(player, rendered, shadows, token)
+                    : ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()), cancellationToken);
+        }
+
+        private async Task ObserveMessageAsync(ValueTask<PlayerOperationResult> send)
         {
             try
             {
-                PlayerOperationResult result = await (expected is null ? MessageAsync(id, message, owner.stopping) :
-                    MessageAsync(expected, message, owner.stopping))
-                    .ConfigureAwait(false);
+                PlayerOperationResult result = await send.ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
                     owner.logger.Log(OperationsLogLevel.Warning, owner.logSource,
@@ -94,22 +122,8 @@ internal sealed partial class HotModuleRegistrationScope
             }
         }
 
-        public ValueTask<PlayerOperationResult> KickAsync(
-            PlayerId id,
-            string reason,
-            CancellationToken cancellationToken = default) =>
-            operations is null ? ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()) :
-            RunAsync(token => operations.KickAsync(id, reason, token), cancellationToken);
-
         public ValueTask<PlayerOperationResult> KickAsync(PlayerSnapshot player, string reason, CancellationToken cancellationToken = default) =>
             RunExactAsync(player, operations?.SupportsSessionBoundKicks == true, token => operations!.KickAsync(player, reason, token), cancellationToken);
-
-        public ValueTask<PlayerOperationResult> TeleportAsync(
-            PlayerId id,
-            PlayerPosition destination,
-            CancellationToken cancellationToken = default) =>
-            operations is null ? ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()) :
-            RunAsync(token => operations.TeleportAsync(id, destination, token), cancellationToken);
 
         public ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default) =>
             RunExactAsync(player, operations is IPlayerNavigation, token => ((IPlayerNavigation)operations!).ToPositionAsync(player, destination, token), cancellationToken);

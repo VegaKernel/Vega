@@ -33,7 +33,7 @@ public sealed class WelcomePlugin : VegaPlugin
                 ? PluginReply.Success($"Welcome, {player!.Name}!")
                 : PluginReply.Error("welcome.player", "This command needs a connected player."),
             allowServer: false);
-        plugin.Players.OnEnteredWorld(player => plugin.Players.Message(player, "Welcome!"));
+        plugin.Players.OnEnteredWorld(player => plugin.Players.SendMessage(player, "Welcome!"));
     }
 }
 ```

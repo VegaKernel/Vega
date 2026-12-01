@@ -2,14 +2,17 @@ using Vega.Contracts.Players;
 
 namespace Vega.Contracts.Worlds;
 
+/// <summary>Observed native NPC identity, scoped to its world and revision rather than a reusable slot alone.</summary>
 public readonly record struct NpcHandle(
     WorldId WorldId,
     int Slot,
     int Type,
     long Revision);
 
+/// <summary>Native world velocity in horizontal and vertical components.</summary>
 public readonly record struct WorldVelocity(float X, float Y);
 
+/// <summary>Detached NPC state captured on the owning game thread. Refresh before requesting another revision-bound mutation.</summary>
 public sealed record NpcSnapshot(
     NpcHandle Handle,
     int NetId,
@@ -105,9 +108,12 @@ public interface IWorldNpcService
         ValueTask.FromResult(new NpcBatchOperationResult(NpcOperationStatus.Invalid, ErrorCode: "npc.unsupported"));
 }
 
+/// <summary>A native NPC catalog entry, including its type ID, display name and boss classification.</summary>
 public sealed record NpcTypeDefinition(int Type, string Name, bool Boss = false);
 
+/// <summary>Read-only native NPC type lookup. Implementations own native access and dispatch.</summary>
 public interface IWorldNpcCatalog
 {
+    /// <summary>Returns matching NPC type definitions by numeric ID, exact name or name prefix.</summary>
     ValueTask<IReadOnlyList<NpcTypeDefinition>> FindTypesAsync(string query, CancellationToken cancellationToken = default);
 }

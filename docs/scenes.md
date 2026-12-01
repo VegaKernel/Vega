@@ -199,7 +199,7 @@ graphical editor interaction still requires stock-client qualification.
 `samples/Vega.PluginSamples/VirtualSignPreviewCommand.cs` (`samplesign`) presents
 the native response when available with chat fallback; `--edit` explicitly opts
 the sample personal sign into accepting its observer's edits.
-Both virtual-object samples use `plugin.Players.Message(playerSnapshot, text)`;
+Both virtual-object samples use `plugin.Players.SendMessage(playerSnapshot, text)`;
 the snapshot overload checks the observed session/world and preserves the exact
 native target when dispatching the tracked message operation. Hosts without an
 explicit session-bound messenger capability return unavailable rather than

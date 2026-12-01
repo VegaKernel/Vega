@@ -63,7 +63,7 @@ public sealed class HelloPlugin : VegaPlugin
         plugin.Commands.Register("hello", "myplugin.hello",
             command => PluginReply.Success($"Привет, {command.Principal.Name}!"), aliases: ["hi"]);
         plugin.Players.OnEnteredWorld(player =>
-            plugin.Players.Message(player, "Привет от MyPlugin!"));
+            plugin.Players.SendMessage(player, "Привет от MyPlugin!"));
     }
 }
 ```
@@ -122,6 +122,59 @@ if (inventory is not null)
 `World.Npcs` поддерживает snapshot, guarded capture, spawn, teleport и despawn. `NpcHandle` содержит world, slot, type и revision, поэтому устаревший slot не сможет внезапно изменить другого NPC после переиспользования Terraria.
 
 `World.Tiles` читает ограниченную `SceneTileArea` и атомарно заменяет ранее снятую область. `World.Chests` использует ту же модель snapshot + revision. `World.Scenes.Create` создаёт `ISceneLease`, которым владеет lifetime плагина, поэтому host автоматически снимает сцену при unload.
+
+### Регенерация обычных сундуков
+
+`FindAtAsync(x, y)` находит сундук по любому из четырёх его тайлов и возвращает координаты левого верхнего угла. `SearchAsync(new ChestSearchQuery(...))` ищет по имени, области и типу предмета; до 256 результатов на страницу, `NextOffset` — для следующей страницы. Результаты поиска не являются неизменяемым снимком всего мира.
+
+```csharp
+using Vega.Contracts.Worlds;
+
+// x, y — сохранённые координаты левого верхнего угла; 8 — факел.
+ChestItemSnapshot[] loot = [new(0, 8, 25, 0)];
+var chests = plugin.World.Chests;
+var existing = await chests.CaptureAsync(x, y);
+var result = existing is null
+    ? await chests.PlaceAsync(new(x, y, Name: "Rewards", Items: loot))
+    : await chests.ReplaceAsync(existing, loot, "Rewards");
+// Проверяйте result.IsSuccess и ErrorCode.
+```
+
+`PlaceAsync` восстанавливает настоящий сундук: тайлы, регистрацию, имя и содержимое на игровом потоке. Нужны свободная область 2×2 и подходящая опора; чужие объекты не уничтожаются. `ReplaceAsync` проверяет ревизию, заменяет содержимое целиком, незаданные слоты очищаются. При конфликте требуется заново прочитать сундук. API работает в текущем мире, виртуальные сундуки обслуживает FakeProvider. Не запускайте полный поиск сундуков на каждом тике.
+
+`World.Npcs.FindTypesAsync(query)` ищет типы NPC, `GetBossDamageHistoryAsync()` читает историю урона боссу. Цель при спавне NPC передаётся как `PlayerSnapshot`, а не номер переиспользуемого слота.
+
+### Сообщения и статус клиента
+
+```csharp
+await plugin.Players.SendMessageAsync(player, plugin.Localization.GetString($"Hello, {player.Name}!"));
+await plugin.Players.SetStatusTextAsync(player, "Rewards ready");
+await plugin.Players.SetStatusTextAsync(player, ""); // Очистить
+```
+
+Оба метода принимают обычную строку или локализуемый дескриптор. Для чата можно задать `ChatColor`, для статуса — `shadows`. Статус является общим полем интерфейса клиента, последнее обновление побеждает; плагин отвечает за очистку. Сообщения адресуются конкретной сессии; статус не меняет прогресс загрузки мира.
+
+### Персональный стиль чата (PlayerChatStyle)
+
+Вместо подмены группы игрока используйте отдельное оформление чата, не меняющее полномочия:
+
+```csharp
+using Vega.Contracts.Messaging;
+using Vega.Contracts.Authorization;
+
+plugin.Activity.OnChatPresentation(chat =>
+{
+    if (!plugin.Identity.TryGetAuthenticatedAccount(chat.Sender, out var account) ||
+        account is null || chat.GroupName != account.GroupName ||
+        !styles.TryGetValue(account.Id, out GroupChatPresentation? style))
+        return ChatPresentationDecision.Keep;
+    return ChatPresentationDecision.Replace(style);
+});
+```
+
+Здесь `styles` — быстро читаемый потокобезопасный кеш персональных стилей аккаунтов. Код сохраняет приоритет временной или повышенной группы, когда эффективная группа отличается от основной. Цвет в `GroupChatPresentation` задаётся как `RRGGBB` без `#`. Оформление проходит после модерации, не переписывает содержимое, адресатов или права и участвует в штатном `chatFormat`. При выгрузке обработчик автоматически снимается. Чтение аккаунта, сброс на оформление его основной группы и административные команды реализуются через `Identity` и `Commands`; данные можно хранить в `Data` с ключом аккаунта и ревизией на SQLite, MySQL или PostgreSQL. Старые записи `PlayerChatStyles` потребуется импортировать один раз, сопоставив аккаунты, а не слепо переносить числовые ID.
+
+Для фильтрации текста используйте `ChatText.StripTags(text, preserveItemIcons: true)` из `Vega.PluginSdk`. Вложенные цветовые теги раскрываются с сохранением текста, обычные скобки (`[VIP]`) остаются. Иконки предметов и глифы по умолчанию удаляются; их можно сохранить отдельными флагами. Неизвестная, экранированная и незакрытая разметка не удаляется. Это текстовая утилита, а не рендерер Terraria и не единственная проверка допустимого пользовательского ввода.
 
 `World.Current` соответствует процессу: primary server получает `WorldId.Primary`, sandbox backend получает собственный `WorldId`. Управление жизненным циклом других миров выполняется через `plugin.Sandboxes`, а не через facade живого мира.
 
@@ -233,7 +286,7 @@ if (captured is not null && player.SessionId is not null)
 
 Глобальные панели создаются `CreateGlobal(name, bounds, tiles, layer)`. `SceneTileArea.Fill(width,height,tile)` создаёт неизменяемую заливку без лишней копии исходного массива. `Replace(bounds, tiles)` меняет размер/содержимое с сохранением ID; также доступны `SetEnabled`, `SetLayer`, `SetTop`, `SetObservers`, `Draw`, `Dispose`. Для одного и того же имени можно создавать разные независимые leases; храните соответствующий handle. Персональный scope принимает точные `SceneSessionObserver` (`From(PlayerSnapshot)` или `From(PlayerSessionOpened)`), пустой набор никому не виден; предыдущая сессия не восстанавливается при перемещении слоя и повторном использовании слота.
 
-`CreateVisibilityLayer(name, observers)` создаёт принадлежащий плагину слой видимости. `AssignPlayer`/`RemovePlayer` требуют точную сессию; `AssignNpc`/`AssignProjectile`, `RemoveNpc`/`RemoveProjectile` работают с нативными слотами — плагин должен снять назначение при despawn, до повторного использования ID. Это фильтрация поддерживаемых пакетов и интеракций, не независимая физика и не автоматический spawn/despawn/resync клиента. `CreatePersonal(..., fillOutsideWithAir: true)` и `SetFillOutsideWithAir(true)` включают персональный воздушный фон: глобальные слои скрываются только для выбранных сессий, загруженные секции перерисовываются постепенно. Это визуальный эффект, не конфиденциальность канонических секций и не независимая физика. `SupportsVirtualChests` и `IPluginTileProvider.CreateVirtualChest(localX, localY, name, items)` предоставляют логические сундуки, привязанные к слою: неизменяемое содержимое, `TryReplace` с ревизией, `TryTakeOpenRequest` с точной сессией и автоматическое освобождение. Логические таблички используют `SupportsVirtualSigns`, `IPluginTileProvider.CreateVirtualSign(localX, localY, text)`, `TrySetText` с ревизией и `TryTakeReadRequest`. `SupportsVirtualSignEdits` и `CreateVirtualSign(..., allowEdits: true)` включают ограниченный по времени запрос редактирования после чтения той же таблички; плагин явно подтверждает его через `TryTakeEditRequest` / `TryAcceptEdit` с проверкой текущей сессии, видимости, дистанции и ревизии. Сундуки и таблички имеют общую изоляцию слоя, мира и сессии. Для ответа на интеракцию используйте `plugin.Players.Message(playerSnapshot, text)` или `MessageAsync(playerSnapshot, text)`: хост проверяет точную сессию и не подменяет её числовым слотом. `SupportsVirtualChestTransfers` и `Transfer(SceneVirtualChestTransferRequest)` позволяют явно переносить стаки между логическим сундуком и нативным инвентарём на игровом потоке при авторитетном SSC. Перенос проверяет актуальность сессии, видимость, дистанцию, ревизии и допустимые стаки/prefix; `SupportsManagedVirtualChestGui` / `TryPresentManagedGui` открывают нативное окно сундука в явном режиме управляемого сервером инвентаря до переподключения. Сбалансированный перенос между одним слотом сундука и одним слотом инвентаря или курсором оформляется через `TryTakeManagedGuiTransfer` и `AcceptManagedGuiTransfer`; неподдерживаемые действия закрывают окно и восстанавливают состояние. Это режим мини-игр с управляемым инвентарём; свободная совместимость с ванильным инвентарём и интерактивные инвентари tile entities ещё не квалифицированы. `SupportsVirtualSignUi` / `TryPresentRead` отправляют ванильный ответ открытия таблички в точную сессию без регистрации канонической таблички; `TryRefreshEdit` обновляет текст без повторного открытия. `SupportsVirtualDisplays` / `CreateVirtualDisplay` предоставляют read-only стойки оружия, манекены, вешалки и блюда с нативной метаинформацией; `SupportsManagedDisplayInteractions` / `TryArmManagedInteraction` включают размещение в пустой предметной рамке или стойке оружия при авторитетном SSC. `TryTakeManagedTransfer` / `AcceptManagedTransfer` атомарно применяют сбалансированное уменьшение инвентаря и новый revision объекта, отказ или отмена восстанавливают состояние. Управляемый режим длится до переподключения; автоматическое извлечение, интерактивные инвентари манекенов/вешалок и графические клиентские испытания остаются открыты. `SupportsVirtualItemFrames`, `CreateVirtualItemFrame` и `TryReplace` предоставляют read-only виртуальные рамки с нативной метаинформацией для точной сессии по завершении перерисовки; канонические реестры не изменяются. Пример — `samples/Vega.PluginSamples/VirtualChestPreviewCommand.cs`. `World.Scenes.Create` остаётся совместимым низкоуровневым API; для новых персональных провайдеров предпочтительна сессионная привязка FakeProvider.
+`CreateVisibilityLayer(name, observers)` создаёт принадлежащий плагину слой видимости. `AssignPlayer`/`RemovePlayer` требуют точную сессию; `AssignNpc`/`AssignProjectile`, `RemoveNpc`/`RemoveProjectile` работают с нативными слотами — плагин должен снять назначение при despawn, до повторного использования ID. Это фильтрация поддерживаемых пакетов и интеракций, не независимая физика и не автоматический spawn/despawn/resync клиента. `CreatePersonal(..., fillOutsideWithAir: true)` и `SetFillOutsideWithAir(true)` включают персональный воздушный фон: глобальные слои скрываются только для выбранных сессий, загруженные секции перерисовываются постепенно. Это визуальный эффект, не конфиденциальность канонических секций и не независимая физика. `SupportsVirtualChests` и `IPluginTileProvider.CreateVirtualChest(localX, localY, name, items)` предоставляют логические сундуки, привязанные к слою: неизменяемое содержимое, `TryReplace` с ревизией, `TryTakeOpenRequest` с точной сессией и автоматическое освобождение. Логические таблички используют `SupportsVirtualSigns`, `IPluginTileProvider.CreateVirtualSign(localX, localY, text)`, `TrySetText` с ревизией и `TryTakeReadRequest`. `SupportsVirtualSignEdits` и `CreateVirtualSign(..., allowEdits: true)` включают ограниченный по времени запрос редактирования после чтения той же таблички; плагин явно подтверждает его через `TryTakeEditRequest` / `TryAcceptEdit` с проверкой текущей сессии, видимости, дистанции и ревизии. Сундуки и таблички имеют общую изоляцию слоя, мира и сессии. Для ответа на интеракцию используйте `plugin.Players.SendMessage(playerSnapshot, text)` или `SendMessageAsync(playerSnapshot, text)`: хост проверяет точную сессию и не подменяет её числовым слотом. `SupportsVirtualChestTransfers` и `Transfer(SceneVirtualChestTransferRequest)` позволяют явно переносить стаки между логическим сундуком и нативным инвентарём на игровом потоке при авторитетном SSC. Перенос проверяет актуальность сессии, видимость, дистанцию, ревизии и допустимые стаки/prefix; `SupportsManagedVirtualChestGui` / `TryPresentManagedGui` открывают нативное окно сундука в явном режиме управляемого сервером инвентаря до переподключения. Сбалансированный перенос между одним слотом сундука и одним слотом инвентаря или курсором оформляется через `TryTakeManagedGuiTransfer` и `AcceptManagedGuiTransfer`; неподдерживаемые действия закрывают окно и восстанавливают состояние. Это режим мини-игр с управляемым инвентарём; свободная совместимость с ванильным инвентарём и интерактивные инвентари tile entities ещё не квалифицированы. `SupportsVirtualSignUi` / `TryPresentRead` отправляют ванильный ответ открытия таблички в точную сессию без регистрации канонической таблички; `TryRefreshEdit` обновляет текст без повторного открытия. `SupportsVirtualDisplays` / `CreateVirtualDisplay` предоставляют read-only стойки оружия, манекены, вешалки и блюда с нативной метаинформацией; `SupportsManagedDisplayInteractions` / `TryArmManagedInteraction` включают размещение в пустой предметной рамке или стойке оружия при авторитетном SSC. `TryTakeManagedTransfer` / `AcceptManagedTransfer` атомарно применяют сбалансированное уменьшение инвентаря и новый revision объекта, отказ или отмена восстанавливают состояние. Управляемый режим длится до переподключения; автоматическое извлечение, интерактивные инвентари манекенов/вешалок и графические клиентские испытания остаются открыты. `SupportsVirtualItemFrames`, `CreateVirtualItemFrame` и `TryReplace` предоставляют read-only виртуальные рамки с нативной метаинформацией для точной сессии по завершении перерисовки; канонические реестры не изменяются. Пример — `samples/Vega.PluginSamples/VirtualChestPreviewCommand.cs`. `World.Scenes.Create` остаётся совместимым низкоуровневым API; для новых персональных провайдеров предпочтительна сессионная привязка FakeProvider.
 Рабочий пример команды `samplepreview` находится в `samples/Vega.PluginSamples/FakePreviewCommand.cs`: снимок ванильной области, персональное превью, перемещение и очистка.
 
 ## Нативные игровые события и схемы

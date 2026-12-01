@@ -11,24 +11,26 @@ public partial interface IPluginActivity
     /// <summary>Reports whether the host provides authentication observations for player sessions.</summary>
     bool AuthenticationAvailable { get; }
     /// <summary>Reports whether restrictive policies can run before authentication commits in this world.</summary>
-    bool AuthenticationPolicyAvailable => false;
+    bool AuthenticationPolicyAvailable { get; }
     /// <summary>Whether this world accepts additional lines for the built-in /ui and /userinfo reply.</summary>
-    bool UserInfoAvailable => false;
+    bool UserInfoAvailable { get; }
     /// <summary>Return a localized line for the viewer or null to omit it. Called synchronously for a resolved target. Check Viewer.HasPermission before disclosing restricted details.</summary>
-    void OnUserInfo(Func<UserInfoQuery, MessageDescriptor?> contribute) =>
-        throw new NotSupportedException("User information contributions are unavailable in this host.");
+    void OnUserInfo(Func<UserInfoQuery, MessageDescriptor?> contribute);
     /// <summary>Reports whether accepted public chat can be observed.</summary>
     bool PublicChatAvailable { get; }
     /// <summary>Publish ordinary player text through the public chat pipeline. Call on the game thread, e.g. from a RunIo completion.</summary>
-    ValueTask<PlayerOperationResult> PublishPublicChatAsync(PlayerSnapshot sender, string text, CancellationToken cancellationToken = default) =>
-        ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
+    ValueTask<PlayerOperationResult> PublishPublicChatAsync(PlayerSnapshot sender, string text, CancellationToken cancellationToken = default);
     /// <summary>Reports whether completed player commands can be observed.</summary>
     bool CommandCompletionAvailable { get; }
 
     /// <summary>Reports whether the host accepts policies that can restrict player commands.</summary>
-    bool PlayerCommandPolicyAvailable => false;
+    bool PlayerCommandPolicyAvailable { get; }
     /// <summary>Reports whether the host accepts policies that can transform or suppress public chat.</summary>
-    bool PublicChatPolicyAvailable => false;
+    bool PublicChatPolicyAvailable { get; }
+    /// <summary>Reports whether display-only chat presentation overrides are supported.</summary>
+    bool ChatPresentationAvailable { get; }
+    /// <summary>Resolves prefix, suffix and color after moderation. Return Keep to preserve the effective group's presentation; return Replace to override it without modifying permissions or chat content. Called inline for an exact session; keep it fast and thread-safe.</summary>
+    void OnChatPresentation(Func<ChatPresentationContext, ChatPresentationDecision> resolve);
 
     /// <summary>Checks the exact current authentication tenure without exposing credentials.</summary>
     bool TryGetAuthentication(PlayerSnapshot player, out PlayerAccountBinding binding);
@@ -38,8 +40,7 @@ public partial interface IPluginActivity
     /// <summary>Runs inline on the authenticating thread after identity checks and before a binding exists.
     /// Return Reject to veto this attempt. Keep the callback short and thread-safe.
     /// For registration the account already exists. The event carries no passwords, UUIDs or transfer tokens.</summary>
-    void BeforeAuthentication(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision> policy) =>
-        throw new NotSupportedException("Authentication policy is unavailable in this host.");
+    void BeforeAuthentication(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision> policy);
     /// <summary>Historical tenure end, even if the connection slot has already been reused.</summary>
     void OnAuthenticationEnded(Action<PlayerAuthenticationEnded> handler);
     /// <summary>Subscribes to public chat after it passes the host's chat policies.</summary>
@@ -48,10 +49,8 @@ public partial interface IPluginActivity
     void OnCommandCompleted(Action<CommandCompletedObservation> handler);
 
     /// <summary>Synchronous, restrictive policy after dispatch permission checks. No arguments, console commands, or authority grants.</summary>
-    void BeforePlayerCommand(Func<PlayerCommandPolicyContext, CommandPolicyDecision> policy) =>
-        throw new NotSupportedException("Player command policy is unavailable in this host.");
+    void BeforePlayerCommand(Func<PlayerCommandPolicyContext, CommandPolicyDecision> policy);
 
     /// <summary>Synchronous ordinary chat transform/veto; built-in transforms and moderation still apply.</summary>
-    void BeforePublicChat(Func<PublicChatPolicyContext, PublicChatPolicyDecision> policy) =>
-        throw new NotSupportedException("Public chat policy is unavailable in this host.");
+    void BeforePublicChat(Func<PublicChatPolicyContext, PublicChatPolicyDecision> policy);
 }

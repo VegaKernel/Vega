@@ -128,7 +128,8 @@ internal static partial class RuntimeHost
             world.WorldNpcs,
             world.Scenes,
             identity.InventoryService,
-            world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions);
+            world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions,
+            BossDamage: new TerrariaBossDamageHistory(foundation.GameThreadDispatcher, runtimeWorldId));
         var windows = new PluginWindowRegistry(TerrariaInspectionPages.Create(foundation.GameThreadDispatcher));
         var pluginServices = new ServerPluginHostServices(commandDispatcher, logger)
         {

@@ -5,7 +5,7 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.Terraria.Worlds;
 
-public sealed class TerrariaChestBackend(
+public sealed partial class TerrariaChestBackend(
     IGameThreadDispatcher dispatcher,
     WorldId? worldId = null) : IChestBackend
 {
@@ -63,11 +63,7 @@ public sealed class TerrariaChestBackend(
                 ErrorCode: "chest.revision_conflict");
         }
 
-        if (request.Items.Count > chest.item.Length ||
-            request.Items.Any(item =>
-                (uint)item.Slot >= (uint)chest.item.Length ||
-                item.ItemType < 0 || item.ItemType >= ItemID.Count || item.Stack < 0) ||
-            request.Items.Select(static item => item.Slot).Distinct().Count() != request.Items.Count)
+        if (!ValidItems(request.Items, chest.item.Length))
         {
             return new ChestMutationResult(
                 ChestMutationStatus.Invalid,
@@ -75,28 +71,7 @@ public sealed class TerrariaChestBackend(
                 ErrorCode: "chest.invalid_items");
         }
 
-        foreach (global::Terraria.Item item in chest.item)
-        {
-            item.TurnToAir();
-        }
-
-        foreach (ChestItemSnapshot replacement in request.Items)
-        {
-            global::Terraria.Item item = chest.item[replacement.Slot];
-            item.SetDefaults(replacement.ItemType);
-            item.stack = replacement.ItemType == 0
-                ? 0
-                : Math.Clamp(replacement.Stack, 1, Math.Max(1, item.maxStack));
-            if (replacement.Prefix != 0)
-            {
-                item.Prefix(replacement.Prefix);
-            }
-        }
-
-        if (request.Name is not null)
-        {
-            chest.name = request.Name.Trim();
-        }
+        ApplyContents(chest, request.Items, request.Name);
 
         VersionState state = versions.AddOrUpdate(
             request.Identity,
@@ -112,6 +87,24 @@ public sealed class TerrariaChestBackend(
             ChestMutationStatus.Applied,
             before,
             Snapshot(request.Identity, chest, state.Revision));
+    }
+
+    private static bool ValidItems(IReadOnlyList<ChestItemSnapshot> items, int capacity) =>
+        items.Count <= capacity && items.All(item => (uint)item.Slot < (uint)capacity &&
+            item.ItemType >= 0 && item.ItemType < ItemID.Count && item.Stack >= 0) &&
+        items.Select(static item => item.Slot).Distinct().Count() == items.Count;
+
+    private static void ApplyContents(global::Terraria.Chest chest, IReadOnlyList<ChestItemSnapshot> items, string? name)
+    {
+        foreach (global::Terraria.Item item in chest.item) item.TurnToAir();
+        foreach (var replacement in items)
+        {
+            global::Terraria.Item item = chest.item[replacement.Slot];
+            item.SetDefaults(replacement.ItemType);
+            item.stack = replacement.ItemType == 0 ? 0 : Math.Clamp(replacement.Stack, 1, Math.Max(1, item.maxStack));
+            if (replacement.Prefix != 0) item.Prefix(replacement.Prefix);
+        }
+        if (name is not null) chest.name = name.Trim();
     }
 
     private static ChestSnapshot Snapshot(
@@ -178,7 +171,11 @@ public sealed class TerrariaChestBackend(
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!dispatcher.TryPost(
                 operation,
-                () => completion.TrySetResult(cancellationToken.IsCancellationRequested ? cancelled! : action())))
+                () =>
+                {
+                    try { completion.TrySetResult(cancellationToken.IsCancellationRequested ? cancelled! : action()); }
+                    catch (Exception ex) { completion.TrySetException(ex); }
+                }))
         {
             return ValueTask.FromResult(unavailable!);
         }

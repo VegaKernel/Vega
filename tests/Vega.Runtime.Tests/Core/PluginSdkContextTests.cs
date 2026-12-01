@@ -663,20 +663,49 @@ public sealed class PluginSdkContextTests
         IVegaPluginContext plugin = scope;
         try
         {
-            Assert.That((await plugin.Players.MessageAsync(first, "Welcome")).IsSuccess, Is.True);
+            Assert.That((await plugin.Players.SendMessageAsync(first, "Welcome")).IsSuccess, Is.True);
             Assert.That(players.ExactMessages, Is.EqualTo(new[] { first }));
             var replacement = first with { SessionId = PlayerSessionId.New() };
             players.Current = replacement;
-            plugin.Players.Message(replacement, "New session");
-            Assert.That((await plugin.Players.MessageAsync(first, "Old session")).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
-            Assert.That((await plugin.Players.MessageAsync(replacement with { WorldId = new("other") }, "Other world")).IsSuccess, Is.False);
+            plugin.Players.SendMessage(replacement, "New session");
+            Assert.That((await plugin.Players.SendMessageAsync(first, "Old session")).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
+            Assert.That((await plugin.Players.SendMessageAsync(replacement with { WorldId = new("other") }, "Other world")).IsSuccess, Is.False);
             players.SupportsSessionBoundMessages = false;
-            Assert.That((await plugin.Players.MessageAsync(replacement, "Unsupported host")).Status,
+            Assert.That((await plugin.Players.SendMessageAsync(replacement, "Unsupported host")).Status,
                 Is.EqualTo(PlayerOperationStatus.DispatcherUnavailable));
             Assert.That(players.ExactMessages, Is.EqualTo(new[] { first, replacement }));
             Assert.That(players.RawMessages, Is.Zero);
         }
         finally { await scope.DisposeAsync(); }
+    }
+
+    [Test]
+    public async Task LocalizedColoredMessagesAreRenderedForTheExactRecipient()
+    {
+        var world = WorldId.Primary;
+        var player = new PlayerSnapshot(new(1), "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
+            { WorldId = world, SessionId = PlayerSessionId.New() };
+        var players = new RecordingPlayers { Current = player };
+        var language = new Vega.Core.Localization.LocalizationService("en-US");
+        await using var scope = new HotModuleRegistrationScope(
+            new(new RecordingCommandRegistry(), new RecordingLogger())
+            {
+                Players = new(Directory: players, Messenger: players, Operations: players), World = new(Id: world), Localization = language
+            }, new("Plugin.ColoredMessages", Path.GetTempPath()));
+        scope.Localization.Register("fr-FR", new Dictionary<string, string> { ["Welcome {0}"] = "Bonjour {0}" });
+        Assert.That(language.TrySetSession("player:1", "fr", out _), Is.True);
+        var descriptor = scope.Localization.GetString($"Welcome {player.Name}");
+        var color = new ChatColor(12, 34, 56);
+        Assert.That((await scope.Players.SendMessageAsync(player, descriptor, color)).IsSuccess, Is.True);
+        Assert.That(players.RenderedMessages, Is.EqualTo(new[] { ("Bonjour Alice", (ChatColor?)color) }));
+        Assert.That((await scope.Players.SetStatusTextAsync(player, descriptor)).IsSuccess, Is.True);
+        Assert.That(players.StatusTexts, Is.EqualTo(new[] { ("Bonjour Alice", true) }));
+        players.Current = player with { SessionId = PlayerSessionId.New() };
+        Assert.That((await scope.Players.SendMessageAsync(player, descriptor, color)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
+        Assert.That((await scope.Players.SetStatusTextAsync(player, "stale")).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
+        Assert.That(players.StatusTexts, Has.Count.EqualTo(1));
+        Assert.That(players.ExactMessages, Is.EqualTo(new[] { player }));
+        Assert.That(players.RawMessages, Is.Zero);
     }
 
     [Test]
@@ -1162,6 +1191,7 @@ public sealed class PluginSdkContextTests
         IPlayerDirectory,
         IPlayerMessenger,
         IPlayerOperations,
+        IPlayerStatusText,
         IPlayerSessionLifecycle, IPlayerSessionEnteredWorld, IPlayerSessionClosing
     {
         public event Action<PlayerSessionOpened>? Opened;
@@ -1179,6 +1209,13 @@ public sealed class PluginSdkContextTests
         public PlayerSnapshot? Current { get; set; }
         public bool SupportsSessionBoundMessages { get; set; } = true;
         public List<PlayerSnapshot> ExactMessages { get; } = [];
+        public List<(string Text, ChatColor? Color)> RenderedMessages { get; } = [];
+        public List<(string Text, bool Shadows)> StatusTexts { get; } = [];
+        public ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, string text, bool shadows = true, CancellationToken cancellationToken = default)
+        {
+            StatusTexts.Add((text, shadows));
+            return ValueTask.FromResult(PlayerOperationResult.Applied());
+        }
         public int RawMessages { get; private set; }
         public IReadOnlyList<PlayerSnapshot> SnapshotOnlinePlayers() => Current is { } player ? [player] : [];
 
@@ -1206,6 +1243,15 @@ public sealed class PluginSdkContextTests
         public ValueTask<PlayerOperationResult> SendMessageAsync(PlayerSnapshot player, string message, CancellationToken cancellationToken = default)
         {
             ExactMessages.Add(player);
+            RenderedMessages.Add((message, null));
+            return ValueTask.FromResult(PlayerOperationResult.Applied());
+        }
+
+        public ValueTask<PlayerOperationResult> SendChatMessageAsync(PlayerSnapshot player, string message, ChatColor? color,
+            CancellationToken cancellationToken = default)
+        {
+            ExactMessages.Add(player);
+            RenderedMessages.Add((message, color));
             return ValueTask.FromResult(PlayerOperationResult.Applied());
         }
 

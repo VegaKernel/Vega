@@ -40,33 +40,33 @@ public interface IPluginIdentity
     /// <summary>Reports whether permissions can be checked against an authenticated session.</summary>
     bool AuthenticatedPermissionsAvailable { get; }
     /// <summary>Reports whether the plugin can observe committed account changes.</summary>
-    bool AccountChangesAvailable => false;
+    bool AccountChangesAvailable { get; }
     /// <summary>Reports whether the plugin can observe committed group changes.</summary>
-    bool GroupChangesAvailable => false;
+    bool GroupChangesAvailable { get; }
     /// <summary>Reports whether the plugin can observe changes to temporary group leases.</summary>
-    bool TemporaryGroupChangesAvailable => false;
+    bool TemporaryGroupChangesAvailable { get; }
     /// <summary>Explicit per-plugin server configuration permits assignment of specific groups.</summary>
-    bool GroupAssignmentsAvailable => false;
+    bool GroupAssignmentsAvailable { get; }
     /// <summary>Requests a permanent group assignment within this plugin's delegated permissions.</summary>
-    ValueTask<PluginIdentityMutationResult> AssignGroupAsync(AccountId account, string group, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    ValueTask<PluginIdentityMutationResult> AssignGroupAsync(AccountId account, string group, CancellationToken cancellationToken = default);
     /// <summary>Requests a group assignment for the account until the specified expiry time.</summary>
-    ValueTask<PluginIdentityMutationResult> GrantTemporaryGroupAsync(AccountId account, string group, DateTimeOffset expiresAt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    ValueTask<PluginIdentityMutationResult> GrantTemporaryGroupAsync(AccountId account, string group, DateTimeOffset expiresAt, CancellationToken cancellationToken = default);
     /// <summary>Revokes a temporary group assignment owned by this plugin.</summary>
-    ValueTask<PluginIdentityMutationResult> RevokeOwnTemporaryGroupAsync(AccountId account, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    ValueTask<PluginIdentityMutationResult> RevokeOwnTemporaryGroupAsync(AccountId account, CancellationToken cancellationToken = default);
 
     /// <summary>Subscribes to committed changes in the account directory.</summary>
-    void OnAccountChanged(Action<PluginAccountChanged> handler) => throw new NotSupportedException();
+    void OnAccountChanged(Action<PluginAccountChanged> handler);
     /// <summary>Subscribes to committed changes in the group directory.</summary>
-    void OnGroupChanged(Action<PluginGroupChanged> handler) => throw new NotSupportedException();
+    void OnGroupChanged(Action<PluginGroupChanged> handler);
     /// <summary>Subscribes to changes in temporary group assignments.</summary>
-    void OnTemporaryGroupChanged(Action<RoleLeaseChange> handler) => throw new NotSupportedException();
+    void OnTemporaryGroupChanged(Action<RoleLeaseChange> handler);
     /// <summary>Reads the temporary group lease for the specified account, when present.</summary>
-    ValueTask<RoleLeaseSnapshot?> FindTemporaryGroupAsync(AccountId account, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    ValueTask<RoleLeaseSnapshot?> FindTemporaryGroupAsync(AccountId account, CancellationToken cancellationToken = default);
 
     /// <summary>Looks up an account by name and returns its public identity when found.</summary>
     ValueTask<PluginAccountIdentity?> FindAccountAsync(string name, CancellationToken cancellationToken = default);
     /// <summary>Looks up an account by its persistent identifier.</summary>
-    ValueTask<PluginAccountIdentity?> FindAccountByIdAsync(AccountId id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    ValueTask<PluginAccountIdentity?> FindAccountByIdAsync(AccountId id, CancellationToken cancellationToken = default);
     /// <summary>Resolves the authenticated account for the observed player session.</summary>
     bool TryGetAuthenticatedAccount(PlayerSnapshot player, out PluginAccountIdentity? account);
     /// <summary>Reads a detached snapshot of the server's permission groups.</summary>

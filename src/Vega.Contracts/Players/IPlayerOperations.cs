@@ -35,3 +35,11 @@ public interface IPlayerTileRefresh
 {
     ValueTask<PlayerOperationResult> RefreshTileAsync(PlayerSnapshot player, int x, int y, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Updates the native client's status text without altering world transfer progress.</summary>
+public interface IPlayerStatusText
+{
+    /// <summary>Sends status text only to the exact fully connected session. Empty text clears it.</summary>
+    ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, string text, bool shadows = true,
+        CancellationToken cancellationToken = default);
+}

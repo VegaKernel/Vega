@@ -127,7 +127,7 @@ public sealed class VegaDebugRegistry
         }
     }
 
-    public IVegaDebugContext CreateContext(string pluginName, CancellationToken lifetime = default)
+    public IPluginDebug CreateContext(string pluginName, CancellationToken lifetime = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginName);
         return options.Enabled && options.AllowedPlugins.Contains(pluginName, StringComparer.OrdinalIgnoreCase)
@@ -169,7 +169,7 @@ public sealed class VegaDebugRegistry
         return Array.AsReadOnly(result);
     }
 
-    private sealed class Context(VegaDebugRegistry registry, VegaDebugOptions options, CancellationToken lifetime) : IVegaDebugContext
+    private sealed class Context(VegaDebugRegistry registry, VegaDebugOptions options, CancellationToken lifetime) : IPluginDebug
     {
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 

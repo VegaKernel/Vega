@@ -79,11 +79,11 @@ internal sealed class VirtualChestPreviewCommand : ICommandHandler
                 player.SessionId != request.Observer.Session || player.WorldId != request.Chest.Identity.WorldId) return;
             if (managedGui)
             {
-                plugin.Players.Message(player,"Managed GUI uses server-controlled inventory until you reconnect.");
+                plugin.Players.SendMessage(player,"Managed GUI uses server-controlled inventory until you reconnect.");
                 if (chest.TryPresentManagedGui(request)) return;
             }
             var contents = request.Chest.Definition;
-            plugin.Players.Message(player, $"{contents.Name}: " + string.Join(", ", contents.Items
+            plugin.Players.SendMessage(player, $"{contents.Name}: " + string.Join(", ", contents.Items
                 .Where(item => item.ItemType != 0).Select(item => $"item {item.ItemType} x{item.Stack}")));
         }
     }

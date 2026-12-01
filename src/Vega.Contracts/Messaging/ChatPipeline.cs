@@ -1,5 +1,6 @@
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
+using Vega.Contracts.Authorization;
 
 namespace Vega.Contracts.Messaging;
 
@@ -24,6 +25,7 @@ public readonly record struct ChatModerationDecision(bool Allowed, string? Reaso
 
 public readonly record struct ChatRecipientRenderResult(string Content, bool Changed = false);
 
+/// <summary>RGB chat text color, with each channel in the range 0–255.</summary>
 public readonly record struct ChatColor(byte Red, byte Green, byte Blue);
 
 public sealed record ChatDelivery(PlayerId RecipientId, string Content)
@@ -72,6 +74,23 @@ public readonly record struct PublicChatPolicyDecision(bool Rejected, string? Re
 public interface IPublicChatPolicyEvents
 {
     event Func<PublicChatPolicyContext, PublicChatPolicyDecision>? BeforePublicChat;
+}
+
+/// <summary>Display-only context after moderation, with the current effective group and presentation. Never grants permissions.</summary>
+public readonly record struct ChatPresentationContext(PlayerSnapshot Sender, string? GroupName,
+    GroupChatPresentation Presentation, bool IsCommandMessage);
+
+/// <summary>Replaces presentation only; a default decision preserves the current style.</summary>
+public readonly record struct ChatPresentationDecision(GroupChatPresentation? Presentation)
+{
+    public static ChatPresentationDecision Keep => default;
+    public static ChatPresentationDecision Replace(GroupChatPresentation presentation) => new(presentation);
+}
+
+/// <summary>Host-owned presentation extension, separate from content policies and authorization.</summary>
+public interface IChatPresentationEvents
+{
+    event Func<ChatPresentationContext, ChatPresentationDecision>? ResolveChatPresentation;
 }
 
 /// <summary>Host-only notification after the native public chat hook accepts a message.</summary>

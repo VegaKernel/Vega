@@ -23,7 +23,7 @@ public sealed class VegaDebugApiTests
     {
         var registry = new VegaDebugRegistry(Options(enabled: true));
         registry.Register("probe", new Probe());
-        IVegaDebugContext debug = registry.CreateContext("VegaToolsMCP");
+        IPluginDebug debug = registry.CreateContext("VegaToolsMCP");
 
         VegaDebugObjectSnapshot snapshot = debug.Inspect("probe");
 
@@ -42,7 +42,7 @@ public sealed class VegaDebugApiTests
             allowStateMutation: true));
         var probe = new Probe();
         registry.Register("probe", probe);
-        IVegaDebugContext debug = registry.CreateContext("VegaToolsMCP");
+        IPluginDebug debug = registry.CreateContext("VegaToolsMCP");
 
         VegaDebugInvocationResult invocation = await debug.InvokeAsync(new VegaDebugInvocationRequest(
             "probe",
@@ -64,7 +64,7 @@ public sealed class VegaDebugApiTests
     public void Runtime_snapshot_reports_current_process()
     {
         var registry = new VegaDebugRegistry(Options(enabled: true));
-        IVegaDebugContext debug = registry.CreateContext("VegaToolsMCP");
+        IPluginDebug debug = registry.CreateContext("VegaToolsMCP");
 
         VegaDebugRuntimeSnapshot snapshot = debug.CaptureRuntime();
 
