@@ -33,6 +33,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     public event Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision>? BeforeAuthentication;
     public event Action<PlayerAuthenticationEnded>? AuthenticationEnded;
     public event Action<PlayerAccountBinding>? BindingEnded;
+    public event Action<PlayerSnapshot>? EntryAuthenticationSettled;
 
     public PlayerAccountSessionService(
         IAccountService accounts,
@@ -57,7 +58,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         this.roleLeases = roleLeases;
         lifecycle.Closed += OnClosed;
         lifecycle.Opened += OnOpened;
-        if (uuidLoginEnabled && lifecycle is IPlayerSessionEnteredWorld entry) entry.EnteredWorld += OnEnteredWorld;
+        if (lifecycle is IPlayerSessionEnteredWorld entry) entry.EnteredWorld += OnEnteredWorld;
         if (accounts is IAccountChangeSource changes) changes.AccountChanged += OnAccountChanged;
         if (accounts is IOnlineAccountRefreshSource refresh) refresh.OnlineAccountsRequested += SnapshotAuthenticated;
     }
@@ -493,16 +494,23 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
 
     private void OnEnteredWorld(PlayerSnapshot player)
     {
-        if (player.SessionId is null || player.Connection is not { } connection ||
-            connection.ForwardingProvenance == Vega.Contracts.Networking.ConnectionForwardingProvenance.UntrustedForwardingMetadata ||
-            !Vega.Contracts.Networking.ClientUuidToken.IsValid(connection.ClientUuid)) return;
+        if (player.SessionId is null) return;
+        bool attemptLogin = uuidLoginEnabled && player.Connection is { } connection &&
+            connection.ForwardingProvenance != Vega.Contracts.Networking.ConnectionForwardingProvenance.UntrustedForwardingMetadata &&
+            Vega.Contracts.Networking.ClientUuidToken.IsValid(connection.ClientUuid);
         SessionStamp stamp;
         lock (sync)
         {
             if (disposed || !sessionStamps.TryGetValue(player.Id, out var current) || current.Id != player.SessionId ||
-                current.EntryAttempted || current.AuthenticationEpoch != 0 || current.TrustedTransferConsumed) return;
+                current.EntryAttempted) return;
             current.EntryAttempted = true;
+            attemptLogin &= current.AuthenticationEpoch == 0 && !current.TrustedTransferConsumed;
             stamp = current;
+        }
+        if (!attemptLogin)
+        {
+            NotifyEntrySettled(player);
+            return;
         }
         // SQLite reads can complete synchronously. Keep them off the simulation thread.
         _ = Task.Run(async () =>
@@ -510,7 +518,18 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             try { await TryReconnectAsync(player, stamp).ConfigureAwait(false); }
             catch (ObjectDisposedException) { }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Reconnect authentication failed ({0}).", ex.GetType().Name); }
+            finally { NotifyEntrySettled(player); }
         });
+    }
+
+    private void NotifyEntrySettled(PlayerSnapshot player)
+    {
+        if (EntryAuthenticationSettled is not { } handlers) return;
+        foreach (Action<PlayerSnapshot> handler in handlers.GetInvocationList())
+        {
+            try { handler(player); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Entry settlement callback failed: {0}", ex.Message); }
+        }
     }
 
     private async ValueTask<AccountSnapshot?> FindKnownAccountAsync(string name, IPAddress? ip, string? uuid, CancellationToken token)
@@ -528,6 +547,18 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             ? int.TryParse(transfer, out int id) && id > 0
                 ? await accounts.FindByIdAsync(new(id), token).ConfigureAwait(false) : null
             : await FindKnownAccountAsync(name, ClientAddress(connection.EffectiveEndpoint), connection.ClientUuid, token).ConfigureAwait(false);
+    }
+
+    /// <summary>The account automatic login would use for this connection, with a permission check on its current group.</summary>
+    internal async ValueTask<(string Name, Func<string, bool> HasPermission)?> IdentifyForAdmissionAsync(string name,
+        ConnectionMetadataSnapshot connection, CancellationToken token)
+    {
+        var account = await IdentifyConnectionAsync(name, connection, token).ConfigureAwait(false);
+        if (account is null) return null;
+        var view = (authorization as IPlayerPermissionSnapshotSource)?.ReadAdmissionSnapshot(account.Id);
+        string? group = view is { Available: true }
+            ? view.ResolveGroup(account.Id, account.GroupName, roleLeases is not null, DateTimeOffset.UtcNow) : null;
+        return (account.Name, permission => group is not null && view!.HasPermission(group, permission));
     }
 
     public async ValueTask<bool> CanUseReservedSlotAsync(string name, ConnectionMetadataSnapshot connection, CancellationToken token)

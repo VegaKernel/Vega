@@ -18,6 +18,10 @@ public interface IPlayerAccountSessionService
     /// <summary>Observational end of an exact authentication tenure, including disconnect and replacement.</summary>
     event Action<PlayerAuthenticationEnded>? AuthenticationEnded { add { } remove { } }
 
+    /// <summary>Once per session after native world entry, when automatic UUID login has finished or was not attempted.
+    /// The player may still log in manually later. May be raised on a worker thread.</summary>
+    event Action<PlayerSnapshot>? EntryAuthenticationSettled { add { } remove { } }
+
     /// <summary>Identifies one authenticated tenure, distinct even after logout and relogin on the same connection.</summary>
     bool TryGetBinding(PlayerSnapshot player, out PlayerAccountBinding binding)
     {

@@ -57,6 +57,12 @@ public partial interface IPluginAuthentication
     /// <summary>Checks the proposed native name before the player enters the world. Returning Reject denies admission, never renames the identity. Runs on a bounded admission worker after built-in checks; keep it short and thread-safe.</summary>
     void BeforeCharacterName(Func<string, CharacterNameDecision> policy);
 
+    /// <summary>Decides whether a connection may enter the world, after whitelist, bans and name policies.
+    /// The request carries the GeoIP country code and whether the address is local, never the raw address.
+    /// Return Reject(reason) to disconnect before the world is sent. Runs on a bounded admission worker;
+    /// keep it short, in-memory and thread-safe. A throwing policy is skipped. Available when <see cref="CharacterNamePolicyAvailable"/>.</summary>
+    void BeforeAdmission(Func<PlayerAdmissionRequest, AdmissionDecision> policy);
+
     /// <summary>Checks the exact current authentication tenure without exposing credentials.</summary>
     bool TryGetAuthentication(PlayerSnapshot player, out PlayerAccountBinding binding);
 

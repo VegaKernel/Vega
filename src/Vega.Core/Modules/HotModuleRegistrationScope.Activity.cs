@@ -27,6 +27,13 @@ internal sealed partial class HotModuleRegistrationScope
             SubscribePolicy("before-character-name", policy, callback => events.BeforeCharacterName += callback,
                 callback => events.BeforeCharacterName -= callback, static _ => true);
         }
+        public void BeforeAdmission(Func<PlayerAdmissionRequest, AdmissionDecision> policy)
+        {
+            Ensure(CharacterNamePolicyAvailable);
+            var events = identityServices.CharacterNames!;
+            SubscribePolicy("before-admission", policy, callback => events.BeforeAdmission += callback,
+                callback => events.BeforeAdmission -= callback, static _ => true);
+        }
         public bool UserInfoAvailable => worldId.HasValue && players is not null && identityServices.UserInfo is not null;
 
         public void OnUserInfo(Func<UserInfoQuery, MessageDescriptor?> contribute)
@@ -200,6 +207,21 @@ internal sealed partial class HotModuleRegistrationScope
                     if (!decision.Rejected && decision.Replacement is { } replacement && !Messaging.ChatPipeline.IsValidReplacement(replacement))
                         throw new ArgumentException(GetText("Public chat replacement must be ordinary non-empty text of at most 1024 characters, without control characters."));
                 });
+        }
+
+        /// <summary>Backs Players.OnReady. Without an account service, world entry is already the settled state.</summary>
+        internal bool TryOnEntrySettled(Action<PluginPlayer> handler)
+        {
+            ArgumentNullException.ThrowIfNull(handler);
+            if (!AuthenticationAvailable) return false;
+            Subscribe<PlayerSnapshot>("players.ready", entered =>
+                {
+                    if (entered.SessionId is { } session && TryCurrentPlayer(entered.WorldId, entered.Id, session, out var current))
+                        handler(new PluginPlayer(current!, owner.Players, owner.Identity));
+                },
+                callback => authentication!.EntryAuthenticationSettled += callback,
+                callback => authentication!.EntryAuthenticationSettled -= callback);
+            return true;
         }
 
         private bool IsCurrentSession(WorldId world, PlayerId player, PlayerSessionId session) =>

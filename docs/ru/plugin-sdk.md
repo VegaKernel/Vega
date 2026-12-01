@@ -29,7 +29,19 @@ dotnet restore MyPlugin/MyPlugin.csproj "-p:RestoreAdditionalProjectSources=$PWD
 dotnet build MyPlugin/MyPlugin.csproj --configuration Release --no-restore
 ```
 
-Созданный проект ссылается на единственный пакет `Vega`. Скопируйте только `MyPlugin.dll` в верхнеуровневый каталог сервера `ServerPlugins/`. Установите `enabled` в `true` в `config/modules.json` и перезапустите сервер для применения настройки. Загрузчик подключит плагины при старте и будет отслеживать изменения в каталоге.
+Созданный проект ссылается на единственный пакет `Vega`. Скопируйте папку с результатом сборки в `ServerPlugins/MyPlugin/` (имя папки должно совпадать с `MyPlugin.dll`). Плагин без зависимостей можно положить и одним файлом `ServerPlugins/MyPlugin.dll`. Установите `enabled` в `true` в `config/modules.json` и перезапустите сервер для применения настройки. Загрузчик подключит плагины при старте и будет отслеживать изменения в каталоге, включая папки плагинов.
+
+### Зависимости плагина
+
+Подключайте NuGet-пакеты как обычно. Сборка копирует рядом с `MyPlugin.dll` runtime-сборки пакетов, на которые проект ссылается напрямую. Сама Vega и её зависимости (например, `MySqlConnector`) уже есть на сервере и не копируются. Изменение любой DLL в `ServerPlugins/MyPlugin/` перезагружает плагин.
+
+Некоторые библиотеки запускают статические таймеры или потоки (например, пул памяти `SixLabors.ImageSharp`). В выгружаемом контексте плагина они не дают ему выгрузиться, и Vega сообщает, что нужен перезапуск. Отметьте такие библиотеки как общие:
+
+```xml
+<PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" VegaShared="true" />
+```
+
+Общая зависимость загружается один раз в невыгружаемый контекст сервера. Плагин по-прежнему перезагружается, а для замены самой общей библиотеки нужен перезапуск. Если другой плагин уже загрузил другую мажорную версию или более старую, чем нужна, плагин отклоняется с понятной ошибкой, а не получает неподходящую копию. Всё остальное оставляйте приватным (по умолчанию). Копируются только прямые ссылки на пакеты: для транзитивной runtime-зависимости добавьте свой `PackageReference` или задайте `VegaCopyPluginDependencies=false` и управляйте файлами сами.
 
 ### Совместимость SDK
 
@@ -83,6 +95,32 @@ public sealed class HelloPlugin : VegaPlugin
 - `Debug` является отдельным привилегированным диагностическим API для явно доверенных tooling-плагинов.
 
 Host владеет командами, подписками, repeating tasks, scene leases и async-операциями, созданными через эти фасады. При unload он отменяет и дожидается background work, снимает регистрации и освобождает collectible context.
+
+## Допуск на сервер и готовность игрока
+
+`Authentication.BeforeAdmission` решает, пускать ли подключение. Он срабатывает после вайтлиста, банов и проверки имени, но до отправки мира. Отклонённый игрок в мир не входит, поэтому сообщений о входе и выходе нет:
+
+```csharp
+Authentication.BeforeAdmission(request =>
+{
+    if (locked && !request.KnownAccountHasPermission("myplugin.join"))
+        return AdmissionDecision.Reject("Попробуйте позже.");
+    if (regionLocked && !request.IsLocalAddress && request.CountryCode is not ("RU" or "KZ"))
+        return AdmissionDecision.Reject("Сервер закрыт для вашего региона.");
+    return AdmissionDecision.Allow;
+});
+```
+
+В запросе есть:
+- имя персонажа;
+- код страны в верхнем регистре из GeoIP сервера (`config/GeoIP/GeoLite2-Country.mmdb`; `null`, если базы нет или адрес локальный);
+- признак локального адреса;
+- платформа клиента;
+- `KnownAccount` — аккаунт, под которым этого клиента автоматически залогинит сервер по запомненным UUID и IP.
+
+Сам IP не передаётся. Обработчик должен быть быстрым, работать с данными в памяти и быть потокобезопасным.
+
+`Players.OnReady(player => ...)` вызывается на игровом потоке после входа в мир, когда автологин по UUID завершился или не понадобился. Проверяйте права при входе здесь, а не в `OnEnteredWorld`: там у игрока, которого вот-вот залогинит автоматически, `player.Account` ещё может быть `null`. Игрок может зайти через `/login` и позже — для этого есть `OnAuthenticationEstablished`.
 
 ## Мир, NPC, сундуки и инвентарь
 
@@ -230,6 +268,19 @@ if (plugin.Sandboxes.CanControl)
 Доступны `Snapshot`, `CreateAsync`, `StartAsync`, `StopAsync`, `RestartAsync`, `ResetAsync` и `DestroyAsync`. `CanControl` явно показывает, владеет ли текущий процесс sandbox control plane.
 
 ## Асинхронный I/O
+
+Если нужен результат, просто дождитесь его:
+
+```csharp
+try
+{
+    PlayerStats stats = await Tasks.IoAsync(token => repository.LoadAsync(player.Name, token));
+    byte[] image = await Tasks.CpuAsync(token => Encode(stats, token));
+}
+catch (MySqlException ex) { Log.Warn($"Статистика недоступна: {ex.Message}"); }
+```
+
+`IoAsync` и `CpuAsync` используют те же лимиты, отслеживание и отмену при выгрузке, что и `RunIoAsync`/`RunCpuAsync`. Исключения из вашей операции пробрасываются вызывающему коду и **не** засчитываются как сбои плагина, поэтому недоступная база не приводит к его выгрузке. При исчерпанном лимите выбрасывается `InvalidOperationException`, при выгрузке плагина — `OperationCanceledException`. Код после `await` выполняется не на игровом потоке; изменения мира отправляйте через `Tasks.Post`.
 
 Используйте `Tasks.RunIoAsync` только для настоящего database/HTTP/file I/O. Операция выполняется без доступа к Terraria, а callback `apply` отправляется на авторитетный game thread. Синхронная часть I/O до первого `await` также выполняется в рабочем потоке. Cancellation, логирование исключений и ожидание при unload выполняет host.
 

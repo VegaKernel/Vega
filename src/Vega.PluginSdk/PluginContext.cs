@@ -185,6 +185,11 @@ public interface IPluginPlayers
     /// <summary>Game-thread player entry into the native world, bound to an exact session.</summary>
     void OnEnteredWorld(Action<PluginPlayer> handler);
 
+    /// <summary>Game-thread notification after world entry, once automatic (UUID) login has finished or was not attempted.
+    /// Use it for permission checks on join: <see cref="PluginPlayer.Account"/> and <see cref="PluginPlayer.HasPermission"/>
+    /// reflect the settled login. The player may still /login later; observe Authentication.OnAuthenticationEstablished for that.</summary>
+    void OnReady(Action<PluginPlayer> handler);
+
     /// <summary>Game-thread notification before the native character/session is reset.</summary>
     void OnClosing(Action<PlayerSessionClosed> handler);
 }
@@ -225,6 +230,60 @@ public interface IPluginTasks
     /// <summary>Nonblocking admission of CPU work for a synchronous hook.</summary>
     bool TryRunCpu<T>(Func<CancellationToken, T> compute, Action<T> apply, string name = "cpu") =>
         TryRunCpu(name, compute, apply);
+    /// <summary>Runs I/O off the game thread and returns its value: <c>var row = await Tasks.IoAsync(t => db.ReadAsync(t));</c>.
+    /// Exceptions thrown by the operation are rethrown to the caller and do not count as plugin faults, so expected
+    /// failures such as an unavailable database are handled with try/catch. Uses the same budgets and unload
+    /// cancellation as RunIoAsync. The continuation after await is not on the game thread; use Post for world changes.</summary>
+    /// <exception cref="InvalidOperationException">The I/O budget is full or the plugin is retiring.</exception>
+    /// <exception cref="OperationCanceledException">The plugin was unloaded before the result was delivered.</exception>
+    async Task<T> IoAsync<T>(Func<CancellationToken, ValueTask<T>> operation, string name = "io")
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? error = null;
+        T value = default!;
+        PluginTaskOutcome outcome = await RunIoAsync(name, async token =>
+        {
+            try { return (Ok: true, Value: await operation(token).ConfigureAwait(false)); }
+            catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+            {
+                error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+                return (Ok: false, Value: default(T)!);
+            }
+        }, result => value = result.Value).ConfigureAwait(false);
+        error?.Throw();
+        return Unwrap(outcome, value, name);
+    }
+
+    /// <summary>Runs pure computation on a bounded CPU worker and returns its value. Do not touch world state from
+    /// <paramref name="compute"/>. Exceptions are rethrown to the caller and do not count as plugin faults.</summary>
+    /// <exception cref="InvalidOperationException">The CPU budget is full or the plugin is retiring.</exception>
+    /// <exception cref="OperationCanceledException">The plugin was unloaded before the result was delivered.</exception>
+    async Task<T> CpuAsync<T>(Func<CancellationToken, T> compute, string name = "cpu")
+    {
+        ArgumentNullException.ThrowIfNull(compute);
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? error = null;
+        T value = default!;
+        PluginTaskOutcome outcome = await RunCpuAsync(name, token =>
+        {
+            try { return (Ok: true, Value: compute(token)); }
+            catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
+            {
+                error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+                return (Ok: false, Value: default(T)!);
+            }
+        }, result => value = result.Value).ConfigureAwait(false);
+        error?.Throw();
+        return Unwrap(outcome, value, name);
+    }
+
+    private static T Unwrap<T>(PluginTaskOutcome outcome, T value, string name) => outcome switch
+    {
+        PluginTaskOutcome.Applied => value,
+        PluginTaskOutcome.NotAdmitted => throw new InvalidOperationException($"Plugin task '{name}' was not admitted: the task budget is full or the plugin is retiring."),
+        PluginTaskOutcome.Failed => throw new InvalidOperationException($"Plugin task '{name}' failed."),
+        _ => throw new OperationCanceledException($"Plugin task '{name}' ended with {outcome}.")
+    };
+
     /// <summary>Runs once on a worker after the hosted world and persistence are ready. Also runs for hot-loaded plugins in a ready world. Cancelled and joined on retirement.</summary>
     internal void WhenReady(string name, Func<CancellationToken, ValueTask> operation);
 

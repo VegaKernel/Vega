@@ -1,0 +1,34 @@
+<Project>
+  <!--
+    Plugin dependencies. The build output folder is the deployable plugin folder: copy it to ServerPlugins/<AssemblyName>/.
+    - Runtime assemblies of packages the plugin references directly are copied next to the plugin.
+      Vega itself and its dependencies are supplied by the server and are not copied.
+    - <PackageReference Include="X" Version="..." VegaShared="true" /> marks X as a shared dependency (see
+      Vega.PluginSdk.VegaSharedDependencyAttribute). Use it only for libraries with static timers or threads.
+    Set VegaCopyPluginDependencies=false to manage dependency files yourself.
+    ponytail: only direct package references are copied; a transitive runtime dependency needs its own PackageReference.
+  -->
+  <Target Name="_VegaSharedDependencyAttributes" BeforeTargets="GetAssemblyAttributes"
+          Condition="'@(PackageReference)' != ''">
+    <ItemGroup>
+      <AssemblyAttribute Include="Vega.PluginSdk.VegaSharedDependencyAttribute"
+                         Condition="'%(PackageReference.VegaShared)' == 'true'">
+        <_Parameter1>%(PackageReference.Identity)</_Parameter1>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_VegaCopyPluginDependencies" AfterTargets="ResolvePackageAssets"
+          Condition="'$(VegaCopyPluginDependencies)' != 'false' And '$(CopyLocalLockFileAssemblies)' != 'true'">
+    <ItemGroup>
+      <!-- Re-key runtime files by package id so they can be intersected with direct references. -->
+      <_VegaRuntimeByPackage Include="%(RuntimeCopyLocalItems.NuGetPackageId)">
+        <SourceFile>%(RuntimeCopyLocalItems.FullPath)</SourceFile>
+        <DestinationSubPath>%(RuntimeCopyLocalItems.DestinationSubPath)</DestinationSubPath>
+      </_VegaRuntimeByPackage>
+      <_VegaNotDirect Include="@(_VegaRuntimeByPackage)" Exclude="@(PackageReference)" />
+      <_VegaDirect Include="@(_VegaRuntimeByPackage)" Exclude="@(_VegaNotDirect);VegaKernel.Vega" />
+      <ReferenceCopyLocalPaths Include="@(_VegaDirect->'%(SourceFile)')" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -5565,6 +5565,9 @@ msgstr "Las ranuras de entidades nativas cambiaron durante la preparación del e
 msgid "Character name rejected by server policy."
 msgstr "El nombre del personaje fue rechazado por la política del servidor."
 
+msgid "Connection rejected by server policy."
+msgstr "Conexión rechazada por la política del servidor."
+
 msgid "Chat message policy callback failed."
 msgstr "Falló la función de política de mensajes de chat."
 
@@ -5573,3 +5576,9 @@ msgstr "El texto de reemplazo no cumple los límites de este tipo de mensaje."
 
 msgid "Runtime readiness is unavailable in this host."
 msgstr "La disponibilidad del servidor no está disponible en este host."
+
+msgid "Plugin '{0}' requires shared dependency {1} {2}, but {3} {4} is already loaded by another plugin. Restart the server to change a shared dependency."
+msgstr "El plugin '{0}' requiere la dependencia compartida {1} {2}, pero otro plugin ya cargó {3} {4}. Reinicie el servidor para cambiar una dependencia compartida."
+
+msgid "Shared dependency {0} of plugin '{1}' was not found next to the plugin."
+msgstr "No se encontró la dependencia compartida {0} del plugin '{1}' junto al plugin."
