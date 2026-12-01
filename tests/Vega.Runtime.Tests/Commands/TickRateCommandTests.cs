@@ -42,10 +42,11 @@ public sealed class TickRateCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
-            Assert.That(result.Messages, Has.Count.EqualTo(2));
+            Assert.That(result.Messages, Has.Count.EqualTo(3));
             Assert.That(result.Messages![0].DefaultText, Does.Contain("average 1m"));
             Assert.That(result.Messages[0].Arguments, Does.Contain(58.25));
             Assert.That(result.Messages[1].Arguments, Does.Contain(24.8));
+            Assert.That(result.Messages[2].DefaultText, Does.Contain("over budget"));
             Assert.That(command.Descriptor.Aliases, Does.Contain("tpsstats"));
             Assert.That(command.Descriptor.Permissions, Does.Contain("tickrate.check"));
         });

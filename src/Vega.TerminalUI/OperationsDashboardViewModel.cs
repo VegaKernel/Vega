@@ -169,6 +169,8 @@ public static class OperationsDashboardRenderer
             : GetText($"{server.TickRate.Current:F1} avg1m={server.TickRate.AverageOneMinute:F1} min={server.TickRate.Minimum:F1} max={server.TickRate.Maximum:F1}");
         text.AppendLine(GetText($"PLAYERS {server.OnlinePlayers}/{server.MaximumPlayers}  TPS={tps}"));
         text.AppendLine(GetText($"TICKMS  p50={server.TickRate.TickDurationP50Milliseconds:F1} p95={server.TickRate.TickDurationP95Milliseconds:F1} p99={server.TickRate.TickDurationP99Milliseconds:F1}"));
+        if (server.TickRate.NativeTickWorkSampleCount > 0)
+            text.AppendLine(GetText($"Native work: p99 {server.TickRate.NativeTickWorkP99Milliseconds:F2} ms, max {server.TickRate.NativeTickWorkMaximumMilliseconds:F2} ms; over budget {server.TickRate.NativeTickWorkOverrunCount}/{server.TickRate.NativeTickWorkSampleCount}; max interval {server.TickRate.TickIntervalMaximumMilliseconds:F2} ms."));
         if (server.TickRate.GameThreadCpuPercent is double threadCpu) text.AppendLine(GetText($"GAME CPU {threadCpu:F1}% of one logical core"));
         text.AppendLine(GetText($"MEMORY  working={FormatBytes(snapshot.Runtime.Host.WorkingSetBytes)} managed={FormatBytes(snapshot.Runtime.ManagedMemoryBytes)} heap={FormatBytes(snapshot.Runtime.GcHeapBytes)}"));
         text.AppendLine(GetText($"GC      gen0={snapshot.Runtime.Gen0Collections} gen1={snapshot.Runtime.Gen1Collections} gen2={snapshot.Runtime.Gen2Collections} fragmented={FormatBytes(snapshot.Runtime.GcFragmentedBytes)}"));

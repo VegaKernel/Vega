@@ -80,6 +80,10 @@ internal sealed partial class OperationsDashboardView
             .Append(server.TickRate.TickDurationP95Milliseconds.ToString("F1", CultureInfo.InvariantCulture)).Append('/')
             .Append(server.TickRate.TickDurationP99Milliseconds.ToString("F1", CultureInfo.InvariantCulture)).Append(" ms");
 
+        if (server.TickRate.NativeTickWorkSampleCount > 0)
+            text.AppendLine().Append(GetText($"Work p99/max {server.TickRate.NativeTickWorkP99Milliseconds:F1}/{server.TickRate.NativeTickWorkMaximumMilliseconds:F1} ms"))
+                .Append(GetText($" · late {server.TickRate.NativeTickWorkOverrunCount}/{server.TickRate.NativeTickWorkSampleCount}"));
+
         if (server.TickRate.GameThreadCpuPercent is double threadCpu)
             text.AppendLine().Append(GetText("Game CPU ")).Append(threadCpu.ToString("F1", CultureInfo.InvariantCulture)).Append('%');
 

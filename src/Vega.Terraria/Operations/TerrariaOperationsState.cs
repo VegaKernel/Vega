@@ -51,6 +51,7 @@ public sealed class TerrariaOperationsState : IServerRuntimeStateReader, IDispos
         tickRateMonitor.Reset();
         HookEvents.Terraria.Main.Update += OnGameUpdate;
         global::Terraria.Main.OnTickForThirdPartySoftwareOnly += OnIdleGameUpdate;
+        Hooks.Main.DedicatedTickCompleted += tickRateMonitor.RecordCompletedTick;
         attached = true;
     }
 
@@ -64,6 +65,7 @@ public sealed class TerrariaOperationsState : IServerRuntimeStateReader, IDispos
         {
             HookEvents.Terraria.Main.Update -= OnGameUpdate;
             global::Terraria.Main.OnTickForThirdPartySoftwareOnly -= OnIdleGameUpdate;
+            Hooks.Main.DedicatedTickCompleted -= tickRateMonitor.RecordCompletedTick;
             attached = false;
         }
     }

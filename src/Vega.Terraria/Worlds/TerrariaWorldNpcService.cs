@@ -236,16 +236,17 @@ public sealed class TerrariaWorldNpcService(
         int defeated = 0;
         foreach (var (slot, generation) in selected)
         {
-            if (!TryGetActive(slot, out var npc) || npc is null || npc.generation != generation || npc.townNPC || npc.netID == NPCID.TargetDummy || npc.dontTakeDamage)
+            if (!TryGetActive(slot, out var npc) || npc is null || npc.generation != generation ||
+                request.Type is null && (npc.townNPC || npc.friendly || npc.netID == NPCID.TargetDummy))
                 continue;
             // Do not trigger hardmode conversion through an administrative cleanup command.
             if (!global::Terraria.Main.hardMode && (npc.type is NPCID.WallofFlesh or NPCID.WallofFleshEye)) continue;
             bool boss = npc.boss || IsBossType(npc.type) || IsBossPart(npc.type) ||
                 TryGetActive(npc.realLife, out var head) && head is not null && (head.boss || IsBossType(head.type) || IsBossPart(head.type));
-            if (boss && (request.Type is null || !request.IncludeBosses)) continue;
+            if (boss && !request.IncludeBosses) continue;
 
             int damage = (int)Math.Clamp((long)npc.life + Math.Max(0, npc.defense) + 1, 1, int.MaxValue);
-            npc.StrikeNPCNoInteraction(damage, 0, 0);
+            npc.StrikeNPC(damage, 0, 0);
             bool sameGeneration = global::Terraria.Main.npc[slot].generation == generation;
             if (sameGeneration && global::Terraria.Main.netMode == 2)
             {

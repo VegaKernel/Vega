@@ -36,13 +36,7 @@ public sealed partial class TerrariaChestBackend(
         }
 
         long fingerprint = Fingerprint(chest);
-        VersionState state = versions.AddOrUpdate(
-            identity,
-            static (_, value) => new VersionState(1, value),
-            static (_, current, value) => current.Fingerprint == value
-                ? current
-                : new VersionState(checked(current.Revision + 1), value),
-            fingerprint);
+        VersionState state = Remember(identity, chest, fingerprint);
         return Snapshot(identity, chest, state.Revision);
     }
 
@@ -73,11 +67,7 @@ public sealed partial class TerrariaChestBackend(
 
         ApplyContents(chest, request.Items, request.Name);
 
-        VersionState state = versions.AddOrUpdate(
-            request.Identity,
-            static (_, value) => new VersionState(1, value),
-            static (_, current, value) => new VersionState(checked(current.Revision + 1), value),
-            Fingerprint(chest));
+        VersionState state = Remember(request.Identity, chest, Fingerprint(chest), forceRevision: true);
         for (var slot = 0; slot < chest.item.Length; slot++)
         {
             global::Terraria.NetMessage.SendData(32, -1, -1, null, chestIndex, slot);
@@ -96,7 +86,8 @@ public sealed partial class TerrariaChestBackend(
 
     private static void ApplyContents(global::Terraria.Chest chest, IReadOnlyList<ChestItemSnapshot> items, string? name)
     {
-        foreach (global::Terraria.Item item in chest.item) item.TurnToAir();
+        for (int slot = 0; slot < chest.item.Length; slot++)
+            (chest.item[slot] ??= new global::Terraria.Item()).TurnToAir();
         foreach (var replacement in items)
         {
             global::Terraria.Item item = chest.item[replacement.Slot];
@@ -116,7 +107,7 @@ public sealed partial class TerrariaChestBackend(
             chest.name ?? string.Empty,
             revision,
             Array.AsReadOnly(chest.item
-                .Select((item, slot) => new ChestItemSnapshot(slot, item.type, item.stack, item.prefix))
+                .Select((item, slot) => new ChestItemSnapshot(slot, item?.type ?? 0, item?.stack ?? 0, item?.prefix ?? 0))
                 .ToArray()),
             DateTimeOffset.UtcNow);
 
@@ -125,11 +116,8 @@ public sealed partial class TerrariaChestBackend(
         out int index,
         out global::Terraria.Chest? chest)
     {
-        index = global::Terraria.Chest.FindChest(identity.X, identity.Y);
-        chest = (uint)index < (uint)global::Terraria.Main.chest.Length
-            ? global::Terraria.Main.chest[index]
-            : null;
-        return chest is not null;
+        return NativeContainerRegistry.TryResolveOrigin(identity.X, identity.Y, out index, out chest) &&
+            NativeContainerRegistry.ValidStorage(chest);
     }
 
     private static long Fingerprint(global::Terraria.Chest chest)
@@ -138,9 +126,9 @@ public sealed partial class TerrariaChestBackend(
         hash.Add(chest.name, StringComparer.Ordinal);
         foreach (global::Terraria.Item item in chest.item)
         {
-            hash.Add(item.type);
-            hash.Add(item.stack);
-            hash.Add(item.prefix);
+            hash.Add(item?.type ?? 0);
+            hash.Add(item?.stack ?? 0);
+            hash.Add(item?.prefix ?? 0);
         }
 
         return hash.ToHashCode();
@@ -183,5 +171,12 @@ public sealed partial class TerrariaChestBackend(
         return new ValueTask<T>(completion.Task);
     }
 
-    private sealed record VersionState(long Revision, long Fingerprint);
+    private VersionState Remember(ChestIdentity identity, global::Terraria.Chest chest, long fingerprint, bool forceRevision = false) =>
+        versions.AddOrUpdate(identity, static (_, value) => new(1, value.Fingerprint, new(value.Chest)),
+            static (_, current, value) => !value.ForceRevision && current.Fingerprint == value.Fingerprint &&
+                current.Registration.TryGetTarget(out var previous) && ReferenceEquals(previous, value.Chest)
+                ? current : new(checked(current.Revision + 1), value.Fingerprint, new(value.Chest)),
+            (Chest: chest, Fingerprint: fingerprint, ForceRevision: forceRevision));
+
+    private sealed record VersionState(long Revision, long Fingerprint, WeakReference<global::Terraria.Chest> Registration);
 }

@@ -56,7 +56,7 @@ internal sealed class SandboxRuntimeState(SandboxDescriptor descriptor)
             new SandboxResourceSnapshot(CpuPercent, WorkingSetBytes, worldFile.Exists ? worldFile.Length : 0),
             RestartCount,
             Failure,
-            DesiredRunning);
+            DesiredRunning) { InstanceId = Process is null ? null : InstanceId };
     }
 
     public SandboxOperationResult Applied(string message) =>

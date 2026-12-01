@@ -103,7 +103,11 @@ public sealed record SandboxStatus(
     SandboxResourceSnapshot Resources,
     int RestartCount,
     string? Failure,
-    bool DesiredRunning);
+    bool DesiredRunning)
+{
+    /// <summary>Generation identity of the currently observed backend, when running.</summary>
+    public Guid? InstanceId { get; init; }
+}
 
 public enum SandboxOperationStatus
 {

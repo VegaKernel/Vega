@@ -62,12 +62,30 @@ worldtransfer <exact-player> <target-world>
 ```
 
 Create/start/stop retries are idempotent. Reset and destroy are explicit, confirmed
-operations. Shutdown first submits Vega's normal `shutdown` command and force-kills only
-after the configured deadline. Readiness and two-second heartbeats are HMAC signed and
-bound to `WorldId`, process, instance, state and version. Stale heartbeats, process
+operations. Shutdown first sends a typed TRPC graceful-save/stop request; stdin remains a
+fallback for an owned backend whose control channel is unavailable. Readiness and two-second
+supervisor status polls use a local authenticated pipe. Signed heartbeat files remain
+for discovery and restart reconciliation. Stale heartbeats, process
 exits, resource pressure and version mismatches are degraded/failed states, not silent
 reroutes. Parent restart adopts a live signed PID; orphan instance directories are
 reported and preserved for manual recovery.
+
+### Local process transport
+
+Vega reuses the 32-byte TRPC framing from TerraRuntime.Transport over asynchronous
+`System.IO.Pipes`, with current-user-only access, fresh mutual HMAC challenges and
+instance-specific addresses. Control and plugin notifications are separate endpoints.
+Each message uses a bounded request/response exchange: 32 KiB frame cap, 16 KiB plugin
+payload, four notification receivers and eight outbound operations per process, finite
+timeouts, no automatic retry on ambiguous delivery. No gameplay traffic or arbitrary
+command execution is routed through IPC. This is a same-user trusted deployment, not
+an adversarial plugin isolation boundary.
+
+Plugins can use `Sandboxes.Messages.Topic<T>()` with the existing typed Topic API.
+Send to a `ServerId` containing the world ID (including `primary`); the receiving plugin
+must subscribe to the same name/topic/schema version. Callbacks run on the existing
+tracked plugin worker scope; no new game-thread mutation path is exposed.
+External HTTP/HTTPS cluster peers and Dimensions gameplay routing remain independent.
 
 The [typed REST administration surface](operations.md#typed-administration) additionally supports managed create, stop, reset and destroy through a separately configured administration token. Source selections are limited to the operator-curated REST template directory; reset/destroy require the exact observed revision and creation time plus confirmation, checked under the operation gate. No external world ownership or arbitrary source path is accepted by REST.
 

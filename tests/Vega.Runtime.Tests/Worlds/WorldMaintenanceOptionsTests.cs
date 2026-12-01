@@ -32,6 +32,11 @@ public sealed class WorldMaintenanceOptionsTests
             Assert.Throws<InvalidDataException>(() => WorldGameplayRules.Load(path, Vega.Contracts.Worlds.WorldId.Primary));
             File.WriteAllText(path, """{"arena":{"pvpMode":"unknown"}}""");
             Assert.Throws<System.Text.Json.JsonException>(() => WorldGameplayRules.Load(path, new("arena")));
+            File.WriteAllText(path, """{"arena":{"wiringWorkBudgetMillisecondsPerSecond":0}}""");
+            Assert.That(WorldGameplayRules.Load(path, new("arena")).WiringWorkBudgetMillisecondsPerSecond, Is.Zero);
+            Assert.That(WorldGameplayRules.Load(path, new("missing")).WiringWorkBudgetMillisecondsPerSecond, Is.EqualTo(250));
+            File.WriteAllText(path, """{"arena":{"wiringWorkBudgetMillisecondsPerSecond":1001}}""");
+            Assert.Throws<InvalidDataException>(() => WorldGameplayRules.Load(path, new("arena")));
         }
         finally { File.Delete(path); }
     }

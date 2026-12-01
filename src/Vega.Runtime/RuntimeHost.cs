@@ -257,7 +257,7 @@ internal static partial class RuntimeHost
                     : !launch.BackendLaunch.IsBackend && primaryCharacterOptions.GameplayGateEnabled
                         ? player => characters.SandboxSscSessions.IsGameplayAllowed(player, primaryCharacterOptions.EffectiveRequireCharacterReady)
                         : null,
-                EarlyJoin: authoritativeCharacters || !launch.BackendLaunch.IsBackend && primaryCharacterOptions.Enabled
+                EarlyJoin: authoritativeCharacters || !launch.BackendLaunch.IsBackend
                     ? admission.SandboxCharacterAdapter : null,
                 JoinInventoryPolicy: packetPolicies.InventoryPolicy));
         return TerrariaServerHost.Run(serverArgs, services);

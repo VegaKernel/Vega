@@ -374,17 +374,23 @@ public sealed class SandboxSscSessionCoordinatorTests
             var players = new FakePlayers(player);
             var accounts = new FakeAccounts();
             var store = new SandboxSscStore(Path.Combine(dir.FullName, "ssc.json"));
-            var native = new FakeCharacters { CapturePayload = "actual-inventory" };
-            using var sessions = new SandboxSscSessionCoordinator(players, new FakeLifecycle(), accounts, new FakeOperations(),
+            var native = new FakeCharacters { CapturePayload = "actual-inventory", EarlyJoinPayload = "initial-client-inventory" };
+            var lifecycle = new FakeLifecycle();
+            using var sessions = new SandboxSscSessionCoordinator(players, lifecycle, accounts, new FakeOperations(),
                 store, native, WorldId.Primary, SandboxSscMode.Inherit, new RecordingLogger());
+            lifecycle.Enter(player);
             accounts.SetBinding(new(player.Id, player.SessionId!.Value, new AccountId(9), Guid.NewGuid()));
-            var principal = new CommandPlayer(player, ["vega.ssc.override", "vega.ssc.save"]);
+            var principal = new CommandPlayer(player, ["vega.ssc.override", "vega.ssc.save", "vega.ssc.upload"]);
             var save = await new OverrideSscCommand(sessions, players).ExecuteAsync(new("overridessc", [player.Name], principal, new Output()), default);
             Assert.That(save.Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That(store.Read("9", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("actual-inventory"));
             native.CapturePayload = "new-inventory";
             await new SaveSscCommand(sessions).ExecuteAsync(new("savessc", [], principal, new Output()), default);
             Assert.That(store.Read("9", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("new-inventory"));
+            var uploaded = await new UploadSscCommand(sessions, players).ExecuteAsync(new("uploadssc", [], principal, new Output()), default);
+            Assert.That(uploaded.Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That(store.Read("9", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("initial-client-inventory"));
+            Assert.That(native.AppliedPayload, Is.EqualTo("initial-client-inventory"));
             Assert.That(native.InitialCount, Is.Zero);
         }
         finally { dir.Delete(true); }

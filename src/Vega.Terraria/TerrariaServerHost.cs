@@ -76,6 +76,8 @@ public static class TerrariaServerHost
         using var connectionLifecycleHooks = new NativeConnectionLifecycleHooks(services.Network.Connections);
         using var worldDecisionHooks = new NativeWorldDecisionHooks(world.HardmodeStarting, world.DisableHardmode);
         var rules = world.GameplayRules ?? new();
+        using var wiringBudget = rules.WiringWorkBudgetMillisecondsPerSecond > 0
+            ? new NativeWiringWorkBudget(gameThreadDispatcher, logger, rules.WiringWorkBudgetMillisecondsPerSecond) : null;
         using var reservedSlots = rules.ReservedSlots > 0 || services.Network.Admission is not null
             ? new NativeReservedSlots(rules.ReservedSlots, services.Network.Connections,
                 services.Network.VerifyReservedSlot, services.Network.Admission, logger) : null;
@@ -161,6 +163,7 @@ public static class TerrariaServerHost
             world.Maintenance.Attach();
             worldClockSynchronizer.Attach();
             worldDecisionHooks.Attach();
+            wiringBudget?.Attach();
             npcCombatAuthority.Attach();
             gameplayReadinessHooks?.Attach();
             playerPacketSecurityHooks.Attach();

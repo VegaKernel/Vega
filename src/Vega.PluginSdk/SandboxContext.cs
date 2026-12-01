@@ -6,6 +6,8 @@ namespace Vega.PluginSdk;
 /// <summary>Sandbox discovery and lifecycle operations exposed to ordinary Vega plugins.</summary>
 public interface IPluginSandboxes
 {
+    /// <summary>Typed local notifications between sandbox worlds and primary. Peer IDs are world IDs, not external cluster server IDs.</summary>
+    IPluginCluster Messages { get; }
     /// <summary>Reports whether lifecycle operations are available from this host.</summary>
     bool CanControl { get; }
 

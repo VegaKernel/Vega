@@ -9,6 +9,7 @@ using Vega.Contracts.Items;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Networking;
+using Vega.Terraria.Worlds;
 using TerrariaRuntime;
 
 namespace Vega.Terraria.Players;
@@ -351,8 +352,7 @@ public sealed partial class TerrariaPlayerBoundary :
 
 	public bool TryGetChestPosition(int chestId, out WorldTilePosition position)
 	{
-		global::Terraria.Chest?[] chests = global::Terraria.Main.chest;
-		if ((uint)chestId >= (uint)chests.Length || chests[chestId] is not { } chest)
+		if (!dispatcher.IsGameThread || !NativeContainerRegistry.TryResolveSlot(chestId, out var chest))
 		{
 			position = default;
 			return false;
@@ -368,10 +368,7 @@ public sealed partial class TerrariaPlayerBoundary :
 		// Read only on the owning thread, where the native chest registry cannot
 		// be concurrently replaced between the policy check and vanilla handling.
 		if (!dispatcher.IsGameThread) return false;
-		global::Terraria.Chest?[] chests = global::Terraria.Main.chest;
-		if ((uint)chestId >= (uint)chests.Length || chests[chestId] is not { } chest || chest.index != chestId ||
-			!NativeChestCapacity.IsSupported(chest.maxItems) || chest.maxItems > global::Terraria.Chest.AbsoluteMaxItemsWeCanEverReachInAChestForNow ||
-			chest.item is not { } items || items.Length != chest.maxItems || global::Terraria.Chest.FindChest(chest.x, chest.y) != chestId)
+		if (!NativeContainerRegistry.TryResolveSlot(chestId, out var chest) || !NativeContainerRegistry.ValidStorage(chest))
 			return false;
 		capacity = chest.maxItems;
 		return true;

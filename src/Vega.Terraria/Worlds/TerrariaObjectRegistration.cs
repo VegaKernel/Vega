@@ -17,7 +17,7 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
     internal int Slot { get; } = slot;
     internal int EntityId => entity?.ID ?? -1;
     internal bool HasTransientNpc => entity is TETrainingDummy { npc: >= 0 };
-    internal bool Installed => chest is not null ? ReferenceEquals(Main.chest[Slot], chest) :
+    internal bool Installed => chest is not null ? NativeContainerRegistry.TryResolveSlot(Slot, out var registered) && ReferenceEquals(registered, chest) :
         sign is not null ? ReferenceEquals(Main.sign[Slot], sign) :
         TileEntity.ByPosition.TryGetValue(entity!.Position, out var current) && ReferenceEquals(entity, current);
     internal bool IsBusy => chest is not null && Main.player.Any(p => p is {active: true} && p.chest == Slot) ||
@@ -35,8 +35,9 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
 
     internal static TerrariaObjectRegistration? Find(int x, int y)
     {
-        int chestId = Chest.FindChest(x, y);
-        if (chestId >= 0) return new(chestId, chest: Main.chest[chestId]);
+        if (NativeContainerRegistry.TryResolveOrigin(x, y, out int chestId, out var chest))
+            return NativeContainerRegistry.ValidStorage(chest) ? new(chestId, chest: chest) : null;
+        if (Chest._chestsByCoords.ContainsKey(new(x, y))) return null;
         if (TileEntity.ByPosition.TryGetValue(new Point16(x, y), out var te)) return new(te.ID, entity: te);
         int signId = Array.FindIndex(Main.sign, s => s is not null && s.x == x && s.y == y);
         return signId < 0 ? null : new(signId, sign: Main.sign[signId]);
@@ -162,14 +163,25 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
 
     internal void Remove()
     {
-        if (chest is not null) Chest.RemoveChest(Slot);
+        if (chest is not null)
+        {
+            if (!Installed) throw new InvalidOperationException(GetText("Invalid chest registration."));
+            Chest.RemoveChest(Slot);
+        }
         else if (sign is not null) Main.sign[Slot] = null!;
         else TileEntity.Remove(entity!, false);
     }
 
     internal void Install(bool restoreOriginal = false)
     {
-        if (chest is not null) Chest.Assign(chest);
+        if (chest is not null)
+        {
+            if ((uint)Slot >= (uint)Main.chest.Length || chest.index != Slot ||
+                Main.chest[Slot] is not null || Chest._chestsByCoords.ContainsKey(new(chest.x, chest.y)) ||
+                !NativeContainerRegistry.ValidStorage(chest))
+                throw new InvalidOperationException(GetText("Invalid chest registration."));
+            Chest.Assign(chest);
+        }
         else if (sign is not null) Main.sign[Slot] = sign;
         else
         {

@@ -74,7 +74,11 @@ public sealed class TickRateCommand(IServerRuntimeStateReader serverState, Actio
                     tickRate.TickDurationP50Milliseconds,
                     tickRate.TickDurationP95Milliseconds,
                     tickRate.TickDurationP99Milliseconds)
-                .WithDefaultText("Tick interval: p50 {0:F2} ms, p95 {1:F2} ms, p99 {2:F2} ms.")));
+                .WithDefaultText("Tick interval: p50 {0:F2} ms, p95 {1:F2} ms, p99 {2:F2} ms."),
+            MessageDescriptor.Info("command.tps.work", tickRate.NativeTickWorkP99Milliseconds,
+                tickRate.NativeTickWorkMaximumMilliseconds, tickRate.NativeTickWorkOverrunCount,
+                tickRate.NativeTickWorkSampleCount, tickRate.TickIntervalMaximumMilliseconds)
+                .WithDefaultText("Native work: p99 {0:F2} ms, max {1:F2} ms; over budget {2}/{3}; max interval {4:F2} ms.")));
     }
 
     private static string FormatTimestamp(DateTimeOffset? timestamp) =>

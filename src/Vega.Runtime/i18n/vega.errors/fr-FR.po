@@ -1300,7 +1300,7 @@ msgid "ssc.import_failed"
 msgstr "L'importation a échoué."
 
 msgid "ssc.import_saved_apply_failed"
-msgstr "L'importation sauvegardée s'applique a échoué."
+msgstr "L’importation a été enregistrée, mais n’a pas pu être appliquée au personnage actuel."
 
 msgid "ssc.initial_failed"
 msgstr "L'initiale a échoué."
@@ -1649,6 +1649,3 @@ msgstr "Choisissez une case de plantation."
 
 msgid "grow.outside_world"
 msgstr "Choisissez une case plus éloignée du bord du monde."
-
-msgid "ssc.join_capture_disabled"
-msgstr "Pour importer l’inventaire de connexion, activez la persistance des personnages et reconnectez-vous."

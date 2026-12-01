@@ -46,7 +46,7 @@ public sealed class AdministrationGameplayCommandTests
         await dispatcher.DispatchAsync(fixture.Command("clear", ["p", "1", "all"]));
         Assert.That(fixture.Removal!.Projectiles.Select(p => p.Slot), Is.EqualTo(new[] { 1, 2 }));
         await dispatcher.DispatchAsync(fixture.Command("clear", ["n"]));
-        Assert.That(fixture.Despawned, Is.EqualTo(new[] { 2 }));
+        Assert.That(fixture.Despawned, Is.EqualTo(new[] { 2, 3 }));
     }
 
     [Test]
@@ -88,6 +88,17 @@ public sealed class AdministrationGameplayCommandTests
     }
 
     [Test]
+    public async Task SpawnAllBossesUsesTheTShockRootListAndBoundedCount()
+    {
+        var fixture = new Fixture();
+        var dispatcher = new CommandDispatcher([new SpawnMobCommand(fixture, fixture, fixture, boss: true)]);
+        Assert.That((await dispatcher.DispatchAsync(fixture.Command("sb", ["all"]))).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(fixture.Spawns.Select(s => s.Type), Is.EqualTo(new[] { 4, 13, 35, 50, 125, 126, 127, 134, 222, 245, 262, 266, 370, 398, 439, 636, 657 }));
+        Assert.That(fixture.Spawns.All(s => s.TargetPlayer?.SessionId == fixture.Alice.SessionId && s.WorldId == World), Is.True);
+        Assert.That((await dispatcher.DispatchAsync(fixture.Command("sb", ["*", "6"]))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+    }
+
+    [Test]
     public async Task BossAndNpcAdministrationAreScopedAndRequireExplicitBossPermission()
     {
         var fixture = new Fixture();
@@ -104,6 +115,9 @@ public sealed class AdministrationGameplayCommandTests
         Assert.That(fixture.Spawns, Has.Count.EqualTo(1));
 
         Assert.That((await dispatcher.DispatchAsync(fixture.Command("butcher", []))).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(fixture.Butchered, Is.EqualTo(new NpcButcherRequest(World, null, true, "Alice")));
+        Assert.That((await dispatcher.DispatchAsync(fixture.Command("butcher", []) with { Principal = new Principal(fixture.Alice, false) })).Status,
+            Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(fixture.Butchered, Is.EqualTo(new NpcButcherRequest(World, null, false, "Alice")));
         var bossButcher = fixture.Command("butcher", ["4"]);
         Assert.That((await dispatcher.DispatchAsync(bossButcher with { Principal = new Principal(fixture.Alice, false) })).Status,
@@ -155,7 +169,7 @@ public sealed class AdministrationGameplayCommandTests
         public ValueTask<NpcOperationResult> SpawnAsync(NpcSpawnRequest request, CancellationToken cancellationToken = default)
         { Spawns.Add(request); return ValueTask.FromResult(new NpcOperationResult(NpcOperationStatus.Applied)); }
         public ValueTask<IReadOnlyList<NpcSnapshot>> SnapshotAsync(WorldId worldId, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<NpcSnapshot>>(
-            [Npc(1, 2401), Npc(2, 2400), Npc(3, 1600) with { Friendly = true }]);
+            [Npc(1, 2401), Npc(2, 2400), Npc(3, 1600) with { Friendly = true, TownNpc = true }, Npc(4, 1600) with { Boss = true }]);
         private static NpcSnapshot Npc(int slot, int x) => new(new(World, slot, 1, 1), 1, "Slime", new(x, 1600),
             default, 10, 10, false, false, false, 0, DateTimeOffset.UtcNow);
         public List<int> Despawned { get; } = [];

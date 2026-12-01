@@ -4,6 +4,7 @@
     "respawnSeconds": 0,
     "respawnBossSeconds": 0,
     "reservedSlots": 0,
+    "wiringWorkBudgetMillisecondsPerSecond": 250,
     "buildProtection": { "globalDisabled": false, "spawnProtected": false, "spawnRadius": 20 }
   }
 }

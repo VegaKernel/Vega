@@ -202,7 +202,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
     }
 
     private static bool IsOrdinaryPublicChat(string content) =>
-        !string.IsNullOrWhiteSpace(content) && content.AsSpan().TrimStart()[0] is not ('/' or '.');
+        !string.IsNullOrWhiteSpace(content) && content[0] is not ('/' or '.');
 
     internal static bool IsValidReplacement(string content) =>
         content is { Length: <= 1024 } && IsOrdinaryPublicChat(content) && !content.Any(char.IsControl);

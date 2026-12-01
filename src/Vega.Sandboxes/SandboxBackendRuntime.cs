@@ -180,7 +180,9 @@ public sealed class SandboxBackendReporter : IDisposable
         _ => SandboxLifecycleState.Starting
     };
 
-    private void Write(SandboxLifecycleState state)
+    public SandboxBackendHeartbeat Snapshot() => Snapshot(CurrentState());
+
+    private SandboxBackendHeartbeat Snapshot(SandboxLifecycleState state)
     {
         ServerRuntimeStateSnapshot runtime = server.Read();
         using Process process = Process.GetCurrentProcess();
@@ -196,10 +198,15 @@ public sealed class SandboxBackendReporter : IDisposable
             process.WorkingSet64,
             typeof(SandboxBackendReporter).Assembly.GetName().Version?.ToString() ?? GetText("unknown"),
             string.Empty);
-        SandboxBackendHeartbeat heartbeat = unsigned with
+        return unsigned with
         {
             Signature = SandboxHeartbeatCodec.Sign(unsigned, launch.AuthenticationKey)
         };
+    }
+
+    private void Write(SandboxLifecycleState state)
+    {
+        SandboxBackendHeartbeat heartbeat = Snapshot(state);
         string path = launch.StatusPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temporary = path + ".tmp";

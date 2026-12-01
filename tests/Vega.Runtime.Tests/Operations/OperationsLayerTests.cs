@@ -575,6 +575,7 @@ public sealed class TickRateMonitorTests
         for (int index = 1; index <= 100; index++)
         {
             time.Advance(TimeSpan.FromMilliseconds(index));
+            monitor.RecordCompletedTick(TimeSpan.FromMilliseconds(index == 100 ? 50 : 2));
             monitor.RecordTick();
         }
 
@@ -584,6 +585,11 @@ public sealed class TickRateMonitorTests
             Assert.That(snapshot.TickDurationP50Milliseconds, Is.EqualTo(50).Within(0.001));
             Assert.That(snapshot.TickDurationP95Milliseconds, Is.EqualTo(95).Within(0.001));
             Assert.That(snapshot.TickDurationP99Milliseconds, Is.EqualTo(99).Within(0.001));
+            Assert.That(snapshot.TickIntervalMaximumMilliseconds, Is.EqualTo(100).Within(0.001));
+            Assert.That(snapshot.NativeTickWorkSampleCount, Is.EqualTo(100));
+            Assert.That(snapshot.NativeTickWorkP99Milliseconds, Is.EqualTo(2).Within(0.001));
+            Assert.That(snapshot.NativeTickWorkMaximumMilliseconds, Is.EqualTo(50).Within(0.001));
+            Assert.That(snapshot.NativeTickWorkOverrunCount, Is.EqualTo(1));
         });
     }
 

@@ -66,8 +66,7 @@ public sealed partial class TerrariaChestBackend
             ApplyContents(chest, request.Items!, request.Name);
             long fingerprint = Fingerprint(chest);
             // A re-created chest at identical coordinates/content must not reuse the previous revision.
-            var version = versions.AddOrUpdate(identity, static (_, value) => new VersionState(1, value),
-                static (_, old, value) => new VersionState(checked(old.Revision + 1), value), fingerprint);
+            var version = Remember(identity, chest, fingerprint, forceRevision: true);
             after = Snapshot(identity, chest, version.Revision);
         }
         catch

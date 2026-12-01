@@ -2,6 +2,8 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Runtime;
 using Vega.Sandboxes;
+using Vega.Sandboxes.Transport;
+using Vega.Contracts.Cluster;
 
 // Simulate the typed one-shot native builder contract for supervisor tests. The
 // native placement/save path itself is separately exercised in a server smoke.
@@ -25,18 +27,60 @@ using var reporter = new SandboxBackendReporter(
     new ReadyLifecycle(),
     new ReadyServer(),
     new EmptyPlayers());
+string baseDirectory = Directory.GetParent(launch.StatusPath)!.Parent!.Parent!.Parent!.Parent!.FullName;
+var stop = new TestControl();
+var notifications = new TestNotifications();
+using var transport = new SandboxPipeTransport(baseDirectory, launch, new SandboxSharedDirectory(baseDirectory),
+    notifications, new QuietLogger(), reporter.Snapshot, stop);
+notifications.Transport = transport;
 if (launch.WorldId.Value.StartsWith("crash", StringComparison.OrdinalIgnoreCase))
 {
     await Task.Delay(750);
     return;
 }
 
-while (await Console.In.ReadLineAsync() is { } line)
+while (!stop.Stopped.Task.IsCompleted)
 {
+    var input = Task.Run(() => Console.In.ReadLine());
+    if (await Task.WhenAny(input, stop.Stopped.Task) != input) break;
+    if (await input is not { } line) break;
     if (line.StartsWith("off", StringComparison.OrdinalIgnoreCase))
     {
         File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "backend-graceful-stop.txt"), line);
         break;
+    }
+}
+
+internal sealed class TestControl : IServerControl
+{
+    public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public ValueTask SaveAsync(CancellationToken token = default) => ValueTask.CompletedTask;
+    public ValueTask ShutdownAsync(string reason, CancellationToken token = default)
+    {
+        File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "backend-graceful-stop.txt"), "off " + reason);
+        Stopped.TrySetResult();
+        return ValueTask.CompletedTask;
+    }
+}
+
+internal sealed class QuietLogger : IOperationsLogger
+{
+    public void Log(OperationsLogLevel level, string source, string message, Exception? exception = null, string? correlationId = null) { }
+}
+
+internal sealed class TestNotifications : IClusterEventHandler<PluginClusterNotification>
+{
+    public SandboxPipeTransport? Transport { get; set; }
+    public async ValueTask HandleAsync(ClusterEnvelope<PluginClusterNotification> envelope, CancellationToken cancellationToken)
+    {
+        File.WriteAllBytes(Path.Combine(Environment.CurrentDirectory, "backend-notification.json"), envelope.Message.Payload);
+        File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "backend-notification-source.txt"), envelope.Metadata.SenderServerId.Value);
+        if (envelope.Message.Topic == "fixture-relay")
+        {
+            var destination = System.Text.Json.JsonSerializer.Deserialize<string>(envelope.Message.Payload)!;
+            var result = await Transport!.SendAsync(new(destination), envelope.Message with { Topic = "fixture-delivered" }, cancellationToken);
+            if (!result.IsDelivered) throw new InvalidOperationException("Fixture relay failed.");
+        }
     }
 }
 

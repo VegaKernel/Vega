@@ -67,7 +67,7 @@ internal static class RuntimeCommandRegistration
             new GrowCommand(worldNativeActions, playerBoundary),
             new ReferenceDataCommand(new TerrariaReferenceDataExporter(runtimeDataRoot, runtimeWorldId)),
             new SpawnMobCommand(playerBoundary, worldNpcs, worldNpcs),
-            new SpawnMobCommand(playerBoundary, worldNpcs, worldNpcs, boss: true),
+            new SpawnMobCommand(playerBoundary, worldNpcs, worldNpcs, boss: true, environment: worldEnvironment),
             new ButcherCommand(worldNpcs, worldNpcs),
             new RenameNpcCommand(worldNpcs, worldNpcs),
             new ClearCommand(worldEntities, worldNpcs, gameThreadDispatcher),

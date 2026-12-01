@@ -12,14 +12,11 @@ public sealed partial class TerrariaChestBackend
     private ChestSearchMatch? FindAt(int x, int y)
     {
         dispatcher.AssertGameThread();
-        if (x < 0 || y < 0) return null;
-        // Terraria 1.4.6 indexes registered chests by their origin. At most four
-        // origins can cover the requested tile, so no full chest scan is needed.
-        for (int dy = 0; dy <= 1; dy++)
-        for (int dx = 0; dx <= 1; dx++)
-            if (TryFind(new(worldId, x - dx, y - dy), out _, out var chest) && chest is not null)
-                return Describe(chest);
-        return null;
+        // Chest and dresser frames have different widths; resolve the selected
+        // native tile's own origin rather than finding a neighboring registration.
+        return NativeContainerRegistry.TryOriginAt(x, y, out var origin) &&
+            TryFind(new(worldId, origin.X, origin.Y), out _, out var chest) && chest is not null
+            ? Describe(chest) : null;
     }
 
     public ValueTask<ChestSearchPage?> SearchAsync(WorldId world, ChestSearchQuery query, CancellationToken cancellationToken = default)
@@ -39,7 +36,8 @@ public sealed partial class TerrariaChestBackend
         int skip = query.Offset;
         foreach (var chest in Main.chest)
         {
-            if (chest is null || query.Bounds is { } bounds &&
+            if (chest is null || !NativeContainerRegistry.TryResolveSlot(chest.index, out var registered) ||
+                !ReferenceEquals(registered, chest) || !NativeContainerRegistry.ValidStorage(chest) || query.Bounds is { } bounds &&
                 (chest.x < bounds.X || chest.x >= (long)bounds.X + bounds.Width ||
                  chest.y < bounds.Y || chest.y >= (long)bounds.Y + bounds.Height) ||
                 query.NameContains is { } name && !(chest.name ?? string.Empty).Contains(name, StringComparison.OrdinalIgnoreCase) ||

@@ -234,6 +234,9 @@ try {
         $backendLog = Join-Path $deploy 'logs/sandboxes/arena/vega-operations.jsonl'
         Wait-SmokeText $backendLog 'NetworkReady' $TimeoutSeconds
         Wait-SmokeText $operationsLog 'Smoke arena SDK start: Applied'
+        Send-SmokeCommand 'ipcfixture arena'
+        Wait-SmokeText $operationsLog 'IPC fixture delivered\.'
+        Wait-SmokeText $backendLog 'IPC fixture received from primary: ready'
         $instanceRuntime = Join-Path $deploy 'data/sandboxes/instances/arena/runtime'
         if (-not (Test-Path -LiteralPath (Join-Path $instanceRuntime 'saves')) -or
             (Test-Path -LiteralPath (Join-Path $instanceRuntime 'data/build-protection.json')) -or

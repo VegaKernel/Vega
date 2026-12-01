@@ -42,7 +42,8 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
 
     public sealed record ExtensionServices(IPluginDocumentStore? Documents = null, PluginNpcEconomyRegistry? NpcEconomy = null,
         PluginRestRegistry? Rest = null, PluginClusterRegistry? Cluster = null, IClusterNotificationSender? ClusterSender = null,
-        PluginWindowRegistry? Windows = null);
+        PluginWindowRegistry? Windows = null, PluginClusterRegistry? SandboxMessages = null,
+        IClusterNotificationSender? SandboxMessageSender = null);
 
     internal VegaDebugRegistry? DebugRegistry { get; init; }
 

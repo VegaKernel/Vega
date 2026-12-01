@@ -393,6 +393,7 @@ Deliver the first production sandbox implementation as supervised Terraria/Vega 
 ### Process supervision and isolation
 
 - [x] Add a backend process supervisor with readiness handshake, heartbeat, graceful shutdown, forced-termination timeout and operator- or plugin-initiated restart. Loading the catalog or observing a crashed process does not start a backend.
+- [x] Reuse TerraRuntime TRPC framing over authenticated current-user local pipes for readiness/status and graceful stop. Expose typed, bounded local plugin notifications through `Sandboxes.Messages`, separated from control requests and external cluster transport. Keep signed status files for discovery/reconciliation, not message delivery. Cross-process fixture tests cover two independent backends and generation-bound routing.
 - [x] Keep world-local player, entity, region, scheduler and Terraria state inside the backend process; cross-world operations exchange typed commands and immutable snapshots only.
 - [x] Define per-world CPU, memory, disk and concurrent-start limits plus a global admission budget so sandbox creation cannot starve the primary server.
 - [x] Contain backend crashes and unhealthy worlds, preserve diagnostic logs and expose a typed degraded/failed state instead of silently rerouting players.

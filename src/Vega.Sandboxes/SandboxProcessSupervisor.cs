@@ -4,6 +4,8 @@ using System.Text;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
+using Vega.Contracts.Cluster;
+using Vega.Sandboxes.Transport;
 
 namespace Vega.Sandboxes;
 
@@ -42,7 +44,9 @@ internal sealed class SandboxProcessSupervisor(
                     throw new InvalidOperationException(GetText($"Backend exited with code {process.ExitCode} before readiness."));
                 }
 
-                if (TryRefreshHeartbeat(state) && state.State == SandboxLifecycleState.Ready)
+                if (await ProbeAsync(state, timeout.Token).ConfigureAwait(false) is { } heartbeat)
+                    ApplyHeartbeat(state, heartbeat);
+                if (state.State == SandboxLifecycleState.Ready)
                 {
                     state.Log(logger, "ready");
                     return state.Applied(GetText($"Sandbox '{worldId}' is ready on port {state.Descriptor.ListenerPort}."));
@@ -90,15 +94,27 @@ internal sealed class SandboxProcessSupervisor(
         state.Log(logger, "stopping");
         try
         {
-            if (!process.StartInfo.RedirectStandardInput)
-            {
-                throw new IOException(GetText("The reconciled backend has no control stream."));
-            }
-
-            await process.StandardInput.WriteLineAsync("off Sandbox control-plane stop").ConfigureAwait(false);
-            await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(options.GracefulStopTimeoutSeconds));
+            bool acknowledged = false;
+            try
+            {
+                using var request = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+                request.CancelAfter(TimeSpan.FromSeconds(Math.Min(3, options.GracefulStopTimeoutSeconds)));
+                var response = await SandboxPipeProtocol.ExchangeAsync(WorldId.Primary, Guid.Empty, worldId, state.InstanceId,
+                    authenticationKey, SandboxPipeOperation.Stop, null, request.Token).ConfigureAwait(false);
+                acknowledged = response.Status == ClusterDeliveryStatus.Delivered;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException or UnauthorizedAccessException)
+            { cancellationToken.ThrowIfCancellationRequested(); }
+            if (!acknowledged && !process.HasExited)
+            {
+                // Graceful fallback for an owned backend whose control endpoint is still starting or unavailable.
+                if (!process.StartInfo.RedirectStandardInput)
+                    throw new IOException(GetText("The reconciled backend has no control stream."));
+                await process.StandardInput.WriteLineAsync("off Sandbox control-plane stop").ConfigureAwait(false);
+                await process.StandardInput.FlushAsync(timeout.Token).ConfigureAwait(false);
+            }
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException)
@@ -183,7 +199,7 @@ internal sealed class SandboxProcessSupervisor(
     }
 
     // Called while the control service holds its operation gate.
-    public SandboxProcessAction Observe(SandboxRuntimeState state, DateTimeOffset now)
+    public SandboxProcessAction Observe(SandboxRuntimeState state, DateTimeOffset now, SandboxBackendHeartbeat? heartbeat)
     {
         if (state.Process is not { } process) return SandboxProcessAction.None;
         if (process.HasExited)
@@ -195,10 +211,10 @@ internal sealed class SandboxProcessSupervisor(
             return SandboxProcessAction.None;
         }
 
-        TryRefreshHeartbeat(state);
+        if (heartbeat is not null) ApplyHeartbeat(state, heartbeat);
         SampleCpu(state, process, now);
-        if (state.LastHeartbeatAt is DateTimeOffset heartbeat &&
-            now - heartbeat > TimeSpan.FromSeconds(options.HeartbeatTimeoutSeconds))
+        if (state.LastHeartbeatAt is DateTimeOffset lastHeartbeat &&
+            now - lastHeartbeat > TimeSpan.FromSeconds(options.HeartbeatTimeoutSeconds))
         {
             state.State = SandboxLifecycleState.Degraded;
             state.Failure = GetText("Backend heartbeat is stale.");
@@ -250,19 +266,24 @@ internal sealed class SandboxProcessSupervisor(
         }
     }
 
-    private bool TryRefreshHeartbeat(SandboxRuntimeState state)
+    public async Task<SandboxBackendHeartbeat?> ProbeAsync(SandboxRuntimeState state, CancellationToken cancellationToken)
     {
-        if (state.StatusPath is null || !File.Exists(state.StatusPath) ||
-            !SandboxHeartbeatCodec.TryRead(state.StatusPath, authenticationKey, out SandboxBackendHeartbeat? heartbeat) ||
-            heartbeat is null || heartbeat.WorldId != state.Descriptor.WorldId ||
-            !string.Equals(heartbeat.RuntimeVersion, RuntimeVersion, StringComparison.Ordinal) ||
-            heartbeat.InstanceId != state.InstanceId || heartbeat.ProcessId != state.Process?.Id)
+        if (state.Process is not { HasExited: false } process) return null;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(1));
+        try
         {
-            return false;
+            var result = await SandboxPipeProtocol.ExchangeAsync(WorldId.Primary, Guid.Empty, state.Descriptor.WorldId, state.InstanceId,
+                authenticationKey, SandboxPipeOperation.Status, null, deadline.Token).ConfigureAwait(false);
+            if (result.Status != ClusterDeliveryStatus.Delivered || result.Heartbeat is not { } heartbeat ||
+                heartbeat.WorldId != state.Descriptor.WorldId || heartbeat.InstanceId != state.InstanceId ||
+                heartbeat.ProcessId != process.Id || !string.Equals(heartbeat.RuntimeVersion, RuntimeVersion, StringComparison.Ordinal))
+                return null;
+            return heartbeat;
         }
-
-        ApplyHeartbeat(state, heartbeat);
-        return true;
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return null; }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        { return null; }
     }
 
     private static void ApplyHeartbeat(SandboxRuntimeState state, SandboxBackendHeartbeat heartbeat)

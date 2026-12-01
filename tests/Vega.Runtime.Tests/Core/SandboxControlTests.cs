@@ -5,6 +5,8 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using Vega.Sandboxes;
+using Vega.Sandboxes.Transport;
+using Vega.Contracts.Cluster;
 using Vega.Terraria.Networking;
 using Multiplicity.Packets;
 using TerraRuntime.Schematics;
@@ -14,6 +16,36 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class SandboxControlTests
 {
+    [Test]
+    public async Task TrpcDeliversTypedNotificationsBetweenRealSandboxProcesses()
+    {
+        var directory = Directory.CreateTempSubdirectory("vega-sandbox-trpc-");
+        try
+        {
+            string source = Path.Combine(directory.FullName, "source.wld");
+            await File.WriteAllBytesAsync(source, [1]);
+            var logger = new RecordingLogger();
+            using var control = new SandboxControlService(directory.FullName, SandboxOptions.Default, logger, FindTestBackend());
+            foreach (string name in new[] { "one", "two" })
+            {
+                var request = new SandboxCreateRequest(name, name, source, SandboxPersistenceMode.Persistent, 8,
+                    new(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string>());
+                Assert.That((await control.CreateAsync(request)).IsSuccess, Is.True);
+                Assert.That((await control.StartAsync(new(name))).IsSuccess, Is.True);
+            }
+            using var bus = new SandboxPipeTransport(directory.FullName, SandboxBackendLaunchOptions.Parse([]), control,
+                new PluginClusterRegistry(), logger);
+            var message = new PluginClusterNotification("fixture", "fixture-relay", 1, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes("two"));
+            Assert.That((await bus.SendAsync(new("one"), message)).IsDelivered, Is.True);
+            string runtime = Path.Combine(directory.FullName, "data", "sandboxes", "instances", "two", "runtime");
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(runtime, "backend-notification-source.txt")), Is.EqualTo("one"));
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(runtime, "backend-notification.json")), Is.EqualTo("\"two\""));
+            Assert.That((await control.StopAsync(new("one"))).IsSuccess, Is.True);
+            Assert.That((await control.StopAsync(new("two"))).IsSuccess, Is.True);
+        }
+        finally { directory.Delete(true); }
+    }
+
     [Test]
     public async Task CreationSettingsAndManualStartSurviveControlPlaneRestart()
     {

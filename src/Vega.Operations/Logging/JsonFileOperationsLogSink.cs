@@ -12,16 +12,20 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
     private readonly Channel<OperationsLogRecord> queue;
     private readonly Action<string> report;
+    private readonly string? criticalPath;
+    private readonly object criticalSync = new();
     private readonly Task worker;
     private long droppedRecords;
     private int disposed;
 
     public JsonFileOperationsLogSink(string path)
-        : this(OpenWriter(path), QueueCapacity, Console.Error.WriteLine) { }
+        : this(OpenWriter(path), QueueCapacity, Console.Error.WriteLine,
+            Path.ChangeExtension(Path.GetFullPath(path), "critical.jsonl")) { }
 
-    internal JsonFileOperationsLogSink(TextWriter writer, int capacity, Action<string> report)
+    internal JsonFileOperationsLogSink(TextWriter writer, int capacity, Action<string> report, string? criticalPath = null)
     {
         this.report = report;
+        this.criticalPath = criticalPath;
         queue = Channel.CreateBounded<OperationsLogRecord>(new BoundedChannelOptions(capacity)
         {
             SingleReader = true,
@@ -36,7 +40,27 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
     public void Emit(OperationsLogRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
+        // The normal worker may not be scheduled before an unhandled exception
+        // terminates the process. Keep only critical records in an independent,
+        // durable journal; ordinary gameplay logs still use the nonblocking queue.
+        if (record.Level == OperationsLogLevel.Critical && criticalPath is not null && Volatile.Read(ref disposed) == 0)
+            PersistCritical(record);
         if (!queue.Writer.TryWrite(record)) Interlocked.Increment(ref droppedRecords);
+    }
+
+    private void PersistCritical(OperationsLogRecord record)
+    {
+        try
+        {
+            byte[] data = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(record) + "\n");
+            lock (criticalSync)
+            {
+                using var file = new FileStream(criticalPath!, FileMode.Append, FileAccess.Write, FileShare.Read);
+                file.Write(data);
+                file.Flush(flushToDisk: true);
+            }
+        }
+        catch (Exception ex) { Report($"Vega critical journal write failed: {ex.Message}"); }
     }
 
     public void Dispose()

@@ -6,6 +6,7 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Networking;
+using Vega.Terraria.Worlds;
 
 namespace Vega.Terraria.Hooking;
 
@@ -25,6 +26,7 @@ internal sealed class NativeChestPolicyHooks(
             return;
         }
 
+        On.Terraria.WorldGen.Check3x2 += OnCheckFurniture;
         Hooks.MessageBuffer.GetData += OnReceiveData;
         attached = true;
     }
@@ -37,7 +39,19 @@ internal sealed class NativeChestPolicyHooks(
         }
 
         Hooks.MessageBuffer.GetData -= OnReceiveData;
+        On.Terraria.WorldGen.Check3x2 -= OnCheckFurniture;
         attached = false;
+    }
+
+    private void OnCheckFurniture(On.Terraria.WorldGen.orig_Check3x2 orig, int x, int y, int type)
+    {
+        // The general native furniture-framing path does not make the same
+        // occupied-container check as CheckChest. Preserve registered contents;
+        // empty dressers and every other furniture type keep native behavior.
+        if (dispatcher.IsGameThread && !global::Terraria.Main.gameMenu &&
+            NativeContainerRegistry.PreserveDresser(x, y, type))
+            return;
+        orig(x, y, type);
     }
 
     private void OnReceiveData(object? sender, Hooks.MessageBuffer.GetDataEventArgs args)
@@ -63,13 +77,18 @@ internal sealed class NativeChestPolicyHooks(
             return;
         }
 
-        if (!interactions.TryGetChestPosition(chestId, out WorldTilePosition position))
+        if (!interactions.TryGetChestPosition(chestId, out WorldTilePosition position) ||
+            !NativeContainerRegistry.TryResolveSlot(chestId, out var observed))
         {
             return;
         }
 
         var identity = new ChestIdentity(worldId, position.X, position.Y);
-        _ = dispatcher.TryPost("chest-policy.observe", () => _ = ObserveSafeAsync(identity));
+        _ = dispatcher.TryPost("chest-policy.observe", () =>
+        {
+            if (NativeContainerRegistry.TryResolveSlot(chestId, out var current) && ReferenceEquals(current, observed))
+                _ = ObserveSafeAsync(identity);
+        });
     }
 
     private async Task ObserveSafeAsync(ChestIdentity identity)

@@ -133,6 +133,8 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             return;
         }
 
+        if (!chatResult.RequiresCustomDelivery && IsLiteralCommandText(messageText))
+            chatResult = chatResult with { RequiresCustomDelivery = true };
         if (chatResult.RequiresCustomDelivery)
         {
             args.Result = HookResult.Cancel;
@@ -183,7 +185,11 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         }
     }
 
-    internal static bool IsCommandInput(string text) => text.AsSpan().TrimStart() is [('/' or '.'), ..];
+    internal static bool IsCommandInput(string text) => text.AsSpan() is [('/' or '.'), ..];
+
+    // Preserve a leading whitespace escape even when Terraria would otherwise format the chat.
+    internal static bool IsLiteralCommandText(string text) =>
+        !IsCommandInput(text) && text.AsSpan().TrimStart() is [('/' or '.'), ..];
 
     // Stock clients send the localized native command as its stable wire ID and strip
     // the prefix from the argument text. Server-defined commands arrive as ordinary Say.

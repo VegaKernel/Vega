@@ -153,6 +153,14 @@ public sealed record TickRateStatisticsSnapshot(
 {
     /// <summary>CPU utilization of the authoritative thread relative to one logical core; null until sampled.</summary>
     public double? GameThreadCpuPercent { get; init; }
+    /// <summary>Largest observed inter-tick interval in the bounded recent sample ring.</summary>
+    public double TickIntervalMaximumMilliseconds { get; init; }
+    /// <summary>Completed dedicated native iterations (work elapsed before pacing sleep).</summary>
+    public int NativeTickWorkSampleCount { get; init; }
+    public double NativeTickWorkP99Milliseconds { get; init; }
+    public double NativeTickWorkMaximumMilliseconds { get; init; }
+    /// <summary>Number of recent native iterations whose measured work exceeded the nominal 60 Hz frame budget.</summary>
+    public int NativeTickWorkOverrunCount { get; init; }
 
     public static TickRateStatisticsSnapshot Empty { get; } = new(
         0,

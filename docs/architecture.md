@@ -92,7 +92,7 @@ Owns optional cluster dispatch, duplicate detection, observability, reference tr
 
 ### Vega.Sandboxes
 
-Owns the primary-process catalog, immutable template materialization, lifecycle supervisor, signed backend heartbeat and transfer-ticket routing for isolated worlds. Each active sandbox runs a complete `Vega.Server` backend with its own Terraria state and game thread; only typed commands and sampled immutable status cross the process boundary. A backend never creates another control plane. See [`docs/sandboxes.md`](sandboxes.md).
+Owns the primary-process catalog, immutable template materialization, lifecycle supervisor, authenticated TRPC local pipe endpoints, signed discovery heartbeat and transfer-ticket routing for isolated worlds. Each active sandbox runs a complete `Vega.Server` backend with its own Terraria state and game thread. Typed control requests, sampled immutable status and bounded versioned plugin notifications cross process boundaries; gameplay remains direct via Dimensions. A backend never creates another control plane. See [`docs/sandboxes.md`](sandboxes.md).
 
 ### Vega.Backups
 

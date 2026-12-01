@@ -6,6 +6,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using System.Globalization;
+using System.Collections.Concurrent;
 
 namespace Vega.Sandboxes;
 
@@ -44,6 +45,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     private readonly SemaphoreSlim reconciliation = new(0, 1);
     private readonly Dictionary<PlayerSessionId, SessionState> sessions = [];
     private readonly SscJoinSnapshots? joinSnapshots;
+    private readonly ConcurrentDictionary<AccountId, byte> explicitPrimaryOperations = new();
     private readonly SscDisconnectCheckpoints finalWrites;
     private readonly Task worker;
     private bool disposed;
@@ -76,7 +78,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         finalWrites = new(RequestReconciliation);
         lifecycle.Closed += OnClosed;
         if (lifecycle is IPlayerSessionClosing closing) closing.Closing += OnClosing;
-        if (this.primaryCharacterStore is not null && lifecycle is IPlayerSessionEnteredWorld entering)
+        if (worldId == WorldId.Primary && lifecycle is IPlayerSessionEnteredWorld entering)
             joinSnapshots = new(lifecycle, entering, characters, worldId, logger);
         accounts.BindingClosing += OnBindingClosing;
         accounts.BindingEstablished += OnBindingEstablished;
@@ -375,9 +377,22 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         if (!TryResolveConnectedPlayer(target, out var live) || !accounts.TryGetBinding(live, out var binding) ||
             expected.HasValue && expected != binding) return SscManagementResult.Failure("ssc.authenticated_session_not_ready");
         if (!authorized()) return SscManagementResult.Failure("ssc.command_identity_changed");
+        if (!explicitPrimaryOperations.TryAdd(binding.AccountId, 0)) return SscManagementResult.Failure("ssc.operation_busy");
+        try
+        {
+            return await PersistExplicitPrimaryAsync(live, binding, authorized, joinPayload: null, token).ConfigureAwait(false);
+        }
+        finally { explicitPrimaryOperations.TryRemove(binding.AccountId, out _); }
+    }
+
+    private async ValueTask<SscManagementResult> PersistExplicitPrimaryAsync(PlayerSnapshot live, PlayerAccountBinding binding,
+        Func<bool> authorized, string? joinPayload, CancellationToken token)
+    {
         string key = binding.AccountId.Value.ToString(CultureInfo.InvariantCulture);
         var revision = await Task.Run(() => store.Read(key, worldId, SandboxSscMode.Inherit)?.Revision ?? 0, token).ConfigureAwait(false);
-        var capture = await characters.CaptureAuthenticatedAsync(live, accounts, binding, token).ConfigureAwait(false);
+        var capture = joinPayload is null
+            ? await characters.CaptureAuthenticatedAsync(live, accounts, binding, token).ConfigureAwait(false)
+            : new SandboxSscCharacterCaptureResult(true, joinPayload);
         if (!capture.Succeeded || capture.Payload is null) return SscManagementResult.Failure(capture.ErrorCode ?? "ssc.capture_failed");
         return await Task.Run(() =>
         {
@@ -404,8 +419,9 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
 
     internal async ValueTask<SscManagementResult> UploadJoinAsync(PlayerSnapshot target, Func<bool> authorized, CancellationToken cancellationToken)
     {
+        if (worldId == WorldId.Primary && primaryCharacterStore is null)
+            return await UploadExplicitPrimaryAsync(target, authorized, cancellationToken).ConfigureAwait(false);
         var session = ManagementSession(target);
-        if (worldId == WorldId.Primary && primaryCharacterStore is null) return SscManagementResult.Failure("ssc.join_capture_disabled");
         if (session?.Binding is not { } binding) return SscManagementResult.Failure("ssc.primary_session_not_ready");
         string? joinPayload = joinSnapshots?.Get(session.SessionId);
         if (joinPayload is null) return SscManagementResult.Failure("ssc.join_snapshot_unavailable");
@@ -446,6 +462,36 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             return SscManagementResult.Failure(persisted ? "ssc.import_saved_apply_failed" : "ssc.import_failed");
         }
         finally { session.Importing = false; session.OperationGate.Release(); }
+    }
+
+    // Explicit import is independent of automatic primary persistence/SSC, just like an explicit save.
+    private async ValueTask<SscManagementResult> UploadExplicitPrimaryAsync(PlayerSnapshot target, Func<bool> authorized, CancellationToken token)
+    {
+        if (!TryResolveConnectedPlayer(target, out var live) || !accounts.TryGetBinding(live, out var binding))
+            return SscManagementResult.Failure("ssc.authenticated_session_not_ready");
+        string? payload = joinSnapshots?.Get(binding.SessionId);
+        if (payload is null) return SscManagementResult.Failure("ssc.join_snapshot_unavailable");
+        if (!authorized()) return SscManagementResult.Failure("ssc.command_identity_changed");
+        if (!explicitPrimaryOperations.TryAdd(binding.AccountId, 0)) return SscManagementResult.Failure("ssc.operation_busy");
+        bool persisted = false;
+        try
+        {
+            var saved = await PersistExplicitPrimaryAsync(live, binding, authorized, payload, token).ConfigureAwait(false);
+            if (!saved.Succeeded) return saved;
+            persisted = true;
+            if (!authorized() || !TryResolveConnectedPlayer(live, out var current) ||
+                !accounts.TryGetBinding(current, out var actual) || actual != binding)
+                return SscManagementResult.Failure("ssc.import_saved_apply_failed");
+            var applied = await characters.ApplyAuthenticatedAsync(current, accounts, binding, payload, token).ConfigureAwait(false);
+            return applied.Succeeded ? SscManagementResult.Success : SscManagementResult.Failure("ssc.import_saved_apply_failed");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText("Explicit SSC join import failed."), ex, correlationId: binding.SessionId.ToString());
+            return SscManagementResult.Failure(persisted ? "ssc.import_saved_apply_failed" : "ssc.import_failed");
+        }
+        finally { explicitPrimaryOperations.TryRemove(binding.AccountId, out _); }
     }
 
     private SessionState? ManagementSession(PlayerSnapshot target)

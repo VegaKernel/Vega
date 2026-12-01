@@ -456,12 +456,16 @@ public sealed class SandboxControlService : ISandboxControlService
             if (!await operationGate.WaitAsync(0, cancellationToken).ConfigureAwait(false)) continue;
             try
             {
+                SandboxRuntimeState[] current;
+                lock (sync) current = states.Values.Where(state => state.Process is not null).ToArray();
+                var heartbeats = await Task.WhenAll(current.Select(state => processes.ProbeAsync(state, cancellationToken))).ConfigureAwait(false);
                 DateTimeOffset now = DateTimeOffset.UtcNow;
                 lock (sync)
                 {
-                    foreach (SandboxRuntimeState state in states.Values)
+                    for (int index = 0; index < current.Length; index++)
                     {
-                        var action = processes.Observe(state, now);
+                        SandboxRuntimeState state = current[index];
+                        var action = processes.Observe(state, now, heartbeats[index]);
                         if (action != SandboxProcessAction.None) pending.Add((state, state.InstanceId));
                     }
                 }

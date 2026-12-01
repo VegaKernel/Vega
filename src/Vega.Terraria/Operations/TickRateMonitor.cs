@@ -11,12 +11,15 @@ internal sealed class TickRateMonitor
     private readonly Func<long?> readThreadCpu;
     private readonly Queue<double> history = new(OneMinuteSampleCapacity);
     private readonly double[] tickDurations = new double[OneMinuteTickCapacity];
+    private readonly double[] nativeWorkDurations = new double[OneMinuteTickCapacity];
     private readonly double[] percentileScratch = new double[OneMinuteTickCapacity];
     private long windowStartedAt;
     private long previousTickAt;
     private bool hasPreviousTick;
     private int tickDurationIndex;
     private int tickDurationCount;
+    private int nativeWorkIndex;
+    private int nativeWorkCount;
     private int updatesInWindow;
     private double minimum = double.PositiveInfinity;
     private double maximum;
@@ -74,6 +77,8 @@ internal sealed class TickRateMonitor
         }
 
         (double p50, double p95, double p99) = CalculatePercentiles();
+        double intervalMaximum = tickDurationCount == 0 ? 0 : percentileScratch[tickDurationCount - 1];
+        (double workP99, double workMaximum, int overruns) = CalculateNativeWork();
         snapshot = new TickRateStatisticsSnapshot(
             current,
             history.Average(),
@@ -84,8 +89,24 @@ internal sealed class TickRateMonitor
             history.Count,
             p50,
             p95,
-            p99) { GameThreadCpuPercent = SampleThreadCpu(elapsed) };
+            p99)
+        {
+            GameThreadCpuPercent = SampleThreadCpu(elapsed),
+            TickIntervalMaximumMilliseconds = intervalMaximum,
+            NativeTickWorkSampleCount = nativeWorkCount,
+            NativeTickWorkP99Milliseconds = workP99,
+            NativeTickWorkMaximumMilliseconds = workMaximum,
+            NativeTickWorkOverrunCount = overruns
+        };
         return snapshot;
+    }
+
+    public void RecordCompletedTick(TimeSpan nativeWork)
+    {
+        if (nativeWork < TimeSpan.Zero) return;
+        nativeWorkDurations[nativeWorkIndex] = nativeWork.TotalMilliseconds;
+        nativeWorkIndex = (nativeWorkIndex + 1) % nativeWorkDurations.Length;
+        nativeWorkCount = Math.Min(nativeWorkCount + 1, nativeWorkDurations.Length);
     }
 
     public void Reset()
@@ -96,6 +117,7 @@ internal sealed class TickRateMonitor
         hasPreviousTick = false;
         tickDurationIndex = 0;
         tickDurationCount = 0;
+        nativeWorkIndex = nativeWorkCount = 0;
         Array.Clear(tickDurations);
         minimum = double.PositiveInfinity;
         maximum = 0;
@@ -161,5 +183,20 @@ internal sealed class TickRateMonitor
             0,
             tickDurationCount - 1);
         return percentileScratch[rank];
+    }
+
+    private (double P99, double Maximum, int Overruns) CalculateNativeWork()
+    {
+        if (nativeWorkCount == 0) return (0, 0, 0);
+        int overruns = 0;
+        for (int index = 0; index < nativeWorkCount; index++)
+        {
+            double work = nativeWorkDurations[index];
+            percentileScratch[index] = work;
+            if (work > 1000d / 60) overruns++;
+        }
+        Array.Sort(percentileScratch, 0, nativeWorkCount);
+        return (percentileScratch[(int)Math.Ceiling(0.99 * nativeWorkCount) - 1],
+            percentileScratch[nativeWorkCount - 1], overruns);
     }
 }

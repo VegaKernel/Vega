@@ -87,7 +87,8 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         Configuration = new PluginConfiguration(this, pluginName, activation.ConfigurationDirectory);
         Storage = new PluginStorage(this, activation.DataDirectory);
         Log = new PluginLog(logger, logSource);
-        Sandboxes = new PluginSandboxFacade(this, host.SandboxControl);
+        Sandboxes = new PluginSandboxFacade(this, host.SandboxControl,
+            new PluginCluster(this, pluginName, extensions.SandboxMessages, extensions.SandboxMessageSender));
         Debug = host.DebugRegistry?.CreateContext(pluginName, stopping) ?? VegaDebug.Disabled;
         if (host.DebugRegistry is { Options.Enabled: true } debug)
         {
@@ -336,8 +337,9 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
     }
 
     private sealed class PluginSandboxFacade(
-        HotModuleRegistrationScope owner, ISandboxControlService? control) : IPluginSandboxes
+        HotModuleRegistrationScope owner, ISandboxControlService? control, IPluginCluster messages) : IPluginSandboxes
     {
+        public IPluginCluster Messages => messages;
         public bool CanControl => control is not null && owner.executionGuard.AcceptsCallbacks;
 
         public IReadOnlyList<SandboxStatus> Snapshot() => CanControl ? control!.Snapshot() : [];

@@ -16,6 +16,7 @@ using Vega.Operations.ReadModels;
 using Vega.PluginSdk;
 using Vega.Regions;
 using Vega.Sandboxes;
+using Vega.Sandboxes.Transport;
 using Vega.TerminalUI;
 using Vega.Terraria;
 using Vega.Terraria.Operations;
@@ -112,6 +113,13 @@ internal static partial class RuntimeHost
             return null;
         }
         var clusterTransport = resources.Own(configuredCluster);
+        var sandboxMessages = new PluginClusterRegistry();
+        var backendReporter = resources.Own(launch.BackendLaunch.IsBackend
+            ? new SandboxBackendReporter(launch.BackendLaunch, foundation.Lifecycle, foundation.OperationsState, playerBoundary)
+            : null);
+        var sandboxTransport = resources.Own(new SandboxPipeTransport(AppContext.BaseDirectory, launch.BackendLaunch,
+            admission.SandboxDirectory, sandboxMessages, logger,
+            backendReporter is null ? null : backendReporter.Snapshot, world.ServerControl));
         resources.Own(clusterTransport is null ? null : new ClusterPresenceHeartbeat(clusterTransport, () =>
         {
             var state = foundation.OperationsState.Read();
@@ -146,7 +154,8 @@ internal static partial class RuntimeHost
             Identity = new(identity.AccountSessions, database.Accounts, database.Authorization,
                 foundation.PlayerAuthorization, database.RoleLeases) { UserInfo = identity.UserInfo, UserCommands = identity.UserCommands, CharacterNames = admission.CharacterNames },
             Extensions = new(database.PluginData, characters.NpcEconomy, operations.PluginRest,
-                Cluster: clusterTransport is null ? null : pluginCluster, ClusterSender: clusterTransport, Windows: windows)
+                Cluster: clusterTransport is null ? null : pluginCluster, ClusterSender: clusterTransport, Windows: windows,
+                SandboxMessages: sandboxMessages, SandboxMessageSender: sandboxTransport)
         };
         var serverPlugins = resources.Own(new ServerPluginHotReloadHost(
             Path.Combine(AppContext.BaseDirectory, "ServerPlugins"), hotReloadOptions, pluginServices,
@@ -201,10 +210,6 @@ internal static partial class RuntimeHost
             visibility: world.Visibility,
             backups: operations.Backups,
             localWorldId: foundation.RuntimeWorldId);
-        resources.Own(launch.BackendLaunch.IsBackend
-            ? new SandboxBackendReporter(launch.BackendLaunch, lifecycle, operationsState, playerBoundary)
-            : null);
-
         var operationsCommands = new OperationsCommandService(
             foundation.CommandDispatcher,
             foundation.Localization,

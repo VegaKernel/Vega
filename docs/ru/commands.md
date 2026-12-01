@@ -99,7 +99,7 @@
 | `/rocket` | `rocket <player>` | `vega.players.rocket` | Оба |
 | `/butcher` | `butcher [npc-id\|name]` | `vega.world.butcher` | Оба |
 | `/renamenpc` | `renamenpc <npc-id\|name> <new name>` | `vega.world.renamenpc` | Оба |
-| `/spawnboss`, `/sb` | `spawnboss <boss-id\|name> [count:1..5]` | `vega.world.spawnboss` | Игрок |
+| `/spawnboss`, `/sb` | `spawnboss <boss-id\|name\|all> [count:1..5]` | `vega.world.spawnboss` | Игрок |
 | `/spawnmob`, `/sm` | `spawnmob <npc-id\|name> [count:1..20]` | `vega.world.spawnmob` | Игрок |
 
 ## Мир, события и ограничения
@@ -184,7 +184,7 @@
 | `/kick`, `/mute` | У цели может быть иммунитет к кику из игры `vega.admin.nokick`. Для мута проверяется уровень модератора относительно цели по `extendedbans.mute.<N>`, включая `extendedbans.mute.*`. |
 | `/invsee <player> set …` | Изменение слота требует `vega.inventory.mutate` и актуальной ревизии инвентаря. |
 | `/godmode <player>`, `/respawn <player>`, `/sync <player>` | Указание цели требует соответственно `vega.players.godmode.others`, `vega.players.respawn.others` или `vega.world.sync.others`. |
-| `/slap`, `/butcher`, `/clear … all` | Урон `slap` выше 15 требует `vega.players.kill`. Для удаления босса через `butcher` нужно указать тип NPC и иметь `vega.world.butcher.boss`. Вариант `clear … all` требует `vega.world.clear.all`. |
+| `/slap`, `/butcher`, `/clear … all` | Урон `slap` выше 15 требует `vega.players.kill`. `butcher` без аргумента поражает враждебных NPC, включая боссов при наличии `vega.world.butcher.boss`; мирные NPC остаются. Стена плоти до Hardmode защищена от включения Hardmode таким способом. `clear npc` удаляет городских NPC в радиусе; для варианта `clear … all` требуется `vega.world.clear.all`. |
 | `/itemban`, `/projban`, `/tileban` с `allow` или `disallow` | При изменении разрешения группы игрок должен иметь одновременно `vega.groups.manage` и делегируемое право `vega.restrictions.allow.item.<id>`, `vega.restrictions.allow.projectile.<id>` или `vega.restrictions.allow.tile.<id>`. |
 | `/grow <тип>` | При вызове из игры нужны все три права — `vega.regions.bypass`, `vega.world.build.bypass`, `vega.world.spawn.bypass`. Для shadewood, ebonwood, pearlwood, hallowpalm, crimsonpalm и corruptpalm также нужно `vega.world.grow.evil`. Консоль задаёт координаты. |
 | `/region tp <имя>` | Дополнительно требуется `vega.navigation.tp` или `vega.tp.self`. В игре `/region set 1` и `/region set 2` ожидают взаимодействия с тайлом. |

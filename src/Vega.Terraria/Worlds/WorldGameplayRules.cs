@@ -12,6 +12,8 @@ public sealed record WorldGameplayRules(WorldPvpMode PvpMode = WorldPvpMode.Norm
     int RespawnSeconds = 0, int RespawnBossSeconds = 0, int ReservedSlots = 0)
 {
     public BuildProtectionState? BuildProtection { get; init; }
+    /// <summary>Measured native wiring work allowed per second of wall time. Zero disables the guard.</summary>
+    public int WiringWorkBudgetMillisecondsPerSecond { get; init; } = 250;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -28,7 +30,8 @@ public sealed record WorldGameplayRules(WorldPvpMode PvpMode = WorldPvpMode.Norm
         foreach (var (id, rule) in rules)
         {
             rule?.BuildProtection?.Validate();
-            if (rule is null || rule.RespawnSeconds is < 0 or > 86400 ||
+            if (rule is null || rule.WiringWorkBudgetMillisecondsPerSecond is < 0 or > 1000 ||
+                rule.RespawnSeconds is < 0 or > 86400 ||
                 rule.RespawnBossSeconds is < 0 or > 86400 || rule.ReservedSlots is < 0 or > 254)
                 throw new InvalidDataException(ServerText($"Invalid gameplay settings for world '{id}' in world-rules.json."));
         }

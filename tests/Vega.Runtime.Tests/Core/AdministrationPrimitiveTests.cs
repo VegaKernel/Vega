@@ -84,7 +84,7 @@ public sealed class AdministrationPrimitiveTests
         pipeline.ObserveAccepted(context, result with { Allowed = false });
         pipeline.ObserveAccepted(context with { Sender = sender with { SessionId = null } }, result);
         pipeline.ObserveAccepted(context with { WorldId = new("other") }, result);
-        foreach (string command in new[] { "/login secret", ".login secret", "  /unknown", "." })
+        foreach (string command in new[] { "/login secret", ".login secret", "." })
         {
             ChatMessageContext commandContext = context with { Content = command };
             pipeline.ObserveAccepted(commandContext, pipeline.Process(commandContext));
@@ -94,6 +94,9 @@ public sealed class AdministrationPrimitiveTests
         Assert.That((accepted.WorldId, accepted.PlayerId, accepted.SessionId, accepted.Content, accepted.RecipientCount, accepted.RequiresCustomDelivery),
             Is.EqualTo((WorldId.Primary, sender.Id, sender.SessionId!.Value, "prefix hello @Bob", 2, true)));
         Assert.That(accepted.Recipients, Is.EqualTo(new[]{ new ChatRecipientSession(sender.Id, sender.SessionId.Value) }));
+        var literal = context with { Content = "  /unknown" };
+        pipeline.ObserveAccepted(literal, pipeline.Process(literal));
+        Assert.That(observed.Last().Content, Is.EqualTo("prefix   /unknown"));
     }
 
     [Test]

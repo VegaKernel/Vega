@@ -1300,7 +1300,7 @@ msgid "ssc.import_failed"
 msgstr "Einfuhren sind fehlgeschlagen."
 
 msgid "ssc.import_saved_apply_failed"
-msgstr "Import save apply fehlgeschlagen."
+msgstr "Der Import wurde gespeichert, konnte aber nicht auf den aktuellen Charakter angewendet werden."
 
 msgid "ssc.initial_failed"
 msgstr "Anfänglich gescheitert."
@@ -1649,6 +1649,3 @@ msgstr "Wähle ein Feld zum Anpflanzen."
 
 msgid "grow.outside_world"
 msgstr "Wähle ein Feld weiter vom Weltrand entfernt."
-
-msgid "ssc.join_capture_disabled"
-msgstr "Zum Importieren des Beitrittsinventars die Charakterspeicherung aktivieren und erneut verbinden."

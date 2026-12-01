@@ -117,6 +117,8 @@ public sealed class PlayerChatCommandsTests
         Assert.That(exposed, Is.Empty);
         pipeline.Process(new(f.Alice.WorldId, f.Alice, "public", [f.Bob]));
         Assert.That(exposed, Is.EqualTo(new[] { "public" }));
+        pipeline.Process(new(f.Alice.WorldId, f.Alice, "  /help", [f.Bob]));
+        Assert.That(exposed, Is.EqualTo(new[] { "public", "  /help" }));
     }
 
     private sealed class Fixture : IPlayerDirectory, IPlayerMessenger, IPlayerSessionLifecycle

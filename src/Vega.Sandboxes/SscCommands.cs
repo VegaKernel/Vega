@@ -73,7 +73,7 @@ public sealed class UploadSscCommand(SandboxSscSessionCoordinator coordinator, I
         if (result.Succeeded)
             return CommandExecutionResult.WithMessages(MessageDescriptor.Success("ssc.upload_applied", target.Name).WithDefaultText("Imported and applied initial join character data for {0}."));
         return result.ErrorCode == "ssc.import_saved_apply_failed"
-            ? CommandExecutionResult.Failed(result.ErrorCode, MessageDescriptor.Warning(result.ErrorCode).WithDefaultText("The import was persisted, but live application did not complete. Reconnect to load the saved character."))
+            ? CommandExecutionResult.Failed(result.ErrorCode, MessageDescriptor.Warning(result.ErrorCode).WithDefaultText("The import was persisted, but live application did not complete."))
             : CommandExecutionResult.Failed(result.ErrorCode ?? "ssc.import_failed");
     }
 }

@@ -33,7 +33,12 @@ public sealed class CommandDiscoveryCommandTests
     [Test]
     public void PrefixedInputIsPrivateAndUnknownVanillaCommandArgumentsStayWithVanilla()
     {
-        Assert.That(NativePlayerCommandHooks.IsCommandInput(" /typo private"), Is.True);
+        Assert.That(NativePlayerCommandHooks.IsCommandInput(" /typo private"), Is.False);
+        Assert.That(NativePlayerCommandHooks.IsCommandInput("   /help"), Is.False);
+        Assert.That(NativePlayerCommandHooks.IsCommandInput(" .help"), Is.False);
+        Assert.That(NativePlayerCommandHooks.IsLiteralCommandText("   /help"), Is.True);
+        Assert.That(NativePlayerCommandHooks.IsLiteralCommandText(" .help"), Is.True);
+        Assert.That(NativePlayerCommandHooks.IsLiteralCommandText("/help"), Is.False);
         Assert.That(NativePlayerCommandHooks.IsCommandInput(".reg private"), Is.True);
         Assert.That(NativePlayerCommandHooks.IsCommandInput("/"), Is.True);
         Assert.That(NativePlayerCommandHooks.IsCommandInput("ordinary chat"), Is.False);
