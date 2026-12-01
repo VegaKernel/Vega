@@ -1899,8 +1899,8 @@ msgstr "Модули"
 msgid "Monotonic primary-world clock synchronization is enabled."
 msgstr "Включена первичная синхронизация часов -world."
 
-msgid "Moving actors and dropped items requires sandbox placement."
-msgstr "Перемещение актеров и упавших предметов требует размещения песочницы."
+msgid "Moving actors and dropped items requires native schematic placement."
+msgstr "Вставка NPC и выпавших предметов требует нативного размещения схемы."
 
 msgid "Multiple players match: {0}."
 msgstr "Игроки играют в многопользовательские игры {0}."
@@ -2022,11 +2022,11 @@ msgstr "Регистрация нативных объектов изменил�
 msgid "Native object rollback failed."
 msgstr "Откат коренных объектов провалился."
 
-msgid "Native placement is available only in an isolated sandbox."
-msgstr "Нативное размещение доступно только в изолированной песочнице."
+msgid "Native placement is unavailable."
+msgstr "Нативное размещение недоступно."
 
-msgid "Native placement is restricted to the isolated sandbox console."
-msgstr "Нативное размещение ограничено изолированной консолью песочницы."
+msgid "Native placement is restricted to the server console."
+msgstr "Нативное размещение доступно только из консоли сервера."
 
 msgid "Native placement of {0} is not supported."
 msgstr "Нативное размещение {0} не поддерживается."
@@ -2385,8 +2385,8 @@ msgstr "Размещение превышает самый большой род
 msgid "Placement must be non-negative."
 msgstr "Размещение должно быть не -negative."
 
-msgid "Placement requires a ready isolated sandbox with no connected clients."
-msgstr "Для размещения требуется готовая изолированная песочница без подключенных клиентов."
+msgid "Placement requires a ready world: {0}."
+msgstr "Для размещения требуется загруженный мир: {0}."
 
 msgid "Platform: Unknown"
 msgstr "Платформа: Неизвестный"
@@ -3241,7 +3241,13 @@ msgid "Schematic item cannot be represented by native defaults."
 msgstr "Схематический элемент не может быть представлен нативными дефолтами."
 
 msgid "Schematic placed with {0} NPCs."
-msgstr "Схема размещена с {0} NPCs."
+msgstr "Схема размещена, NPC: {0}."
+
+msgid "Schematic destination contains an uninitialized native tile."
+msgstr "Область вставки содержит неинициализированный нативный тайл."
+
+msgid "Schematic placed, but client synchronization failed: {0}"
+msgstr "Схема размещена, но синхронизация с клиентами не удалась: {0}"
 
 msgid "Schematic tile bounds or native tile fields are invalid."
 msgstr "Схематические границы плитки или нативные поля плитки недействительны."
@@ -4440,6 +4446,9 @@ msgstr "Операции Vega не удались: {0}"
 msgid "Vega packed native tile storage: {0}x{1}."
 msgstr "Плотное хранилище тайлов Vega: {0}x{1}."
 
+msgid "Vega compact native tile storage: {0}x{1}."
+msgstr "Компактное хранилище тайлов Vega с прокси: {0}x{1}."
+
 msgid "Vega paged native tile storage: {0}x{1}."
 msgstr "Vega Страница нативного хранилища плитки: {0} x {1}."
 
@@ -5547,3 +5556,6 @@ msgstr "Не удалось проверить доступ к миру. Под�
 
 msgid "World admission lookup failed."
 msgstr "Не удалось проверить доступ к миру."
+msgid "Editor is not authorized to place the schematic."
+msgstr "Игроку запрещено размещать схему."
+

@@ -23,7 +23,7 @@ namespace Vega.MixedGameplay.Benchmarks;
 // Disposable test-only world fixture. Unlike mixedbench, this never calls a
 // re-entrant Main.Update or manually advances NPC AI: native dedicated ticks
 // run normally between each scheduled injection. No client sends ingress.
-internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : ICommandHandler
+internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin, TilePromotionProbe? startupProbe = null) : ICommandHandler
 {
     private int active;
     public CommandDescriptor Descriptor { get; } = new("fullworldbench", [], [], Syntax: "fullworldbench <ticks> <recording|ordered|native>");
@@ -38,7 +38,17 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         bool posted = plugin.Tasks.Post("full-world-mixed", () =>
         {
             Trial? trial = null;
-            try { trial = new(ticks, transport, plugin, () => Volatile.Write(ref active, 0)); trial.Start(); }
+            try
+            {
+                if (startupProbe is not null)
+                {
+                    startupProbe.Dispose();
+                    BenchmarkReport.Write("startup-tile-promotions.json", startupProbe.Report());
+                    startupProbe = null;
+                }
+                trial = new(ticks, transport, plugin, () => Volatile.Write(ref active, 0));
+                trial.Start();
+            }
             catch (Exception ex)
             {
                 trial?.Dispose();
@@ -94,20 +104,26 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private long startedAt, lastInjection, allocated, movements, attacks, damage, messages;
         private uint lastWorldUpdate;
         private long verifiedWorldUpdates;
+        private long? referenceCellsBeforeWarmup, referenceCellsAtStart;
         private double previousInject, previousPump, previousFlush;
         private TimeSpan cpu, pause, previousPause;
+        private int gen0, gen1, gen2;
         private readonly double[] tickGcPauseMs = new double[ticks];
         private float x, y;
         private bool attached, initialized, disposed;
         private IPluginVisibilityLayer? privateLayer;
         private readonly bool privatePlayers = Environment.GetEnvironmentVariable("VEGA_BENCH_PRIVATE_PLAYERS") == "1";
         private readonly MovementProbe? probe = Environment.GetEnvironmentVariable("VEGA_BENCH_SEND_STAGES") == "1" ? new() : null;
+        private TilePromotionProbe? tilePromotionProbe;
 
         public void Start()
         {
             if (!Main.dedServ || Main.netMode != 2 || Netplay.Clients.Any(c => c?.IsActive == true))
                 throw new InvalidOperationException("A fresh disposable server without real clients is required.");
             initialized = true;
+            if (Environment.GetEnvironmentVariable("VEGA_BENCH_TILE_PROMOTIONS") == "1")
+                tilePromotionProbe = new TilePromotionProbe();
+            referenceCellsBeforeWarmup = CountPackedReferenceCells();
             if (Environment.GetEnvironmentVariable("VEGA_BENCH_PRIVATE_LAYER") == "1")
             {
                 privateLayer = plugin.World.FakeProvider.CreateVisibilityLayer("benchmark", []);
@@ -178,7 +194,9 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                         throw new InvalidOperationException("Scene broadcast fixture requires all 255 players in the directory.");
                     loopback?.ResetMeasurement();
                     foreach (var socket in sockets) socket.Reset();
+                    referenceCellsAtStart = CountPackedReferenceCells();
                     allocated = GC.GetTotalAllocatedBytes(true); cpu = process.TotalProcessorTime; previousPause = pause = GC.GetTotalPauseDuration();
+                    gen0 = GC.CollectionCount(0); gen1 = GC.CollectionCount(1); gen2 = GC.CollectionCount(2);
                     lastWorldUpdate = Main.GameUpdateCount;
                     startedAt = Stopwatch.GetTimestamp();
                 }
@@ -282,10 +300,19 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             object report = new { FullNativeWorldTicks = true, VerifiedWorldUpdates = verifiedWorldUpdates, Transport = transport, Players, WarmupTicks = Warmup, Ticks = ticks,
                 WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = measuredCpu.TotalMilliseconds,
                 AllocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, GcPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds,
-                PrivateBytes = process.PrivateMemorySize64, MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
+                Gen0Collections = GC.CollectionCount(0) - gen0, Gen1Collections = GC.CollectionCount(1) - gen1,
+                Gen2Collections = GC.CollectionCount(2) - gen2, ServerGc = System.Runtime.GCSettings.IsServerGC,
+                GcLatency = System.Runtime.GCSettings.LatencyMode.ToString(),
+                PrivateBytes = process.PrivateMemorySize64, ReferenceCellsBeforeWarmup = referenceCellsBeforeWarmup,
+                ReferenceCellsAtStart = referenceCellsAtStart,
+                ReferenceCellsAtEnd = CountPackedReferenceCells(), MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
                 PrivateLayer = privateLayer is not null, PrivatePlayers = privatePlayers, MovementStages = probe?.Report(), MovementSend = Stats(movementSendMs),
                 Sends = sends, OutputBytes = bytes, BorrowedSends = sockets.Sum(s => s.Borrowed), Loopback = result,
                 DispatcherSteps = dispatched.Sum(), DispatcherTotalMs = dispatchMs.Sum(), SlowTicks = slowTicks, BusyOverruns = slow.Length, CadenceOverruns = wallPeriods.Count(ms => ms > tickBudgetMs), Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
+            if (tilePromotionProbe is not null)
+                BenchmarkReport.Write("tile-promotions.json", tilePromotionProbe.Report());
+            if (Environment.GetEnvironmentVariable("VEGA_BENCH_TILE_CODECS") == "1")
+                BenchmarkReport.Write("tile-codecs.json", MeasureTileCodecs());
             Dispose(); Write(report);
         }
 
@@ -305,16 +332,62 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                     for (int i = 0; i < Players; i++) NetMessage.buffer[i].broadcast = originalBroadcast[i];
                     Main.dayTime = day; Main.time = time;
                 }
+                tilePromotionProbe?.Dispose();
                 privateLayer?.Dispose(); dispatcher.Dispose(); process.Dispose(); finished();
             }
         }
+    }
+
+    // Only inspect the fixture's packed page directory at measurement boundaries.
+    // This also works against earlier release adapters, without adding counters to every tile read.
+    private static long? CountPackedReferenceCells()
+    {
+        var grid = Main.tile;
+        var type = grid.GetType();
+        if (type.FullName != "Vega.Terraria.Worlds.PackedNativeTileCollection") return null;
+        const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var pages = (Array)type.GetField("pages", fields)!.GetValue(grid)!;
+        var references = pages.GetType().GetElementType()!.GetField("References", fields)!;
+        long count = 0;
+        foreach (var page in pages)
+            if (page is not null && references.GetValue(page) is ITile[] cells)
+                foreach (var cell in cells)
+                    if (cell is not null) count++;
+        return count;
+    }
+
+    // Run after taking all gameplay measurements. The native codecs write into memory,
+    // isolating tile serialization from filesystem latency and socket delivery.
+    private static object MeasureTileCodecs()
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        long start = Stopwatch.GetTimestamp();
+        global::Terraria.IO.WorldFile.terraria_runtime_hook_SaveWorldTiles(writer);
+        writer.Flush();
+        double saveTileSectionMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        long worldTileBytes = stream.Length;
+        const int width = 200, height = 150, sections = 32;
+        long sectionBytes = 0;
+        start = Stopwatch.GetTimestamp();
+        for (int i = 0; i < sections; i++)
+        {
+            int x = i * (Main.maxTilesX - width) / (sections - 1);
+            int y = (i * 17 % sections) * (Main.maxTilesY - height) / (sections - 1);
+            stream.SetLength(0);
+            NetMessage.terraria_runtime_hook_CompressTileBlock_Inner(writer, x, y, width, height);
+            writer.Flush();
+            sectionBytes += stream.Length;
+        }
+        return new { SaveTileSectionMs = saveTileSectionMs, WorldTileBytes = worldTileBytes, Sections = sections,
+            NetworkSectionsMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds, NetworkSectionBytes = sectionBytes };
     }
 
     private static object Stats(double[] values)
     {
         Array.Sort(values);
         double P(double p) => values[(int)Math.Ceiling(values.Length * p) - 1];
-        return new { MeanMs = values.Average(), P50Ms = P(.5), P95Ms = P(.95), P99Ms = P(.99), MaxMs = values[^1] };
+        return new { MeanMs = values.Average(), P50Ms = P(.5), P95Ms = P(.95), P99Ms = P(.99), P999Ms = P(.999), MaxMs = values[^1] };
     }
 
     // The benchmark samples synchronous work on the injecting game thread only.

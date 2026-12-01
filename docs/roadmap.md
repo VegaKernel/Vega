@@ -1,6 +1,6 @@
 # Vega roadmap
 
-Packed native tile storage is available for opt-in memory testing. On the 255-peer fixture the two packed runs used less private memory and had higher p99 tick times. The release default remains the paged grid. Further work should profile GC pauses during reference promotion and repeat the load test on large worlds. [Implementation and measurements](paged-native-tiles.md#vega-packed-versus-paged-30-november-2026)
+Packed native tile storage is available for opt-in memory testing. The release default remains the paged grid. The structural TileData experiment moves non-escaping native operations and world/section codecs onto compact values. Column census, line of sight, biome and world-startup log scans reduce the number of materialized cells and private memory. The most recent direct all-size comparison still favors Paged for tick deadlines. Liquid settling now dominates sampled startup materialization; complete conversion of reference-bearing paths and sustained tick performance remain open. [Structural migration and measurements](native-tile-data.md)
 
 The RC1 ownership audit covers activation retirement, scene projection, SSC reconnect, NPC motion and player effects. Its qualification record tracks the native tail-latency and stock-client checks that remain open. [Audit and validation](rc1-ownership-audit.md)
 
@@ -18,6 +18,7 @@ The RC1 ownership audit covers activation retirement, scene projection, SSC reco
 - [x] Bound construction and descriptor reads with the plugin startup budget. Bound rejected-image disposal with the unload timeout and retain its path reservation until the worker exits.
 - [x] Attribute the game-thread dispatcher on slow ticks. The 255-player synthetic workload executed no queued callbacks during measurement. Keep the 38.54 → 41.48 ns single-producer observation for a future trace with real plugin or client ingress.
 - [ ] Verify sustained 60 TPS. Increasing the batch cap reduced busy overruns from 690 to 530 per 3,600 updates. In a separate 255-player workload with one private NPC, filtering only assigned entities reduced busy overruns from 609 to 340 per 2,400 updates. Movement fan-out and native simulation remain the largest measured contributors. [Measurements and reproduction](performance-255-2026-11-30.md)
+- [ ] Reduce remaining synchronous PlayerControls fan-out costs. The follow-up queue batching, compact request metadata and send-context prototypes did not establish a repeatable gameplay benefit; none was retained. Preserve per-recipient policy, FIFO, callback and queue-budget semantics in further work. [Follow-up measurements](performance-movement-fanout-2026-12-01.md)
 - [x] Exercise SSC recovery through Dimensions using tbot, MySQL and PostgreSQL. Disconnect the database during destination lease acknowledgement, verify the committed character on reconnect, then repeat the round trip. [Fixture](../scripts/Test-DimensionsSscTransfer.py)
 - [ ] Qualify the same transfer with the unmodified graphical client and a remote database.
 

@@ -14,13 +14,14 @@ using WorldItem = global::Terraria.WorldItem;
 
 namespace Vega.Terraria.Worlds;
 
-/// <summary>Prepare native object registrations before replacing tiles in an idle sandbox.</summary>
+/// <summary>Prepare native object registrations before replacing tiles.</summary>
 internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(int, int), SceneBounds>? clipboardFootprints = null)
 {
     private readonly List<(SchematicChest Record, Item[] Items, int Slot)> chests = [];
     private readonly List<SchematicSign> signs = [];
     private readonly List<(SchematicTileEntity Record, byte EntityType, Item[] Items, Item[] Dyes)> entities = [];
     private readonly List<(SchematicWorldItem Record, WorldItem Template)> worldItems = [];
+    private readonly List<(int Slot, WorldItem Item)> placedWorldItems = [];
     private readonly List<Action> rollback = [];
 
     public static TerrariaSchematicObjects Prepare(SchematicDocument document, SceneTileArea tiles, SceneBounds bounds,
@@ -159,7 +160,7 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
     internal static WorldSectionImage ToSection(SchematicDocument document, SceneTileArea tiles)
     {
         if (document.Npcs.Length != 0 || document.WorldItems.Length != 0)
-            throw new SchematicFormatException(GetText("Moving actors and dropped items requires sandbox placement."));
+            throw new SchematicFormatException(GetText("Moving actors and dropped items requires native schematic placement."));
         if (tiles.Tiles.Any(tile => !TerrariaWorldTileService.IsValid(tile)))
             throw new SchematicFormatException(GetText("Clipboard contains unsupported native tile fields."));
         var footprints = new Dictionary<(int, int), SceneBounds>();
@@ -318,6 +319,14 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
             throw new InvalidOperationException(GetText("Native world item allocation changed the requested item or slot."));
         item.position = new(x, y);
         item.velocity = default;
+        placedWorldItems.Add((slot, item));
+    }
+
+    public void SynchronizeWorldItems()
+    {
+        foreach (var (slot, item) in placedWorldItems)
+            if (item.active && ReferenceEquals(Main.item[slot], item))
+                global::Terraria.NetMessage.SendData(MessageID.SyncItem, -1, -1, null, slot);
     }
 
     public Exception? Rollback()

@@ -169,7 +169,8 @@ internal static partial class RuntimeHost
         var worldEvents = new WorldGameplayEventHub();
         var packetRates = new TerrariaInboundPacketRates(worldEvents, foundation.NetworkMetrics);
         var worldSchematics = new SchematicSnapshotService(runtimeWorldId, new TerrariaSchematicCapture(gameThreadDispatcher), gameThreadDispatcher,
-            new TerrariaSchematicPlacement(gameThreadDispatcher, runtimeWorldId).Place, WorldEditClipboardReader.Read, TerrariaSchematicCapture.CreateSection);
+            new TerrariaSchematicPlacement(gameThreadDispatcher, runtimeWorldId, foundation.Lifecycle).Place, WorldEditClipboardReader.Read,
+            TerrariaSchematicCapture.CreateSection, worldTiles.CanEditSection);
         WorldBuildProtection buildProtection;
         try
         {

@@ -1,3 +1,4 @@
+using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 
 namespace Vega.Contracts.Worlds;
@@ -18,5 +19,7 @@ public interface IWorldSchematicService
     ValueTask<WorldSchematicCaptureResult> CaptureAsync(WorldId worldId, SceneBounds bounds,
         CancellationToken cancellationToken = default);
     ValueTask<WorldSchematicPlacementResult> PlaceAsync(WorldId worldId, ReadOnlyMemory<byte> data, int x, int y,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult(new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable));
+    ValueTask<WorldSchematicPlacementResult> PlaceAsync(WorldId worldId, PlayerSnapshot editor, ReadOnlyMemory<byte> data, int x, int y,
         CancellationToken cancellationToken = default) => ValueTask.FromResult(new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable));
 }

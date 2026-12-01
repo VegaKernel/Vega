@@ -1106,6 +1106,7 @@ public sealed class PluginSdkWorldContextTests
         public bool IsGameThread => OnThread;
         public void AssertGameThread() { }
         private Action? pending;
+        public bool HasPending => Volatile.Read(ref pending) is not null;
         public bool TryPost(string name, Action action) { Posts++; if (RejectPosts) return false; pending = action; return true; }
         public void RunPending() { OnThread = true; var action = pending; pending = null; action!(); OnThread = false; }
         public Func<bool>? RenderStep { get; private set; }
@@ -1262,10 +1263,11 @@ public sealed class PluginSdkWorldContextTests
         }
     }
 
-    [Test]
-    public async Task SchematicPlacementDispatchesSupportedRecordsButRefusesUnrepresentableTiles()
+    [TestCase("primary")]
+    [TestCase("arena")]
+    public async Task SchematicPlacementDispatchesSupportedRecordsButRefusesUnrepresentableTiles(string worldName)
     {
-        var world = new WorldId("arena");
+        var world = new WorldId(worldName);
         var dispatcher = new EventGameThread();
         int placed = 0;
         var service = new SchematicSnapshotService(world, new TestSchematicSource(dispatcher), dispatcher,
@@ -1286,11 +1288,65 @@ public sealed class PluginSdkWorldContextTests
             Npcs = [new(22, 16, 16)], WorldItems = [new(new(8, 1), 0, 0)],
             Chests = [new(0, 0, "Expanded", Enumerable.Repeat(default(SchematicItemStack), 79).Append(new(8, 2)).ToArray()) { Capacity = 80 }]
         });
-        Assert.That((await service.PlaceAsync(WorldId.Primary, Encode(false), 50, 60)).Status, Is.EqualTo(WorldSchematicPlacementStatus.Unavailable));
+        Assert.That((await service.PlaceAsync(new WorldId("other"), Encode(false), 50, 60)).Status, Is.EqualTo(WorldSchematicPlacementStatus.Unavailable));
         Assert.That((await service.PlaceAsync(world, Encode(true), 50, 60)).Status, Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
         Assert.That(placed, Is.Zero);
         Assert.That((await service.PlaceAsync(world, Encode(false), 50, 60)).Status, Is.EqualTo(WorldSchematicPlacementStatus.Applied));
         Assert.That(placed, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task PluginSchematicPlacementRevalidatesTheEditorOnTheWorldThread()
+    {
+        var world = WorldId.Primary;
+        var dispatcher = new EventGameThread { OnThread = false };
+        var editor = new PlayerSnapshot(new(1), "editor", false, 100, 100, 20, 20, default, false, 0)
+        { WorldId = world, SessionId = PlayerSessionId.New() };
+        var bounds = new SceneBounds(10, 20, 2, 2);
+        bool authorized = true;
+        int placements = 0, checks = 0;
+        var service = new SchematicSnapshotService(world, new TestSchematicSource(dispatcher), dispatcher,
+            (document, _, target) =>
+            {
+                Assert.That(dispatcher.IsGameThread, Is.True);
+                Assert.That(target, Is.EqualTo(bounds));
+                placements++;
+                return new(WorldSchematicPlacementStatus.Applied, document.Npcs.Length);
+            },
+            authorizePlacement: (candidate, target) =>
+            {
+                Assert.That(dispatcher.IsGameThread, Is.True);
+                Assert.That(target, Is.EqualTo(bounds));
+                checks++;
+                return authorized && candidate == editor;
+            });
+        var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, null, null, Schematics: service);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
+            new("Plugin.Schematic", Path.GetTempPath()));
+        var api = ((IVegaPluginContext)scope).World.Schematics;
+        byte[] encoded = SchematicBinary.Serialize(new SchematicDocument
+        { ContentVersion = 279, Width = 2, Height = 2, Tiles = new SchematicTile[4], Npcs = [new(22, 16, 16)] });
+        Assert.That((await api.PlaceAsync(editor with { SessionId = null }, encoded, bounds.X, bounds.Y)).Status,
+            Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
+        Assert.That((await api.PlaceAsync(editor with { WorldId = new("another") }, encoded, bounds.X, bounds.Y)).Status,
+            Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
+        Assert.That(checks, Is.Zero);
+
+        var pending = api.PlaceAsync(editor, encoded, bounds.X, bounds.Y);
+        Assert.That(SpinWait.SpinUntil(() => dispatcher.HasPending, TimeSpan.FromSeconds(5)), Is.True);
+        authorized = false;
+        dispatcher.RunPending();
+        Assert.That((await pending).Status, Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
+        Assert.That(placements, Is.Zero);
+
+        authorized = true;
+        pending = api.PlaceAsync(editor, encoded, bounds.X, bounds.Y);
+        Assert.That(SpinWait.SpinUntil(() => dispatcher.HasPending, TimeSpan.FromSeconds(5)), Is.True);
+        dispatcher.RunPending();
+        Assert.That(await pending, Is.EqualTo(new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Applied, 1)));
+        Assert.That(checks, Is.EqualTo(2));
+        Assert.That(placements, Is.EqualTo(1));
     }
 
     [Test]

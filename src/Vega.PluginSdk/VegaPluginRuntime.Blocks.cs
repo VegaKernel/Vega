@@ -29,6 +29,14 @@ internal static partial class VegaPluginRuntime
                 ? context.RunWorldOperation(bound => schematics.PlaceAsync(current.WorldId, data, x, y, bound), cancellationToken) :
                 ValueTask.FromResult(new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable));
         }
+        public ValueTask<WorldSchematicPlacementResult> PlaceAsync(PlayerSnapshot editor, ReadOnlyMemory<byte> data, int x, int y,
+            CancellationToken cancellationToken = default)
+        {
+            var current = context.WorldServices;
+            return current.Schematics is { } schematics
+                ? context.RunWorldOperation(bound => schematics.PlaceAsync(current.WorldId, editor, data, x, y, bound), cancellationToken)
+                : ValueTask.FromResult(new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable));
+        }
     }
 
     private sealed class PluginEnvironment(IPluginWorldContext context) : IPluginWorldEnvironment

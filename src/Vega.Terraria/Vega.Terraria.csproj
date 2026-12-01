@@ -17,6 +17,13 @@
     <PackageReference Include="Multiplicity" Version="4.0.2" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(TileDataRuntimeVersion)' != ''">
+    <DefineConstants>$(DefineConstants);NATIVE_TILE_DATA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TileDataRuntimeVersion)' != ''">
+    <PackageReference Update="TerrariaRuntime" Version="$(TileDataRuntimeVersion)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Vega.Server" />
     <InternalsVisibleTo Include="Vega.Runtime.Tests" />

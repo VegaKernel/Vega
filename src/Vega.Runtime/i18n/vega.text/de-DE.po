@@ -1899,8 +1899,8 @@ msgstr "Module"
 msgid "Monotonic primary-world clock synchronization is enabled."
 msgstr "Die monotone primäre -world-Taktsynchronisation ist aktiviert."
 
-msgid "Moving actors and dropped items requires sandbox placement."
-msgstr "Bewegliche Schauspieler und fallen gelassene Gegenstände erfordern Sandbox-Platzierung."
+msgid "Moving actors and dropped items requires native schematic placement."
+msgstr "Das Platzieren von NPCs und fallengelassenen Gegenständen erfordert die native Schemaplatzierung."
 
 msgid "Multiple players match: {0}."
 msgstr "Mehrere Spieler treffen aufeinander: {0}."
@@ -2022,11 +2022,11 @@ msgstr "Die native Objektregistrierung hat sich während des Rollbacks geändert
 msgid "Native object rollback failed."
 msgstr "Native Object Rollback ist fehlgeschlagen."
 
-msgid "Native placement is available only in an isolated sandbox."
-msgstr "Native Placement ist nur in einer isolierten Sandbox verfügbar."
+msgid "Native placement is unavailable."
+msgstr "Native Platzierung ist nicht verfügbar."
 
-msgid "Native placement is restricted to the isolated sandbox console."
-msgstr "Die native Platzierung ist auf die isolierte Sandbox-Konsole beschränkt."
+msgid "Native placement is restricted to the server console."
+msgstr "Die native Platzierung ist auf die Serverkonsole beschränkt."
 
 msgid "Native placement of {0} is not supported."
 msgstr "Die native Platzierung von {0} wird nicht unterstützt."
@@ -2385,8 +2385,8 @@ msgstr "Die Platzierung übersteigt die größte einheimische Welt."
 msgid "Placement must be non-negative."
 msgstr "Platzierung muss nicht -negative. sein"
 
-msgid "Placement requires a ready isolated sandbox with no connected clients."
-msgstr "Die Platzierung erfordert eine fertige, isolierte Sandbox ohne verbundene Clients."
+msgid "Placement requires a ready world: {0}."
+msgstr "Die Platzierung erfordert eine bereitstehende Welt: {0}."
 
 msgid "Platform: Unknown"
 msgstr "Plattform: Unbekannt"
@@ -3241,7 +3241,13 @@ msgid "Schematic item cannot be represented by native defaults."
 msgstr "Schematische Elemente können nicht durch native Standardwerte dargestellt werden."
 
 msgid "Schematic placed with {0} NPCs."
-msgstr "Schematisch platziert mit {0} NPCs ."
+msgstr "Schema mit {0} NPCs platziert."
+
+msgid "Schematic destination contains an uninitialized native tile."
+msgstr "Das Ziel enthält eine nicht initialisierte native Kachel."
+
+msgid "Schematic placed, but client synchronization failed: {0}"
+msgstr "Das Schema wurde platziert, aber die Clientsynchronisierung ist fehlgeschlagen: {0}"
 
 msgid "Schematic tile bounds or native tile fields are invalid."
 msgstr "Schematische Kachelgrenzen oder native Kachelfelder sind ungültig."
@@ -4440,6 +4446,9 @@ msgstr "Vega Operations Sampling fehlgeschlagen: {0}"
 msgid "Vega packed native tile storage: {0}x{1}."
 msgstr "Kompakter Kachelspeicher von Vega: {0}x{1}."
 
+msgid "Vega compact native tile storage: {0}x{1}."
+msgstr "Kompakter Kachelspeicher von Vega mit Referenzen: {0}x{1}."
+
 msgid "Vega paged native tile storage: {0}x{1}."
 msgstr "Vega-Seiten nativer Kachelspeicher: {0} x {1}."
 
@@ -5547,3 +5556,6 @@ msgstr "Der Weltzugang konnte nicht geprüft werden. Bitte erneut verbinden."
 
 msgid "World admission lookup failed."
 msgstr "Prüfung des Weltzugangs fehlgeschlagen."
+msgid "Editor is not authorized to place the schematic."
+msgstr "Der Spieler ist nicht berechtigt, das Schema zu platzieren."
+

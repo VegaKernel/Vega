@@ -64,9 +64,10 @@ The sandbox supervisor can create a new managed `.wld` instance by placing a sup
 in [sandbox lifecycle](sandboxes.md). A portable region still cannot represent
 full-world metadata or replace the native `.wld` format.
 
-Native `schematic place` is now available from the console of an isolated sandbox
-with no connected clients. `plugin.World.Schematics.PlaceAsync` exposes the same
-operation with encoded data. The materializer supports tiles, NPCs (relative
+Native `schematic place` is available from the server console in the primary
+world and in isolated sandboxes, including while clients are connected.
+`plugin.World.Schematics.PlaceAsync` exposes the same operation with encoded data
+for its hosted world. The materializer supports tiles, NPCs (relative
 position, direction, name, home and life), native chests with 40–200 slots,
 signs and all
 eight typed v1 tile entities: training dummy, item frame, logic sensor, display
@@ -85,13 +86,40 @@ target world and document. Dropped items require vacant reusable native item
 slots; native `.wld` files do not save dropped items, so automatic immutable
 template creation refuses documents containing them before copying a base.
 Unsupported native entity kinds still reject rather than silently losing records. Marker and metadata
-values remain informational in the original document. Placement requires an
-area without registered native objects or active entities, checks native slot
-capacity and tile field limits, and uses the normal native NPC allocator. The
-primary world and occupied sandboxes reject placement. If native allocation
-fails, the previous represented tile state and newly owned registrations/NPC
-slots are rolled back; arbitrary native/plugin side effects are not
-transactional, so a failed placement is not a ready world template.
+values remain informational in the original document. Placement requires a
+ready world and an area without overlapping registered native objects, active
+NPCs or dropped items. Ordinary terrain can be replaced. The operation checks
+native slot capacity and tile fields and uses the normal native NPC allocator.
+When native allocation fails, the complete previous cell payload and newly
+owned registrations/NPC/item slots are rolled back; native callbacks and plugin
+side effects remain outside the transaction. On commit, clients with loaded
+sections receive native tile-section updates (including object registrations),
+and new NPCs and items are synchronized through the native packet APIs. A
+post-commit synchronization error leaves `Status == Applied` and sets `Error`.
+Do not repeat a committed paste when delivery needs recovery.
+
+For WorldEdit, full schematic copy and paste use the same SDK in either world:
+
+```csharp
+var copy = await plugin.World.Schematics.CaptureAsync(sourceBounds, token);
+if (copy.Status == WorldSchematicCaptureStatus.Captured)
+{
+    // The editor overload validates the current player session and build policies.
+    var paste = await plugin.World.Schematics.PlaceAsync(editor, copy.Data, x, y, token);
+    if (paste.Status == WorldSchematicPlacementStatus.Applied)
+    {
+        // Retain paste.Error as a delivery warning if present.
+    }
+}
+```
+
+`PlaceAsync(editor, ...)` checks the editor's session, global and spawn build
+protection, regions and plugin WorldEdit policies on the world thread. The
+overload without an editor is reserved for trusted plugin/server operations.
+Full schematic placement does not return a world-section undo receipt.
+To replace existing registered objects with optimistic checks and player
+authorization, use `ReadClipboardAsync` and `Tiles.ReplaceSectionAsync` for static
+schemes. This static image API excludes NPCs and dropped items.
 
 The native Windows sandbox smoke placed a six-by-six schematic with one Guide,
 then exported the canonical region again and verified its 36-tile dimensions, a

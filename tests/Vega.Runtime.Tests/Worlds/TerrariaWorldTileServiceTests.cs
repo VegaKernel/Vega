@@ -9,6 +9,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
+using Vega.Modules.Scenes;
 using Vega.Terraria.Worlds;
 using ITile = global::Terraria.ITile;
 using Tile = global::Terraria.Tile;
@@ -73,9 +74,12 @@ public sealed class TerrariaWorldTileServiceTests
         }
     }
 
-    [Test]
+    [TestCase("arena", false, false)]
+    [TestCase("primary", true, false)]
+    [TestCase("arena", true, false)]
+    [TestCase("primary", true, true)]
     [NonParallelizable]
-    public void SandboxRestoresNativeObjectRegistrationsAndRoundTripsTypedEntities()
+    public async Task PlacementRestoresNativeObjectRegistrationsAndRoundTripsTypedEntities(string worldName, bool online, bool syncFailure)
     {
         var oldGrid = global::Terraria.Main.tile;
         int oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY, oldMode = global::Terraria.Main.netMode;
@@ -84,6 +88,30 @@ public sealed class TerrariaWorldTileServiceTests
         var oldChestCoords = global::Terraria.Chest._chestsByCoords;
         var oldSigns = global::Terraria.Main.sign;
         var oldNpc = global::Terraria.Main.npc[0];
+        const int loadedSlot = 227, unloadedSlot = 228;
+        var oldLoadedClient = global::Terraria.Netplay.Clients[loadedSlot];
+        var oldUnloadedClient = global::Terraria.Netplay.Clients[unloadedSlot];
+        var oldLoadedPlayer = global::Terraria.Main.player[loadedSlot];
+        var oldUnloadedPlayer = global::Terraria.Main.player[unloadedSlot];
+        var loadedSocket = new global::Terraria.Net.Sockets.TcpSocket();
+        var unloadedSocket = new global::Terraria.Net.Sockets.TcpSocket();
+        var packets = new List<(int Type, int Recipient)>();
+        bool throwOnItemSync = false;
+        void ObserveModule(global::Terraria.Net.NetManager sender, global::HookEvents.Terraria.Net.NetManager.Broadcast_NetPacket_Int32EventArgs args)
+        {
+            // Pylons publish via the native network-module path, not ordinary SendData.
+            args.ContinueExecution = false;
+            args.packet.Recycle();
+        }
+        void Observe(object? sender, global::TerrariaRuntime.Hooks.NetMessage.SendDataEventArgs args)
+        {
+            if (args.Event != global::TerrariaRuntime.HookEvent.Before) return;
+            if (args.MsgType is MessageID.TileSection or MessageID.SyncNPC or MessageID.SyncItem)
+                packets.Add((args.MsgType, args.RemoteClient));
+            args.Result = global::TerrariaRuntime.HookResult.Cancel;
+            if (throwOnItemSync && args.MsgType == MessageID.SyncItem)
+                throw new InvalidOperationException("test sync failure");
+        }
         var oldItems = global::Terraria.Main.item;
         var oldItemCooldowns = global::Terraria.Main.timeItemSlotCannotBeReusedFor;
         var oldPylons = global::Terraria.Main.PylonSystem;
@@ -105,7 +133,7 @@ public sealed class TerrariaWorldTileServiceTests
         try
         {
             global::Terraria.Main.gameMenu = false;
-            global::Terraria.Main.netMode = 0;
+            global::Terraria.Main.netMode = online ? 2 : 0;
             global::Terraria.Main.dedServ = true;
             global::Terraria.Main.maxTilesX = 32;
             global::Terraria.Main.maxTilesY = 24;
@@ -116,6 +144,20 @@ public sealed class TerrariaWorldTileServiceTests
             global::Terraria.Main.tileSign[TileID.Signs] = true;
             global::Terraria.Main.tileContainer[TileID.Containers] = true;
             global::Terraria.Main.npc[0] = new global::Terraria.NPC();
+            if (online)
+            {
+                var loaded = new global::Terraria.RemoteClient { Id = loadedSlot, TileSections = new bool[1, 1] };
+                var unloaded = new global::Terraria.RemoteClient { Id = unloadedSlot, TileSections = new bool[1, 1] };
+                global::Terraria.Netplay.Clients[loadedSlot] = loaded;
+                global::Terraria.Netplay.Clients[unloadedSlot] = unloaded;
+                loaded.Activate(loadedSocket);
+                unloaded.Activate(unloadedSocket);
+                loaded.TileSections[0, 0] = true;
+                global::Terraria.Main.player[loadedSlot] = new global::Terraria.Player { active = true, whoAmI = loadedSlot, chest = -1, sign = -1 };
+                global::Terraria.Main.player[unloadedSlot] = new global::Terraria.Player { active = true, whoAmI = unloadedSlot, chest = -1, sign = -1 };
+                global::TerrariaRuntime.Hooks.NetMessage.SendData += Observe;
+                global::HookEvents.Terraria.Net.NetManager.Broadcast_NetPacket_Int32 += ObserveModule;
+            }
             global::Terraria.Main.item = Enumerable.Range(0, oldItems.Length).Select(i => new global::Terraria.WorldItem { whoAmI = i }).ToArray();
             global::Terraria.Main.timeItemSlotCannotBeReusedFor = new int[oldItemCooldowns.Length];
             global::Terraria.Main.PylonSystem = new TeleportPylonsSystem();
@@ -158,7 +200,7 @@ public sealed class TerrariaWorldTileServiceTests
             items[0] = new(ItemID.Torch, 4);
             var sword = new SchematicItemStack(ItemID.CopperShortsword, 1, PrefixID.Large);
             items[^1] = sword;
-            SchematicDocument Document(bool failNpc = false, bool omitFrame = false, bool duplicatePylon = false, bool badSensor = false) => new()
+            SchematicDocument Document(bool omitFrame = false, bool duplicatePylon = false, bool badSensor = false) => new()
             {
                 ContentVersion = 279, Width = bounds.Width, Height = bounds.Height,
                 Tiles = source.Select(TerrariaSchematicCapture.ToSchematicTile).ToArray(),
@@ -173,16 +215,50 @@ public sealed class TerrariaWorldTileServiceTests
                     new SchematicTeleportationPylonTileEntity(8, 5), new SchematicLogicSensorTileEntity(12, 5, 2, !badSensor)
                 }.Where(entity => !omitFrame || entity is not SchematicItemFrameTileEntity)
                     .Concat(duplicatePylon ? [new SchematicTeleportationPylonTileEntity(8, 5)] : []).ToArray(),
-                Npcs = failNpc ? [new(22, 160, 120)] : [], WorldItems = [new(new(ItemID.Torch, 3), 240, 128)]
+                Npcs = [new(22, 160, 120, -1, 1, "Guide", false, 8, 8, 75)], WorldItems = [new(new(ItemID.Torch, 3), 240, 128)]
             };
-            var placement = new TerrariaSchematicPlacement(new InlineGameThread(), new WorldId("arena"))
-            { SpawnNpc = (_, _, _) => global::Terraria.Main.maxNPCs };
+            bool failNpc = true;
+            var worldId = new WorldId(worldName);
+            var dispatcher = new InlineGameThread();
+            var placement = new TerrariaSchematicPlacement(dispatcher, worldId)
+            {
+                SpawnNpc = (_, _, type) =>
+                {
+                    if (failNpc) return global::Terraria.Main.maxNPCs;
+                    global::Terraria.Main.npc[0] = new global::Terraria.NPC
+                    { active = true, type = type, lifeMax = 100, life = 100, generation = 5, width = 18, height = 40 };
+                    return 0;
+                }
+            };
+            global::Terraria.Main.tile[bounds.X, bounds.Y].bTileHeader2 = 0xA6;
+            var originalNative = PackedTile.From(global::Terraria.Main.tile[bounds.X, bounds.Y]);
             var original = TerrariaWorldTileService.CaptureArea(global::Terraria.Main.tile, bounds).Area;
+            using var worldTiles = new TerrariaWorldTileService(dispatcher, worldId);
+            var editor = new PlayerSnapshot(new(loadedSlot), "editor", false, 100, 100, 20, 20, default, false, 0)
+            { WorldId = worldId, SessionId = PlayerSessionId.New() };
+            bool authorized = false;
+            worldTiles.ConfigureSectionEditing((candidate, area) => authorized && candidate == editor && area == bounds);
+            var schematics = new SchematicSnapshotService(worldId, new TerrariaSchematicCapture(dispatcher), dispatcher,
+                placement.Place, authorizePlacement: worldTiles.CanEditSection);
+            byte[] encoded = SchematicBinary.Serialize(Document());
+            if (online)
+            {
+                Assert.That((await schematics.PlaceAsync(worldId, editor, encoded, bounds.X, bounds.Y)).Status,
+                    Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
+                authorized = true;
+                Assert.That((await schematics.PlaceAsync(worldId, editor with { SessionId = PlayerSessionId.New() }, encoded, bounds.X, bounds.Y)).Status,
+                    Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
+                Assert.That(PackedTile.From(global::Terraria.Main.tile[bounds.X, bounds.Y]), Is.EqualTo(originalNative));
+                Assert.That(packets, Is.Empty);
+            }
+            async Task<WorldSchematicPlacementResult> Paste() => online
+                ? await schematics.PlaceAsync(worldId, editor, encoded, bounds.X, bounds.Y)
+                : placement.Place(Document(), area, bounds);
             Assert.That(placement.Place(Document(omitFrame: true), area, bounds).Status, Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
             Assert.That(placement.Place(Document(duplicatePylon: true), area, bounds).Status, Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
             Assert.That(placement.Place(Document(badSensor: true), area, bounds).Status, Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
             Assert.That(TerrariaWorldTileService.CaptureArea(global::Terraria.Main.tile, bounds).Area.Tiles, Is.EqualTo(original.Tiles));
-            var failure = placement.Place(Document(failNpc: true), area, bounds);
+            var failure = await Paste();
             Assert.That(failure.Status, Is.EqualTo(WorldSchematicPlacementStatus.Failed), failure.Error);
             Assert.That(failure.Error, Does.Contain("NPC allocation"));
             Assert.That(global::Terraria.Chest.FindChest(bounds.X, bounds.Y), Is.EqualTo(-1));
@@ -194,9 +270,24 @@ public sealed class TerrariaWorldTileServiceTests
             Assert.That(global::Terraria.Main.item, Is.EqualTo(initialItems));
             Assert.That(global::Terraria.Main.timeItemSlotCannotBeReusedFor.All(value => value == 0), Is.True);
             Assert.That(TerrariaWorldTileService.CaptureArea(global::Terraria.Main.tile, bounds).Area.Tiles, Is.EqualTo(original.Tiles));
+            Assert.That(PackedTile.From(global::Terraria.Main.tile[bounds.X, bounds.Y]), Is.EqualTo(originalNative));
+            Assert.That(packets, Is.Empty, "A failed placement must not publish ordinary tile, NPC or item updates.");
 
-            var placed = placement.Place(Document(), area, bounds);
+            failNpc = false;
+            throwOnItemSync = syncFailure;
+            var placed = await Paste();
             Assert.That(placed.Status, Is.EqualTo(WorldSchematicPlacementStatus.Applied), placed.Error);
+            Assert.That(placed.NpcsPlaced, Is.EqualTo(1));
+            if (syncFailure) Assert.That(placed.Error, Does.Contain("synchronization failed"));
+            else Assert.That(placed.Error, Is.Null);
+            if (online)
+            {
+                Assert.That(packets, Does.Contain(((int)MessageID.TileSection, loadedSlot)));
+                Assert.That(packets, Does.Not.Contain(((int)MessageID.TileSection, unloadedSlot)));
+                Assert.That(packets, Does.Contain(((int)MessageID.SyncNPC, -1)));
+                Assert.That(packets, Does.Contain(((int)MessageID.SyncItem, -1)));
+            }
+            else Assert.That(packets, Is.Empty);
             Assert.That(global::Terraria.Chest.FindChest(bounds.X, bounds.Y), Is.GreaterThanOrEqualTo(0));
             Assert.That(global::Terraria.Sign.ReadSign(bounds.X + 3, bounds.Y, false), Is.GreaterThanOrEqualTo(0));
             Assert.That(TileEntity.ByID.Count, Is.EqualTo(8));
@@ -216,6 +307,8 @@ public sealed class TerrariaWorldTileServiceTests
             Assert.That(captured.TileEntities.OfType<SchematicTeleportationPylonTileEntity>().Single(), Is.EqualTo(new SchematicTeleportationPylonTileEntity(8, 5)));
             Assert.That(captured.TileEntities.OfType<SchematicLogicSensorTileEntity>().Single(), Is.EqualTo(new SchematicLogicSensorTileEntity(12, 5, 2, true)));
             Assert.That(captured.WorldItems.Single(), Is.EqualTo(new SchematicWorldItem(new(ItemID.Torch, 3), 240, 128)));
+            Assert.That(captured.Npcs.Single(), Is.EqualTo(Document().Npcs.Single()));
+            Assert.That(placement.Place(Document(), area, bounds).Status, Is.EqualTo(WorldSchematicPlacementStatus.Invalid));
             int expandedChest = global::Terraria.Chest.FindChest(bounds.X, bounds.Y);
             var native = global::Terraria.Main.chest[expandedChest];
             native.Resize(SchematicLimits.MaxChestItems);
@@ -249,6 +342,14 @@ public sealed class TerrariaWorldTileServiceTests
         }
         finally
         {
+            global::HookEvents.Terraria.Net.NetManager.Broadcast_NetPacket_Int32 -= ObserveModule;
+            global::TerrariaRuntime.Hooks.NetMessage.SendData -= Observe;
+            global::Terraria.Netplay.Clients[loadedSlot] = oldLoadedClient;
+            global::Terraria.Netplay.Clients[unloadedSlot] = oldUnloadedClient;
+            global::Terraria.Main.player[loadedSlot] = oldLoadedPlayer;
+            global::Terraria.Main.player[unloadedSlot] = oldUnloadedPlayer;
+            ((global::Terraria.Net.Sockets.ISocket)loadedSocket).Close();
+            ((global::Terraria.Net.Sockets.ISocket)unloadedSocket).Close();
             global::Terraria.Main.tile = oldGrid;
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
@@ -312,7 +413,9 @@ public sealed class TerrariaWorldTileServiceTests
                 return 0;
             }
             var primary = new TerrariaSchematicPlacement(new InlineGameThread(), WorldId.Primary) { SpawnNpc = Spawn };
+            global::Terraria.Main.gameMenu = true;
             Assert.That(primary.Place(Document(npc), replacement, bounds).Status, Is.EqualTo(WorldSchematicPlacementStatus.Unavailable));
+            global::Terraria.Main.gameMenu = false;
             int attempts = 0;
             var failure = new TerrariaSchematicPlacement(new InlineGameThread(), new WorldId("arena"))
             { SpawnNpc = (x, y, type) => attempts++ == 0 ? Spawn(x, y, type) : global::Terraria.Main.maxNPCs };

@@ -32,11 +32,13 @@ public sealed class SchematicCommand(SchematicSnapshotService snapshots) : IComm
         if (args.Count < 2 || SchematicOperations.ResolveFile(args[1]) is not { } path) return Failure(Descriptor.Syntax);
         if (args[0].Equals("place", StringComparison.OrdinalIgnoreCase))
         {
-            if (!invocation.Principal.IsServer) return Failure(GetText("Native placement is restricted to the isolated sandbox console."));
+            if (!invocation.Principal.IsServer) return Failure(GetText("Native placement is restricted to the server console."));
             if (args.Count != 4 || !int.TryParse(args[2], out int placementX) || !int.TryParse(args[3], out int placementY)) return Failure(Descriptor.Syntax);
             var result = await snapshots.PlaceFileAsync(path, placementX, placementY, cancellationToken).ConfigureAwait(false);
             return result.Status == Vega.Contracts.Worlds.WorldSchematicPlacementStatus.Applied
-                ? Info(GetText($"Schematic placed with {result.NpcsPlaced} NPCs.")) : Failure(result.Error ?? result.Status.ToString());
+                ? Info(GetText($"Schematic placed with {result.NpcsPlaced} NPCs.") +
+                    (result.Error is null ? "" : $" {result.Error}"))
+                : Failure(result.Error ?? result.Status.ToString());
         }
         bool inspect = args.Count == 2 && args[0].Equals("inspect", StringComparison.OrdinalIgnoreCase);
         SchematicBounds bounds = default;

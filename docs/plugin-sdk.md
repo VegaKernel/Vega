@@ -381,10 +381,15 @@ if (result.Status == WorldSchematicCaptureStatus.Captured)
 
 Use a host-owned async task for long-lived background operations. The SDK shares
 the world process's bounded schematic lane with operator commands and returns
-`Busy` rather than admitting unlimited snapshots. `PlaceAsync` currently
-materializes tiles, NPCs, supported native containers/signs, all eight v1 typed
-tile entities and ephemeral dropped world items in an idle, isolated sandbox
-only. Unsupported records are refused;
+`Busy` rather than admitting unlimited snapshots. `PlaceAsync` materializes
+tiles, NPCs, supported native containers/signs, typed tile entities and ephemeral
+dropped world items in a ready primary world or sandbox, including with connected
+clients. It requires an area free of overlapping native registered objects and
+active NPCs/items. Use `PlaceAsync(editor, data, x, y, token)` for player-triggered
+edits with the same session, build protection, region and plugin-policy checks
+as `Tiles.ReplaceSectionAsync`. The overload without an editor remains a trusted
+plugin operation. An `Applied` result can contain a client
+synchronization warning. Unsupported records are refused;
 keep the supplied encoded memory unchanged until completion.
 See [schematics](schematics.md) for exact placement constraints and support.
 

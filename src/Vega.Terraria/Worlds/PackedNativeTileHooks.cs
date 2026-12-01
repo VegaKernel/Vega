@@ -123,6 +123,10 @@ internal sealed class PackedNativeTileHooks : IDisposable
 
     private static void PatchFieldReads(ILContext il, int count)
     {
+#if NATIVE_TILE_DATA
+        count -= il.Instrs.Count(i => i.Operand is MethodReference m && m.DeclaringType.FullName == "TerrariaRuntime.NativeTileReads" &&
+            m.Name is "ReadType" or "ReadWall" or "ReadLiquid" or "ReadActive");
+#endif
         foreach (var read in GetTileReads(il, count))
         {
             var property = read.Next;

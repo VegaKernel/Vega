@@ -34,7 +34,7 @@ public sealed partial class TerrariaWorldTileService
             type is not (TileID.Platforms or TileID.Vines or TileID.MinecartTrack) || style < 0 ||
             style > 0 && !ContentSamples.ItemsByType.Values.Any(item => item.createTile == type && item.placeStyle == style))
             return new(WorldTileMutationStatus.Invalid, ErrorCode: "world.tiles.invalid_placement");
-        if (editor.SessionId is null || sectionAuthorization?.Invoke(editor, area) != true)
+        if (!CanEditSection(editor, area))
             return new(WorldTileMutationStatus.Invalid, ErrorCode: "world.sections.build_denied");
         var before = Capture(worldId, area);
         if (before is null || before.WorldInstanceId != expected.WorldInstanceId || before.Revision != expected.Revision ||

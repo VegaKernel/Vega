@@ -15,6 +15,13 @@ public sealed partial class TerrariaWorldTileService
 
     internal void ConfigureSectionEditing(Func<PlayerSnapshot, SceneBounds, bool> authorize) => sectionAuthorization = authorize;
 
+    internal bool CanEditSection(PlayerSnapshot editor, SceneBounds bounds)
+    {
+        dispatcher.AssertGameThread();
+        return editor.WorldId == worldId && editor.SessionId is not null && ValidateBounds(bounds, out _) &&
+            sectionAuthorization?.Invoke(editor, bounds) == true;
+    }
+
     public ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(WorldId requestedWorld, SceneBounds bounds, CancellationToken token = default) =>
         DispatchAsync("world.sections.capture", () => CaptureSection(requestedWorld, bounds), token);
 
@@ -82,7 +89,7 @@ public sealed partial class TerrariaWorldTileService
             (long)bounds.Width * bounds.Height > WorldTileOperationLimits.MaximumJournalArea ||
             next.Tiles.Width != bounds.Width || next.Tiles.Height != bounds.Height || !next.Tiles.Tiles.All(IsValid))
             return new(WorldTileMutationStatus.Invalid, ErrorCode: "world.sections.invalid_area");
-        if (editor.SessionId is null || sectionAuthorization?.Invoke(editor, bounds) != true)
+        if (!CanEditSection(editor, bounds))
             return new(WorldTileMutationStatus.Invalid, ErrorCode: "world.sections.build_denied");
         var before = CaptureSection(worldId, bounds);
         if (before is null || before.InstanceId != expected.InstanceId || before.Revision != expected.Revision ||
@@ -151,7 +158,7 @@ public sealed partial class TerrariaWorldTileService
     private static bool Matches(WorldSectionImage actual, WorldSectionImage expected) =>
         TileContentsEqual(actual.Tiles, expected.Tiles) && actual.Objects.SequenceEqual(expected.Objects);
 
-    private static void SyncSection(SceneBounds bounds, List<(SceneBounds Bounds, ushort Type, TerrariaObjectRegistration Object)> removed)
+    internal static void SyncSection(SceneBounds bounds, List<(SceneBounds Bounds, ushort Type, TerrariaObjectRegistration Object)> removed)
     {
         for (int slot = 0; slot < Main.maxPlayers; slot++)
         {

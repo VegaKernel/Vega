@@ -185,8 +185,11 @@ public interface IPluginWorldSchematics
         throw new NotSupportedException();
     /// <summary>Captures current world data and encodes the portable schematic format outside the game thread.</summary>
     ValueTask<WorldSchematicCaptureResult> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default);
-    /// <summary>Materializes supported records into an empty, isolated sandbox; unsupported documents are refused.</summary>
+    /// <summary>Materializes supported records into an unoccupied region of the hosted world, including NPCs. This trusted operation does not authorize a player edit.</summary>
     ValueTask<WorldSchematicPlacementResult> PlaceAsync(ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default);
+    /// <summary>Checks the editor's current session, build protection, regions and world-edit policies before native placement, including NPCs.</summary>
+    ValueTask<WorldSchematicPlacementResult> PlaceAsync(PlayerSnapshot editor, ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable));
 }
 
 /// <summary>Reads player inventory snapshots and conditionally replaces slots.</summary>

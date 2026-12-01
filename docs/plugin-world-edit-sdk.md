@@ -29,6 +29,28 @@ if (edit.Status == WorldTileMutationStatus.Applied)
 
 The editor must be online in the target world. Vega checks global and spawn protection, the highest-priority region at each affected coordinate and plugin tile policies on the world thread. The tile policy receives one rectangle with action `WorldEdit`. Pasting requires matching dimensions, revision, world instance and expected tile and registration contents. A chest open in another player's UI or an occupied entity prevents the edit. Native registry slots are allocated in the destination. Failure restores the previous objects and tiles before observer synchronization. A committed result with `world.sections.broadcast_failed` requires refreshing the observer view. Capture a fresh destination after reloading a world. For cutting, replace the source with an empty tile area of matching dimensions and an empty registration list.
 
+### Full schematic copy and paste with NPCs
+
+```csharp
+var copy = await context.World.Schematics.CaptureAsync(selection, token);
+if (copy.Status == WorldSchematicCaptureStatus.Captured)
+{
+    var paste = await context.World.Schematics.PlaceAsync(editor, copy.Data, target.X, target.Y, token);
+    if (paste.Status == WorldSchematicPlacementStatus.Applied)
+    {
+        // paste.NpcsPlaced counts the newly created native NPCs.
+        // paste.Error can describe a client notification failure after commit.
+    }
+}
+```
+
+Full paste is available in the primary world and sandboxes. The editor overload
+shares the world-section authorization policy and checks the destination before
+creating native objects. The destination must be free of overlapping registered
+objects and active NPCs/items; ordinary terrain can be replaced. Unlike the static
+section API, the portable schematic includes NPCs and dropped items, and full paste
+does not return an undo receipt. See [schematics](schematics.md).
+
 The SDK supports bounded real tile edits for WorldEdit-style plugins without replacing `Main.tile` or retaining native objects. Prepare selection transforms from detached snapshots on a background worker; apply once on the world thread with an exact optimistic compare-and-replace.
 
 ```csharp

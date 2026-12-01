@@ -1899,8 +1899,8 @@ msgstr "Módulos"
 msgid "Monotonic primary-world clock synchronization is enabled."
 msgstr "La sincronización de relojes primarios monotónicos -world está habilitada."
 
-msgid "Moving actors and dropped items requires sandbox placement."
-msgstr "Mover actores y objetos caídos requiere colocación de caja de arena."
+msgid "Moving actors and dropped items requires native schematic placement."
+msgstr "Colocar NPC y objetos caídos requiere la inserción nativa del esquema."
 
 msgid "Multiple players match: {0}."
 msgstr "Múltiples jugadores coinciden: {0}."
@@ -2022,11 +2022,11 @@ msgstr "El registro de objetos nativos cambió durante la devolución."
 msgid "Native object rollback failed."
 msgstr "El retroceso de objetos nativos falló."
 
-msgid "Native placement is available only in an isolated sandbox."
-msgstr "La colocación nativa está disponible sólo en una caja de arena aislada."
+msgid "Native placement is unavailable."
+msgstr "La inserción nativa no está disponible."
 
-msgid "Native placement is restricted to the isolated sandbox console."
-msgstr "La colocación nativa está restringida a la consola de caja de arena aislada."
+msgid "Native placement is restricted to the server console."
+msgstr "La inserción nativa está restringida a la consola del servidor."
 
 msgid "Native placement of {0} is not supported."
 msgstr "No se admite la colocación nativa de {0}."
@@ -2385,8 +2385,8 @@ msgstr "La colocación supera el mundo nativo más grande."
 msgid "Placement must be non-negative."
 msgstr "La colocación debe ser no -negative."
 
-msgid "Placement requires a ready isolated sandbox with no connected clients."
-msgstr "La colocación requiere una caja de arena aislada lista sin clientes conectados."
+msgid "Placement requires a ready world: {0}."
+msgstr "La inserción requiere un mundo preparado: {0}."
 
 msgid "Platform: Unknown"
 msgstr "Plataforma: Desconocida"
@@ -3241,7 +3241,13 @@ msgid "Schematic item cannot be represented by native defaults."
 msgstr "El elemento esquemático no puede ser representado por defectos nativos."
 
 msgid "Schematic placed with {0} NPCs."
-msgstr "Esquemático colocado con {0} NPCs ."
+msgstr "Esquema colocado con {0} NPC."
+
+msgid "Schematic destination contains an uninitialized native tile."
+msgstr "El destino contiene una casilla nativa sin inicializar."
+
+msgid "Schematic placed, but client synchronization failed: {0}"
+msgstr "Esquema colocado, pero falló la sincronización con los clientes: {0}"
 
 msgid "Schematic tile bounds or native tile fields are invalid."
 msgstr "Los límites de los azulejos esquemáticos o los campos de azulejos nativos son inválidos."
@@ -4440,6 +4446,9 @@ msgstr "El muestreo de operaciones Vega falló: {0}"
 msgid "Vega packed native tile storage: {0}x{1}."
 msgstr "Almacenamiento compacto de bloques de Vega: {0}x{1}."
 
+msgid "Vega compact native tile storage: {0}x{1}."
+msgstr "Almacenamiento compacto de bloques de Vega con referencias: {0}x{1}."
+
 msgid "Vega paged native tile storage: {0}x{1}."
 msgstr "Vega página de almacenamiento de azulejos nativos: {0} x {1}."
 
@@ -5547,3 +5556,6 @@ msgstr "No se pudo verificar el acceso al mundo. Vuelve a conectarte."
 
 msgid "World admission lookup failed."
 msgstr "Error al comprobar el acceso al mundo."
+msgid "Editor is not authorized to place the schematic."
+msgstr "El jugador no está autorizado a colocar el esquema."
+

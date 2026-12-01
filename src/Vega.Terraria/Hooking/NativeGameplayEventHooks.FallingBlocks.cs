@@ -102,8 +102,8 @@ internal sealed partial class NativeGameplayEventHooks
             fallingGrid is not null && fallingGrid.TryGetTarget(out var tracked) && ReferenceEquals(tracked, grid) &&
             IsExactTileSession(origin.Source))
             source = origin.Source;
-        return new(Snapshot(projectile), grid, file, x, y, TerrariaWorldTileService.Snapshot(grid[x, y - 1]),
-            TerrariaWorldTileService.Snapshot(grid[x, y]), TerrariaWorldTileService.Snapshot(grid[x, y + 1]), source);
+        return new(Snapshot(projectile), grid, file, x, y, TerrariaWorldTileService.Snapshot(grid, x, y - 1),
+            TerrariaWorldTileService.Snapshot(grid, x, y), TerrariaWorldTileService.Snapshot(grid, x, y + 1), source);
     }
 
     private void PublishFallingColumn(Projectile projectile, FallingColumn column)
@@ -112,17 +112,17 @@ internal sealed partial class NativeGameplayEventHooks
             !ReferenceEquals(column.Grid, grid) || column.File != Main.ActiveWorldFileData?.UniqueId ||
             !ReferenceEquals(Main.projectile[column.Shot.Slot], projectile) || column.Shot.Key != (int)projectile.key) return;
         int y = column.Y;
-        var center = TerrariaWorldTileService.Snapshot(grid[column.X, y]);
+        var center = TerrariaWorldTileService.Snapshot(grid, column.X, y);
         SceneTile oldLanding = column.Center, landing = center, oldSupport = column.Below;
         if (!NewBlock(oldLanding, landing))
         {
             y--;
             oldLanding = column.Above;
-            landing = TerrariaWorldTileService.Snapshot(grid[column.X, y]);
+            landing = TerrariaWorldTileService.Snapshot(grid, column.X, y);
             if (!NewBlock(oldLanding, landing)) return;
             oldSupport = column.Center;
         }
-        var support = TerrariaWorldTileService.Snapshot(grid[column.X, y + 1]);
+        var support = TerrariaWorldTileService.Snapshot(grid, column.X, y + 1);
         var source = column.Source;
         if (source is { } actor && !IsExactTileSession(actor)) source = null;
         Publish(new FallingBlockLandedEvent(column.Shot, column.File, new(new(column.X, y), oldLanding, landing),

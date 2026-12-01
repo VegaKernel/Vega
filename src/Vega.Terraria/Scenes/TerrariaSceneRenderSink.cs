@@ -7,6 +7,7 @@ using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Players;
+using Vega.Terraria.Worlds;
 
 namespace Vega.Terraria.Scenes;
 
@@ -313,29 +314,5 @@ public sealed partial class TerrariaSceneRenderSink(
 
     private SceneTile ResolveTile(PlayerId observer, int x, int y) =>
         scenes!.TryResolveTile(currentWorld, observer, x, y, out SceneTile sceneTile, out _)
-            ? sceneTile : FromNativeTile(global::Terraria.Main.tile[x, y]);
-
-    private static SceneTile FromNativeTile(global::Terraria.ITile tile) =>
-        new(
-            tile.type,
-            tile.wall,
-            tile.frameX,
-            tile.frameY,
-            tile.liquid,
-            tile.liquidType(),
-            tile.color(),
-            tile.wallColor(),
-            tile.slope(),
-            (tile.active() ? SceneTileFlags.Active : 0) |
-            (tile.wire() ? SceneTileFlags.WireRed : 0) |
-            (tile.wire2() ? SceneTileFlags.WireBlue : 0) |
-            (tile.wire3() ? SceneTileFlags.WireGreen : 0) |
-            (tile.wire4() ? SceneTileFlags.WireYellow : 0) |
-            (tile.halfBrick() ? SceneTileFlags.HalfBlock : 0) |
-            (tile.actuator() ? SceneTileFlags.Actuator : 0) |
-            (tile.inActive() ? SceneTileFlags.Inactive : 0) |
-            (tile.fullbrightBlock() ? SceneTileFlags.FullbrightBlock : 0) |
-            (tile.fullbrightWall() ? SceneTileFlags.FullbrightWall : 0) |
-            (tile.invisibleBlock() ? SceneTileFlags.InvisibleBlock : 0) |
-            (tile.invisibleWall() ? SceneTileFlags.InvisibleWall : 0));
+            ? sceneTile : TerrariaWorldTileService.Snapshot(global::Terraria.Main.tile, x, y);
 }

@@ -1,5 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
 using TerraRuntime.Schematics;
+using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
@@ -10,7 +11,8 @@ namespace Vega.Modules.Scenes;
 public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureSource source,
     IGameThreadDispatcher dispatcher, Func<SchematicDocument, SceneTileArea, SceneBounds, WorldSchematicPlacementResult>? place = null,
     Func<ReadOnlyMemory<byte>, CancellationToken, SchematicDocument>? readWorldEdit = null,
-    Func<SchematicDocument, SceneTileArea, WorldSectionImage>? projectClipboard = null) : IWorldSchematicService
+    Func<SchematicDocument, SceneTileArea, WorldSectionImage>? projectClipboard = null,
+    Func<PlayerSnapshot, SceneBounds, bool>? authorizePlacement = null) : IWorldSchematicService
 {
     public async ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
     {
@@ -51,23 +53,36 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
         finally { SchematicOperations.Gate.Release(); }
     }
 
-    public async ValueTask<WorldSchematicPlacementResult> PlaceAsync(WorldId requestedWorld, ReadOnlyMemory<byte> data,
+    public ValueTask<WorldSchematicPlacementResult> PlaceAsync(WorldId requestedWorld, ReadOnlyMemory<byte> data,
         int x, int y, CancellationToken cancellationToken = default)
+        => PlaceDataAsync(requestedWorld, null, data, x, y, cancellationToken);
+
+    public ValueTask<WorldSchematicPlacementResult> PlaceAsync(WorldId requestedWorld, PlayerSnapshot editor, ReadOnlyMemory<byte> data,
+        int x, int y, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(editor);
+        return PlaceDataAsync(requestedWorld, editor, data, x, y, cancellationToken);
+    }
+
+    private async ValueTask<WorldSchematicPlacementResult> PlaceDataAsync(WorldId requestedWorld, PlayerSnapshot? editor, ReadOnlyMemory<byte> data,
+        int x, int y, CancellationToken cancellationToken)
     {
         if (requestedWorld != worldId)
             return new(WorldSchematicPlacementStatus.Unavailable, Error: GetText("World is not owned by this process."));
+        if (editor is not null && (editor.WorldId != worldId || editor.SessionId is null || authorizePlacement is null))
+            return new(WorldSchematicPlacementStatus.Invalid, Error: GetText("Editor is not authorized to place the schematic."));
         if (data.Length > SchematicLimits.MaxFileBytes) return new(WorldSchematicPlacementStatus.Invalid, Error: GetText("Schematic exceeds its file-size limit."));
-        return await PlaceCoreAsync(() => SchematicBinary.Deserialize(data.Span, WorldTileOperationLimits.MaximumTiles), x, y, cancellationToken).ConfigureAwait(false);
+        return await PlaceCoreAsync(() => SchematicBinary.Deserialize(data.Span, WorldTileOperationLimits.MaximumTiles), x, y, cancellationToken, editor).ConfigureAwait(false);
     }
 
     internal ValueTask<WorldSchematicPlacementResult> PlaceFileAsync(string path, int x, int y, CancellationToken cancellationToken) =>
         PlaceCoreAsync(() => SchematicFile.Load(path), x, y, cancellationToken);
 
     private async ValueTask<WorldSchematicPlacementResult> PlaceCoreAsync(Func<SchematicDocument> load,
-        int x, int y, CancellationToken cancellationToken)
+        int x, int y, CancellationToken cancellationToken, PlayerSnapshot? editor = null)
     {
-        if (worldId == WorldId.Primary || place is null)
-            return new(WorldSchematicPlacementStatus.Unavailable, Error: GetText("Native placement is available only in an isolated sandbox."));
+        if (place is null)
+            return new(WorldSchematicPlacementStatus.Unavailable, Error: GetText("Native placement is unavailable."));
         cancellationToken.ThrowIfCancellationRequested();
         if (!SchematicOperations.Gate.Wait(0)) return new(WorldSchematicPlacementStatus.Busy);
         try
@@ -81,7 +96,9 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
                 var projection = SchematicSceneProjection.CreateMaterialization(document, x, y);
                 return (Document: document, projection.Tiles, projection.Bounds);
             }, cancellationToken).ConfigureAwait(false);
-            return await DispatchAsync(() => place(prepared.Document, prepared.Tiles, prepared.Bounds),
+            return await DispatchAsync(() => editor is not null && authorizePlacement?.Invoke(editor, prepared.Bounds) != true
+                    ? new(WorldSchematicPlacementStatus.Invalid, Error: GetText("Editor is not authorized to place the schematic."))
+                    : place(prepared.Document, prepared.Tiles, prepared.Bounds),
                 new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is ArgumentException or SchematicFormatException or OverflowException or IOException or UnauthorizedAccessException)
