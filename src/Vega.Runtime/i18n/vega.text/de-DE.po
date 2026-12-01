@@ -5565,6 +5565,9 @@ msgstr "Native Entitätsplätze haben sich bei der Schemavorbereitung geändert.
 msgid "Character name rejected by server policy."
 msgstr "Der Charaktername wurde durch die Serverrichtlinie abgelehnt."
 
+msgid "Connection rejected by server policy."
+msgstr "Verbindung durch Serverrichtlinie abgelehnt."
+
 msgid "Chat message policy callback failed."
 msgstr "Fehler beim Rückruf für die Chatnachrichtenrichtlinie."
 

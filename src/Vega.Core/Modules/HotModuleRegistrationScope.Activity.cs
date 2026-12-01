@@ -27,6 +27,13 @@ internal sealed partial class HotModuleRegistrationScope
             SubscribePolicy("before-character-name", policy, callback => events.BeforeCharacterName += callback,
                 callback => events.BeforeCharacterName -= callback, static _ => true);
         }
+        public void BeforeAdmission(Func<PlayerAdmissionRequest, AdmissionDecision> policy)
+        {
+            Ensure(CharacterNamePolicyAvailable);
+            var events = identityServices.CharacterNames!;
+            SubscribePolicy("before-admission", policy, callback => events.BeforeAdmission += callback,
+                callback => events.BeforeAdmission -= callback, static _ => true);
+        }
         public bool UserInfoAvailable => worldId.HasValue && players is not null && identityServices.UserInfo is not null;
 
         public void OnUserInfo(Func<UserInfoQuery, MessageDescriptor?> contribute)

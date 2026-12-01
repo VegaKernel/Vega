@@ -121,7 +121,7 @@ internal static partial class RuntimeHost
             return new(color.R, color.G, color.B);
         }));
 
-        return new(database, banService, accountSessions, playtime, inventoryService, chat, userInfo);
+        return new(database, banService, accountSessions, playtime, inventoryService, chat, userInfo) { GeoIp = geoIp };
     }
 
     private static Characters? CreateCharacters(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity)
@@ -342,6 +342,7 @@ internal static partial class RuntimeHost
         UserInfoCommand UserInfo)
     {
         public UserCommand? UserCommands { get; init; }
+        public Vega.Contracts.Networking.IIpMetadataProvider? GeoIp { get; init; }
     }
     private sealed record Characters(
         GameplayEnforcementOptions GameplayOptions,

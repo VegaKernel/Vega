@@ -5565,6 +5565,9 @@ msgstr "Les emplacements des entités natives ont changé pendant la préparatio
 msgid "Character name rejected by server policy."
 msgstr "Le nom du personnage a été refusé par la politique du serveur."
 
+msgid "Connection rejected by server policy."
+msgstr "Connexion refusée par la politique du serveur."
+
 msgid "Chat message policy callback failed."
 msgstr "Échec du rappel de la politique de messages de chat."
 

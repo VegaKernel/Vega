@@ -5565,6 +5565,9 @@ msgstr "Las ranuras de entidades nativas cambiaron durante la preparación del e
 msgid "Character name rejected by server policy."
 msgstr "El nombre del personaje fue rechazado por la política del servidor."
 
+msgid "Connection rejected by server policy."
+msgstr "Conexión rechazada por la política del servidor."
+
 msgid "Chat message policy callback failed."
 msgstr "Falló la función de política de mensajes de chat."
 

@@ -5565,6 +5565,9 @@ msgstr "Слоты игровых сущностей изменились при
 msgid "Character name rejected by server policy."
 msgstr "Имя персонажа отклонено правилами сервера."
 
+msgid "Connection rejected by server policy."
+msgstr "Подключение отклонено правилами сервера."
+
 msgid "Chat message policy callback failed."
 msgstr "Ошибка обработчика политики сообщения чата."
 

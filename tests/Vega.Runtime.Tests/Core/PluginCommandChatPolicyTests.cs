@@ -45,6 +45,40 @@ public sealed class PluginCommandChatPolicyTests
     }
 
     [Test]
+    public async Task AdmissionPolicySeesCountryAndLocalityAndRetiresWithPlugin()
+    {
+        var names = new CharacterNamePolicy();
+        await using var scope = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new Logger())
+        {
+            World = new(Id: WorldId.Primary), Identity = new() { CharacterNames = names }
+        }, new("RegionLock", Path.GetTempPath()));
+        scope.Activity.BeforeAdmission(request => request.IsLocalAddress || request.CountryCode is "RU" or "KZ"
+            ? AdmissionDecision.Allow : AdmissionDecision.Reject("Region locked"));
+        scope.Activity.BeforeAdmission(_ => throw new InvalidOperationException("faulty plugin"));
+        PlayerAdmissionRequest Request(string? country, bool local = false) => new("Alice", country, local, default);
+
+        Assert.That(names.Evaluate(Request("RU")).Rejected, Is.False);
+        Assert.That(names.Evaluate(Request(null, local: true)).Rejected, Is.False);
+        Assert.That(names.Evaluate(Request("US")).Reason, Is.EqualTo("Region locked"));
+        Assert.That(names.Evaluate(Request(null)).Rejected, Is.True);
+        await scope.DisposeAsync();
+        Assert.That(names.Evaluate(Request("US")).Rejected, Is.False);
+    }
+
+    [TestCase("127.0.0.1", true)]
+    [TestCase("::1", true)]
+    [TestCase("10.1.2.3", true)]
+    [TestCase("172.20.0.5", true)]
+    [TestCase("192.168.1.10", true)]
+    [TestCase("::ffff:192.168.1.10", true)]
+    [TestCase("fd00::1", true)]
+    [TestCase("172.32.0.1", false)]
+    [TestCase("8.8.8.8", false)]
+    [TestCase("2a00:1450::1", false)]
+    public void AdmissionClassifiesLocalAddresses(string address, bool local) =>
+        Assert.That(Vega.Core.Commands.Administration.WorldBanAdmission.IsLocalAddress(System.Net.IPAddress.Parse(address)), Is.EqualTo(local));
+
+    [Test]
     public async Task PersonalChatStyleKeepsModerationAndEffectiveGroupAndRetiresWithPlugin()
     {
         var player = Player();
