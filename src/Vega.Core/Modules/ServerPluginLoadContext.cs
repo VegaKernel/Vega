@@ -10,6 +10,8 @@ internal sealed class ServerPluginLoadContext : AssemblyLoadContext
     private readonly AssemblyDependencyResolver resolver;
     private readonly IReadOnlyDictionary<string, Assembly> sharedAssemblies;
     private readonly string pluginDirectory;
+    private readonly string pluginName;
+    private HashSet<string> sharedDependencies = new(StringComparer.OrdinalIgnoreCase);
 
     public ServerPluginLoadContext(string pluginPath)
         : base($"Vega.ServerPlugin:{Path.GetFileNameWithoutExtension(pluginPath)}", isCollectible: true)
@@ -23,7 +25,13 @@ internal sealed class ServerPluginLoadContext : AssemblyLoadContext
             [pluginSdkAssembly.GetName().Name!] = pluginSdkAssembly,
         };
         pluginDirectory = Path.GetDirectoryName(pluginPath)!;
+        pluginName = Path.GetFileNameWithoutExtension(pluginPath);
     }
+
+    /// <summary>Applies the plugin's VegaSharedDependency declarations before its types are resolved.</summary>
+    public void UseSharedDependencies(Assembly plugin) =>
+        sharedDependencies = new(plugin.GetCustomAttributes<VegaSharedDependencyAttribute>().Select(static a => a.AssemblyName),
+            StringComparer.OrdinalIgnoreCase);
 
     protected override Assembly? Load(AssemblyName assemblyName)
     {
@@ -41,6 +49,10 @@ internal sealed class ServerPluginLoadContext : AssemblyLoadContext
             {
                 path = adjacent;
             }
+        }
+        if (assemblyName.Name is not null && sharedDependencies.Contains(assemblyName.Name))
+        {
+            return SharedPluginDependencies.Load(assemblyName, path, pluginName);
         }
         if (path is null)
         {

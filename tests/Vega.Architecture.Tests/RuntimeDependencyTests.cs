@@ -309,6 +309,7 @@ public sealed class RuntimeDependencyTests
             Assert.That(project, Does.Contain("<PackageId>VegaKernel.Vega</PackageId>"));
             Assert.That(project, Does.Contain("<IsPackable>true</IsPackable>"));
             Assert.That(project, Does.Contain("PackagePath=\"buildTransitive\\VegaKernel.Vega.props\""));
+            Assert.That(nuspec, Does.Contain("target=\"buildTransitive\\VegaKernel.Vega.targets\""));
             Assert.That(packageProps, Does.Contain("<MonoMod_ReallySkipCheckTargetRuntime>true"));
             Assert.That(packageProps, Does.Contain("Remove when the resolved MonoMod stack officially supports net11.0"));
             Assert.That(workflow, Does.Contain("dotnet pack packaging/Vega.Package/Vega.Package.csproj"));

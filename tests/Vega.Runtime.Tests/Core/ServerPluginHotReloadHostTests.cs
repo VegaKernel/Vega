@@ -130,6 +130,53 @@ public sealed class ServerPluginHotReloadHostTests
     }
 
     [Test]
+    public async Task PluginFolderIsLoadedReloadedAndUnloaded()
+    {
+        string folder = Path.Combine(directory, "HotFolder");
+        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(Path.Combine(directory, ".data", "Ignored"));
+        File.Copy(FindTestPlugin(), Path.Combine(folder, "HotFolder.dll"));
+        var dispatcher = new CommandDispatcher([]);
+        using var host = new ServerPluginHotReloadHost(directory, new ServerPluginHotReloadOptions(true, 100, 5000),
+            new ServerPluginHostServices(dispatcher, new RecordingLogger()));
+        host.Start();
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.True);
+        Assert.That((await host.ReloadAsync("HotFolder")).Succeeded, Is.True);
+        var unload = await host.UnloadAsync("Vega.Test.HotPlugin");
+        Assert.That(unload.Succeeded && !unload.RestartRequired, Is.True, unload.Message);
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.False);
+    }
+
+    [Test]
+    public void ChangedFilesMapToTheirPlugin()
+    {
+        string P(params string[] parts) => Path.Combine([directory, .. parts]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ServerPluginLayout.PluginForChange(directory, P("Flat.dll")), Is.EqualTo(P("Flat.dll")));
+            Assert.That(ServerPluginLayout.PluginForChange(directory, P("Map", "Map.dll")), Is.EqualTo(P("Map", "Map.dll")));
+            Assert.That(ServerPluginLayout.PluginForChange(directory, P("Map", "SixLabors.ImageSharp.dll")), Is.EqualTo(P("Map", "Map.dll")));
+            Assert.That(ServerPluginLayout.PluginForChange(directory, P("Map")), Is.EqualTo(P("Map", "Map.dll")));
+            Assert.That(ServerPluginLayout.PluginForChange(directory, P("Map", "config.json")), Is.Null);
+            Assert.That(ServerPluginLayout.PluginForChange(directory, P(".data", "Map", "x.dll")), Is.Null);
+            Assert.That(ServerPluginLayout.PluginForChange(directory, P("Map", "runtimes", "x.dll")), Is.Null);
+            Assert.That(ServerPluginLayout.PluginForChange(directory, P("readme.txt")), Is.Null);
+        });
+    }
+
+    [Test]
+    public void SharedDependencyIsLoadedOnceAndRejectsIncompatibleVersions()
+    {
+        string path = typeof(Assert).Assembly.Location;
+        var name = typeof(Assert).Assembly.GetName();
+        var first = SharedPluginDependencies.Load(name, path, "first");
+        Assert.That(AssemblyLoadContext.GetLoadContext(first)!.IsCollectible, Is.False);
+        Assert.That(SharedPluginDependencies.Load(new(name.Name!) { Version = new(name.Version!.Major, 0) }, null, "older-ok"), Is.SameAs(first));
+        Assert.That(() => SharedPluginDependencies.Load(new(name.Name!) { Version = new(name.Version.Major + 1, 0) }, path, "next-major"),
+            Throws.TypeOf<FileLoadException>().With.Message.Contains("next-major"));
+    }
+
+    [Test]
     public async Task RepeatedFaultsQuarantineOnlyTheOffenderAndRetireItsCollectibleContext()
     {
         string pluginPath = FindTestPlugin();

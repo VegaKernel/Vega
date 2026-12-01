@@ -86,7 +86,7 @@ public sealed class ServerPluginHotReloadHost :
             string[] initialPaths;
             try
             {
-                initialPaths = Directory.GetFiles(directory, "*.dll", SearchOption.TopDirectoryOnly);
+                initialPaths = ServerPluginLayout.EnumeratePlugins(directory).ToArray();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -631,6 +631,11 @@ public sealed class ServerPluginHotReloadHost :
         {
             return Path.GetFullPath(direct);
         }
+        string folder = Path.Combine(directory, Path.GetFileNameWithoutExtension(fileName), Path.GetFileNameWithoutExtension(fileName) + ".dll");
+        if (File.Exists(folder))
+        {
+            return Path.GetFullPath(folder);
+        }
 
         // A retired plugin remains in the catalog under its descriptor name, not
         // necessarily its assembly filename. Permit explicit reactivation by that name.
@@ -642,7 +647,7 @@ public sealed class ServerPluginHotReloadHost :
             if (matches.Length == 1) return matches[0];
         }
 
-        return Directory.EnumerateFiles(directory, "*.dll", SearchOption.TopDirectoryOnly)
+        return ServerPluginLayout.EnumeratePlugins(directory)
             .FirstOrDefault(path =>
                 string.Equals(Path.GetFileNameWithoutExtension(path), plugin, StringComparison.OrdinalIgnoreCase));
     }

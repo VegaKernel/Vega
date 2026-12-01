@@ -51,6 +51,9 @@
     <None Include="buildTransitive\Vega.props"
           Pack="true"
           PackagePath="buildTransitive\VegaKernel.Vega.props" />
+    <None Include="buildTransitive\Vega.targets"
+          Pack="true"
+          PackagePath="buildTransitive\VegaKernel.Vega.targets" />
   </ItemGroup>
 
 </Project>

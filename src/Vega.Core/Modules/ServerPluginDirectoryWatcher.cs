@@ -7,6 +7,7 @@ internal sealed class ServerPluginDirectoryWatcher : IDisposable
     private readonly int debounceMilliseconds;
     private readonly CancellationToken stopping;
     private readonly Func<string, CancellationToken, Task> apply;
+    private readonly string root;
     private long nextVersion;
 
     internal ServerPluginDirectoryWatcher(string directory, int debounceMilliseconds, CancellationToken stopping,
@@ -15,9 +16,13 @@ internal sealed class ServerPluginDirectoryWatcher : IDisposable
         this.debounceMilliseconds = debounceMilliseconds;
         this.stopping = stopping;
         this.apply = apply;
-        watcher = new FileSystemWatcher(directory, "*.dll")
+        root = directory;
+        // Plugin folders (ServerPlugins/Name/) and their dependencies are watched too; see ServerPluginLayout.
+        watcher = new FileSystemWatcher(directory)
         {
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime
+            IncludeSubdirectories = true,
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite |
+                NotifyFilters.Size | NotifyFilters.CreationTime
         };
         watcher.Created += FileChanged;
         watcher.Changed += FileChanged;
@@ -37,8 +42,9 @@ internal sealed class ServerPluginDirectoryWatcher : IDisposable
 
     private void FileChanged(object sender, FileSystemEventArgs e) => Schedule(e.FullPath);
 
-    private void Schedule(string path)
+    private void Schedule(string changed)
     {
+        if (ServerPluginLayout.PluginForChange(root, changed) is not { } path) return;
         long version;
         lock (pending)
         {

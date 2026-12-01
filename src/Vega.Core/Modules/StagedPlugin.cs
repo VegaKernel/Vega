@@ -63,6 +63,7 @@ internal sealed class StagedPlugin
         {
             using var stream = new MemoryStream(image, writable: false);
             Assembly assembly = context.LoadFromStream(stream);
+            context.UseSharedDependencies(assembly);
             Type[] moduleTypes = assembly.GetTypes()
                 .Where(static type =>
                     !type.IsAbstract &&

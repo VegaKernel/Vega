@@ -72,5 +72,6 @@
     <file src="src\Vega.Terraria\bin\$configuration$\$tfm$\Vega.Terraria.pdb" target="lib\$tfm$" />
     <file src="src\Vega.TerminalUI\bin\$configuration$\$tfm$\Vega.TerminalUI.pdb" target="lib\$tfm$" />
     <file src="packaging\Vega.Package\buildTransitive\Vega.props" target="buildTransitive\VegaKernel.Vega.props" />
+    <file src="packaging\Vega.Package\buildTransitive\Vega.targets" target="buildTransitive\VegaKernel.Vega.targets" />
   </files>
 </package>
