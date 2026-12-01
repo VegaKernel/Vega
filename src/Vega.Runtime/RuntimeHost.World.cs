@@ -7,6 +7,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 using Vega.Contracts.Sandboxes;
 using Vega.Core.Bans;
+using Vega.Core.Authorization;
 using Vega.Core.Commands;
 using Vega.Core.Commands.Administration;
 using Vega.Core.Configuration;
@@ -315,7 +316,10 @@ internal static partial class RuntimeHost
         SandboxControlService? SandboxControl,
         ISandboxDirectory SandboxDirectory,
         SandboxTransferAdmissionService SandboxAdmissions,
-        SandboxRoutingService SandboxRouting);
+        SandboxRoutingService SandboxRouting)
+    {
+        public CharacterNamePolicy CharacterNames { get; } = new();
+    }
     private sealed record World(
         TerrariaSceneRenderSink SceneRenderer,
         SceneRuntime Scenes,

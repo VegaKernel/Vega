@@ -47,7 +47,8 @@ if (copy.Status == WorldSchematicCaptureStatus.Captured)
 Full paste is available in the primary world and sandboxes. The editor overload
 shares the world-section authorization policy and checks the destination before
 creating native objects. The destination must be free of overlapping registered
-objects and active NPCs/items; ordinary terrain can be replaced. Unlike the static
+objects; ordinary terrain and overlapping NPCs/dropped items can be replaced.
+Failed placement restores the original displaced entities. Unlike the static
 section API, the portable schematic includes NPCs and dropped items, and full paste
 does not return an undo receipt. See [schematics](schematics.md).
 

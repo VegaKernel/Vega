@@ -12,6 +12,29 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class PlayerChatCommandsTests
 {
     [Test]
+    public async Task TypedMessagePolicyFiltersChatBodiesAndBothWhisperDeliveries()
+    {
+        var f = new Fixture();
+        var pipeline = new ChatPipeline(moderation: [f.Moderation]);
+        var kinds = new List<ChatMessageKind>();
+        pipeline.BeforeChatMessage += value =>
+        {
+            kinds.Add(value.Kind);
+            Assert.That(value.Content, Does.Not.Contain("Bob "));
+            return value.Content == "stop" ? ChatTextPolicyDecision.Reject() : ChatTextPolicyDecision.Replace("clean");
+        };
+        using var commands = f.Start(pipeline);
+        Assert.That((await f.Run(f.Alice, "w", "Bob", "raw")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(f.Deliveries.Select(d => d.Message), Is.EqualTo(new[] { "<From Alice> clean", "<To Bob> clean" }));
+        Assert.That((await f.Run(f.Bob, "r", "raw")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await f.Run(f.Alice, "party", "raw")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await f.Run(f.Alice, "me", "stop")).ErrorCode, Is.EqualTo("chat.rejected"));
+        Assert.That(kinds, Is.EqualTo(new[] { ChatMessageKind.Whisper, ChatMessageKind.Reply, ChatMessageKind.Party, ChatMessageKind.Emote }));
+        f.Moderation.Muted = true;
+        Assert.That((await f.Run(f.Alice, "w", "Bob", "raw")).ErrorCode, Is.EqualTo("chat.rejected"));
+    }
+
+    [Test]
     public async Task WhisperAndReplyStayInTheOriginalSessionAndRespectOptOut()
     {
         var fixture = new Fixture();
@@ -84,7 +107,7 @@ public sealed class PlayerChatCommandsTests
         var f = new Fixture();
         var pipeline = new ChatPipeline();
         var exposed = new List<string>();
-        pipeline.BeforePublicChat += value => { exposed.Add(value.Content); return PublicChatPolicyDecision.Reject(); };
+        pipeline.BeforePublicChat += value => { exposed.Add(value.Content); return ChatTextPolicyDecision.Reject(); };
         using var commands = f.Start(pipeline);
         Assert.That((await f.RunWith(f.Alice, "unrelated", "w", "Bob", "secret")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
         Assert.That((await f.RunWith(f.Alice, "vega.whisper", "w", "Bob", "secret")).Status, Is.EqualTo(CommandExecutionStatus.Success));

@@ -246,7 +246,7 @@ internal static partial class RuntimeHost
             Network: new(foundation.ConnectionMetadata, packetPolicies.PlayerPacketPolicies,
                 foundation.NetworkMetrics, foundation.SecuritySignals, world.PacketRates,
                 ServerNetworkOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "network.json"), foundation.Logger),
-                new WorldBanAdmission(admission.Whitelist, identity.BanService, identity.AccountSessions).EvaluateAsync, admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null,
+                new WorldBanAdmission(admission.Whitelist, identity.BanService, identity.AccountSessions, admission.CharacterNames).EvaluateAsync, admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null,
                 identity.AccountSessions.CanUseReservedSlotAsync),
             Players: new(foundation.PlayerBoundary, foundation.PlayerAuthorization, identity.AccountSessions),
             Commands: new(foundation.CommandDispatcher, identity.Chat, foundation.Localization, foundation.Localization),

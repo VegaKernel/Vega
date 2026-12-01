@@ -12,6 +12,10 @@ public partial interface IPluginActivity
     bool AuthenticationAvailable { get; }
     /// <summary>Reports whether restrictive policies can run before authentication commits in this world.</summary>
     bool AuthenticationPolicyAvailable { get; }
+    /// <summary>Whether character-name admission policies are available in this world.</summary>
+    bool CharacterNamePolicyAvailable { get; }
+    /// <summary>Checks the proposed native name before the player enters the world. Returning Reject denies admission, never renames the identity. Runs on a bounded admission worker after built-in checks; keep it short and thread-safe.</summary>
+    void BeforeCharacterName(Func<string, CharacterNameDecision> policy);
     /// <summary>Whether this world accepts additional lines for the built-in /ui and /userinfo reply.</summary>
     bool UserInfoAvailable { get; }
     /// <summary>Return a localized line for the viewer or null to omit it. Called synchronously for a resolved target. Check Viewer.HasPermission before disclosing restricted details.</summary>
@@ -27,6 +31,10 @@ public partial interface IPluginActivity
     bool PlayerCommandPolicyAvailable { get; }
     /// <summary>Reports whether the host accepts policies that can transform or suppress public chat.</summary>
     bool PublicChatPolicyAvailable { get; }
+    /// <summary>Reports whether typed chat-command bodies and public messages can be filtered.</summary>
+    bool ChatMessagePolicyAvailable { get; }
+    /// <summary>Applies a synchronous text policy to public chat and resolved /whisper, /reply, /party and /me bodies before built-in moderation. Explicitly includes private/team messages; never receives other command arguments.</summary>
+    void BeforeChatMessage(Func<ChatMessagePolicyContext, ChatTextPolicyDecision> policy);
     /// <summary>Reports whether display-only chat presentation overrides are supported.</summary>
     bool ChatPresentationAvailable { get; }
     /// <summary>Resolves prefix, suffix and color after moderation. Return Keep to preserve the effective group's presentation; return Replace to override it without modifying permissions or chat content. Called inline for an exact session; keep it fast and thread-safe.</summary>
@@ -52,5 +60,5 @@ public partial interface IPluginActivity
     void BeforePlayerCommand(Func<PlayerCommandPolicyContext, CommandPolicyDecision> policy);
 
     /// <summary>Synchronous ordinary chat transform/veto; built-in transforms and moderation still apply.</summary>
-    void BeforePublicChat(Func<PublicChatPolicyContext, PublicChatPolicyDecision> policy);
+    void BeforePublicChat(Func<PublicChatPolicyContext, ChatTextPolicyDecision> policy);
 }

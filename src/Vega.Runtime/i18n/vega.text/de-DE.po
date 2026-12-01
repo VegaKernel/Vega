@@ -5555,3 +5555,18 @@ msgstr "Der Spieler ist nicht berechtigt, das Schema zu platzieren."
 
 msgid "Chat presentation callback failed."
 msgstr "Rückruf für die Chatdarstellung fehlgeschlagen."
+
+msgid "Destination contains registered native objects; choose an area without them."
+msgstr "Das Ziel enthält registrierte native Objekte; wählen Sie einen Bereich ohne sie."
+
+msgid "Native entity slots changed during schematic preparation."
+msgstr "Native Entitätsplätze haben sich bei der Schemavorbereitung geändert."
+
+msgid "Character name rejected by server policy."
+msgstr "Der Charaktername wurde durch die Serverrichtlinie abgelehnt."
+
+msgid "Chat message policy callback failed."
+msgstr "Fehler beim Rückruf für die Chatnachrichtenrichtlinie."
+
+msgid "Chat replacement does not satisfy the message type's text limits."
+msgstr "Der Ersatztext entspricht nicht den Textgrenzen dieses Nachrichtentyps."

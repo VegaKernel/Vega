@@ -8,11 +8,12 @@ using Vega.Contracts.Authorization;
 
 namespace Vega.Core.Messaging;
 
-public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPublicChatObservationSink, IPublicChatPolicyEvents, IChatPresentationEvents
+public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPublicChatObservationSink, IPublicChatPolicyEvents, IChatPresentationEvents, IChatMessagePolicyEvents
 {
     public event Action<PublicChatAcceptedObservation>? Accepted;
-    public event Func<PublicChatPolicyContext, PublicChatPolicyDecision>? BeforePublicChat;
+    public event Func<PublicChatPolicyContext, ChatTextPolicyDecision>? BeforePublicChat;
     public event Func<ChatPresentationContext, ChatPresentationDecision>? ResolveChatPresentation;
+    public event Func<ChatMessagePolicyContext, ChatTextPolicyDecision>? BeforeChatMessage;
     private readonly IChatContentTransform[] transforms;
     private readonly IChatModerationRule[] moderation;
     private readonly IChatRecipientRenderer[] renderers;
@@ -52,9 +53,9 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         {
             var policyContext = new PublicChatPolicyContext(context.WorldId, context.Sender.Id, session,
                 context.Sender.Name, content, context.Recipients.Count);
-            foreach (Func<PublicChatPolicyContext, PublicChatPolicyDecision> policy in policies.GetInvocationList())
+            foreach (Func<PublicChatPolicyContext, ChatTextPolicyDecision> policy in policies.GetInvocationList())
             {
-                PublicChatPolicyDecision decision;
+                ChatTextPolicyDecision decision;
                 try { decision = policy(policyContext with { Content = content }); }
                 catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Public chat policy callback failed.")); continue; }
                 if (decision.Rejected)
@@ -68,6 +69,27 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
                     changed |= replacement != content;
                     content = replacement;
                 }
+            }
+        }
+        if (BeforeChatMessage is { } messagePolicies && context.Sender.WorldId == context.WorldId &&
+            context.Sender.SessionId is { } messageSession &&
+            (context.IsCommandMessage ? context.Kind != ChatMessageKind.Public : IsOrdinaryPublicChat(content)))
+        {
+            var messageContext = new ChatMessagePolicyContext(context.WorldId, context.Sender.Id, messageSession,
+                context.Sender.Name, context.IsCommandMessage ? context.Kind : ChatMessageKind.Public, content, context.Recipients.Count);
+            foreach (Func<ChatMessagePolicyContext, ChatTextPolicyDecision> policy in messagePolicies.GetInvocationList())
+            {
+                ChatTextPolicyDecision decision;
+                try { decision = policy(messageContext with { Content = content }); }
+                catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Chat message policy callback failed.")); continue; }
+                if (decision.Rejected)
+                {
+                    string reason = decision.Reason is { Length: > 0 and <= 256 } candidate && !candidate.Any(char.IsControl)
+                        ? candidate : GetText("Chat message rejected by server policy.");
+                    return new(false, true, Array.Empty<ChatDelivery>(), reason);
+                }
+                if (decision.Replacement is { } replacement && IsValidMessageReplacement(replacement, messageContext.Kind))
+                { changed |= replacement != content; content = replacement; }
             }
         }
         foreach (IChatContentTransform transform in transforms)
@@ -184,6 +206,10 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
 
     internal static bool IsValidReplacement(string content) =>
         content is { Length: <= 1024 } && IsOrdinaryPublicChat(content) && !content.Any(char.IsControl);
+
+    internal static bool IsValidMessageReplacement(string content, ChatMessageKind kind) => kind == ChatMessageKind.Public
+        ? IsValidReplacement(content)
+        : content is { Length: <= 512 } && !string.IsNullOrWhiteSpace(content) && !content.Any(char.IsControl);
 
     private static T[] Order<T>(IEnumerable<T> stages) => stages
         .Select((stage, index) => (Stage: stage, Index: index))

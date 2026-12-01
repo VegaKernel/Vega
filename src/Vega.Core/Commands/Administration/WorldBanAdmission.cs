@@ -8,7 +8,8 @@ using static Vega.Contracts.Localization.VegaText;
 
 namespace Vega.Core.Commands.Administration;
 
-public sealed class WorldBanAdmission(IConnectionAdmissionPolicy whitelist, IBanService bans, PlayerAccountSessionService accounts)
+public sealed class WorldBanAdmission(IConnectionAdmissionPolicy whitelist, IBanService bans, PlayerAccountSessionService accounts,
+    CharacterNamePolicy? characterNames = null)
 {
     public async ValueTask<PacketProcessingDecision> EvaluateAsync(string playerName, ConnectionMetadataSnapshot connection, CancellationToken token)
     {
@@ -24,7 +25,11 @@ public sealed class WorldBanAdmission(IConnectionAdmissionPolicy whitelist, IBan
             (connection.TrustedTransferAccountId is not null || string.Equals(b.Subject.Value, playerName, StringComparison.OrdinalIgnoreCase))))
             account = (await accounts.IdentifyConnectionAsync(playerName, connection, token).ConfigureAwait(false))?.Name;
         var match = GlobalBanService.MatchActive(active, new(playerName, account, connection.ClientUuid, ip), now);
-        return match is null ? PacketProcessingDecision.Allow :
-            PacketProcessingDecision.Reject("admission.banned") with { Disconnect = true, DisconnectMessage = GetText($"Banned: {match.Reason}") };
+        if (match is not null)
+            return PacketProcessingDecision.Reject("admission.banned") with { Disconnect = true, DisconnectMessage = GetText($"Banned: {match.Reason}") };
+        if (characterNames?.Evaluate(playerName) is { Rejected: true } rejected)
+            return PacketProcessingDecision.Reject("admission.character_name") with
+            { Disconnect = true, DisconnectMessage = rejected.Reason ?? GetText("Character name rejected by server policy.") };
+        return PacketProcessingDecision.Allow;
     }
 }

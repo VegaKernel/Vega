@@ -36,6 +36,7 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
     {
         public IUserCommandEvents? UserCommands { get; init; }
         public IUserInfoContributions? UserInfo { get; init; }
+        public ICharacterNamePolicyEvents? CharacterNames { get; init; }
     }
 
     public sealed record ExtensionServices(IPluginDocumentStore? Documents = null, PluginNpcEconomyRegistry? NpcEconomy = null,

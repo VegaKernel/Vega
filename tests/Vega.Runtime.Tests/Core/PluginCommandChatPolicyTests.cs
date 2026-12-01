@@ -6,6 +6,7 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
+using Vega.Core.Authorization;
 using Vega.Core.Messaging;
 using Vega.Core.Modules;
 using Vega.Modules.Administration;
@@ -15,6 +16,33 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class PluginCommandChatPolicyTests
 {
+    [Test]
+    public async Task TypedChatAndPreJoinNamePoliciesRetireWithoutChangingOtherWorlds()
+    {
+        var player = Player();
+        var directory = new Players { Current = player };
+        var chat = new ChatPipeline(moderation: [new RejectBlocked()]);
+        var names = new CharacterNamePolicy();
+        await using var scope = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new Logger())
+        {
+            Players = new(Directory: directory), World = new(Id: player.WorldId, Chat: chat),
+            Identity = new() { CharacterNames = names }
+        }, new("Guard", Path.GetTempPath()));
+        Assert.That(scope.Activity.CharacterNamePolicyAvailable && scope.Activity.ChatMessagePolicyAvailable, Is.True);
+        scope.Activity.BeforeCharacterName(name => name == "123" ? CharacterNameDecision.Reject("Choose a readable name") : CharacterNameDecision.Allow);
+        scope.Activity.BeforeChatMessage(value => value.Kind == ChatMessageKind.Whisper ? ChatTextPolicyDecision.Replace("clean") : ChatTextPolicyDecision.Allow);
+        ChatPipelineResult Message() => chat.Process(new(player.WorldId, player, "raw", [player]) { IsCommandMessage = true, Kind = ChatMessageKind.Whisper });
+        Assert.That(names.Evaluate("123").Reason, Is.EqualTo("Choose a readable name"));
+        Assert.That(names.Evaluate("Alice").Rejected, Is.False);
+        Assert.That(Message().PublicContent, Is.EqualTo("clean"));
+        directory.Current = player with { SessionId = PlayerSessionId.New() };
+        Assert.That(Message().PublicContent, Is.EqualTo("raw"));
+        directory.Current = player;
+        await scope.DisposeAsync();
+        Assert.That(names.Evaluate("123").Rejected, Is.False);
+        Assert.That(Message().PublicContent, Is.EqualTo("raw"));
+    }
+
     [Test]
     public async Task PersonalChatStyleKeepsModerationAndEffectiveGroupAndRetiresWithPlugin()
     {
@@ -136,17 +164,17 @@ public sealed class PluginCommandChatPolicyTests
             },
             new("Policy.Chat", Path.GetTempPath()));
         Assert.That(scope.Activity.PublicChatPolicyAvailable, Is.True);
-        scope.Activity.BeforePublicChat(value => value.Content == "fault" ? throw new InvalidOperationException("fixture failure") : PublicChatPolicyDecision.Allow);
+        scope.Activity.BeforePublicChat(value => value.Content == "fault" ? throw new InvalidOperationException("fixture failure") : ChatTextPolicyDecision.Allow);
         scope.Activity.BeforePublicChat(value => value.Content switch
         {
-            "hello" => PublicChatPolicyDecision.Replace("edited"),
-            "bad" => PublicChatPolicyDecision.Replace("blocked"),
-            "invalid" => PublicChatPolicyDecision.Replace("/invalid"),
-            "stop" => PublicChatPolicyDecision.Reject("Please stop."),
-            _ => PublicChatPolicyDecision.Allow
+            "hello" => ChatTextPolicyDecision.Replace("edited"),
+            "bad" => ChatTextPolicyDecision.Replace("blocked"),
+            "invalid" => ChatTextPolicyDecision.Replace("/invalid"),
+            "stop" => ChatTextPolicyDecision.Reject("Please stop."),
+            _ => ChatTextPolicyDecision.Allow
         });
         var observed = new List<PublicChatPolicyContext>();
-        scope.Activity.BeforePublicChat(value => { observed.Add(value); return PublicChatPolicyDecision.Allow; });
+        scope.Activity.BeforePublicChat(value => { observed.Add(value); return ChatTextPolicyDecision.Allow; });
 
         ChatPipelineResult Process(string content, WorldId? world = null, PlayerSnapshot? sender = null) =>
             chat.Process(new ChatMessageContext(world ?? player.WorldId, sender ?? player, content, [player]));

@@ -19,10 +19,10 @@ public sealed class PluginCallbackBoundaryTests
         {
             "IPluginPlayers.OnJoined", "IPluginPlayers.OnLeft", "IPluginPlayers.OnEnteredWorld", "IPluginPlayers.OnClosing",
             "IPluginActivity.OnAuthenticationEstablished", "IPluginActivity.OnAuthenticationEnded",
-            "IPluginActivity.OnUserInfo", "IPluginActivity.BeforeAuthentication",
+            "IPluginActivity.OnUserInfo", "IPluginActivity.BeforeAuthentication", "IPluginActivity.BeforeCharacterName",
             "IPluginActivity.BeforeUserCommand", "IPluginActivity.OnUserCommandCompleted",
             "IPluginActivity.OnPublicChatAccepted", "IPluginActivity.OnCommandCompleted",
-            "IPluginActivity.BeforePlayerCommand", "IPluginActivity.BeforePublicChat", "IPluginActivity.OnChatPresentation",
+            "IPluginActivity.BeforePlayerCommand", "IPluginActivity.BeforePublicChat", "IPluginActivity.BeforeChatMessage", "IPluginActivity.OnChatPresentation",
             "IPluginIdentity.OnAccountChanged", "IPluginIdentity.OnGroupChanged", "IPluginIdentity.OnTemporaryGroupChanged",
             "IPluginResources.OnCleanup", "IPluginTasks.Post", "IPluginTasks.Every",
             "IPluginTasks.RunIo", "IPluginTasks.TryRunIo", "IPluginTasks.TryRunCpu", "IPluginTasks.RunIoAsync", "IPluginTasks.RunCpuAsync", "IPluginConfiguration.Use", "IPluginStorage.LoadJson",

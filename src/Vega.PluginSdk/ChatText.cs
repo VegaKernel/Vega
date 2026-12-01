@@ -57,7 +57,7 @@ public static class ChatText
     private static (int End, TagKind Kind) Header(string text, int start)
     {
         int i = start;
-        while (i < text.Length && i - start < 10 && char.IsAsciiLetter(text[i])) i++;
+        while (i < text.Length && i - start < 16 && char.IsAsciiLetter(text[i])) i++;
         var name = text.AsSpan(start, i - start);
         TagKind kind = name.Equals("i", StringComparison.OrdinalIgnoreCase) || name.Equals("item", StringComparison.OrdinalIgnoreCase) ? TagKind.Item
             : name.Equals("g", StringComparison.OrdinalIgnoreCase) || name.Equals("glyph", StringComparison.OrdinalIgnoreCase) ? TagKind.Glyph

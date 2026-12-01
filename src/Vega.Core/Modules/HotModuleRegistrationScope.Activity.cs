@@ -19,6 +19,14 @@ internal sealed partial class HotModuleRegistrationScope
     {
         public bool AuthenticationAvailable => worldId.HasValue && players is not null && gameThread is not null && authentication is not null;
         public bool AuthenticationPolicyAvailable => worldId.HasValue && authentication is IAuthenticationPolicyEvents;
+        public bool CharacterNamePolicyAvailable => worldId.HasValue && identityServices.CharacterNames is not null;
+        public void BeforeCharacterName(Func<string, CharacterNameDecision> policy)
+        {
+            Ensure(CharacterNamePolicyAvailable);
+            var events = identityServices.CharacterNames!;
+            SubscribePolicy("before-character-name", policy, callback => events.BeforeCharacterName += callback,
+                callback => events.BeforeCharacterName -= callback, static _ => true);
+        }
         public bool UserInfoAvailable => worldId.HasValue && players is not null && identityServices.UserInfo is not null;
 
         public void OnUserInfo(Func<UserInfoQuery, MessageDescriptor?> contribute)
@@ -51,6 +59,23 @@ internal sealed partial class HotModuleRegistrationScope
         public bool CommandCompletionAvailable => worldId.HasValue && gameThread is not null && commands is not null;
         public bool PlayerCommandPolicyAvailable => worldId.HasValue && players is not null && commandPolicy is not null;
         public bool PublicChatPolicyAvailable => worldId.HasValue && players is not null && publicChat is IPublicChatPolicyEvents;
+        public bool ChatMessagePolicyAvailable => worldId.HasValue && players is not null && publicChat is IChatMessagePolicyEvents;
+
+        public void BeforeChatMessage(Func<ChatMessagePolicyContext, ChatTextPolicyDecision> policy)
+        {
+            ArgumentNullException.ThrowIfNull(policy);
+            Ensure(ChatMessagePolicyAvailable);
+            var events = (IChatMessagePolicyEvents)publicChat!;
+            SubscribePolicy<ChatMessagePolicyContext, ChatTextPolicyDecision>("before-chat-message", value =>
+            {
+                var decision = policy(value);
+                if (!decision.Rejected && decision.Replacement is { } replacement &&
+                    !Messaging.ChatPipeline.IsValidMessageReplacement(replacement, value.Kind))
+                    throw new ArgumentException(GetText("Chat replacement does not satisfy the message type's text limits."));
+                return decision;
+            }, callback => events.BeforeChatMessage += callback, callback => events.BeforeChatMessage -= callback,
+                value => IsCurrentSession(value.WorldId, value.PlayerId, value.SessionId));
+        }
         public bool ChatPresentationAvailable => worldId.HasValue && players is not null && publicChat is IChatPresentationEvents;
 
         public void OnChatPresentation(Func<ChatPresentationContext, ChatPresentationDecision> resolve)
@@ -155,7 +180,7 @@ internal sealed partial class HotModuleRegistrationScope
                 value => IsCurrentSession(value.WorldId, value.PlayerId, value.SessionId));
         }
 
-        public void BeforePublicChat(Func<PublicChatPolicyContext, PublicChatPolicyDecision> policy)
+        public void BeforePublicChat(Func<PublicChatPolicyContext, ChatTextPolicyDecision> policy)
         {
             Ensure(PublicChatPolicyAvailable);
             var events = (IPublicChatPolicyEvents)publicChat!;

@@ -25,14 +25,14 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
     private readonly List<Action> rollback = [];
 
     public static TerrariaSchematicObjects Prepare(SchematicDocument document, SceneTileArea tiles, SceneBounds bounds,
-        Dictionary<(int, int), SceneBounds>? clipboardFootprints = null)
+        Dictionary<(int, int), SceneBounds>? clipboardFootprints = null, TerrariaSchematicActors? displaced = null)
     {
         var result = new TerrariaSchematicObjects(bounds, clipboardFootprints);
         var covered = new bool[checked(bounds.Width * bounds.Height)];
         result.PrepareChests(document, tiles, covered);
         result.PrepareSigns(document, tiles, covered);
         result.PrepareEntities(document, tiles, covered);
-        result.PrepareWorldItems(document);
+        result.PrepareWorldItems(document, displaced);
         for (int i = 0; i < covered.Length; i++)
             if (!covered[i] && TerrariaObjectRegistration.IsObject(tiles.Tiles[i]))
                 throw new SchematicFormatException(GetText("Schematic has a native object tile without its complete registration record."));
@@ -139,11 +139,11 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
         }
     }
 
-    private void PrepareWorldItems(SchematicDocument document)
+    private void PrepareWorldItems(SchematicDocument document, TerrariaSchematicActors? displaced)
     {
         if (document.WorldItems.Length == 0) return;
         int itemSlots = Math.Min(Main.maxItems, Math.Min(Main.item.Length, Main.timeItemSlotCannotBeReusedFor.Length));
-        if (document.WorldItems.Length != 0 && document.WorldItems.Length > Enumerable.Range(0, itemSlots).Count(IsFreeItemSlot))
+        if (document.WorldItems.Length > Enumerable.Range(0, itemSlots).Count(slot => IsFreeItemSlot(slot) || displaced?.CanReuseItemSlot(slot) == true))
             throw new SchematicFormatException(GetText("Insufficient vacant native world item slots."));
         foreach (var record in document.WorldItems)
         {

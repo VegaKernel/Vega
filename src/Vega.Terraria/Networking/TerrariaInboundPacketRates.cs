@@ -13,7 +13,10 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
     private static readonly PacketProcessingDecision Dropped = PacketProcessingDecision.Reject("packet.plugin_rate_policy");
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private readonly Window?[] connections = new Window[256];
+    private long nextGeneration;
     private bool attached;
+
+    public long TimestampFrequency => clock.TimestampFrequency;
 
     internal void Attach()
     {
@@ -42,7 +45,7 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
     private void OnActivated(int slot, ISocket socket)
     {
         if ((uint)slot < connections.Length)
-            Volatile.Write(ref connections[slot], new Window(socket, clock.GetTimestamp()));
+            Volatile.Write(ref connections[slot], new Window(socket, clock.GetTimestamp(), Interlocked.Increment(ref nextGeneration)));
     }
 
     private void OnClosed(int slot, ISocket socket)
@@ -61,7 +64,7 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         metrics.RecordSecurityDecision(Dropped);
     }
 
-    private sealed class Window(ISocket socket, long start)
+    private sealed class Window(ISocket socket, long start, long generation)
     {
         public ISocket Socket { get; } = socket;
         private readonly int[] counts = new int[byte.MaxValue + 1];
@@ -74,7 +77,7 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
                 long now = clock.GetTimestamp();
                 if (now - start >= clock.TimestampFrequency)
                 {
-                    if (!receive) return new(connection, id, 0, 0);
+                    if (!receive) return new(connection, id, 0, 0) { ConnectionGeneration = generation, Timestamp = now };
                     Array.Clear(counts);
                     start = now;
                     total = 0;
@@ -84,7 +87,7 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
                     if (counts[id] < int.MaxValue) counts[id]++;
                     if (total < int.MaxValue) total++;
                 }
-                return new(connection, id, counts[id], total);
+                return new(connection, id, counts[id], total) { ConnectionGeneration = generation, Timestamp = now };
             }
         }
     }

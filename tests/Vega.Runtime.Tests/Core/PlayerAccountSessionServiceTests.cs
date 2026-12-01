@@ -484,19 +484,23 @@ public sealed class PlayerAccountSessionServiceTests
         using var bannedSessions = new PlayerAccountSessionService(
             database.Accounts, database.Authorization, permissions, cultures, lifecycle, bans);
 
+        var namePolicies = new CharacterNamePolicy();
+        namePolicies.BeforeCharacterName += name => name == "123" ? CharacterNameDecision.Reject("Choose a readable name") : CharacterNameDecision.Allow;
         var admission = new Vega.Core.Commands.Administration.WorldBanAdmission(
-            new ConnectionWhitelist(Path.Combine(testDirectory, "whitelist.json")), bans, bannedSessions);
+            new ConnectionWhitelist(Path.Combine(testDirectory, "whitelist.json")), bans, bannedSessions, namePolicies);
         var connection = new Vega.Contracts.Networking.ConnectionMetadataSnapshot(new(1), "127.0.0.1:12000", "192.0.2.12",
             Vega.Contracts.Networking.ConnectionForwardingProvenance.TrustedForwarder, default, "test-uuid",
             Vega.Contracts.Networking.ConnectionLoginPhase.ProtocolAccepted);
         Assert.That((await admission.EvaluateAsync("alice", connection, default)).Kind,
             Is.EqualTo(Vega.Contracts.Networking.PacketDecisionKind.Allow), "An unverified character name cannot identify a banned account.");
+        Assert.That((await admission.EvaluateAsync("123", connection, default)).DisconnectMessage, Is.EqualTo("Choose a readable name"));
         var account = (await database.Accounts.FindByNameAsync("alice"))!;
         Assert.That((await admission.EvaluateAsync("other", connection with { TrustedTransferAccountId = account.Id.Value.ToString() }, default)).DisconnectMessage,
             Does.Contain("test ban"));
         await bans.CreateAsync(new(GlobalBanId.New(), new(GlobalBanSubjectKind.IpAddress, "192.0.2.12"),
             "shared ban", "Server", DateTimeOffset.UtcNow, null, 1));
         Assert.That((await admission.EvaluateAsync("other", connection, default)).DisconnectMessage, Does.Contain("shared ban"));
+        Assert.That((await admission.EvaluateAsync("123", connection, default)).DisconnectMessage, Does.Contain("shared ban"));
 
         PlayerAccountSessionResult banned = await bannedSessions.LoginAsync(
             new PlayerId(1), "alice", "correct horse battery staple");

@@ -82,7 +82,7 @@ public sealed class PluginSdkContextTests
             Assert.That((await scope.Activity.PublishPublicChatAsync(sender, "Hello")).IsSuccess, Is.True);
             Assert.That(observations.Single().Recipients, Is.EqualTo(new[] { new ChatRecipientSession(sender.Id, sender.SessionId.Value) }));
             Assert.That(players.ExactMessages, Is.EqualTo(new[] { sender }));
-            pipeline.BeforePublicChat += _ => PublicChatPolicyDecision.Reject();
+            pipeline.BeforePublicChat += _ => ChatTextPolicyDecision.Reject();
             Assert.That((await scope.Activity.PublishPublicChatAsync(sender, "Another")).IsSuccess, Is.False);
             players.Current = sender with { SessionId = PlayerSessionId.New() };
             Assert.That((await scope.Activity.PublishPublicChatAsync(sender, "Late")).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));

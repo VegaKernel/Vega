@@ -9,7 +9,7 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.Terraria.Worlds;
 
-/// <summary>Native materialization into an unoccupied region of the hosted world.</summary>
+/// <summary>Native materialization, replacing moving entities in the destination while preserving registered objects.</summary>
 public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher, WorldId worldId, IRuntimeLifecycle? lifecycle = null)
 {
     internal Func<int, int, int, int> SpawnNpc { get; init; } = static (x, y, type) =>
@@ -29,24 +29,20 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
 
         bool Overlaps(int x, int y, int width, int height) => x < bounds.Right && y < bounds.Bottom &&
             x + width > bounds.X && y + height > bounds.Y;
-        bool OverlapsPixel(float x, float y, int width, int height) => x < bounds.Right * 16f && y < bounds.Bottom * 16f &&
-            x + width > bounds.X * 16f && y + height > bounds.Y * 16f;
         // Do not orphan native object registrations. Tile-entity footprints can extend beyond
         // their anchor; a four-tile halo conservatively excludes neighboring registered objects.
         if (global::Terraria.Main.chest.Any(chest => chest is not null && Overlaps(chest.x, chest.y, 3, 2)) ||
             global::Terraria.Main.sign.Any(sign => sign is not null && Overlaps(sign.x, sign.y, 2, 2)) ||
-            TileEntity.ByPosition.Values.Any(entity => Overlaps(entity.Position.X, entity.Position.Y, 4, 4)) ||
-            global::Terraria.Main.npc.Any(npc => npc is { active: true } && OverlapsPixel(npc.position.X, npc.position.Y, npc.width, npc.height)) ||
-            global::Terraria.Main.item.Any(item => item is { active: true } && OverlapsPixel(item.position.X, item.position.Y, item.width, item.height)))
-            return Invalid(GetText("Destination contains registered native objects or entities; choose an unoccupied area."));
+            TileEntity.ByPosition.Values.Any(entity => Overlaps(entity.Position.X, entity.Position.Y, 4, 4)))
+            return Invalid(GetText("Destination contains registered native objects; choose an area without them."));
 
-        int slots = Math.Min(global::Terraria.Main.maxNPCs, global::Terraria.Main.npc.Length);
-        bool[] occupied = global::Terraria.Main.npc.Take(slots).Select(static npc => npc is null || npc.active).ToArray();
+        var displaced = new TerrariaSchematicActors(bounds);
+        bool[] occupied = displaced.OccupiedNpcSlots();
         if (document.Npcs.Length > occupied.Count(static active => !active) ||
             document.Npcs.Any(npc => npc.NpcType <= 0 || npc.NpcType >= NPCID.Count))
             return Invalid(GetText("Insufficient native NPC slots or unsupported NPC type."));
         TerrariaSchematicObjects objects;
-        try { objects = TerrariaSchematicObjects.Prepare(document, tiles, bounds); }
+        try { objects = TerrariaSchematicObjects.Prepare(document, tiles, bounds, displaced: displaced); }
         catch (SchematicFormatException ex) { return Invalid(ex.Message); }
         // Preserve the complete native cell payload on failure, including unrepresented header bits.
         var native = global::Terraria.Main.tile;
@@ -61,6 +57,7 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
         var created = new List<(int Slot, int Generation)>(document.Npcs.Length);
         try
         {
+            displaced.Displace();
             ApplyTiles(tiles, bounds);
             objects.Apply();
             PlaceNpcs(document, bounds, occupied, created);
@@ -72,6 +69,8 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
             foreach (var (slot, generation) in created)
                 if (global::Terraria.Main.npc[slot] is { } npc && npc.generation == generation) npc.active = false;
             Exception? rollbackError = objects.Rollback();
+            try { displaced.Rollback(); }
+            catch (Exception restoreError) { rollbackError ??= restoreError; }
             try
             {
                 for (int y = 0; y < bounds.Height; y++)
@@ -91,14 +90,17 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
                     if (global::Terraria.Main.npc[slot] is { active: true } npc && npc.generation == generation)
                         global::Terraria.NetMessage.SendData(MessageID.SyncNPC, -1, -1, null, slot);
                 objects.SynchronizeWorldItems();
+                displaced.SynchronizeRemovals();
             }
         }
         catch (Exception ex)
         {
             // The world edit has committed. Do not report failure and invite a duplicate paste.
-            return new(WorldSchematicPlacementStatus.Applied, created.Count, GetText($"Schematic placed, but client synchronization failed: {ex.Message}"));
+            return new(WorldSchematicPlacementStatus.Applied, created.Count, GetText($"Schematic placed, but client synchronization failed: {ex.Message}"))
+                { NpcsRemoved = displaced.NpcCount, WorldItemsRemoved = displaced.ItemCount };
         }
-        return new(WorldSchematicPlacementStatus.Applied, created.Count);
+        return new(WorldSchematicPlacementStatus.Applied, created.Count)
+            { NpcsRemoved = displaced.NpcCount, WorldItemsRemoved = displaced.ItemCount };
     }
 
     private void PlaceNpcs(SchematicDocument document, SceneBounds bounds, bool[] occupied, List<(int Slot, int Generation)> created)

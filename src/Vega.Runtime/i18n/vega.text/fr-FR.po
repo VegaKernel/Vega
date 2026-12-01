@@ -5555,3 +5555,18 @@ msgstr "Le joueur n'est pas autorisé à placer le schéma."
 
 msgid "Chat presentation callback failed."
 msgstr "Échec du rappel de présentation du chat."
+
+msgid "Destination contains registered native objects; choose an area without them."
+msgstr "La destination contient des objets natifs enregistrés ; choisissez une zone sans ces objets."
+
+msgid "Native entity slots changed during schematic preparation."
+msgstr "Les emplacements des entités natives ont changé pendant la préparation du schéma."
+
+msgid "Character name rejected by server policy."
+msgstr "Le nom du personnage a été refusé par la politique du serveur."
+
+msgid "Chat message policy callback failed."
+msgstr "Échec du rappel de la politique de messages de chat."
+
+msgid "Chat replacement does not satisfy the message type's text limits."
+msgstr "Le texte de remplacement ne respecte pas les limites de ce type de message."

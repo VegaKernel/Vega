@@ -129,7 +129,8 @@ internal static partial class RuntimeHost
             world.Scenes,
             identity.InventoryService,
             world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions,
-            BossDamage: new TerrariaBossDamageHistory(foundation.GameThreadDispatcher, runtimeWorldId));
+            BossDamage: new TerrariaBossDamageHistory(foundation.GameThreadDispatcher, runtimeWorldId),
+            Map: new TerrariaWorldMapColors(foundation.GameThreadDispatcher, runtimeWorldId, foundation.Lifecycle));
         var windows = new PluginWindowRegistry(TerrariaInspectionPages.Create(foundation.GameThreadDispatcher));
         var pluginServices = new ServerPluginHostServices(commandDispatcher, logger)
         {
@@ -142,7 +143,7 @@ internal static partial class RuntimeHost
             World = new(runtimeWorldId, worldEvents, identity.Chat,
                 new WorldPublicWarpReader(world.WorldEnvironment, world.WarpStore), identity.Playtime),
             Identity = new(identity.AccountSessions, database.Accounts, database.Authorization,
-                foundation.PlayerAuthorization, database.RoleLeases) { UserInfo = identity.UserInfo, UserCommands = identity.UserCommands },
+                foundation.PlayerAuthorization, database.RoleLeases) { UserInfo = identity.UserInfo, UserCommands = identity.UserCommands, CharacterNames = admission.CharacterNames },
             Extensions = new(database.PluginData, characters.NpcEconomy, operations.PluginRest,
                 Cluster: clusterTransport is null ? null : pluginCluster, ClusterSender: clusterTransport, Windows: windows)
         };

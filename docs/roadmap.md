@@ -712,6 +712,7 @@ Create small real plugins that compile and run against the public SDK and use th
 - [x] Provide migration examples from representative TShock plugin patterns while explicitly mapping behavior rather than promising source or binary compatibility.
 - [x] Extend the pre-stable SDK with native chest coordinate lookup, paged search, placement with initial loot, NPC type lookup, boss damage history and session-bound localized chat/status text; require explicit implementations of capability contracts rather than default unsupported stubs.
 - [x] Provide a lifetime-bound chat presentation extension for PlayerChatStyle migration without replacing authorization groups or bypassing moderation.
+- [x] Add nested text-markup stripping, typed chat-command message policies and reject-only pre-join name validation; provide cooperative native map-color capture for image-export plugins and generation/timestamp metadata for defensive packet accounting.
 
 ### Anti-framework audit
 

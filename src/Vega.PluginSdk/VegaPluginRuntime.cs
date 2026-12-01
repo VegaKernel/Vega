@@ -20,7 +20,8 @@ internal sealed record VegaPluginRuntimeServices(
     IWorldSchematicService? Schematics = null,
     IWorldNpcActorService? NpcActors = null,
     IRegionService? Regions = null,
-    IBossDamageHistory? BossDamage = null)
+    IBossDamageHistory? BossDamage = null,
+    IWorldMapColors? Map = null)
 {
     public static VegaPluginRuntimeServices Empty { get; } = new(
         WorldId.Primary,
@@ -60,12 +61,24 @@ internal static partial class VegaPluginRuntime
         public WorldId Current { get; } = context.WorldServices.WorldId;
         public IPluginWorldEnvironment Environment { get; } = new PluginEnvironment(context);
         public IPluginWorldTiles Tiles { get; } = new PluginTiles(context);
+        public IPluginWorldMap Map { get; } = new PluginMap(context);
         public IPluginWorldChests Chests { get; } = new PluginChests(context);
         public IPluginWorldNpcs Npcs { get; } = new PluginNpcs(context);
         public IPluginWorldScenes Scenes { get; } = new PluginScenes(context);
         public IPluginWorldSchematics Schematics { get; } = new PluginSchematics(context);
         public IPluginFakeProvider FakeProvider { get; } = new PluginFakeProvider(context);
         public IPluginRegions Regions { get; } = new PluginRegions(context);
+    }
+
+    private sealed class PluginMap(IPluginWorldContext context) : IPluginWorldMap
+    {
+        public ValueTask<WorldMapColorSnapshot?> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default)
+        {
+            var current = context.WorldServices;
+            return current.Map is { } map
+                ? context.RunWorldOperation((map, current.WorldId, bounds), static (s, token) => s.map.CaptureAsync(s.WorldId, s.bounds, token), cancellationToken)
+                : ValueTask.FromResult<WorldMapColorSnapshot?>(null);
+        }
     }
 
     private sealed class PluginScenes(IPluginWorldContext context) : IPluginWorldScenes

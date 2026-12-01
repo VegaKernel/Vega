@@ -67,8 +67,11 @@ public sealed class InboundPacketRateTests
             Hooks.Netplay.NotifyServerConnectionActivated(client, oldSocket);
             Hooks.Netplay.NotifyServerConnectionActivated(other, new TcpSocket());
             for (int i = 0; i <= byte.MaxValue; i++) Receive(3, (byte)i);
+            long originalGeneration = plugin.Packets.Read(new(3), movement)!.Value.ConnectionGeneration;
+            Assert.That(originalGeneration, Is.Positive);
+            Assert.That(plugin.Packets.TimestampFrequency, Is.EqualTo(1000));
             for (int i = 0; i <= byte.MaxValue; i++)
-                Assert.That(plugin.Packets.Read(new(3), (byte)i), Is.EqualTo(new InboundPacketRate(new(3), (byte)i, 1, 256)));
+                Assert.That(plugin.Packets.Read(new(3), (byte)i), Is.EqualTo(new InboundPacketRate(new(3), (byte)i, 1, 256) { ConnectionGeneration = originalGeneration }));
             Assert.That(Receive(3, 255), Is.False, "Unknown IDs still follow the native rejection path.");
             plugin.Packets.AllowInbound(p => p.PacketId != movement || p.TypeCount <= 1);
             Assert.That(Receive(3, movement), Is.False, "Installing a policy must preserve earlier traffic.");
@@ -88,11 +91,13 @@ public sealed class InboundPacketRateTests
             Assert.That(Receive(3, movement), Is.False);
             clock.Milliseconds = 1000;
             Assert.That(plugin.Packets.Read(new(3), movement)!.Value.TotalCount, Is.Zero);
+            Assert.That(plugin.Packets.Read(new(3), movement)!.Value.Timestamp, Is.EqualTo(1000));
             Assert.That(Receive(3, movement), Is.True);
             Assert.That(Receive(3, movement), Is.False);
 
             Hooks.Netplay.NotifyServerConnectionActivated(client, newSocket);
             Hooks.Netplay.NotifyServerConnectionClosed(client, oldSocket);
+            Assert.That(plugin.Packets.Read(new(3), movement)!.Value.ConnectionGeneration, Is.Not.EqualTo(originalGeneration));
             Assert.That(Receive(3, movement), Is.True);
             Assert.That(Receive(3, movement), Is.False);
             await plugin.DisposeAsync();

@@ -14,6 +14,8 @@ public interface IPluginWorld
     IPluginWorldEnvironment Environment { get; }
     /// <summary>Captures and edits tiles in the hosted world.</summary>
     IPluginWorldTiles Tiles { get; }
+    /// <summary>Samples the native map palette cooperatively, without exposing mutable Terraria tiles.</summary>
+    IPluginWorldMap Map { get; }
     /// <summary>Reads and conditionally edits native world chests.</summary>
     IPluginWorldChests Chests { get; }
     /// <summary>Creates and controls NPCs in the hosted world.</summary>
@@ -26,6 +28,13 @@ public interface IPluginWorld
     IPluginFakeProvider FakeProvider { get; }
     /// <summary>Reads protected regions and requests audited region changes.</summary>
     IPluginRegions Regions { get; }
+}
+
+/// <summary>Bounded, cooperative export of world map pixels. Encode images outside the game thread.</summary>
+public interface IPluginWorldMap
+{
+    /// <summary>Captures up to 65,536 tiles in RGB24 row-major order, sampling across game ticks. Null if unavailable or the world changes. Multiple pages are a live view, not an atomic snapshot.</summary>
+    ValueTask<WorldMapColorSnapshot?> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Detached region snapshots and audited optimistic mutations in the hosted world only.</summary>
@@ -187,9 +196,9 @@ public interface IPluginWorldSchematics
     ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default);
     /// <summary>Captures current world data and encodes the portable schematic format outside the game thread.</summary>
     ValueTask<WorldSchematicCaptureResult> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default);
-    /// <summary>Materializes supported records into an unoccupied region of the hosted world, including NPCs. This trusted operation does not authorize a player edit.</summary>
+    /// <summary>Materializes supported records, replacing NPCs and dropped items that overlap the destination. Registered native objects must not overlap it. This trusted operation does not authorize a player edit.</summary>
     ValueTask<WorldSchematicPlacementResult> PlaceAsync(ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default);
-    /// <summary>Checks the editor's current session, build protection, regions and world-edit policies before native placement, including NPCs.</summary>
+    /// <summary>Checks the editor's current session, build protection, regions and world-edit policies before native placement. Existing NPCs and dropped items overlapping the destination are replaced; failures restore the displaced entities.</summary>
     ValueTask<WorldSchematicPlacementResult> PlaceAsync(PlayerSnapshot editor, ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default);
 }
 

@@ -5555,3 +5555,18 @@ msgstr "Игроку запрещено размещать схему."
 
 msgid "Chat presentation callback failed."
 msgstr "Ошибка обработчика оформления чата."
+
+msgid "Destination contains registered native objects; choose an area without them."
+msgstr "В области есть зарегистрированные объекты; выберите область без них."
+
+msgid "Native entity slots changed during schematic preparation."
+msgstr "Слоты игровых сущностей изменились при подготовке схемы."
+
+msgid "Character name rejected by server policy."
+msgstr "Имя персонажа отклонено правилами сервера."
+
+msgid "Chat message policy callback failed."
+msgstr "Ошибка обработчика политики сообщения чата."
+
+msgid "Chat replacement does not satisfy the message type's text limits."
+msgstr "Замена текста не соответствует ограничениям этого типа сообщения."

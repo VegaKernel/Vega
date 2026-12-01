@@ -87,14 +87,18 @@ slots; native `.wld` files do not save dropped items, so automatic immutable
 template creation refuses documents containing them before copying a base.
 Unsupported native entity kinds still reject rather than silently losing records. Marker and metadata
 values remain informational in the original document. Placement requires a
-ready world and an area without overlapping registered native objects, active
-NPCs or dropped items. Ordinary terrain can be replaced. The operation checks
+ready world and an area without overlapping registered native objects. Ordinary
+terrain, NPCs and dropped items can be replaced. Moving entities whose native
+hitboxes overlap the destination are displaced without triggering death/loot;
+entities outside it are left alone. Native item reuse cooldowns are preserved.
+The operation checks
 native slot capacity and tile fields and uses the normal native NPC allocator.
 When native allocation fails, the complete previous cell payload and newly
-owned registrations/NPC/item slots are rolled back; native callbacks and plugin
+owned registrations/NPC/item slots and the original displaced entities are rolled back; native callbacks and plugin
 side effects remain outside the transaction. On commit, clients with loaded
 sections receive native tile-section updates (including object registrations),
-and new NPCs and items are synchronized through the native packet APIs. A
+and displaced/new NPCs and items are synchronized through the native packet APIs.
+`NpcsRemoved` and `WorldItemsRemoved` report the displaced counts on success. A
 post-commit synchronization error leaves `Status == Applied` and sets `Error`.
 Do not repeat a committed paste when delivery needs recovery.
 

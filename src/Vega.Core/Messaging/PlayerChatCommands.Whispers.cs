@@ -59,7 +59,8 @@ public sealed partial class PlayerChatCommands
         if (sender is not null)
         {
             if (!IsCurrent(sender)) return Unavailable();
-            var result = chat.Process(new(sender.WorldId, sender, content, [partner]) { IsCommandMessage = true });
+            var result = chat.Process(new(sender.WorldId, sender, content, [partner])
+                { IsCommandMessage = true, Kind = newConversation ? ChatMessageKind.Whisper : ChatMessageKind.Reply });
             if (!result.Allowed) return Failure("chat.rejected", result.RejectionReason ?? "Chat rejected.");
             if (result.Deliveries.SingleOrDefault(d => d.RecipientId == partner.Id) is not { } delivery) return Unavailable();
             string prefix = $"{delivery.SenderDisplayName ?? sender.Name}: ";
@@ -81,7 +82,7 @@ public sealed partial class PlayerChatCommands
         }
         if (sender is null) return CommandExecutionResult.WithMessages(MessageDescriptor.Info("chat.whisper_sent", partner.Name, content)
             .WithDefaultText("<To {0}> {1}"));
-        await messenger.SendChatMessageAsync(sender, GetText($"<To {partner.Name}> {content}"), WhisperColor, token).ConfigureAwait(false);
+        await messenger.SendChatMessageAsync(sender, GetText($"<To {partner.Name}> {rendered}"), WhisperColor, token).ConfigureAwait(false);
         return CommandExecutionResult.Success;
     }
 }

@@ -12,7 +12,11 @@ public sealed record ChatMessageContext(
 {
     /// <summary>Whispers, party chat and emotes are commands with their own audiences.</summary>
     public bool IsCommandMessage { get; init; }
+    /// <summary>Known typed chat-command body, never arbitrary command arguments.</summary>
+    public ChatMessageKind Kind { get; init; }
 }
+
+public enum ChatMessageKind { Public, Whisper, Reply, Party, Emote }
 
 public readonly record struct ChatContentTransformResult(string Content, bool Changed = false);
 
@@ -62,18 +66,28 @@ public interface IPublicChatObservations
 public readonly record struct PublicChatPolicyContext(WorldId WorldId, PlayerId PlayerId, PlayerSessionId SessionId,
     string PlayerName, string Content, int RecipientCount);
 
-/// <summary>Replace ordinary public text or reject it; never changes its sender, recipients, or built-in moderation.</summary>
-public readonly record struct PublicChatPolicyDecision(bool Rejected, string? Replacement = null, string? Reason = null)
+/// <summary>Replace message text or reject it; never changes its sender, recipients, or built-in moderation.</summary>
+public readonly record struct ChatTextPolicyDecision(bool Rejected, string? Replacement = null, string? Reason = null)
 {
-    public static PublicChatPolicyDecision Allow => default;
-    public static PublicChatPolicyDecision Reject(string? reason = null) => new(true, Reason: reason);
-    public static PublicChatPolicyDecision Replace(string content) => new(false, content);
+    public static ChatTextPolicyDecision Allow => default;
+    public static ChatTextPolicyDecision Reject(string? reason = null) => new(true, Reason: reason);
+    public static ChatTextPolicyDecision Replace(string content) => new(false, content);
 }
 
 /// <summary>Host policy boundary. Plugins subscribe through the lifetime-managed SDK.</summary>
 public interface IPublicChatPolicyEvents
 {
-    event Func<PublicChatPolicyContext, PublicChatPolicyDecision>? BeforePublicChat;
+    event Func<PublicChatPolicyContext, ChatTextPolicyDecision>? BeforePublicChat;
+}
+
+/// <summary>Typed user-visible chat body, including a resolved private/team/emote audience. No command syntax or credentials.</summary>
+public readonly record struct ChatMessagePolicyContext(WorldId WorldId, PlayerId PlayerId, PlayerSessionId SessionId,
+    string PlayerName, ChatMessageKind Kind, string Content, int RecipientCount);
+
+/// <summary>Host extension for the text of public chat and supported chat commands.</summary>
+public interface IChatMessagePolicyEvents
+{
+    event Func<ChatMessagePolicyContext, ChatTextPolicyDecision>? BeforeChatMessage;
 }
 
 /// <summary>Display-only context after moderation, with the current effective group and presentation. Never grants permissions.</summary>

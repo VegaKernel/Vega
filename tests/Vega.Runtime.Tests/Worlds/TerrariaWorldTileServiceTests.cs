@@ -88,6 +88,8 @@ public sealed class TerrariaWorldTileServiceTests
         var oldChestCoords = global::Terraria.Chest._chestsByCoords;
         var oldSigns = global::Terraria.Main.sign;
         var oldNpc = global::Terraria.Main.npc[0];
+        var oldNpc1 = global::Terraria.Main.npc[1];
+        var oldNpc2 = global::Terraria.Main.npc[2];
         const int loadedSlot = 227, unloadedSlot = 228;
         var oldLoadedClient = global::Terraria.Netplay.Clients[loadedSlot];
         var oldUnloadedClient = global::Terraria.Netplay.Clients[unloadedSlot];
@@ -96,6 +98,7 @@ public sealed class TerrariaWorldTileServiceTests
         var loadedSocket = new global::Terraria.Net.Sockets.TcpSocket();
         var unloadedSocket = new global::Terraria.Net.Sockets.TcpSocket();
         var packets = new List<(int Type, int Recipient)>();
+        var actorSync = new List<(int Type, int Slot)>();
         bool throwOnItemSync = false;
         void ObserveModule(global::Terraria.Net.NetManager sender, global::HookEvents.Terraria.Net.NetManager.Broadcast_NetPacket_Int32EventArgs args)
         {
@@ -108,6 +111,8 @@ public sealed class TerrariaWorldTileServiceTests
             if (args.Event != global::TerrariaRuntime.HookEvent.Before) return;
             if (args.MsgType is MessageID.TileSection or MessageID.SyncNPC or MessageID.SyncItem)
                 packets.Add((args.MsgType, args.RemoteClient));
+            if (args.MsgType is MessageID.SyncNPC or MessageID.SyncItem)
+                actorSync.Add((args.MsgType, args.Number));
             args.Result = global::TerrariaRuntime.HookResult.Cancel;
             if (throwOnItemSync && args.MsgType == MessageID.SyncItem)
                 throw new InvalidOperationException("test sync failure");
@@ -143,7 +148,12 @@ public sealed class TerrariaWorldTileServiceTests
             global::Terraria.Main.sign = new global::Terraria.Sign[oldSigns.Length];
             global::Terraria.Main.tileSign[TileID.Signs] = true;
             global::Terraria.Main.tileContainer[TileID.Containers] = true;
-            global::Terraria.Main.npc[0] = new global::Terraria.NPC();
+            var displacedNpc = global::Terraria.Main.npc[0] = new global::Terraria.NPC
+            { active = true, type = NPCID.Zombie, generation = 4, width = 18, height = 40, life = 61, position = new(80, 80) };
+            var outsideNpc = global::Terraria.Main.npc[1] = new global::Terraria.NPC
+            { active = true, type = NPCID.Zombie, generation = 3, width = 18, height = 40, position = new(440, 80) };
+            var spareDisplacedNpc = global::Terraria.Main.npc[2] = new global::Terraria.NPC
+            { active = true, type = NPCID.Zombie, generation = 3, width = 18, height = 40, position = new(100, 80) };
             if (online)
             {
                 var loaded = new global::Terraria.RemoteClient { Id = loadedSlot, TileSections = new bool[1, 1] };
@@ -160,6 +170,16 @@ public sealed class TerrariaWorldTileServiceTests
             }
             global::Terraria.Main.item = Enumerable.Range(0, oldItems.Length).Select(i => new global::Terraria.WorldItem { whoAmI = i }).ToArray();
             global::Terraria.Main.timeItemSlotCannotBeReusedFor = new int[oldItemCooldowns.Length];
+            global::Terraria.WorldItem ItemAt(int slot, float x)
+            {
+                var value = new global::Terraria.Item(); value.SetDefaults(ItemID.Torch); value.stack = 9;
+                return global::Terraria.Main.item[slot] = new global::Terraria.WorldItem(value)
+                { whoAmI = slot, position = new(x, 80) };
+            }
+            var displacedItem = ItemAt(0, 80);
+            var protectedItem = ItemAt(1, 100);
+            var outsideItem = ItemAt(2, 440);
+            global::Terraria.Main.timeItemSlotCannotBeReusedFor[1] = 5;
             global::Terraria.Main.PylonSystem = new TeleportPylonsSystem();
             global::Terraria.Main.rand = new global::Terraria.Utilities.UnifiedRandom(123);
             var initialItems = global::Terraria.Main.item.ToArray();
@@ -268,7 +288,11 @@ public sealed class TerrariaWorldTileServiceTests
             Assert.That(TileEntity.UpdateEntities, Is.Empty);
             Assert.That(global::Terraria.Main.PylonSystem.HasPylonOfType(TeleportPylonType.SurfacePurity), Is.False);
             Assert.That(global::Terraria.Main.item, Is.EqualTo(initialItems));
-            Assert.That(global::Terraria.Main.timeItemSlotCannotBeReusedFor.All(value => value == 0), Is.True);
+            Assert.That(global::Terraria.Main.timeItemSlotCannotBeReusedFor[1], Is.EqualTo(5));
+            Assert.That(displacedItem.active && protectedItem.active && outsideItem.active, Is.True);
+            Assert.That(displacedNpc.active && spareDisplacedNpc.active && outsideNpc.active, Is.True);
+            Assert.That(global::Terraria.Main.npc[0], Is.SameAs(displacedNpc));
+            Assert.That(displacedNpc.life, Is.EqualTo(61));
             Assert.That(TerrariaWorldTileService.CaptureArea(global::Terraria.Main.tile, bounds).Area.Tiles, Is.EqualTo(original.Tiles));
             Assert.That(PackedTile.From(global::Terraria.Main.tile[bounds.X, bounds.Y]), Is.EqualTo(originalNative));
             Assert.That(packets, Is.Empty, "A failed placement must not publish ordinary tile, NPC or item updates.");
@@ -278,6 +302,16 @@ public sealed class TerrariaWorldTileServiceTests
             var placed = await Paste();
             Assert.That(placed.Status, Is.EqualTo(WorldSchematicPlacementStatus.Applied), placed.Error);
             Assert.That(placed.NpcsPlaced, Is.EqualTo(1));
+            Assert.That(placed.NpcsRemoved, Is.EqualTo(2));
+            Assert.That(placed.WorldItemsRemoved, Is.EqualTo(2));
+            Assert.That(displacedNpc.active || spareDisplacedNpc.active, Is.False);
+            Assert.That(global::Terraria.Main.item[0], Is.Not.SameAs(displacedItem));
+            Assert.That(global::Terraria.Main.item[1], Is.Not.SameAs(protectedItem));
+            Assert.That(global::Terraria.Main.npc[1], Is.SameAs(outsideNpc));
+            Assert.That(global::Terraria.Main.item[2], Is.SameAs(outsideItem));
+            Assert.That(outsideNpc.active && outsideItem.active, Is.True);
+            Assert.That(global::Terraria.Main.item[1].active, Is.False);
+            Assert.That(global::Terraria.Main.timeItemSlotCannotBeReusedFor[1], Is.EqualTo(5));
             if (syncFailure) Assert.That(placed.Error, Does.Contain("synchronization failed"));
             else Assert.That(placed.Error, Is.Null);
             if (online)
@@ -286,6 +320,11 @@ public sealed class TerrariaWorldTileServiceTests
                 Assert.That(packets, Does.Not.Contain(((int)MessageID.TileSection, unloadedSlot)));
                 Assert.That(packets, Does.Contain(((int)MessageID.SyncNPC, -1)));
                 Assert.That(packets, Does.Contain(((int)MessageID.SyncItem, -1)));
+                if (!syncFailure)
+                {
+                    Assert.That(actorSync, Does.Contain(((int)MessageID.SyncNPC, 2)));
+                    Assert.That(actorSync, Does.Contain(((int)MessageID.SyncItem, 1)));
+                }
             }
             else Assert.That(packets, Is.Empty);
             Assert.That(global::Terraria.Chest.FindChest(bounds.X, bounds.Y), Is.GreaterThanOrEqualTo(0));
@@ -360,6 +399,8 @@ public sealed class TerrariaWorldTileServiceTests
             global::Terraria.Chest._chestsByCoords = oldChestCoords;
             global::Terraria.Main.sign = oldSigns;
             global::Terraria.Main.npc[0] = oldNpc;
+            global::Terraria.Main.npc[1] = oldNpc1;
+            global::Terraria.Main.npc[2] = oldNpc2;
             global::Terraria.Main.item = oldItems;
             global::Terraria.Main.timeItemSlotCannotBeReusedFor = oldItemCooldowns;
             global::Terraria.Main.PylonSystem = oldPylons;

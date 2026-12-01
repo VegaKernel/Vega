@@ -209,7 +209,7 @@ operator commands are intercepted. Rejection is final and is not a completed
 execution observation.
 
 `BeforePublicChat` receives ordinary public text, exact player/session/world and
-audience count. Return `PublicChatPolicyDecision.Allow`, `Replace(content)` or
+audience count. Return `ChatTextPolicyDecision.Allow`, `Replace(content)` or
 `Reject(reason)`. Replacements must be non-empty ordinary text of at most 1024
 characters, without control characters or command prefixes. The next subscriber
 sees the previous replacement, and all replacements still pass through the
@@ -234,8 +234,8 @@ if (plugin.Activity.PlayerCommandPolicyAvailable)
 if (plugin.Activity.PublicChatPolicyAvailable)
     plugin.Activity.BeforePublicChat(ctx =>
         ctx.Content.Contains("example", StringComparison.OrdinalIgnoreCase)
-            ? PublicChatPolicyDecision.Replace(ctx.Content.Replace("example", "sample", StringComparison.OrdinalIgnoreCase))
-            : PublicChatPolicyDecision.Allow);
+            ? ChatTextPolicyDecision.Replace(ctx.Content.Replace("example", "sample", StringComparison.OrdinalIgnoreCase))
+            : ChatTextPolicyDecision.Allow);
 ```
 
 `plugin.World.Regions.IsAvailable` indicates read-only region support.
@@ -384,14 +384,19 @@ the world process's bounded schematic lane with operator commands and returns
 `Busy` rather than admitting unlimited snapshots. `PlaceAsync` materializes
 tiles, NPCs, supported native containers/signs, typed tile entities and ephemeral
 dropped world items in a ready primary world or sandbox, including with connected
-clients. It requires an area free of overlapping native registered objects and
-active NPCs/items. Use `PlaceAsync(editor, data, x, y, token)` for player-triggered
+clients. It requires an area free of overlapping native registered objects.
+Existing NPCs and dropped items overlapping the destination are replaced; the old
+entities are restored on placement failure and outside entities remain untouched.
+`NpcsRemoved` and `WorldItemsRemoved` report the committed replacement counts.
+Use `PlaceAsync(editor, data, x, y, token)` for player-triggered
 edits with the same session, build protection, region and plugin-policy checks
 as `Tiles.ReplaceSectionAsync`. The overload without an editor remains a trusted
 plugin operation. An `Applied` result can contain a client
 synchronization warning. Unsupported records are refused;
 keep the supplied encoded memory unchanged until completion.
 See [schematics](schematics.md) for exact placement constraints and support.
+
+`World.Map.CaptureAsync(bounds, token)` samples up to 65,536 RGB24 pixels per request using the native map palette at full brightness. The operation yields between bounded game-thread slices and checks world identity; it does not allocate a complete native exploration map (neutral cave background). Assemble regions sequentially, use `WorldFileId` to detect world changes, and encode PNG/WebP on a background CPU task. These are live samples, not a frozen full-world snapshot.
 
 ### Custom NPC actors
 
@@ -471,6 +476,8 @@ await plugin.Players.SetStatusTextAsync(player, ""); // Clear
 Personal chat styles can be implemented with `Activity.OnChatPresentation`. Its synchronous callback receives the sender, effective group name, current `GroupChatPresentation` and whether this is a chat command. Return `ChatPresentationDecision.Keep` or `Replace(new GroupChatPresentation(prefix, suffix, "FF822E"))`. This changes only presentation after moderation, preserving the configured formatter, permissions and audience. For an account-specific style, resolve `Identity.TryGetAuthenticatedAccount(chat.Sender, out var account)`, keep the current presentation if the effective group differs from the account's base group, and consult a thread-safe in-memory cache. Store styles in the plugin's scoped relational `Data`, not by replacing permission groups. Callbacks detach on unload; no group restoration is necessary. Never access a database synchronously from the presentation callback.
 
 `ChatText.StripTags(text, preserveItemIcons: true)` strips balanced nested native text tags while retaining the inner text and ordinary brackets such as `[VIP]`. Item/glyph icons can be retained independently; the default removes both. Unknown, escaped and incomplete markup is preserved. This is a text utility, not the native renderer or a complete input validation policy.
+
+`Activity.BeforeChatMessage` explicitly includes public chat and resolved `/whisper`, `/reply`, `/party`, and `/me` message bodies, identified by `ChatMessageKind`. It never receives arbitrary command arguments or credentials. Return `ChatTextPolicyDecision.Allow`, `Replace(text)` or `Reject(reason)`; built-in moderation still applies. `BeforePublicChat` remains public-only. `Activity.BeforeCharacterName` is a reject-only admission policy on the proposed native name after whitelist/ban checks, before world data; it cannot rename a character. Keep the callback short and thread-safe. Packet rate samples include `ConnectionGeneration` and a monotonic `Timestamp`, with units obtained from `Packets.TimestampFrequency`, so defensive timing observations do not merge reused slots.
 
 The active `WorldId` follows the process. A primary process exposes `WorldId.Primary`; a sandbox backend exposes its own world id. Cross-world lifecycle belongs to `plugin.Sandboxes`, not to the live world facade.
 

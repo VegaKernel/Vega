@@ -10,7 +10,13 @@ public sealed record WorldSchematicCaptureResult(WorldSchematicCaptureStatus Sta
     ReadOnlyMemory<byte> Data = default, string? Error = null);
 
 public enum WorldSchematicPlacementStatus { Applied, Busy, Unavailable, Invalid, Failed }
-public sealed record WorldSchematicPlacementResult(WorldSchematicPlacementStatus Status, int NpcsPlaced = 0, string? Error = null);
+public sealed record WorldSchematicPlacementResult(WorldSchematicPlacementStatus Status, int NpcsPlaced = 0, string? Error = null)
+{
+    /// <summary>Previously active NPCs displaced by a committed paste.</summary>
+    public int NpcsRemoved { get; init; }
+    /// <summary>Previously active dropped items displaced by a committed paste.</summary>
+    public int WorldItemsRemoved { get; init; }
+}
 
 public interface IWorldSchematicService
 {

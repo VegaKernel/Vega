@@ -72,7 +72,8 @@ public sealed partial class PlayerChatCommands : IDisposable
         if (party && sender.Team == 0) return Failure("chat.no_team", "You are not in a party!");
         var audience = players.SnapshotOnlinePlayers().Where(p => p.SessionId.HasValue && p.WorldId == sender.WorldId &&
             (!party || p.Team == sender.Team)).ToArray();
-        var result = chat.Process(new(sender.WorldId, sender, content, audience) { IsCommandMessage = true });
+        var result = chat.Process(new(sender.WorldId, sender, content, audience)
+            { IsCommandMessage = true, Kind = party ? ChatMessageKind.Party : ChatMessageKind.Emote });
         if (!result.Allowed) return Failure("chat.rejected", result.RejectionReason ?? "Chat rejected.");
         var byId = audience.ToDictionary(p => p.Id);
         foreach (var delivery in result.Deliveries)
