@@ -35,6 +35,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
     private bool pumping;
     private bool attached;
     private bool stopped;
+    private NativeReceiveReadiness? receiveReadiness;
 
     public NativeTcpTransportHost(NativeTcpTransportOptions options, Func<IPEndPoint>? bindEndpoint = null,
         Func<int, ISocket?>? currentSocket = null, bool activeSlotSnapshot = true,
@@ -80,6 +81,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
             ObjectDisposedException.ThrowIf(stopped, this);
             if (attached) return;
             listener.Attach();
+            receiveReadiness = new NativeReceiveReadiness();
             Hooks.Netplay.ServerConnectionActivated += BindActivated;
             Hooks.Netplay.ServerConnectionClosing += UnbindClosing;
             Hooks.Netplay.ServerConnectionClosed += UnbindClosed;
@@ -273,6 +275,8 @@ internal sealed class NativeTcpTransportHost : IDisposable
                 Hooks.Netplay.ServerConnectionClosed -= UnbindClosed;
                 HookEvents.Terraria.Netplay.UpdateServerInMainThread -= OnNativePacketPass;
                 if (options.DeferWriterWake) Hooks.Main.DedicatedTickCompleted -= OnTickCompleted;
+                receiveReadiness?.Dispose();
+                receiveReadiness = null;
                 attached = false;
             }
             snapshot = connections.ToArray();

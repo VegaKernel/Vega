@@ -14,6 +14,11 @@ var process = Process.GetCurrentProcess();
 Console.WriteLine($"OS={System.Runtime.InteropServices.RuntimeInformation.OSDescription} cores={Environment.ProcessorCount} runtime={Environment.Version}");
 Console.WriteLine("TcpSocket constructors: " + string.Join("; ", typeof(TcpSocket).GetConstructors(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).Select(c=>c.ToString())));
 if (args.Contains("--probe")) return;
+if (args.Contains("--readiness"))
+{
+    await ReceiveReadinessBenchmark.RunAsync(args.Contains("--armed"), args.Contains("--mixed"));
+    return;
+}
 if (args.Contains("--tail-block"))
 {
     if (args.Contains("--producer-batching") && !args.Contains("--deferred-wake"))

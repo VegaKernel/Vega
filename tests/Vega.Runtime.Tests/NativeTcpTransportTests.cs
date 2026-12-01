@@ -201,6 +201,59 @@ public sealed class NativeTcpTransportTests
         }
     }
 
+    [Test, NonParallelizable]
+    public async Task NativeUpdateArmsIdleReceiveWithoutChangingPublicReadinessOrBackpressure()
+    {
+        await using var fixture = new Fixture();
+        var (peer, connection) = await fixture.ConnectAsync();
+        using var clientSocket = peer;
+        const int slot = 255;
+        var buffers = global::Terraria.NetMessage.buffer;
+        var previousBuffer = buffers[slot];
+        bool disconnect = global::Terraria.Netplay.Disconnect;
+        var buffer = new global::Terraria.MessageBuffer { whoAmI = slot };
+        var remote = new global::Terraria.RemoteClient
+        {
+            Id = slot, State = 10, ReadBuffer = new byte[1024]
+        };
+        remote.Activate(connection);
+        try
+        {
+            buffers[slot] = buffer;
+            global::Terraria.Netplay.Disconnect = false;
+            remote.Update();
+            Assert.That(remote._isReading, Is.False, "Unpatched idle sockets are polled.");
+            using (new NativeReceiveReadiness())
+            {
+                buffer.totalData = buffer.readBuffer.Length;
+                remote.Update();
+                Assert.That(remote._isReading, Is.False, "Native backpressure must remain authoritative.");
+                buffer.totalData = 0;
+                remote.Update();
+                Assert.That(remote._isReading, Is.True);
+                Assert.That(connection.IsDataAvailable(), Is.False, "Public readiness still reports available data.");
+                remote.Update(); // the native pending flag prevents a second overlapping receive
+                await peer.GetStream().WriteAsync(new byte[] { 42 });
+                await UntilAsync(() => !remote._isReading);
+                Assert.That(buffer.totalData, Is.EqualTo(1));
+                Assert.That(buffer.readBuffer[0], Is.EqualTo(42));
+                remote.Update();
+                Assert.That(remote._isReading, Is.True);
+                await Task.Run(remote.Reset).WaitAsync(Timeout);
+                await UntilAsync(() => !remote._isReading);
+                await connection.Completion.WaitAsync(Timeout);
+                Assert.That(remote.Socket, Is.Null);
+            }
+        }
+        finally
+        {
+            connection.Close();
+            await connection.Completion.WaitAsync(Timeout);
+            buffers[slot] = previousBuffer;
+            global::Terraria.Netplay.Disconnect = disconnect;
+        }
+    }
+
     [Test]
     public async Task ReplacementSocketCannotReceiveAnOldGenerationCompletion()
     {
