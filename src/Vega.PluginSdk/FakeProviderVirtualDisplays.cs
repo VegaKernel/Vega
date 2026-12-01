@@ -20,10 +20,10 @@ internal static partial class VegaPluginRuntime
         private sealed partial class TileProvider
         {
             public IPluginVirtualDisplay CreateVirtualDisplay(SceneVirtualDisplayKind kind, int localX, int localY,
-                IReadOnlyList<SceneDisplayItem> items, IReadOnlyList<SceneDisplayItem> dyes) => Read(() =>
+                IReadOnlyList<SceneDisplayItem> items, IReadOnlyList<SceneDisplayItem>? dyes = null) => Read(() =>
             {
                 if (!sceneRuntime.SupportsVirtualDisplays) throw new NotSupportedException("Virtual displays are unavailable in this host.");
-                var display = new SceneVirtualDisplayDefinition(VirtualDisplayId.New(), kind, localX, localY, items, dyes, 1);
+                var display = new SceneVirtualDisplayDefinition(VirtualDisplayId.New(), kind, localX, localY, items, dyes ?? [], 1);
                 SetDisplays([.. definition.VirtualDisplays, display]);
                 return new VirtualDisplay(this, display.Id);
             });

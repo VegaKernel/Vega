@@ -8,7 +8,7 @@ namespace Vega.PluginSamples;
 
 internal sealed class CustomNpcCommand(IVegaPluginContext plugin) : ICommandHandler
 {
-    private INpcActor? merchant;
+    private IPluginNpcActor? merchant;
     private readonly SemaphoreSlim gate = new(1, 1);
     public CommandDescriptor Descriptor { get; } = new("samplemerchant", [], ["vega.samples.world"],
         Syntax: "samplemerchant create <pixelX> <pixelY> | remove | info | move <pixelX> | patrol <leftX> <rightX> | present | buy <offer> [operation-guid] | talk | choose <revision> <choice> | quests | accept|turnin <quest> | balance <currency> | credit <currency> <amount> <operation-guid>");

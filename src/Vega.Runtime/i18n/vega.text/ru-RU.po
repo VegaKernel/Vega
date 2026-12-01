@@ -5570,3 +5570,6 @@ msgstr "Ошибка обработчика политики сообщения 
 
 msgid "Chat replacement does not satisfy the message type's text limits."
 msgstr "Замена текста не соответствует ограничениям этого типа сообщения."
+
+msgid "Runtime readiness is unavailable in this host."
+msgstr "Готовность сервера недоступна в этом хосте."

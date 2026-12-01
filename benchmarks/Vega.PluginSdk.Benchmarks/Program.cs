@@ -57,10 +57,12 @@ ICommandHandler directCommandHandler = directRegistry.Handler!;
 ICommandHandler facadeCommandHandler = facadeRegistry.Handler!;
 var directCommand = MeasureCommand(directCommandHandler);
 var facadeCommand = MeasureCommand(facadeCommandHandler);
-var inventory = plugin.Players.Inventory;
+plugin.Commands.Register("delegate-noop", "", _ => CommandExecutionResult.Success);
+var delegateCommand = MeasureCommand(facadeRegistry.Handler!);
+var inventory = plugin.CustomItems;
 var capabilityAccess = Measure(() =>
 {
-    if (plugin.World.Current != WorldId.Primary || !ReferenceEquals(inventory, plugin.Players.Inventory))
+    if (plugin.World.Current != WorldId.Primary || !ReferenceEquals(inventory, plugin.CustomItems))
         throw new InvalidOperationException("World and inventory must stay bound to the activation.");
 });
 var opened = new PlayerSessionOpened(PlayerSessionId.New(), new PlayerId(1), "player", DateTimeOffset.UtcNow);
@@ -69,9 +71,9 @@ var facadeHook = MeasureHook(facadeLifecycle);
 var killed = new NpcKilledEvent(new(WorldId.Primary, 7, 1, 22, new(100, 100), 0, false, false));
 var worldEventProbe = Measure(() => { if (worldEvents.HasSubscribers<NpcKilledEvent>()) worldEvents.Publish(killed); });
 int npcCount = 0;
-plugin.WorldEvents.OnNpcKilled(_ => npcCount++);
+plugin.World.Npcs.Events.OnNpcKilled(_ => npcCount++);
 var worldEventDispatch = Measure(() => { if (worldEvents.HasSubscribers<NpcKilledEvent>()) worldEvents.Publish(killed); });
-plugin.WorldEvents.AllowNpcTransform(_ => true);
+plugin.World.Npcs.Events.AllowNpcTransform(_ => true);
 var transform = new NpcTransformingEvent(killed.Npc, 23);
 var worldPolicyDispatch = Measure(() => { if (worldEvents.HasPolicies<NpcTransformingEvent>() && !worldEvents.Allows(transform)) throw new InvalidOperationException(); });
 
@@ -91,7 +93,7 @@ Console.WriteLine(JsonSerializer.Serialize(new
     Runtime = Environment.Version.ToString(),
     Iterations = iterations,
     WarmupIterations = warmupIterations,
-    Command = new { Direct = directCommand, Facade = facadeCommand },
+    Command = new { Direct = directCommand, Facade = facadeCommand, Delegate = delegateCommand },
     PlayerJoinHook = new { Direct = directHook, Facade = facadeHook },
     WorldEvent = new { EmptyProbe = worldEventProbe, GuardedDispatch = worldEventDispatch, GuardedPolicy = worldPolicyDispatch },
     CapabilityAccess = capabilityAccess,

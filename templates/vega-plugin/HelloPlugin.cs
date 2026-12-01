@@ -11,11 +11,11 @@ public sealed class HelloPlugin : VegaPlugin
         "1.0.0",
         ["Vega.PluginSdk"]);
 
-    protected override void Configure(IVegaPluginContext plugin)
+    protected override void Configure()
     {
-        plugin.Commands.Register("hello", "vega.plugin-template.hello",
-            command => PluginReply.Success($"Hello, {command.Principal.Name}!"), aliases: ["hi"]);
-        plugin.Players.OnEnteredWorld(player => plugin.Players.SendMessage(player, "Hello from Vega.PluginTemplate!"));
-        plugin.Log.Info("Hello plugin configured.");
+        Commands.Register("hello", "vega.plugin-template.hello",
+            command => command.Success($"Hello, {command.Principal.Name}!"), aliases: ["hi"]);
+        Players.OnEnteredWorld(player => player.SendMessage("Hello from Vega.PluginTemplate!"));
+        Log.Info("Hello plugin configured.");
     }
 }

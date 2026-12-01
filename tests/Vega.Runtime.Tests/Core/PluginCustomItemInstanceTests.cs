@@ -49,12 +49,12 @@ public sealed class PluginCustomItemInstanceTests
             first.Players.Actions.CustomItems.Register(definition);
             var instances = first.Players.Actions.CustomItems.Instances;
             Assert.That(instances.IsAvailable, Is.True);
-            var issued = await instances.IssueAsync(alice, id, "sword", 1);
+            var issued = await instances.IssueAsync(Handle(first, alice), id, "sword", 1);
             Assert.That(issued.Status, Is.EqualTo(CustomItemInstanceStatus.Applied));
             Assert.That(issued.Snapshot!.Revision, Is.EqualTo(1));
-            Assert.That((await instances.IssueAsync(alice, id, "sword", 1)).Status, Is.EqualTo(CustomItemInstanceStatus.AlreadyIssued));
-            Assert.That((await instances.IssueAsync(bob, id, "sword", 1)).Status, Is.EqualTo(CustomItemInstanceStatus.Conflict));
-            Assert.That(await instances.FindOwnedAsync(bob, id), Is.Null);
+            Assert.That((await instances.IssueAsync(Handle(first, alice), id, "sword", 1)).Status, Is.EqualTo(CustomItemInstanceStatus.AlreadyIssued));
+            Assert.That((await instances.IssueAsync(Handle(first, bob), id, "sword", 1)).Status, Is.EqualTo(CustomItemInstanceStatus.Conflict));
+            Assert.That(await instances.FindOwnedAsync(Handle(first, bob), id), Is.Null);
             Assert.Throws<ArgumentException>(() => first.Data.ReadAsync("VEGA.CUSTOM-ITEM-INSTANCES", id.ToString("N")));
             Assert.Throws<ArgumentException>(() => first.Data.CommitAsync([new("vega.custom-item-instances", id.ToString("N"), 1, null)]));
             await using var foreign = Scope(host, db.PluginData, "other-plugin");
@@ -67,29 +67,29 @@ public sealed class PluginCustomItemInstanceTests
         var ledger = recipes.Instances;
         var persisted = (await ledger.FindAsync(id))!;
         Assert.That(persisted.Instance.Definition, Is.EqualTo(definition));
-        Assert.That((await ledger.IssueAsync(alice, id, "sword", 2)).Status, Is.EqualTo(CustomItemInstanceStatus.Conflict));
+        Assert.That((await ledger.IssueAsync(Handle(reloaded, alice), id, "sword", 2)).Status, Is.EqualTo(CustomItemInstanceStatus.Conflict));
 
-        var competing = await Task.WhenAll(ledger.TransferAsync(id, persisted.Revision, alice, bob).AsTask(),
-            ledger.TransferAsync(id, persisted.Revision, alice, charlie).AsTask());
+        var competing = await Task.WhenAll(ledger.TransferAsync(id, persisted.Revision, Handle(reloaded, alice), Handle(reloaded, bob)).AsTask(),
+            ledger.TransferAsync(id, persisted.Revision, Handle(reloaded, alice), Handle(reloaded, charlie)).AsTask());
         Assert.That(competing.Count(result => result.Status == CustomItemInstanceStatus.Applied), Is.EqualTo(1));
         Assert.That(competing.Count(result => result.Status == CustomItemInstanceStatus.Conflict), Is.EqualTo(1));
         var moved = (await ledger.FindAsync(id))!;
         var recipient = moved.Instance.Owner.AccountId.Value == 102 ? bob : charlie;
-        Assert.That(await ledger.FindOwnedAsync(alice, id), Is.Null);
-        Assert.That(await ledger.FindOwnedAsync(recipient, id), Is.EqualTo(moved));
-        Assert.That((await ledger.TransferAsync(id, persisted.Revision, recipient, alice)).Status, Is.EqualTo(CustomItemInstanceStatus.Conflict));
+        Assert.That(await ledger.FindOwnedAsync(Handle(reloaded, alice), id), Is.Null);
+        Assert.That(await ledger.FindOwnedAsync(Handle(reloaded, recipient), id), Is.EqualTo(moved));
+        Assert.That((await ledger.TransferAsync(id, persisted.Revision, Handle(reloaded, recipient), Handle(reloaded, alice))).Status, Is.EqualTo(CustomItemInstanceStatus.Conflict));
 
         // A newly created account cannot inherit this ownership merely by reusing a numeric ID.
         var replacement = host.Login(recipient.Id.Slot, moved.Instance.Owner.AccountId.Value, moved.Instance.Owner.RegisteredUtc.AddSeconds(1));
-        Assert.That(await ledger.FindOwnedAsync(replacement, id), Is.Null);
+        Assert.That(await ledger.FindOwnedAsync(Handle(reloaded, replacement), id), Is.Null);
         Assert.That((await ledger.RevokeAsync(id, moved.Revision)).Status, Is.EqualTo(CustomItemInstanceStatus.Applied));
-        Assert.That((await ledger.IssueAsync(alice, id, "sword", 2)).Status, Is.EqualTo(CustomItemInstanceStatus.Revoked));
+        Assert.That((await ledger.IssueAsync(Handle(reloaded, alice), id, "sword", 2)).Status, Is.EqualTo(CustomItemInstanceStatus.Revoked));
         Assert.That((await ledger.ListAsync()).Single().Instance.Revoked, Is.True);
         Assert.That(await ledger.ListAsync(afterId: id), Is.Empty);
         Assert.That(host.NativeDeliveryAttempts, Is.Zero, "Virtual ownership must not create or alter any Terraria item.");
         await reloaded.DisposeAsync();
         Assert.That(ledger.IsAvailable, Is.False);
-        Assert.That((await ledger.IssueAsync(alice, Guid.NewGuid(), "sword", 2)).Status, Is.EqualTo(CustomItemInstanceStatus.Unavailable));
+        Assert.That((await ledger.IssueAsync(Handle(reloaded, alice), Guid.NewGuid(), "sword", 2)).Status, Is.EqualTo(CustomItemInstanceStatus.Unavailable));
     }
 
     [Test]
@@ -103,7 +103,7 @@ public sealed class PluginCustomItemInstanceTests
         scope.Players.Actions.CustomItems.Register(new("sword", 24));
         var ledger = scope.Players.Actions.CustomItems.Instances;
         var id = Guid.NewGuid();
-        var pending = ledger.IssueAsync(alice, id, "sword", 1).AsTask();
+        var pending = ledger.IssueAsync(Handle(scope, alice), id, "sword", 1).AsTask();
         await gate.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         host.Reauthenticate(alice); // same slot, same native session and same account, new authentication tenure
         gate.Release.TrySetResult();
@@ -111,6 +111,8 @@ public sealed class PluginCustomItemInstanceTests
         Assert.That(await ledger.FindAsync(id), Is.Null);
         Assert.That(gate.Commits, Is.Zero);
     }
+
+    private static PluginPlayer Handle(IVegaPluginContext scope, PlayerSnapshot snapshot) => new(snapshot, scope.Players, scope.Identity);
 
     private HotModuleRegistrationScope Scope(Sessions host, IPluginDocumentStore storage, string name = "fixture-items") =>
         new(

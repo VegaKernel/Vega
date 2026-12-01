@@ -37,7 +37,7 @@ public sealed partial class TileUiLayout
     }
 
     /// <summary>Paint and register a stock switch supplied by the caller.</summary>
-    public TileUiLayout Button(string key, int x, int y, SceneTile switchTile)
+    internal TileUiLayout Button(string key, int x, int y, SceneTile switchTile)
     {
         ValidateControlKey(key);
         if ((switchTile.Flags & SceneTileFlags.Active) == 0) throw new ArgumentException("A button requires an active native switch tile.", nameof(switchTile));
@@ -49,7 +49,7 @@ public sealed partial class TileUiLayout
     }
 
     /// <summary>Declare a drag handle/canvas region without changing its visual appearance.</summary>
-    public TileUiLayout Gesture(string key, SceneBounds rectangle, bool captureOutside = false)
+    internal TileUiLayout Gesture(string key, SceneBounds rectangle, bool captureOutside = false)
     {
         ValidateControlKey(key);
         ValidateBounds(rectangle);
@@ -63,16 +63,16 @@ public sealed partial class TileUiLayout
     public SceneTileArea Snapshot() => new(Width, Height, tiles);
 
     /// <summary>Creates a tile overlay for the specified observer sessions at world tile coordinates.</summary>
-    public IPluginTileProvider CreatePersonal(IPluginFakeProvider fakeProvider, string name, int x, int y,
+    internal IPluginTileProvider CreatePersonal(IPluginFakeProvider fakeProvider, string name, int x, int y,
         IEnumerable<SceneSessionObserver> observers, int layer = 0) => Create(fakeProvider,
         () => fakeProvider.CreatePersonal(name, new(x, y, Width, Height), Snapshot(), observers, layer));
 
     /// <summary>Creates a tile overlay for all observers at world tile coordinates.</summary>
-    public IPluginTileProvider CreateGlobal(IPluginFakeProvider fakeProvider, string name, int x, int y, int layer = 0) => Create(fakeProvider,
+    internal IPluginTileProvider CreateGlobal(IPluginFakeProvider fakeProvider, string name, int x, int y, int layer = 0) => Create(fakeProvider,
         () => fakeProvider.CreateGlobal(name, new(x, y, Width, Height), Snapshot(), layer));
 
     /// <summary>Update visuals only. Control geometry and active gesture captures are retained.</summary>
-    public void Redraw(IPluginTileProvider panel)
+    internal void Redraw(IPluginTileProvider panel)
     {
         ArgumentNullException.ThrowIfNull(panel);
         var bounds = panel.Definition.Bounds;

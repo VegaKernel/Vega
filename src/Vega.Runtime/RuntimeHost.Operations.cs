@@ -139,6 +139,7 @@ internal static partial class RuntimeHost
             SandboxControl = admission.SandboxControl,
             PacketRates = world.PacketRates,
             Localization = foundation.Localization,
+            Lifecycle = foundation.Lifecycle,
             Players = new(playerBoundary, playerBoundary, playerBoundary, playerBoundary, foundation.GameThreadDispatcher),
             World = new(runtimeWorldId, worldEvents, identity.Chat,
                 new WorldPublicWarpReader(world.WorldEnvironment, world.WarpStore), identity.Playtime),

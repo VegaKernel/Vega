@@ -10,7 +10,8 @@ public sealed class PluginCallbackBoundaryTests
     public void OrdinarySdkCallbackSurfacesRequireAnExplicitGuardReview()
     {
         string[] callbackMethods = typeof(IPluginTasks).Assembly.GetExportedTypes()
-            .Where(type => type.IsInterface && type.Name.StartsWith("IPlugin", StringComparison.Ordinal))
+            .Where(type => (type.IsInterface && type.Name.StartsWith("IPlugin", StringComparison.Ordinal)) ||
+                type == typeof(PluginClusterTopic<>) || type == typeof(TileUiLayout) || type == typeof(TileUiContainer))
             .SelectMany(type => type.GetMethods().Where(method => method.GetParameters()
                 .Any(parameter => typeof(Delegate).IsAssignableFrom(parameter.ParameterType)))
                 .Select(method => $"{type.Name}.{method.Name}"))
@@ -18,38 +19,42 @@ public sealed class PluginCallbackBoundaryTests
         Assert.That(callbackMethods, Is.EquivalentTo(new[]
         {
             "IPluginPlayers.OnJoined", "IPluginPlayers.OnLeft", "IPluginPlayers.OnEnteredWorld", "IPluginPlayers.OnClosing",
-            "IPluginActivity.OnAuthenticationEstablished", "IPluginActivity.OnAuthenticationEnded",
-            "IPluginActivity.OnUserInfo", "IPluginActivity.BeforeAuthentication", "IPluginActivity.BeforeCharacterName",
-            "IPluginActivity.BeforeUserCommand", "IPluginActivity.OnUserCommandCompleted",
-            "IPluginActivity.OnPublicChatAccepted", "IPluginActivity.OnCommandCompleted",
-            "IPluginActivity.BeforePlayerCommand", "IPluginActivity.BeforePublicChat", "IPluginActivity.BeforeChatMessage", "IPluginActivity.OnChatPresentation",
+            "IPluginAuthentication.OnAuthenticationEstablished", "IPluginAuthentication.OnAuthenticationEnded",
+            "IPluginCommandEvents.OnUserInfo", "IPluginAuthentication.BeforeAuthentication", "IPluginAuthentication.BeforeCharacterName",
+            "IPluginCommandEvents.BeforeUserCommand", "IPluginCommandEvents.OnUserCommandCompleted",
+            "IPluginChat.OnPublicChatAccepted", "IPluginCommandEvents.OnCommandCompleted",
+            "IPluginCommandEvents.BeforePlayerCommand", "IPluginChat.BeforePublicChat", "IPluginChat.BeforeChatMessage", "IPluginChat.OnChatPresentation",
             "IPluginIdentity.OnAccountChanged", "IPluginIdentity.OnGroupChanged", "IPluginIdentity.OnTemporaryGroupChanged",
-            "IPluginResources.OnCleanup", "IPluginTasks.Post", "IPluginTasks.Every",
-            "IPluginTasks.RunIo", "IPluginTasks.TryRunIo", "IPluginTasks.TryRunCpu", "IPluginTasks.RunIoAsync", "IPluginTasks.RunCpuAsync", "IPluginConfiguration.Use", "IPluginStorage.LoadJson",
+            "IPluginResources.OnCleanup", "IPluginTasks.Post", "IPluginTasks.Every", "IPluginTasks.WhenReady", "IPluginTasks.EveryAsync",
+            "IPluginCommands.Register", "IPluginTasks.TryRunIo", "IPluginTasks.TryRunCpu", "IPluginTasks.RunIoAsync", "IPluginTasks.RunCpuAsync", "IPluginConfiguration.Use", "IPluginConfiguration.Use", "IPluginStorage.LoadJson",
             "IPluginServices.Register",
-            "IPluginCluster.Subscribe",
             "IPluginPackets.AllowInbound", "IPluginPackets.AllowInbound",
+            "PluginClusterTopic`1.Subscribe",
+            "TileUiLayout.Button", "TileUiLayout.Drag", "TileUiLayout.Container",
+            "TileUiContainer.Button", "TileUiContainer.Drag", "TileUiContainer.Container",
             "IPluginRest.RegisterQuery", "IPluginRest.RegisterAction",
             "IPluginWorldEvents.OnTickCompleted", "IPluginWorldEvents.OnSaveCompleted",
             "IPluginWorldEvents.OnHardmodeChanged",
-            "IPluginWorldEvents.OnPlayerVitalsChanged", "IPluginWorldEvents.OnPlayerDeathObserved",
-            "IPluginWorldEvents.OnPlayerRespawnObserved", "IPluginWorldEvents.OnPlayerDeathCountersChanged",
-            "IPluginWorldEvents.OnPlayerPvpChanged", "IPluginWorldEvents.OnPlayerBuffsChanged",
-            "IPluginWorldEvents.OnPlayerHurtCompleted",
-            "IPluginWorldEvents.OnTileInteractionRequested", "IPluginWorldEvents.AllowTileInteraction",
-            "IPluginWorldEvents.AllowPlayerItemChange",
-            "IPluginWorldEvents.OnPlayerTileChangesCommitted",
-            "IPluginWorldEvents.OnFallingBlockLanded",
-            "IPluginWorldEvents.OnPlayerPvpChangeRequested", "IPluginWorldEvents.AllowPlayerPvpChange",
-            "IPluginWorldEvents.OnRegionEntered", "IPluginWorldEvents.OnRegionLeft", "IPluginWorldEvents.OnRegionChanged",
-            "IPluginWorldEvents.OnNpcCreating", "IPluginWorldEvents.OnNpcKilled", "IPluginWorldEvents.OnNpcTransforming",
-            "IPluginWorldEvents.AllowNpcSpawn", "IPluginWorldEvents.OnNpcKillCredited", "IPluginWorldEvents.SetNpcScalingPlayerCount",
-            "IPluginWorldEvents.OnNpcStrikeCompleted", "IPluginWorldEvents.OnNpcStrikeCompletedWithSource",
-            "IPluginWorldEvents.OnNpcLootDropped", "IPluginWorldEvents.OnProjectileSynchronized", "IPluginWorldEvents.OnProjectileRemoved",
-            "IPluginWorldEvents.AllowNpcTransform", "IPluginWorldEvents.AllowNpcLoot", "IPluginWorldEvents.OnNpcActorInteracted",
-            "IPluginWorldEvents.OnNpcActorPurchased", "IPluginWorldEvents.OnNpcActorDialogueChoice",
-            "IPluginWorldEvents.OnNpcActorQuest", "IPluginWorldEvents.OnNpcActorThink"
+            "IPluginPlayerEvents.OnPlayerVitalsChanged", "IPluginPlayerEvents.OnPlayerDeathObserved",
+            "IPluginPlayerEvents.OnPlayerRespawnObserved", "IPluginPlayerEvents.OnPlayerDeathCountersChanged",
+            "IPluginPlayerEvents.OnPlayerPvpChanged", "IPluginPlayerEvents.OnPlayerBuffsChanged",
+            "IPluginPlayerEvents.OnPlayerHurtCompleted",
+            "IPluginTileEvents.OnTileInteractionRequested", "IPluginTileEvents.AllowTileInteraction", "IPluginTileEvents.SelectNextTile",
+            "IPluginPlayerEvents.AllowPlayerItemChange",
+            "IPluginTileEvents.OnPlayerTileChangesCommitted",
+            "IPluginTileEvents.OnFallingBlockLanded",
+            "IPluginPlayerEvents.OnPlayerPvpChangeRequested", "IPluginPlayerEvents.AllowPlayerPvpChange",
+            "IPluginRegionEvents.OnRegionEntered", "IPluginRegionEvents.OnRegionLeft", "IPluginRegionEvents.OnRegionChanged",
+            "IPluginNpcEvents.OnNpcCreating", "IPluginNpcEvents.OnNpcKilled", "IPluginNpcEvents.OnNpcTransforming",
+            "IPluginNpcEvents.AllowNpcSpawn", "IPluginNpcEvents.OnNpcKillCredited", "IPluginNpcEvents.SetNpcScalingPlayerCount",
+            "IPluginNpcEvents.OnNpcStrikeCompleted", "IPluginNpcEvents.OnNpcStrikeCompletedWithSource",
+            "IPluginNpcEvents.OnNpcLootDropped", "IPluginWorldEvents.OnProjectileSynchronized", "IPluginWorldEvents.OnProjectileRemoved",
+            "IPluginNpcEvents.AllowNpcTransform", "IPluginNpcEvents.AllowNpcLoot", "IPluginNpcEvents.OnNpcActorInteracted",
+            "IPluginNpcEvents.OnNpcActorPurchased", "IPluginNpcEvents.OnNpcActorDialogueChoice",
+            "IPluginNpcEvents.OnNpcActorQuest", "IPluginNpcEvents.OnNpcActorThink"
         }), "A new ordinary SDK delegate surface requires a fault-boundary audit and regression.");
+        // Container builders are immediate composition callbacks; panel input callbacks are bound
+        // to the guarded world-tick event, never invoked by packet hooks.
         // Storage defaults/validation run synchronously at the direct plugin call site and are
         // not retained as host callbacks. Managed configuration diagnostics are retained and guarded below.
 
@@ -61,8 +66,10 @@ public sealed class PluginCallbackBoundaryTests
         string activity = File.ReadAllText(Path.Combine(root.FullName, "src", "Vega.Core", "Modules", "HotModuleRegistrationScope.Activity.cs"));
         string identity = File.ReadAllText(Path.Combine(root.FullName, "src", "Vega.Core", "Modules", "HotModuleRegistrationScope.Identity.cs"));
         string cluster = File.ReadAllText(Path.Combine(root.FullName, "src", "Vega.Core", "Modules", "HotModuleRegistrationScope.Cluster.cs"));
+        string fakeProvider = File.ReadAllText(Path.Combine(root.FullName, "src", "Vega.PluginSdk", "FakeProviderContext.cs"));
         Assert.Multiple(() =>
         {
+            Assert.That(fakeProvider, Does.Contain("context.WorldEvents.OnTickCompleted(_ => DispatchPanels())"));
             Assert.That(scope, Does.Contain("var guarded = new GuardedCommandHandler(owner, handler);"));
             Assert.That(scope, Does.Contain("owner.RegisterOwned(() => commands.Register(guarded))"));
             Assert.That(scope, Does.Contain("owner.executionGuard.InvokeCommandAsync("));

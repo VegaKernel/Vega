@@ -12,6 +12,13 @@ public interface IPluginSandboxes
     /// <summary>Lists the sandboxes known to the host.</summary>
     IReadOnlyList<SandboxStatus> Snapshot();
 
+    /// <summary>Defines a sandbox with explicit access policy and ordinary launch defaults; does not start it.</summary>
+    ValueTask<SandboxOperationResult> CreateAsync(WorldId worldId, SandboxAccessPolicy access,
+        string? sourceWorldPath = null, int playerCapacity = 16,
+        SandboxPersistenceMode persistence = SandboxPersistenceMode.Temporary, CancellationToken cancellationToken = default) =>
+        CreateAsync(new SandboxCreateRequest(worldId.Value, worldId.Value, sourceWorldPath, persistence, playerCapacity,
+            access, null, SandboxSscMode.Inherit, new HashSet<string>(StringComparer.OrdinalIgnoreCase)), cancellationToken);
+
     /// <summary>Requests creation of a sandbox using the supplied world and launch settings.</summary>
     ValueTask<SandboxOperationResult> CreateAsync(
         SandboxCreateRequest request,
@@ -42,49 +49,4 @@ public interface IPluginSandboxes
     ValueTask<SandboxOperationResult> DestroyAsync(
         WorldId worldId,
         CancellationToken cancellationToken = default);
-}
-
-/// <summary>Provides the fallback sandbox context for hosts without a sandbox controller.</summary>
-public static class VegaPluginSandboxes
-{
-    /// <summary>Gets a sandbox context that reports lifecycle control as unavailable.</summary>
-    public static IPluginSandboxes Unavailable { get; } = new UnavailablePluginSandboxes();
-
-    private sealed class UnavailablePluginSandboxes : IPluginSandboxes
-    {
-        public bool CanControl => false;
-
-        public IReadOnlyList<SandboxStatus> Snapshot() => [];
-
-        public ValueTask<SandboxOperationResult> CreateAsync(
-            SandboxCreateRequest request,
-            CancellationToken cancellationToken = default) => Rejected();
-
-        public ValueTask<SandboxOperationResult> StartAsync(
-            WorldId worldId,
-            CancellationToken cancellationToken = default) => Rejected();
-
-        public ValueTask<SandboxOperationResult> StopAsync(
-            WorldId worldId,
-            CancellationToken cancellationToken = default) => Rejected();
-
-        public ValueTask<SandboxOperationResult> RestartAsync(
-            WorldId worldId,
-            CancellationToken cancellationToken = default) => Rejected();
-
-        public ValueTask<SandboxOperationResult> ResetAsync(
-            WorldId worldId,
-            string? replacementSource = null,
-            CancellationToken cancellationToken = default) => Rejected();
-
-        public ValueTask<SandboxOperationResult> DestroyAsync(
-            WorldId worldId,
-            CancellationToken cancellationToken = default) => Rejected();
-
-        private static ValueTask<SandboxOperationResult> Rejected() => ValueTask.FromResult(
-            new SandboxOperationResult(
-                SandboxOperationStatus.Rejected,
-                ErrorCode: "sandbox.control_unavailable",
-                Message: "Sandbox control is unavailable in this Vega process."));
-    }
 }

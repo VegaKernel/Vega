@@ -17,7 +17,7 @@ internal static class PluginTaskPressure
         long start = Stopwatch.GetTimestamp();
         for (int i = 0; i < requests; i++)
         {
-            try { scope.Tasks.RunIo("held", _ => new ValueTask<int>(gate.Task), value => Interlocked.Add(ref applied, value)); }
+            try { if (!scope.Tasks.TryRunIo(_ => new ValueTask<int>(gate.Task), value => Interlocked.Add(ref applied, value))) throw new InvalidOperationException("Budget exhausted."); }
             catch (InvalidOperationException) { continue; }
             admitted++;
         }
@@ -41,7 +41,7 @@ internal static class PluginTaskPressure
         {
             for (int worker = 0; worker < workers; worker++)
             {
-                if (scope.Tasks.TryRunIo($"work-{batch}-{worker}", _ =>
+                if (scope.Tasks.TryRunIo(_ =>
                 {
                     Interlocked.Increment(ref computed);
                     return ValueTask.FromResult(1);

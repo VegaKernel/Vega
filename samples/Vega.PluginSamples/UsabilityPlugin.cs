@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Operations;
@@ -7,10 +8,10 @@ using Vega.PluginSdk;
 namespace Vega.PluginSamples;
 
 [ApiVersion(1, 0)]
-public sealed class UsabilityPlugin : VegaPlugin
+public sealed partial class UsabilityPlugin : VegaPlugin
 {
-    private IVegaPluginContext plugin = null!;
-    private SampleSettings settings = new("Welcome to Vega!");
+
+    private IPluginConfig<SampleSettings> settings = null!;
     private SampleState state = new(0);
 
     public override VegaModuleDescriptor Descriptor { get; } = new(
@@ -18,36 +19,36 @@ public sealed class UsabilityPlugin : VegaPlugin
         "1.0.0",
         ["Vega.PluginSdk"]);
 
-    protected override void Configure(IVegaPluginContext plugin)
+    protected override void Configure()
     {
-        this.plugin = plugin;
-        settings = plugin.Storage.LoadJson(
+        var plugin = Context;
+
+        settings = Configuration.Use(
             "settings.json",
             () => new SampleSettings("Welcome to Vega!"),
-            value => string.IsNullOrWhiteSpace(value.WelcomeMessage) ? "welcomeMessage is required" : null);
-        state = plugin.Storage.LoadJson("state.json", () => new SampleState(0));
+            value => string.IsNullOrWhiteSpace(value.WelcomeMessage) ? "welcomeMessage is required" : null, type: SampleJson.Default.SampleSettings);
+        state = Storage.LoadJson("state.json", () => new SampleState(0), type: SampleJson.Default.SampleState);
 
-        plugin.Commands.Register(new WelcomeCommand(plugin));
-        plugin.Commands.Register(new PlayerActionCommand(plugin));
+        Commands.Register("welcome", "vega.samples.welcome", Welcome, aliases: ["hello"], syntax: "welcome [player]");
+        Commands.Register("sampleplayer", "vega.samples.player", PlayerActionAsync, syntax: "sampleplayer <name> <message|kick|teleport>");
         plugin.Commands.Register(new WorldCopyCommand(plugin));
         plugin.Commands.Register(new FakePreviewCommand(plugin));
         plugin.Commands.Register(new VirtualChestPreviewCommand(plugin));
         plugin.Commands.Register(new VirtualSignPreviewCommand(plugin));
         plugin.Commands.Register(new ChestRefillCommand(plugin));
         plugin.Commands.Register(new CustomNpcCommand(plugin));
-        plugin.Players.OnJoined(_ => state = state with { JoinCount = state.JoinCount + 1 });
-        plugin.Players.OnEnteredWorld(player => plugin.Players.SendMessage(player, settings.WelcomeMessage));
-        plugin.Players.OnLeft(_ => SaveState());
-        plugin.WorldEvents.OnNpcKilled(e =>
+        Players.OnJoined(_ => state = state with { JoinCount = state.JoinCount + 1 });
+        Players.OnEnteredWorld(player => player.SendMessage(settings.Current.WelcomeMessage));
+        Players.OnLeft(_ => SaveState());
+        World.Npcs.Events.OnNpcKilled(e =>
         {
-            if (e.Npc.Boss) plugin.Log.Write(OperationsLogLevel.Information, $"Boss {e.Npc.Type} died in {e.Npc.WorldId}.");
+            if (e.Npc.Boss) Log.Write(OperationsLogLevel.Information, $"Boss {e.Npc.Type} died in {e.Npc.WorldId}.");
         });
-        plugin.Tasks.Every("sample-heartbeat", TimeSpan.FromMinutes(1),
-            () => plugin.Log.Write(OperationsLogLevel.Debug, $"Observed {state.JoinCount} joins."));
-        plugin.Tasks.RunIo(
-            "sample-startup-file-read",
-            cancellationToken => ReadMotdAsync(plugin.Storage.DataDirectory, cancellationToken),
-            motd => plugin.Log.Write(OperationsLogLevel.Information, motd));
+        Tasks.Every(TimeSpan.FromMinutes(1),
+            () => Log.Write(OperationsLogLevel.Debug, $"Observed {state.JoinCount} joins."));
+        _ = Tasks.RunIoAsync(
+            cancellationToken => ReadMotdAsync(Storage.DataDirectory, cancellationToken),
+            motd => Log.Write(OperationsLogLevel.Information, motd));
     }
 
     protected override ValueTask OnStoppingAsync(CancellationToken cancellationToken)
@@ -56,7 +57,7 @@ public sealed class UsabilityPlugin : VegaPlugin
         return ValueTask.CompletedTask;
     }
 
-    private void SaveState() => plugin.Storage.SaveJson("state.json", state);
+    private void SaveState() => Storage.SaveJson("state.json", state, SampleJson.Default.SampleState);
 
     private static async ValueTask<string> ReadMotdAsync(string dataDirectory, CancellationToken cancellationToken)
     {
@@ -66,71 +67,35 @@ public sealed class UsabilityPlugin : VegaPlugin
             : "No plugin MOTD configured.";
     }
 
-    private sealed class WelcomeCommand(IVegaPluginContext plugin) : ICommandHandler
+    private CommandExecutionResult Welcome(PluginCommandContext cmd)
     {
-        public CommandDescriptor Descriptor { get; } = new(
-            "welcome",
-            ["hello"],
-            ["vega.samples.welcome"],
-            Syntax: "welcome [player]");
+        if (cmd.Arguments.Count == 0)
+            return cmd.Reply($"{Players.Online.Count} player(s) online.");
+        if (cmd.Arguments.Count != 1) return cmd.Usage();
+        if (!Players.TryFindExact(cmd.Arguments[0], out var player))
+            return cmd.Error("Player not found.", "player.not_found");
 
-        public async ValueTask<CommandExecutionResult> ExecuteAsync(
-            CommandInvocation invocation,
-            CancellationToken cancellationToken)
-        {
-            if (invocation.Arguments.Count == 0)
-            {
-                await invocation.Output.InfoAsync(
-                    $"{plugin.Players.Online.Count} player(s) online.", cancellationToken);
-                return CommandExecutionResult.Success;
-            }
-
-            if (!plugin.Players.TryFindExact(invocation.Arguments[0], out var player))
-            {
-                return CommandExecutionResult.Failed("player.not_found");
-            }
-
-            plugin.Players.SendMessage(player, "An operator sent you a welcome message.");
-            return CommandExecutionResult.Success;
-        }
+        player.SendMessage("An operator sent you a welcome message.");
+        return cmd.Success("Welcome message sent.");
     }
 
-    private sealed class PlayerActionCommand(IVegaPluginContext plugin) : ICommandHandler
+    private async ValueTask<CommandExecutionResult> PlayerActionAsync(PluginCommandContext cmd, CancellationToken token)
     {
-        public CommandDescriptor Descriptor { get; } = new(
-            "sampleplayer",
-            [],
-            ["vega.samples.player"],
-            Syntax: "sampleplayer <name> <message|kick|teleport>");
+        if (cmd.Arguments.Count != 2) return cmd.Usage();
+        if (!Players.TryFindExact(cmd.Arguments[0], out var player))
+            return cmd.Error("Player not found.", "player.not_found");
 
-        public async ValueTask<CommandExecutionResult> ExecuteAsync(
-            CommandInvocation invocation,
-            CancellationToken cancellationToken)
+        var result = cmd.Arguments[1].ToLowerInvariant() switch
         {
-            if (invocation.Arguments.Count != 2 ||
-                !plugin.Players.TryFindExact(invocation.Arguments[0], out var player))
-            {
-                return CommandExecutionResult.Failed("player.not_found");
-            }
-
-            var result = invocation.Arguments[1].ToLowerInvariant() switch
-            {
-                "message" => await plugin.Players.SendMessageAsync(
-                    player, "Hello from the usability sample.", cancellationToken: cancellationToken),
-                "kick" => await plugin.Players.KickAsync(
-                    player, "Usability sample requested a kick.", cancellationToken),
-                "teleport" => await plugin.Players.TeleportAsync(
-                    player,
-                    player.Position with { X = player.Position.X + 16 },
-                    cancellationToken),
-                _ => Vega.Contracts.Players.PlayerOperationResult.Failed("command.invalid_usage")
-            };
-            return result.IsSuccess
-                ? CommandExecutionResult.Success
-                : CommandExecutionResult.Failed(result.ErrorCode ?? "player.operation_failed");
-        }
+            "message" => await player.SendMessageAsync("Hello from the usability sample.", cancellationToken: token),
+            "kick" => await player.KickAsync("Usability sample requested a kick.", token),
+            "teleport" => await player.TeleportAsync(player.Position with { X = player.Position.X + 16 }, token),
+            _ => Vega.Contracts.Players.PlayerOperationResult.Failed("command.invalid_usage")
+        };
+        return result.IsSuccess
+            ? cmd.Success("Player action applied.")
+            : cmd.Error("Player action failed.", result.ErrorCode ?? "player.operation_failed");
     }
-
     private sealed class WorldCopyCommand(IVegaPluginContext plugin) : ICommandHandler
     {
         public CommandDescriptor Descriptor { get; } = new(
@@ -214,4 +179,8 @@ public sealed class UsabilityPlugin : VegaPlugin
 
     private sealed record SampleSettings(string WelcomeMessage);
     private sealed record SampleState(int JoinCount);
+    [JsonSerializable(typeof(SampleSettings))]
+    [JsonSerializable(typeof(SampleState))]
+    [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
+    private partial class SampleJson : JsonSerializerContext { }
 }

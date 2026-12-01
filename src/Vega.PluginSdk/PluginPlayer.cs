@@ -1,0 +1,106 @@
+using Vega.Contracts.Scenes;
+using Vega.Contracts.Messaging;
+using Vega.Contracts.Players;
+using Vega.Contracts.Worlds;
+
+namespace Vega.PluginSdk;
+
+/// <summary>A player session observed by this plugin activation. State is a detached snapshot;
+/// actions are dispatched by the host and never target a replacement connection.</summary>
+public sealed class PluginPlayer
+{
+    private readonly IPluginPlayers players;
+    private readonly IPluginIdentity identity;
+    internal PluginPlayer(PlayerSnapshot snapshot, IPluginPlayers players, IPluginIdentity identity)
+    {
+        Snapshot = snapshot;
+        this.players = players;
+        this.identity = identity;
+    }
+
+    /// <summary>Immutable state at the time of observation.</summary>
+    public PlayerSnapshot Snapshot { get; }
+    /// <summary>Native player slot, unique only within a world and session.</summary>
+    public PlayerId Id => Snapshot.Id;
+    /// <summary>Observed character name.</summary>
+    public string Name => Snapshot.Name;
+    /// <summary>Connection identity.</summary>
+    public PlayerSessionId? SessionId => Snapshot.SessionId;
+    /// <summary>Hosted world at the time of observation.</summary>
+    public WorldId WorldId => Snapshot.WorldId;
+    /// <summary>Exact observation identity for personal tile overlays and visibility layers.</summary>
+    public SceneSessionObserver Observer => SceneSessionObserver.From(Snapshot);
+    /// <summary>Observed position.</summary>
+    public PlayerPosition Position => Snapshot.Position;
+    /// <summary>Observed health.</summary>
+    public int Life => Snapshot.Life;
+    /// <summary>Observed maximum health.</summary>
+    public int MaxLife => Snapshot.MaxLife;
+    /// <summary>Whether the observed character was dead.</summary>
+    public bool IsDead => Snapshot.IsDead;
+    /// <summary>Redacted current connection metadata, or null for a retired session.</summary>
+    public PlayerConnectionSummary? ConnectionSummary => players.TryGetConnectionSummary(Snapshot, out var summary) ? summary : null;
+    /// <summary>Gets the authenticated account, or null if the session is no longer authenticated.</summary>
+    public PluginAccountIdentity? Account => identity.TryGetAuthenticatedAccount(Snapshot, out var account) ? account : null;
+    /// <summary>Tests the current authenticated permissions of this exact session.</summary>
+    public bool HasPermission(string permission) => identity.TryHasAuthenticatedPermission(Snapshot, permission, out var allowed) && allowed;
+    /// <summary>Reads a fresh observation of this session, or null after disconnect.</summary>
+    public PluginPlayer? Refresh() => players.TryGetSession(Id, SessionId, WorldId, out var current) ? current : null;
+    /// <summary>Sends a chat message to this exact session.</summary>
+    public void SendMessage(string message, ChatColor? color = null) => players.SendMessage(Snapshot, message, color);
+    /// <summary>Sends a message in the player's selected language.</summary>
+    public void SendMessage(MessageDescriptor message, ChatColor? color = null) => players.SendMessage(Snapshot, message, color);
+    /// <summary>Sends a message and reports whether delivery succeeded.</summary>
+    public ValueTask<PlayerOperationResult> SendMessageAsync(string message, ChatColor? color = null, CancellationToken cancellationToken = default) =>
+        players.SendMessageAsync(Snapshot, message, color, cancellationToken);
+    /// <summary>Sends a localized message and reports whether delivery succeeded.</summary>
+    public ValueTask<PlayerOperationResult> SendMessageAsync(MessageDescriptor message, ChatColor? color = null, CancellationToken cancellationToken = default) =>
+        players.SendMessageAsync(Snapshot, message, color, cancellationToken);
+    /// <summary>Sets the client's status text.</summary>
+    public ValueTask<PlayerOperationResult> SetStatusTextAsync(string text, bool shadows = true, CancellationToken cancellationToken = default) =>
+        players.SetStatusTextAsync(Snapshot, text, shadows, cancellationToken);
+    /// <summary>Sets localized client status text.</summary>
+    public ValueTask<PlayerOperationResult> SetStatusTextAsync(MessageDescriptor text, bool shadows = true, CancellationToken cancellationToken = default) =>
+        players.SetStatusTextAsync(Snapshot, text, shadows, cancellationToken);
+    /// <summary>Disconnects this session.</summary>
+    public ValueTask<PlayerOperationResult> KickAsync(string reason, CancellationToken cancellationToken = default) =>
+        players.KickAsync(Snapshot, reason, cancellationToken);
+    /// <summary>Moves this session within its world.</summary>
+    public ValueTask<PlayerOperationResult> TeleportAsync(PlayerPosition destination, CancellationToken cancellationToken = default) =>
+        players.TeleportAsync(Snapshot, destination, cancellationToken);
+    /// <summary>Requests native healing; omitting the amount restores the live maximum health.</summary>
+    public ValueTask<PlayerOperationResult> HealAsync(int amount = int.MaxValue, CancellationToken cancellationToken = default) =>
+        players.Actions.HealAsync(Snapshot, amount, cancellationToken);
+    /// <summary>Applies a named buff for the specified number of seconds.</summary>
+    public ValueTask<PlayerOperationResult> BuffAsync(string buff, int seconds, CancellationToken cancellationToken = default) =>
+        players.Actions.BuffAsync(Snapshot, buff, seconds, cancellationToken);
+    /// <summary>Requests native death.</summary>
+    public ValueTask<PlayerOperationResult> KillAsync(CancellationToken cancellationToken = default) =>
+        players.Actions.KillAsync(Snapshot, cancellationToken);
+    /// <summary>Requests damage to this session.</summary>
+    public ValueTask<PlayerOperationResult> SlapAsync(int damage, CancellationToken cancellationToken = default) =>
+        players.Actions.SlapAsync(Snapshot, damage, cancellationToken);
+    /// <summary>Requests native respawn.</summary>
+    public ValueTask<PlayerOperationResult> RespawnAsync(CancellationToken cancellationToken = default) =>
+        players.Actions.RespawnAsync(Snapshot, cancellationToken);
+    /// <summary>Refreshes the player's view of a world tile.</summary>
+    public ValueTask<PlayerOperationResult> RefreshTileAsync(int x, int y, CancellationToken cancellationToken = default) =>
+        players.Actions.RefreshTileAsync(Snapshot, x, y, cancellationToken);
+    /// <summary>Delivers native items under the server's item restrictions.</summary>
+    public ValueTask<PlayerOperationResult> GiveAsync(string item, int stack = 1, int prefix = 0, CancellationToken cancellationToken = default) =>
+        players.Actions.GiveAsync(Snapshot, item, stack, prefix, cancellationToken);
+    /// <summary>Delivers a custom item recipe owned by this activation.</summary>
+    public ValueTask<PlayerOperationResult> GiveCustomAsync(string name, CancellationToken cancellationToken = default) =>
+        players.CustomItems.GiveAsync(Snapshot, name, cancellationToken);
+    /// <summary>Captures the current inventory of this exact session.</summary>
+    public ValueTask<PlayerInventorySnapshot?> CaptureInventoryAsync(CancellationToken cancellationToken = default) =>
+        players.Inventory.CaptureAsync(Snapshot, cancellationToken);
+    /// <summary>Conditionally changes an inventory slot using a snapshot of this session.</summary>
+    public ValueTask<InventoryMutationResult> ReplaceInventorySlotAsync(PlayerInventorySnapshot expected,
+        InventorySlotReplacement replacement, CancellationToken cancellationToken = default)
+    {
+        if (expected.SessionId != SessionId || expected.WorldId != WorldId || expected.PlayerId != Id)
+            throw new ArgumentException("Inventory snapshot belongs to a different player session.", nameof(expected));
+        return players.Inventory.ReplaceSlotAsync(expected, replacement, cancellationToken);
+    }
+}

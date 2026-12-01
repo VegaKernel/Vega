@@ -34,14 +34,14 @@ internal sealed partial class HotModuleRegistrationScope
         public bool IsAvailable => store is not null && authentication is not null && directory is not null && worldId.HasValue &&
             owner.executionGuard.AcceptsCallbacks && !owner.stopping.IsCancellationRequested;
 
-        public ValueTask<CustomItemInstanceResult> IssueAsync(PlayerSnapshot player, Guid id, string recipeName,
-            int definitionVersion, CancellationToken cancellationToken = default)
+        public ValueTask<CustomItemInstanceResult> IssueAsync(PluginPlayer player, Guid id, string recipeName,
+            int definitionVersion = 1, CancellationToken cancellationToken = default)
         {
             string key = Key(id);
             if (definitionVersion < 1) throw new ArgumentOutOfRangeException(nameof(definitionVersion));
             ArgumentException.ThrowIfNullOrWhiteSpace(recipeName);
             if (!IsAvailable) return Result(CustomItemInstanceStatus.Unavailable);
-            if (!TryCapture(player, out var captured)) return Result(CustomItemInstanceStatus.NotAuthenticated);
+            if (!TryCapture(player.Snapshot, out var captured)) return Result(CustomItemInstanceStatus.NotAuthenticated);
             // A durable instance is a single virtual item; never infer quantity from a native stack.
             var definition = owner.Players.Actions.CustomItems.Snapshot()
                 .FirstOrDefault(recipe => recipe.Stack == 1 && recipe.Name.Equals(recipeName.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -69,11 +69,11 @@ internal sealed partial class HotModuleRegistrationScope
             return owner.work.RunScopedAsync(token => Read(key, token), cancellationToken);
         }
 
-        public ValueTask<CustomItemInstanceSnapshot?> FindOwnedAsync(PlayerSnapshot player, Guid id, CancellationToken cancellationToken = default)
+        public ValueTask<CustomItemInstanceSnapshot?> FindOwnedAsync(PluginPlayer player, Guid id, CancellationToken cancellationToken = default)
         {
             string key = Key(id);
             EnsureAvailable();
-            if (!TryCapture(player, out var expected)) return ValueTask.FromResult<CustomItemInstanceSnapshot?>(null);
+            if (!TryCapture(player.Snapshot, out var expected)) return ValueTask.FromResult<CustomItemInstanceSnapshot?>(null);
             return owner.work.RunScopedAsync<CustomItemInstanceSnapshot?>(async token =>
             {
                 var result = await Read(key, token).ConfigureAwait(false);
@@ -92,13 +92,13 @@ internal sealed partial class HotModuleRegistrationScope
                     .Select(Decode).ToArray()), cancellationToken);
         }
 
-        public ValueTask<CustomItemInstanceResult> TransferAsync(Guid id, long expectedRevision, PlayerSnapshot from, PlayerSnapshot to,
+        public ValueTask<CustomItemInstanceResult> TransferAsync(Guid id, long expectedRevision, PluginPlayer from, PluginPlayer to,
             CancellationToken cancellationToken = default)
         {
             string key = Key(id);
             ValidateRevision(expectedRevision);
             if (!IsAvailable) return Result(CustomItemInstanceStatus.Unavailable);
-            if (!TryCapture(from, out var source) || !TryCapture(to, out var destination)) return Result(CustomItemInstanceStatus.NotAuthenticated);
+            if (!TryCapture(from.Snapshot, out var source) || !TryCapture(to.Snapshot, out var destination)) return Result(CustomItemInstanceStatus.NotAuthenticated);
             if (source.Identity == destination.Identity) return Result(CustomItemInstanceStatus.Conflict);
             return owner.work.RunScopedAsync<CustomItemInstanceResult>(async token =>
             {

@@ -27,15 +27,46 @@ public interface IPluginCluster
     /// This does not admit, reserve, disconnect or transfer a player.</summary>
     ClusterServerStatus? SelectRoute(ClusterServerRole role);
 
+    /// <summary>Binds a topic, its wire version and serialization once for this activation.</summary>
+    PluginClusterTopic<T> Topic<T>(string topic, int version = 1, JsonTypeInfo<T>? payloadType = null);
+
     /// <summary>Receives on the plugin's tracked background scope, not on the game thread. The subscription retires with the plugin.</summary>
-    void Subscribe<T>(string topic, int version, JsonTypeInfo<T> payloadType,
+    internal void Subscribe<T>(string topic, int version, JsonTypeInfo<T> payloadType,
         Func<PluginClusterMessage<T>, CancellationToken, ValueTask> handler);
 
     /// <summary>Sends a versioned JSON notification to one server using the supplied serialization metadata.</summary>
-    ValueTask<ClusterDeliveryResult> SendAsync<T>(ServerId peer, string topic, int version, T payload,
+    internal ValueTask<ClusterDeliveryResult> SendAsync<T>(ServerId peer, string topic, int version, T payload,
         JsonTypeInfo<T> payloadType, CancellationToken cancellationToken = default);
 
     /// <summary>Broadcasts a versioned JSON notification to the configured peers.</summary>
-    ValueTask<IReadOnlyList<ClusterPeerDelivery>> BroadcastAsync<T>(string topic, int version, T payload,
+    internal ValueTask<IReadOnlyList<ClusterPeerDelivery>> BroadcastAsync<T>(string topic, int version, T payload,
         JsonTypeInfo<T> payloadType, CancellationToken cancellationToken = default);
+}
+
+
+/// <summary>A typed notification topic bound to the current plugin activation, not a connection or peer instance.</summary>
+public sealed class PluginClusterTopic<T>
+{
+    private readonly IPluginCluster cluster;
+    private readonly JsonTypeInfo<T> payloadType;
+    internal PluginClusterTopic(IPluginCluster cluster, string name, int version, JsonTypeInfo<T> payloadType)
+    {
+        this.cluster = cluster;
+        Name = name;
+        Version = version;
+        this.payloadType = payloadType;
+    }
+    /// <summary>Notification topic name.</summary>
+    public string Name { get; }
+    /// <summary>Wire schema version.</summary>
+    public int Version { get; }
+    /// <summary>Receive validated notifications on a tracked background operation; retirement automatically detaches the subscription.</summary>
+    public void Subscribe(Func<PluginClusterMessage<T>, CancellationToken, ValueTask> handler) =>
+        cluster.Subscribe(Name, Version, payloadType, handler);
+    /// <summary>Send to a configured peer.</summary>
+    public ValueTask<ClusterDeliveryResult> SendAsync(ServerId peer, T payload, CancellationToken cancellationToken = default) =>
+        cluster.SendAsync(peer, Name, Version, payload, payloadType, cancellationToken);
+    /// <summary>Send to configured peers and return individual delivery receipts.</summary>
+    public ValueTask<IReadOnlyList<ClusterPeerDelivery>> BroadcastAsync(T payload, CancellationToken cancellationToken = default) =>
+        cluster.BroadcastAsync(Name, Version, payload, payloadType, cancellationToken);
 }

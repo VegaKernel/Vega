@@ -4,58 +4,46 @@ Vega FakeProvider exposes provider-local rectangles for stock WireKite inputs.
 The host observes accepted native projectile updates from the exact session
 while that player is holding the native tool. No plugin receives packet access.
 
-`TileUiLayout` is a small SDK-side canvas for rectangular widget composition.
-It handles tile buffer creation, `Paint`, `Button`, `Gesture` and provider
-creation, so a basic panel does not need manual tile indexing or separate
-registration:
+A widget layout is a mutable tile canvas. Show it through the FakeProvider
+capability; the host attaches callbacks on the game thread automatically.
 
 ```csharp
-var layout = new TileUiLayout(12, 6, background)
-    .Paint(new(0, 0, 12, 1), headerTile)
-    .Button("confirm", 10, 4, stockSwitchTile)
-    .Gesture("drag-handle", new(0, 0, 9, 1));
-using var panel = layout.CreatePersonal(plugin.World.FakeProvider, "dialog", x, y, observers);
-// A fixed-size redraw updates tiles but does not re-register controls.
-layout.Paint(new(2, 2, 6, 1), selectedTile).Redraw(panel);
+var layout = new TileUiLayout(12, 6)
+    .Label(new(0, 0, 10, 2), "READY")
+    .Button("confirm", 10, 4, player => player.SendMessage("Confirmed!"));
+
+var panel = World.FakeProvider.ShowPersonalPanel("dialog", x, y, layout, player);
 ```
 
-Controls are bound when creating the provider; change the control geometry
-explicitly through `SetGestureTargets`/`SetButtonTargets`, or publish a new
-panel layout. With these basic creation methods the canvas helper does not
-dispatch callbacks or hold native state.
+Use `ShowGlobalPanel` for a global overlay, or supply exact observer sessions
+for a group. A button uses a stock switch by default; pass a custom active
+switch tile only when needed. Button handlers receive a `PluginPlayer`.
 
 ## Reusable controls
 
-The same layout can bind managed callbacks through `Button`, `Drag`, nested
-`Container` builders and `CreatePersonalPanel`/`CreateGlobalPanel`. A container
-uses local coordinates and enforces its own rectangle; all controls still live
-in one provider, and their keys are provider-wide. For example:
+Containers use local coordinates and enforce their rectangle. Controls retain
+provider-wide stable keys, but all share one tile provider.
 
 ```csharp
 var layout = new TileUiLayout(16, 8, background);
 TileUiPanel? panel = null;
 layout.Container(new(1, 1, 14, 6), ui => ui
-    .Label(new(0, 0, 10, 2), "READY", color: 0, background: background)
-    .Button("confirm", 12, 1, stockSwitchTile, click =>
-    {
-        plugin.Log.Info($"Confirm from session {click.Observer.Session}");
-    })
+    .Label(new(0, 0, 10, 2), "READY", background: background)
+    .Button("confirm", 12, 1, player => player.SendMessage("Confirmed"))
     .Drag("slider", new(0, 3, 12, 2), drag =>
     {
         if (drag.Phase == SceneGesturePhase.Move)
         {
-            // Repaint a preview against the fixed drag area, not a moved target.
-            int x = Math.Clamp(drag.DeltaX + 5, 0, 11);
+            int offset = Math.Clamp(drag.DeltaX + 5, 0, 11);
             layout.Paint(new(1, 5, 12, 1), background)
-                .Paint(new(1 + x, 5, 1, 1), selectedTile);
+                .Paint(new(1 + offset, 5, 1, 1), selectedTile);
             panel!.Redraw();
         }
         if (drag.Phase == SceneGesturePhase.End)
-            plugin.Log.Info($"Commit delta {drag.DeltaX} for {drag.Observer.Session}");
+            drag.Player.SendMessage($"Committed {drag.DeltaX}");
         // Cancel should discard that gesture's transient preview.
     }));
-panel = layout.CreatePersonalPanel(plugin, "dialog", x, y, observers);
-plugin.Tasks.Every("dialog-input", TimeSpan.FromMilliseconds(50), () => panel.Dispatch());
+panel = World.FakeProvider.ShowPersonalPanel("dialog", x, y, layout, player);
 ```
 
 `Label` paints 2×2 native alphabet statue frames (`A–Z`, `0–9`, spaces and line
@@ -64,17 +52,16 @@ caller-chosen background. It rejects unsupported characters and non-fitting text
 before changing tiles. It is not a Unicode font renderer. Redraw replaces the
 label rectangle so shorter texts remove previous characters.
 
-The panel is automatically owned by the plugin scope. Its `Dispatch` method
-consumes a maximum of 32 inputs by default (configurable 1–256), alternates the
-button and drag queues, and passes validated exact-session inputs to callbacks.
-There is no additional timer or native hook: dispatch must run on the existing
-guarded game-thread task. Explicit disposal clears callbacks and retires the
-provider; the scheduled dispatch becomes a no-op. Callback errors propagate to
-the caller's existing plugin error boundary. Do not retain inputs as authority
-to act on a player slot later; use the session identity and revalidate any game
-operation. A managed panel consumes all registered inputs, so bind all controls
-through its callback overloads. For manual polling use the original
-`CreatePersonal`/`CreateGlobal` methods instead.
+The panel is automatically owned by the plugin activation. A single guarded
+world-tick subscription is attached lazily for interactive panels, not a timer
+per panel. Each tick inspects at most 32 panels and dispatches at most 32 inputs,
+with a maximum of four inputs per visited panel. The cursor rotates across
+panels; button and drag lanes alternate within each panel. The dispatch loop
+performs no per-tick snapshot allocation. Manual disposal removes the panel and
+its callbacks. Unload detaches the subscription and retires all providers.
+Callback faults use the existing plugin fault boundary. No explicit call to a
+dispatch method is necessary. Use the raw provider's input targets and polling
+only for advanced custom interaction handling.
 
 `Redraw()` checks that input geometry still matches the initial layout; it can
 change pixels and label text without resetting active gestures. Create a new
@@ -88,10 +75,10 @@ application-level work).
 
 ```csharp
 if (plugin.World.FakeProvider.SupportsVirtualGestures)
-    panel.SetGestureTargets([new SceneGestureTarget("drag-handle", new(0, 0, 4, 3))]);
+    provider.SetGestureTargets([new SceneGestureTarget("drag-handle", new(0, 0, 4, 3))]);
 
 // Poll from a plugin-owned game-thread task, like the existing virtual buttons.
-while (panel.TryTakeGesture(out var gesture))
+while (provider.TryTakeGesture(out var gesture))
 {
     if (gesture!.Phase == SceneGesturePhase.Move)
     {
@@ -104,7 +91,7 @@ while (panel.TryTakeGesture(out var gesture))
 ```
 
 For a movable clipboard preview, opt into outside capture with
-`layout.Gesture("move", bounds, captureOutside: true)` or a
+`layout.Drag("move", bounds, onDrag, captureOutside: true)` or a
 `SceneGestureTarget` with `CaptureOutside: true`. The drag starts on that
 target. Moves and release may leave the overlay while in the player's reach.
 Use the terminal event's world coordinates to move the preview. Moving or

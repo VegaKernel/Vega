@@ -19,16 +19,16 @@ public record ResetRequest(long ExpectedRevision);
 internal partial class OperationsJson : JsonSerializerContext;
 
 // During Configure:
-if (plugin.Rest.IsAvailable)
+if (Rest.IsAvailable)
 {
-    plugin.Rest.RegisterQuery("statistics", OperationsJson.Default.StatisticsReply,
-        async token => new(PluginRestStatus.Success, await ReadStatisticsAsync(token)));
-    plugin.Rest.RegisterAction("reset-statistics", OperationsJson.Default.ResetRequest,
-        OperationsJson.Default.StatisticsReply, async (request, token) =>
+    Rest.RegisterQuery<StatisticsReply>("statistics",
+        async token => new(PluginRestStatus.Success, await ReadStatisticsAsync(token)),
+        responseType: OperationsJson.Default.StatisticsReply);
+    Rest.RegisterAction<ResetRequest, StatisticsReply>("reset-statistics", async (request, token) =>
         {
             var result = await TryResetStatisticsAsync(request.ExpectedRevision, token);
             return result is null ? new(PluginRestStatus.Conflict) : new(PluginRestStatus.Success, result);
-        });
+        }, requestType: OperationsJson.Default.ResetRequest, responseType: OperationsJson.Default.StatisticsReply);
 }
 ```
 

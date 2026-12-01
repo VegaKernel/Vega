@@ -35,7 +35,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             invocation.Arguments[1] is not ("recording" or "ordered" or "native") || Interlocked.Exchange(ref active, 1) != 0)
             return ValueTask.FromResult(CommandExecutionResult.Failed("benchmark.invalid_arguments_or_active"));
         string transport = invocation.Arguments[1];
-        bool posted = plugin.Tasks.Post("full-world-mixed", () =>
+        bool posted = plugin.Tasks.Post(() =>
         {
             Trial? trial = null;
             try
@@ -147,7 +147,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 long now = Stopwatch.GetTimestamp();
                 if (privatePlayers && tick == -Warmup / 2)
                 {
-                    var online = plugin.Players.Online.Select(SceneSessionObserver.From).ToArray();
+                    var online = plugin.Players.Snapshots.Select(SceneSessionObserver.From).ToArray();
                     if (online.Length != Players) throw new InvalidOperationException("Incomplete player directory.");
                     privateLayer = plugin.World.FakeProvider.CreateVisibilityLayer("private-players", online.Where(p => p.Player.Slot % 8 == 0));
                     foreach (var player in online)

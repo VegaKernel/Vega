@@ -13,7 +13,7 @@ if (!fake.SupportsVirtualButtons) return;
 var ui = fake.CreatePersonal("main-menu", bounds, switchTileImage, observers);
 ui.SetButtonTargets([new SceneButtonTarget("open", 1, 1), new SceneButtonTarget("back", 2, 1)]);
 
-context.Tasks.Every("menu-input", TimeSpan.FromMilliseconds(50), () =>
+context.Tasks.Every(TimeSpan.FromMilliseconds(50), () =>
 {
     while (ui.TryTakeButtonPress(out var press) && press is not null)
     {

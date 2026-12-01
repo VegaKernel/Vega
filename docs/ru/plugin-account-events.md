@@ -1,13 +1,13 @@
 # События аутентификации, /ui и /user
 
-Регистрируйте обработчики через `plugin.Activity` в методе запуска плагина. Каждая подписка принадлежит текущей активации модуля в конкретном мире. Vega снимает её при выгрузке. В облегчённых хостах можно проверить `UserInfoAvailable`, `AuthenticationPolicyAvailable`, `AuthenticationAvailable` и `UserCommandsAvailable` перед регистрацией.
+Регистрируйте обработчики через `plugin.Authentication` и `plugin.Commands.Events` в методе запуска плагина. Каждая подписка принадлежит текущей активации модуля в конкретном мире. Vega снимает её при выгрузке. В облегчённых хостах можно проверить `UserInfoAvailable`, `AuthenticationPolicyAvailable`, `AuthenticationAvailable` и `UserCommandsAvailable` перед регистрацией.
 
 ## Дополнительная строка в /ui
 
 `OnUserInfo` вызывается для `/ui` и `/userinfo` после проверки прав команды и разрешения цели в конкретную сессию. Получатель — тот, кто вызвал команду. Верните `MessageDescriptor`, чтобы добавить строку после встроенной информации о платформе, или `null`, чтобы пропустить её. Несколько подписок могут добавить несколько строк. Запрос содержит мир, ID, имя и сессию цели. Через `Viewer.HasPermission` проверяйте право на просмотр собственных данных плагина. Перевод для возвращённого дескриптора выбирается при доставке ответа.
 
 ```csharp
-plugin.Activity.OnUserInfo(query =>
+plugin.Commands.Events.OnUserInfo(query =>
     query.Viewer.HasPermission("arena.inspect") && ratings.TryGetValue(query.TargetName, out int rating)
         ? plugin.Localization.GetString("Arena rating: {0}", rating)
         : null);
@@ -23,12 +23,12 @@ plugin.Activity.OnUserInfo(query =>
 using Vega.Contracts.Accounts;
 
 // Политика этого сервера разрешает менеджерам вход только с паролем.
-plugin.Activity.BeforeAuthentication(attempt =>
+plugin.Authentication.BeforeAuthentication(attempt =>
     attempt.Method == PlayerAuthenticationMethod.UuidReconnect && managers.Contains(attempt.AccountId)
         ? AuthenticationPolicyDecision.Reject
         : AuthenticationPolicyDecision.Allow);
 
-plugin.Activity.OnAuthenticationEstablished(binding =>
+plugin.Authentication.OnAuthenticationEstablished(binding =>
     RecordLogin(binding.AccountId, binding.SessionId, binding.AuthenticationId));
 ```
 
@@ -43,15 +43,15 @@ plugin.Activity.OnAuthenticationEstablished(binding =>
 ```csharp
 using Vega.Contracts.Commands;
 
-plugin.Activity.BeforeUserCommand(request =>
+plugin.Commands.Events.BeforeUserCommand(request =>
     request.Action == UserCommandAction.Delete && protectedAccounts.Contains(request.TargetAccount!)
         ? CommandPolicyDecision.Reject("This account is protected.")
         : CommandPolicyDecision.Allow);
 
-plugin.Activity.OnUserCommandCompleted(result =>
+plugin.Commands.Events.OnUserCommandCompleted(result =>
     RecordUserAction(result.Command.ActorName, result.Command.Action, result.Status, result.ErrorCode));
 ```
 
 Возвращайте `Reject`, чтобы остановить операцию до изменения аккаунта. Разрешение продолжить сохраняет остальные штатные проверки. После обработанной операции `OnUserCommandCompleted` сообщает фактический результат, включая отказ политики или ошибку сервиса. Неверный синтаксис и отказ при первичной проверке разрешений не запускают эту пару событий. Обработчик результата использует ограниченную очередь, поэтому под перегрузкой уведомление может быть пропущено. Для обязательного решения о допуске используйте синхронную предварительную проверку.
 
-[Контракты аутентификации](../../src/Vega.Contracts/Accounts/AuthenticationPolicy.cs) · [Контракт /ui](../../src/Vega.Contracts/Commands/UserInfoQuery.cs) · [Контракт /user](../../src/Vega.Contracts/Commands/UserCommandEvents.cs)
+[Контракты аутентификации](../../src/Vega.Contracts/Accounts/AuthenticationPolicy.cs) · [Контракт /ui](../../src/Vega.Contracts/Commands/UserInfoQuery.cs) · [Контракт /user](../../src/Vega.Contracts/Commands/UserCommands.Events.cs)

@@ -5,7 +5,7 @@ An ordinary plugin needs one NuGet package, one base class and no knowledge of T
 For typed cross-plugin endpoints and durable SQLite/MySQL/PostgreSQL documents, see [Services and persistent data](plugin-services-data.md).
 For extending the authenticated loopback operator API without a separate HTTP server, see [Plugin REST operations](plugin-rest.md).
 
-For account lifecycle and delegated group assignments see [Identity](plugin-identity-sdk.md). Region APIs, committed bounded player tile-cell differences and exact tile editing/undo are documented in [Region SDK](plugin-region-sdk.md) and [World editing](plugin-world-edit-sdk.md). `WorldEvents.OnHardmodeChanged` observes the before/after native hardmode flag after a tick; loading an already-hardmode world establishes a baseline rather than firing a new progression event.
+For account lifecycle and delegated group assignments see [Identity](plugin-identity-sdk.md). Region APIs, committed bounded player tile-cell differences and exact tile editing/undo are documented in [Region SDK](plugin-region-sdk.md) and [World editing](plugin-world-edit-sdk.md). `World.Events.OnHardmodeChanged` observes the before/after native hardmode flag after a tick; loading an already-hardmode world establishes a baseline rather than firing a new progression event.
 
 ## Inbound packet rates
 
@@ -65,23 +65,23 @@ public sealed class HelloPlugin : VegaPlugin
     public override VegaModuleDescriptor Descriptor { get; } =
         new("MyPlugin", "1.0.0", ["Vega.PluginSdk"]);
 
-    protected override void Configure(IVegaPluginContext plugin)
+    protected override void Configure()
     {
-        plugin.Commands.Register("hello", "myplugin.hello",
-            command => PluginReply.Success($"Hello, {command.Principal.Name}!"), aliases: ["hi"]);
-        plugin.Players.OnEnteredWorld(player => plugin.Players.SendMessage(player, "Hello from MyPlugin!"));
-        plugin.Log.Info("MyPlugin configured.");
+        Commands.Register("hello", "myplugin.hello",
+            command => command.Success($"Hello, {command.Principal.Name}!"), aliases: ["hi"]);
+        Players.OnEnteredWorld(player => player.SendMessage("Hello from MyPlugin!"));
+        Log.Info("MyPlugin configured.");
     }
 }
 ```
 
 The fixed context exposes these discoverable facets:
 
-- `Commands` registers typed command handlers or synchronous/asynchronous delegates using the same guarded handler path; `PluginReply` returns common command responses, and `Players.TryGetCommandPlayer(invocation, out player)` resolves the exact originating session;
+- `Commands` registers typed command handlers or synchronous/asynchronous delegates using the same guarded handler path; `cmd.Player` resolves the exact originating session (null for console); `cmd.Reply`, `cmd.Success`, `cmd.Error` and `cmd.Usage()` return standard responses;
 - `Players` provides immutable online snapshots, lookup, messaging, kick/teleport operations, join/leave/world-entry/pre-reset hooks and optimistic inventory access;
 - `World` exposes the active world through immutable environment, tile, chest and NPC snapshots plus plugin-owned scenes;
-- `WorldEvents` registers world-local gameplay notifications and narrowly scoped NPC transformation/loot policies;
-- `Activity` observes exact authentication tenures, accepted ordinary public chat and completed authorized commands, including deny/transform policies, without obtaining credentials or command arguments;
+- `World.Events`, `World.Tiles.Events`, `World.Npcs.Events`, `World.Regions.Events` and `Players.Events` group gameplay notifications and restrictive policies;
+- `Authentication`, `Chat` and `Commands.Events` observe exact authentication tenures, accepted ordinary public chat and completed authorized commands, including deny/transform policies, without obtaining credentials or command arguments;
 - `Identity` provides minimal account identity, group snapshots, effective permission queries, committed changes and explicitly delegated group assignments;
 - `Services`, `Data`, `Rest`, `Cluster` and `NpcEconomy` provide isolated typed service calls, durable documents, authenticated operator routes, peer notifications and wallet providers, respectively;
 - `Statistics.ReadPlaytimeAsync(player)` reads authenticated entered-world playtime for the exact current player; unavailable or replaced sessions cannot expose another account's data;
@@ -94,7 +94,7 @@ The fixed context exposes these discoverable facets:
 - `Sandboxes` discovers managed worlds and, on the control-plane process, exposes sandbox lifecycle operations;
 - `Debug` is a separately gated process-internal diagnostic surface for explicitly trusted tooling plugins.
 
-For a one-document update, `plugin.Data.TrySetAsync(collection, key, expectedRevision, value, jsonTypeInfo)` is shorthand for a single CAS mutation. Multi-document operations still use `CommitAsync`. Source-generated `JsonTypeInfo` keeps serialization explicit and avoids retaining reflection metadata from retired plugin assemblies. These helpers do not create a second task scheduler or command registry.
+Bind serialization once using `Data.Collection<T>(name, jsonTypeInfo)`, then call `ReadAsync`, `ListAsync`, `TrySetAsync` or `TryDeleteAsync` on the collection. Multi-document operations still use `CommitAsync`. Source-generated `JsonTypeInfo` keeps serialization explicit and avoids retaining reflection metadata from retired plugin assemblies. These helpers do not create a second task scheduler or command registry.
 
 The host owns every command, event subscription, repeating task and async operation created through these facets. Unload first cancels and joins background work, then removes registrations before releasing the collectible context. Ordinary plugins do not keep registration leases or reverse-registration lists.
 
@@ -111,21 +111,18 @@ is wall-clock connection age, not authenticated or active game time.
 `Players.SnapshotPlatformCounts(worldId)` returns read-only online counts per
 reported platform, including `Unknown`. Neither API attests the device or OS.
 
-`plugin.Players.Actions` provides typed native player operations: `HealAsync`,
-`BuffAsync`, `KillAsync`, `SlapAsync`, `RespawnAsync`, and `GiveAsync` (ordinary
-native item delivery). Check `VitalsAvailable` / `ItemDeliveryAvailable` on hosts
-that omit these services. Each method requires an exact current `PlayerSnapshot`
-with a session ID; a stale snapshot or different world is rejected, never
-redirected to a later occupant of a slot. Native services validate
-item/buff identifiers, duration, stack/prefix and current character state, and
-apply existing content restrictions to item delivery. The host links operations
-to the activation lifetime, tracks pending work during retirement and cancels
-not-yet-delivered requests on unload. `Applied` means the native operation was
-issued; death, hurt and respawn requests do not by themselves acknowledge the
-client's eventual game-state transition. No raw item/packet overrides are exposed.
-
-`plugin.Players.Actions.CustomItems` is the activation-local registry for **named
-native item recipes**. Check `ItemDeliveryAvailable` and `CustomItems.IsAvailable`
+A `PluginPlayer` provides native session-bound actions: `HealAsync`, `BuffAsync`,
+`KillAsync`, `SlapAsync`, `RespawnAsync`, `GiveAsync`, `TeleportAsync` and
+`KickAsync`. Every operation checks the exact session and owning activation.
+Use `player.Snapshot` for immutable state and advanced edit receipts, or
+`player.Refresh()` to request a new observation of the same connection.
+`Players.Snapshots` is the allocation-free directory view for bulk read-only jobs.
+Inventory operations use `player.CaptureInventoryAsync()` and
+`player.ReplaceInventorySlotAsync(expected, replacement)`; stale revisions fail.
+Native validation and restrictions remain authoritative. An applied death or
+respawn request is not acknowledgement of a client transition.
+`plugin.CustomItems` is the activation-local registry for **named
+native item recipes**. Check `CustomItems.IsAvailable`
 before registering. A `CustomItemRecipe` sets the native item type, stack and
 native prefix; definitions are case-insensitively unique within one activation,
 are not shared with other plugins, and are released on unload. `Snapshot()` is
@@ -135,10 +132,10 @@ is canceled and drained on retirement; a reconnect reusing the slot does
 not redirect an existing request to the new session.
 
 ```csharp
-if (plugin.Players.Actions.ItemDeliveryAvailable && plugin.Players.Actions.CustomItems.IsAvailable)
+if (plugin.CustomItems.IsAvailable)
 {
-    plugin.Players.Actions.CustomItems.Register(new CustomItemRecipe("starter-torches", 8, 20));
-    PlayerOperationResult result = await plugin.Players.Actions.CustomItems.GiveAsync(player, "starter-torches", cancellationToken);
+    plugin.CustomItems.Register(new CustomItemRecipe("starter-torches", 8, 20));
+    PlayerOperationResult result = await player.GiveCustomAsync("starter-torches", cancellationToken);
 }
 ```
 
@@ -146,13 +143,13 @@ if (plugin.Players.Actions.ItemDeliveryAvailable && plugin.Players.Actions.Custo
 world-item stat delivery. For example:
 
 ```csharp
-if (plugin.Players.Actions.CustomItems.SupportsWorldItemStats)
+if (plugin.CustomItems.SupportsWorldItemStats)
 {
-    plugin.Players.Actions.CustomItems.Register(new CustomItemRecipe("custom-sword", 24)
+    plugin.CustomItems.Register(new CustomItemRecipe("custom-sword", 24)
     {
         WorldStats = new CustomWorldItemStats { Damage = 40, UseTime = 20 }
     });
-    await plugin.Players.Actions.CustomItems.GiveAsync(player, "custom-sword", cancellationToken);
+    await player.GiveCustomAsync("custom-sword", cancellationToken);
 }
 ```
 
@@ -173,7 +170,7 @@ This deliberately does not attach arbitrary persistent stats to physical Terrari
 
 ### Player activity, command/chat policy and regions
 
-Check `plugin.Activity.AuthenticationAvailable`, `PublicChatAvailable` and
+Check `plugin.Authentication.AuthenticationAvailable`, `PublicChatAvailable` and
 `CommandCompletionAvailable` before subscribing on hosts that omit these services.
 `OnAuthenticationEstablished` reports an account ID, player/session ID and exact
 authentication tenure ID; use `TryGetAuthentication(playerSnapshot, out binding)`
@@ -182,7 +179,7 @@ tenure with `Logout`, `Disconnected` or `SessionReplaced`. Neither exposes crede
 Obsolete queued establishments are dropped. An ended tenure must never be treated as
 authentication for a newer connection on the same slot.
 
-`plugin.Activity.BeforeAuthentication` can veto password login, a remembered UUID reconnect, trusted transfer or the login following registration before the account is bound. Check `AuthenticationPolicyAvailable` first. `OnUserInfo` adds a localized message to the authorized viewer's `/ui` or `/userinfo` response. `BeforeUserCommand` and `OnUserCommandCompleted` expose the typed `/user` operation and its outcome, including policy rejections. Availability is reported by `UserInfoAvailable` and `UserCommandsAvailable`. [SDK examples](ru/plugin-account-events.md)
+`plugin.Authentication.BeforeAuthentication` can veto password login, a remembered UUID reconnect, trusted transfer or the login following registration before the account is bound. Check `AuthenticationPolicyAvailable` first. `OnUserInfo` adds a localized message to the authorized viewer's `/ui` or `/userinfo` response. `BeforeUserCommand` and `OnUserCommandCompleted` expose the typed `/user` operation and its outcome, including policy rejections. Availability is reported by `UserInfoAvailable` and `UserCommandsAvailable`. [SDK examples](ru/plugin-account-events.md)
 
 `OnPublicChatAccepted` reports common transformed text, exact sender session,
 world and audience count after the chat pipeline accepts an ordinary public
@@ -199,7 +196,7 @@ observations can be dropped. All subscriptions are guarded and detached on unloa
 descriptors (canonical names, aliases, permissions, server-availability and syntax)
 including dynamic plugin registrations. Discovery does not grant dispatch permission.
 
-`plugin.Activity.PlayerCommandPolicyAvailable` and `PublicChatPolicyAvailable`
+`plugin.Commands.Events.PlayerCommandPolicyAvailable` and `PublicChatPolicyAvailable`
 enable two synchronous, world-local policy hooks. `BeforePlayerCommand` runs
 only for an exact live player session after ordinary dispatch permission checks:
 return `CommandPolicyDecision.Allow` or `CommandPolicyDecision.Reject(reason)`.
@@ -225,14 +222,14 @@ fault breaker; that callback's decision is ignored, never bypassing server check
 Retirement detaches policies and drains in-flight guarded callbacks.
 
 ```csharp
-if (plugin.Activity.PlayerCommandPolicyAvailable)
-    plugin.Activity.BeforePlayerCommand(ctx =>
-        ctx.CommandName.Equals("spawn", StringComparison.OrdinalIgnoreCase) && !CanSpawn(ctx.PlayerId)
+if (plugin.Commands.Events.PlayerCommandPolicyAvailable)
+    plugin.Commands.Events.BeforePlayerCommand(ctx =>
+        ctx.CommandName.Equals("spawn", StringComparison.OrdinalIgnoreCase) && !CanSpawn(ctx.Player.Id)
             ? CommandPolicyDecision.Reject("Spawn is unavailable during this event.")
             : CommandPolicyDecision.Allow);
 
-if (plugin.Activity.PublicChatPolicyAvailable)
-    plugin.Activity.BeforePublicChat(ctx =>
+if (plugin.Chat.PublicChatPolicyAvailable)
+    plugin.Chat.BeforePublicChat(ctx =>
         ctx.Content.Contains("example", StringComparison.OrdinalIgnoreCase)
             ? ChatTextPolicyDecision.Replace(ctx.Content.Replace("example", "sample", StringComparison.OrdinalIgnoreCase))
             : ChatTextPolicyDecision.Allow);
@@ -278,13 +275,13 @@ unload timeout. Do not register the same resource twice or rely on an unbounded 
 ### Native gameplay events
 
 ```csharp
-plugin.WorldEvents.OnNpcKilled(e =>
+plugin.World.Npcs.Events.OnNpcKilled(e =>
     plugin.Log.Write(OperationsLogLevel.Information,
         $"NPC {e.Npc.Type} generation {e.Npc.Generation} died in {e.Npc.WorldId}."));
-plugin.WorldEvents.OnTickCompleted(e => RecordTickDuration(e.Duration));
-plugin.WorldEvents.OnSaveCompleted(e => RecordSaveResult(e.Succeeded, e.FailureType));
-plugin.WorldEvents.AllowNpcTransform(e => e.RequestedType != restrictedType);
-plugin.WorldEvents.AllowNpcLoot(e => e.Stack <= configuredStackLimit);
+plugin.World.Events.OnTickCompleted(e => RecordTickDuration(e.Duration));
+plugin.World.Events.OnSaveCompleted(e => RecordSaveResult(e.Succeeded, e.FailureType));
+plugin.World.Npcs.Events.AllowNpcTransform(e => e.RequestedType != restrictedType);
+plugin.World.Npcs.Events.AllowNpcLoot(e => e.Stack <= configuredStackLimit);
 ```
 
 The other notifications are `OnNpcCreating` (native allocation request, not
@@ -344,13 +341,13 @@ The first sample for a connection is a baseline; disconnects, incomplete joins,
 slot reuse or skipped sessions never compare two different tenures.
 
 ```csharp
-plugin.WorldEvents.OnPlayerVitalsChanged(change =>
+plugin.Players.Events.OnPlayerVitalsChanged(change =>
     RecordLifeDelta(change.After.PlayerId, change.After.SessionId, change.LifeDelta));
 
-plugin.WorldEvents.OnPlayerDeathObserved(death =>
+plugin.Players.Events.OnPlayerDeathObserved(death =>
     RecordDeath(death.After.PlayerId, death.After.SessionId, death.Kind));
 
-plugin.WorldEvents.OnPlayerBuffsChanged(change =>
+plugin.Players.Events.OnPlayerBuffsChanged(change =>
     RecordBuffMembership(change.Player.PlayerId, change.After));
 ```
 
@@ -427,10 +424,10 @@ if (chest is not null)
         "Event rewards");
 }
 
-PlayerInventorySnapshot? inventory = await plugin.Players.Inventory.CaptureAsync(playerId);
+PlayerInventorySnapshot? inventory = await player.CaptureInventoryAsync();
 if (inventory is not null)
 {
-    InventoryMutationResult result = await plugin.Players.Inventory.ReplaceSlotAsync(
+    InventoryMutationResult result = await player.ReplaceInventorySlotAsync(
         inventory,
         new InventorySlotReplacement(0, itemType: 1, stack: 100));
 }
@@ -466,18 +463,18 @@ Placement creates the real chest, including its tiles, native registration and i
 ### Player messages and status text
 
 ```csharp
-await plugin.Players.SendMessageAsync(player, plugin.Localization.GetString($"Hello, {player.Name}!"));
-await plugin.Players.SetStatusTextAsync(player, "Rewards ready");
-await plugin.Players.SetStatusTextAsync(player, ""); // Clear
+await player.SendMessageAsync(plugin.Localization.GetString($"Hello, {player.Name}!"));
+await player.SetStatusTextAsync("Rewards ready");
+await player.SetStatusTextAsync(""); // Clear
 ```
 
 `SendMessageAsync` accepts text or a localized descriptor and an optional `ChatColor`. `SetStatusTextAsync` also accepts a localized descriptor and an optional `shadows` flag. Status is shared client UI, not chat: the most recent update wins and the plugin is responsible for clearing its text. Only the captured, fully connected session receives it; the host bounds the encoded payload and does not change world transfer progress. Raw status-packet construction is unnecessary.
 
-Personal chat styles can be implemented with `Activity.OnChatPresentation`. Its synchronous callback receives the sender, effective group name, current `GroupChatPresentation` and whether this is a chat command. Return `ChatPresentationDecision.Keep` or `Replace(new GroupChatPresentation(prefix, suffix, "FF822E"))`. This changes only presentation after moderation, preserving the configured formatter, permissions and audience. For an account-specific style, resolve `Identity.TryGetAuthenticatedAccount(chat.Sender, out var account)`, keep the current presentation if the effective group differs from the account's base group, and consult a thread-safe in-memory cache. Store styles in the plugin's scoped relational `Data`, not by replacing permission groups. Callbacks detach on unload; no group restoration is necessary. Never access a database synchronously from the presentation callback.
+Personal chat styles can be implemented with `Chat.OnChatPresentation`. Its synchronous callback receives the sender, effective group name, current `GroupChatPresentation` and whether this is a chat command. Return `ChatPresentationDecision.Keep` or `Replace(new GroupChatPresentation(prefix, suffix, "FF822E"))`. This changes only presentation after moderation, preserving the configured formatter, permissions and audience. For an account-specific style, resolve `Identity.TryGetAuthenticatedAccount(chat.Sender, out var account)`, keep the current presentation if the effective group differs from the account's base group, and consult a thread-safe in-memory cache. Store styles in the plugin's scoped relational `Data`, not by replacing permission groups. Callbacks detach on unload; no group restoration is necessary. Never access a database synchronously from the presentation callback.
 
 `ChatText.StripTags(text, preserveItemIcons: true)` strips balanced nested native text tags while retaining the inner text and ordinary brackets such as `[VIP]`. Item/glyph icons can be retained independently; the default removes both. Unknown, escaped and incomplete markup is preserved. This is a text utility, not the native renderer or a complete input validation policy.
 
-`Activity.BeforeChatMessage` explicitly includes public chat and resolved `/whisper`, `/reply`, `/party`, and `/me` message bodies, identified by `ChatMessageKind`. It never receives arbitrary command arguments or credentials. Return `ChatTextPolicyDecision.Allow`, `Replace(text)` or `Reject(reason)`; built-in moderation still applies. `BeforePublicChat` remains public-only. `Activity.BeforeCharacterName` is a reject-only admission policy on the proposed native name after whitelist/ban checks, before world data; it cannot rename a character. Keep the callback short and thread-safe. Packet rate samples include `ConnectionGeneration` and a monotonic `Timestamp`, with units obtained from `Packets.TimestampFrequency`, so defensive timing observations do not merge reused slots.
+`Chat.BeforeChatMessage` explicitly includes public chat and resolved `/whisper`, `/reply`, `/party`, and `/me` message bodies, identified by `ChatMessageKind`. It never receives arbitrary command arguments or credentials. Return `ChatTextPolicyDecision.Allow`, `Replace(text)` or `Reject(reason)`; built-in moderation still applies. `BeforePublicChat` remains public-only. `Authentication.BeforeCharacterName` is a reject-only admission policy on the proposed native name after whitelist/ban checks, before world data; it cannot rename a character. Keep the callback short and thread-safe. Packet rate samples include `ConnectionGeneration` and a monotonic `Timestamp`, with units obtained from `Packets.TimestampFrequency`, so defensive timing observations do not merge reused slots.
 
 The active `WorldId` follows the process. A primary process exposes `WorldId.Primary`; a sandbox backend exposes its own world id. Cross-world lifecycle belongs to `plugin.Sandboxes`, not to the live world facade.
 
@@ -498,8 +495,9 @@ public sealed record Settings(
 
 private IPluginConfig<Settings>? settings;
 
-protected override void Configure(IVegaPluginContext plugin)
+protected override void Configure()
 {
+        var plugin = Context;
     settings = plugin.Configuration.Use(
         "settings.json",
         static () => new Settings(),
@@ -538,17 +536,15 @@ The facade exposes `Snapshot`, `CreateAsync`, `StartAsync`, `StopAsync`, `Restar
 
 ## Async I/O
 
-Use `Tasks.RunIo` only for genuine database, HTTP or file I/O. The operation runs without Terraria access; the `apply` callback is posted to the authoritative game thread:
+Use `Tasks.RunIoAsync` only for genuine database, HTTP or file I/O. The operation runs without Terraria access; the `apply` callback is posted to the authoritative game thread:
 
-The host admits 8 I/O operations per activation and 64 across plugins. Use `Tasks.TryRunIo(name, operation, apply)` when load can exceed those limits. A `false` result lets the caller defer or report the request. `RunIo` throws if admission fails. A queued result holds admission until the game thread handles it. Each activation can queue 32 callbacks and own 16 recurring timers. The server limits are 256 callbacks and 128 timers.
+The host admits 8 I/O operations per activation and 64 across plugins. Use `Tasks.TryRunIo(operation, apply, name: name)` when load can exceed those limits. A `false` result lets the caller defer or report the request. A queued result holds admission until the game thread handles it. Each activation can queue 32 callbacks and own 16 recurring timers. The server limits are 256 callbacks and 128 timers.
 
 Use `await plugin.Tasks.RunIoAsync(...)` or `RunCpuAsync(...)` when the caller needs the final outcome. `NotAdmitted` means the worker never started. `Applied` means the game-thread callback completed. After a queue rejection the host retries posting the same result after 16, 32 and 64 ms. Persistent rejection returns `DeliveryUnavailable`. Retirement returns `Retired`, and a worker or apply exception returns `Failed`. A worker may already have committed external changes in all three cases. Reconcile those changes before retrying. Await asynchronously so the game thread can run the callback.
 
 
 ```csharp
-plugin.Tasks.RunIo(
-    "load-motd",
-    cancellationToken => File.ReadAllTextAsync(path, cancellationToken),
+plugin.Tasks.RunIoAsync(cancellationToken => File.ReadAllTextAsync(path, cancellationToken),
     motd => plugin.Log.Write(OperationsLogLevel.Information, motd));
 ```
 
@@ -603,10 +599,10 @@ Typical TShock patterns map by behavior, not API shape:
 | add/remove chat command | `plugin.Commands.Register`; host removes it |
 | player greet hook | `plugin.Players.OnJoined` plus `Message` |
 | `TSPlayer` lookup/mutation | immutable snapshot lookup plus narrow player operation |
-| player inventory edit | `plugin.Players.Inventory` snapshot + optimistic mutation |
+| player inventory edit | `player.CaptureInventoryAsync()` + `player.ReplaceInventorySlotAsync()` |
 | world/NPC/chest edit | `plugin.World` immutable snapshots + guarded mutations |
 | timer and manual dispose | `plugin.Tasks.Every`; host cancels it |
-| background I/O then main-thread callback | `plugin.Tasks.RunIo` |
+| background I/O then main-thread callback | `plugin.Tasks.RunIoAsync` |
 | plugin configuration | `plugin.Configuration.Use<T>` |
 | arbitrary plugin data | scoped `plugin.Storage` JSON |
 | managed world lifecycle | `plugin.Sandboxes` |
@@ -617,7 +613,7 @@ Ordinary managed exceptions from commands, player lifecycle callbacks, posted ga
 
 ## Plugin-facing FakeProvider
 
-`context.World.FakeProvider` is a first-class SDK capability. It accepts immutable `SceneTileArea` data, creates global/personal `IPluginTileProvider` leases, and exposes `Move`, `Replace`, `SetLayer`, `SetTop`, `SetEnabled`, `SetObservers`, `Draw`, and `Dispose`. Personal providers accept `SceneSessionObserver.From(playerSnapshot)` or `.From(playerSessionOpened)` so previous connections cannot reappear on a reused slot. A single tracked owner releases all active providers and visibility layers on hot unload/reload; early disposal releases transient previews immediately. Names are descriptive, not cross-plugin lookup keys. `CreateVisibilityLayer` binds player observers and assignments to active sessions. NPC/projectile slots are native IDs and callers must remove assignments when their entity despawns. This is scene visibility, not full independent simulation or automatic entity resync. `CreatePersonal(..., fillOutsideWithAir: true)` and `SetFillOutsideWithAir(true)` enable a personal air background with cooperative refresh of loaded sections. This is visual only: canonical section data is still transmitted. Provider-owned logical chests are available through `SupportsVirtualChests` and `IPluginTileProvider.CreateVirtualChest(localX, localY, name, items)`. The handle supports revision-checked replacement, disposal and bounded exact-session `TryTakeOpenRequest`. `SupportsVirtualChestTransfers` and `Transfer(SceneVirtualChestTransferRequest)` allow explicit native inventory stack exchange on the game thread with authoritative SSC, exact-session/reach/visibility/revision checks and native item validation. `SupportsManagedVirtualChestGui` / `TryPresentManagedGui` provide an opt-in stock chest display with exact-session server-managed inventory until disconnect. Balanced one-slot native GUI movements become explicit `TryTakeManagedGuiTransfer` / `AcceptManagedGuiTransfer` intents; unsupported operations close and resynchronize. This constrained mode is for plugin-controlled minigame inventory, not unrestricted vanilla inventory. Graphical interaction qualification remains open. Logical signs use `SupportsVirtualSigns`, `IPluginTileProvider.CreateVirtualSign(localX, localY, text)`, `TrySetText` with a revision and `TryTakeReadRequest`. `SupportsVirtualSignEdits` and `CreateVirtualSign(..., allowEdits: true)` opt into edit requests after a current exact-session read; the plugin explicitly accepts via `TryTakeEditRequest` and `TryAcceptEdit` with revalidation. Provider lifetime, world/session visibility and footprint limits apply to both object types. When responding to an intent, use `plugin.Players.SendMessage(playerSnapshot, text)` or `SendMessageAsync(playerSnapshot, text)`; the host rechecks the session and refuses unsupported exact delivery instead of using a numeric slot. `SupportsVirtualItemFrames`, `CreateVirtualItemFrame` and `TryReplace` provide read-only item-frame metadata rendered to exact sessions without canonical registration. `SupportsVirtualSignUi` and `TryPresentRead` send the stock opening response without canonical storage; `TryRefreshEdit` refreshes text without reopening, with a bounded exact-session index binding. `SupportsVirtualDisplays` and `CreateVirtualDisplay` provide read-only weapon racks, mannequins, hat racks and food platters through native metadata. `SupportsManagedDisplayInteractions` and `TryArmManagedInteraction` provide opt-in managed-SSC placement into an empty item frame or weapon rack. `TryTakeManagedTransfer` / `AcceptManagedTransfer` atomically commit a balanced inventory decrease and the exact display revision; rejection/cancellation resynchronizes. The managed scope lasts until disconnect. Unrestricted native chest UI, automatic display withdrawal, mannequin/hat-rack inventory interactions and graphical-client qualification remain open. See [scene contracts](scenes.md) and `samples/Vega.PluginSamples/VirtualChestPreviewCommand.cs`. Existing `World.Scenes.Create` remains available. See the Russian SDK guide for a region-copy preview example.
+`context.World.FakeProvider` is a first-class SDK capability. It accepts immutable `SceneTileArea` data, creates global/personal `IPluginTileProvider` leases, and exposes `Move`, `Replace`, `SetLayer`, `SetTop`, `SetEnabled`, `SetObservers`, `Draw`, and `Dispose`. Personal providers accept `SceneSessionObserver.From(playerSnapshot)` or `.From(playerSessionOpened)` so previous connections cannot reappear on a reused slot. A single tracked owner releases all active providers and visibility layers on hot unload/reload; early disposal releases transient previews immediately. Names are descriptive, not cross-plugin lookup keys. `CreateVisibilityLayer` binds player observers and assignments to active sessions. NPC/projectile slots are native IDs and callers must remove assignments when their entity despawns. This is scene visibility, not full independent simulation or automatic entity resync. `CreatePersonal(..., fillOutsideWithAir: true)` and `SetFillOutsideWithAir(true)` enable a personal air background with cooperative refresh of loaded sections. This is visual only: canonical section data is still transmitted. Provider-owned logical chests are available through `SupportsVirtualChests` and `IPluginTileProvider.CreateVirtualChest(localX, localY, name, items)`. The handle supports revision-checked replacement, disposal and bounded exact-session `TryTakeOpenRequest`. `SupportsVirtualChestTransfers` and `Transfer(SceneVirtualChestTransferRequest)` allow explicit native inventory stack exchange on the game thread with authoritative SSC, exact-session/reach/visibility/revision checks and native item validation. `SupportsManagedVirtualChestGui` / `TryPresentManagedGui` provide an opt-in stock chest display with exact-session server-managed inventory until disconnect. Balanced one-slot native GUI movements become explicit `TryTakeManagedGuiTransfer` / `AcceptManagedGuiTransfer` intents; unsupported operations close and resynchronize. This constrained mode is for plugin-controlled minigame inventory, not unrestricted vanilla inventory. Graphical interaction qualification remains open. Logical signs use `SupportsVirtualSigns`, `IPluginTileProvider.CreateVirtualSign(localX, localY, text)`, `TrySetText` with a revision and `TryTakeReadRequest`. `SupportsVirtualSignEdits` and `CreateVirtualSign(..., allowEdits: true)` opt into edit requests after a current exact-session read; the plugin explicitly accepts via `TryTakeEditRequest` and `TryAcceptEdit` with revalidation. Provider lifetime, world/session visibility and footprint limits apply to both object types. When responding to an intent, use `playerSnapshot.SendMessage(text)` or `SendMessageAsync(playerSnapshot, text)`; the host rechecks the session and refuses unsupported exact delivery instead of using a numeric slot. `SupportsVirtualItemFrames`, `CreateVirtualItemFrame` and `TryReplace` provide read-only item-frame metadata rendered to exact sessions without canonical registration. `SupportsVirtualSignUi` and `TryPresentRead` send the stock opening response without canonical storage; `TryRefreshEdit` refreshes text without reopening, with a bounded exact-session index binding. `SupportsVirtualDisplays` and `CreateVirtualDisplay` provide read-only weapon racks, mannequins, hat racks and food platters through native metadata. `SupportsManagedDisplayInteractions` and `TryArmManagedInteraction` provide opt-in managed-SSC placement into an empty item frame or weapon rack. `TryTakeManagedTransfer` / `AcceptManagedTransfer` atomically commit a balanced inventory decrease and the exact display revision; rejection/cancellation resynchronizes. The managed scope lasts until disconnect. Unrestricted native chest UI, automatic display withdrawal, mannequin/hat-rack inventory interactions and graphical-client qualification remain open. See [scene contracts](scenes.md) and `samples/Vega.PluginSamples/VirtualChestPreviewCommand.cs`. Existing `World.Scenes.Create` remains available. See the Russian SDK guide for a region-copy preview example.
 ## Porting TShock plugins
 
 For per-player command replies, call `cmd.Reply(GetString($"Hello, {cmd.Principal.Name}!"))` in a `VegaPlugin`.
@@ -633,3 +629,71 @@ notification, use `context.Localization.Format(recipient, descriptor)` and send 
 The host retires the catalogs with the plugin. Registered languages appear in `/lang list`.
 Public-chat publication, the recipient list, WorldEdit clipboard conversion and SurvivalStages policies are described
 in the [migration guide](ru/plugin-migration-translator-worldedit-stages.md).
+
+### JSON metadata and hot reload
+
+Use `Configuration.Use(type: MyJson.Default.Settings)` for a plugin-defined settings DTO.
+The file defaults to config.json and its initial value comes from the DTO constructor.
+An optional validator returns an error string or null. For shared non-collectible types,
+the metadata argument can be omitted. Plugin-owned DTOs need source-generated
+`JsonTypeInfo` because System.Text.Json reflection caches can root collectible assemblies
+([runtime issue #65323](https://github.com/dotnet/runtime/issues/65323)).
+Vega rejects unsupported reflection serialization rather than silently preventing unload.
+Keep the context in the plugin assembly:
+
+```csharp
+[JsonSerializable(typeof(Settings))]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
+internal partial class MyJson : JsonSerializerContext { }
+```
+
+The metadata is passed just once when opening a config or collection:
+`var settings = Configuration.Use(type: MyJson.Default.Settings);`
+`var documents = Data.Collection("settings", MyJson.Default.Settings);`
+Use the collection's `ReadAsync`, `TrySetAsync`, `TryDeleteAsync` and `ListAsync`.
+Versioned services bind metadata once through `Services.Bind(address, requestType, responseType)`
+and invoke `endpoint.CallAsync(request)`; providers register their typed handler once.
+For arbitrary JSON files, pass metadata to Storage.LoadJson/SaveJson, or use a JSON DOM.
+
+`Tasks.WhenReady(operation)` waits for network/persistence readiness, including hot load.
+`Tasks.EveryAsync(interval, operation)` runs bounded, non-overlapping periodic I/O.
+Task names are diagnostic and optional. Actual game-state changes remain on the game thread.
+
+The world-editing shortcuts are `World.Tiles.CopyAsync(bounds)`,
+`PasteSectionAsync(player, x, y, image)`, `FillAsync(player, bounds, tile)`,
+`ClearAsync(player, bounds)` and `ReverseSectionAsync(player, receipt)`.
+Fill and clear explicitly remove registered static objects; all commits enforce exact editor,
+revision, world identity and region rules. Keep the returned reverse receipt for redo.
+`World.Tiles.Events.SelectNextTile(player, callback)` consumes one validated
+single-cell build interaction for the owning plugin, without applying the predicted edit.
+
+
+### Advanced capability ergonomics
+
+`World.FakeProvider.CreatePersonal(name, bounds, tiles, player)` targets a
+single exact session. For a group, use `player.Observer` or detached observer
+identities. A widget layout with a default stock button can be displayed with
+`World.FakeProvider.ShowPersonalPanel(name, x, y, layout, player)`; there is no
+plugin timer or manual input dispatch. See the [widget guide](plugin-fakeprovider-gestures.md).
+
+NPC actors expose `IPluginNpcActor`, with `MoveToAsync`, `FollowAsync(player)`,
+`StopAsync` and session-bound shop, dialogue and quest actions.
+Custom item definitions are under `CustomItems`, separate from the player
+directory. `player.GiveCustomAsync(name)` still delivers the native recipe;
+`CustomItems.Instances` issues and transfers virtual ownership with exact
+sessions, revisions and stable issuance IDs.
+
+`Cluster.Topic<T>(name, version, payloadType)` binds a notification schema once.
+Its `Subscribe`, `SendAsync` and `BroadcastAsync` methods do not repeat the topic
+or JSON metadata. `Rest.RegisterQuery` and `RegisterAction` take the callback
+first, with optional JSON metadata for shared types. Plugin DTOs require
+source-generated metadata as before.
+
+`Sandboxes.CreateAsync(worldId, access, sourceWorldPath: null, playerCapacity: 16)`
+defines a temporary sandbox with inherited SSC and the configured default modules.
+Access is intentionally explicit; creation does not start the sandbox. Use the
+full request when a display name, custom modules, schematic or other settings
+are necessary.
+
+The operator's terminal page API remains `Windows.Register` and `SetText`;
+diagnostics remain explicitly privileged and separate from ordinary plugin APIs.

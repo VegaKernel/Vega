@@ -37,20 +37,20 @@ public sealed class TestHotModule : VegaPlugin
         while (File.Exists(gate)) Thread.Sleep(10);
     }
 
-    protected override void Configure(IVegaPluginContext plugin)
+    protected override void Configure()
     {
+        var plugin = Context;
         string gate = Path.Combine(plugin.Storage.DataDirectory, "hold-start");
         while (File.Exists(gate)) Thread.Sleep(10);
         plugin.Commands.Register(new ProbeCommand());
         if (File.Exists(Path.Combine(plugin.Storage.DataDirectory, "configure-failure")))
             throw new InvalidOperationException("Test configuration rejected.");
         plugin.Commands.Register(new FaultProbeCommand());
-        plugin.Services.Register("probe", 1, ProbeJsonContext.Default.ProbeMessage, ProbeJsonContext.Default.ProbeMessage,
-            (request, _) => ValueTask.FromResult(new ProbeMessage(request.Value + 1)));
-        plugin.Commands.Register(new ServiceProbeCommand(plugin.Services));
+        plugin.Services.Register<ProbeMessage, ProbeMessage>("probe", 1, (request, _) => ValueTask.FromResult(new ProbeMessage(request.Value + 1)), ProbeJsonContext.Default.ProbeMessage, ProbeJsonContext.Default.ProbeMessage);
+        plugin.Commands.Register(new ServiceProbeCommand(plugin.Services.Bind<ProbeMessage, ProbeMessage>(new("Vega.Test.HotPlugin", "probe", 1), ProbeJsonContext.Default.ProbeMessage, ProbeJsonContext.Default.ProbeMessage)));
         if (plugin.Rest.IsAvailable)
-            plugin.Rest.RegisterQuery("probe", ProbeJsonContext.Default.ProbeMessage,
-                _ => ValueTask.FromResult(new PluginRestReply<ProbeMessage>(PluginRestStatus.Success, new(42))));
+            plugin.Rest.RegisterQuery("probe", _ => ValueTask.FromResult(new PluginRestReply<ProbeMessage>(PluginRestStatus.Success, new(42))),
+                responseType: ProbeJsonContext.Default.ProbeMessage);
         stopGate = Path.Combine(plugin.Storage.DataDirectory, "hold-stop");
         startFailure = Path.Combine(plugin.Storage.DataDirectory, "start-failure");
         plugin.Commands.Register(new StallProbeCommand(Path.Combine(plugin.Storage.DataDirectory, "hold-command")));
@@ -58,7 +58,7 @@ public sealed class TestHotModule : VegaPlugin
         if (File.Exists(startGate))
         {
             var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            plugin.Tasks.RunIo("blocked-start-io", async _ =>
+            _ = plugin.Tasks.RunIoAsync(async _ =>
             {
                 started.TrySetResult();
                 while (File.Exists(startGate)) await Task.Delay(10);
@@ -68,8 +68,8 @@ public sealed class TestHotModule : VegaPlugin
         }
         if (File.Exists(Path.Combine(plugin.Storage.DataDirectory, "soak-mode")))
         {
-            plugin.Tasks.Post("hold-until-retired", () => plugin.Log.Write(OperationsLogLevel.Error, "stale callback ran"));
-            plugin.Tasks.RunIo("soak-lifetime-io", async token =>
+            plugin.Tasks.Post(() => plugin.Log.Write(OperationsLogLevel.Error, "stale callback ran"), name: "hold-until-retired");
+            _ = plugin.Tasks.RunIoAsync(async token =>
             {
                 plugin.Log.Write(OperationsLogLevel.Information, "soak I/O started");
                 try { await Task.Delay(Timeout.Infinite, token); return true; }
@@ -89,9 +89,9 @@ public sealed class TestHotModule : VegaPlugin
                 stopping.Dispose();
             });
             worker.Start();
-            plugin.Players.OnJoined(_ => plugin.Tasks.Post("faulty-joined", static () => { }));
-            plugin.Players.OnLeft(_ => plugin.Tasks.Post("faulty-left", static () => { }));
-            plugin.Tasks.Every("faulty-periodic", TimeSpan.FromMilliseconds(5), static () => { });
+            plugin.Players.OnJoined(_ => plugin.Tasks.Post(static () => { }, name: "faulty-joined"));
+            plugin.Players.OnLeft(_ => plugin.Tasks.Post(static () => { }, name: "faulty-left"));
+            plugin.Tasks.Every(TimeSpan.FromMilliseconds(5), static () => { }, name: "faulty-periodic");
         }
         if (plugin.World.FakeProvider.IsAvailable)
         {
@@ -144,13 +144,12 @@ public sealed class TestHotModule : VegaPlugin
             throw new InvalidOperationException("Test-only plugin callback fault.");
     }
 
-    private sealed class ServiceProbeCommand(IPluginServices services) : ICommandHandler
+    private sealed class ServiceProbeCommand(PluginService<ProbeMessage, ProbeMessage> service) : ICommandHandler
     {
         public CommandDescriptor Descriptor { get; } = new("hotservice", [], []);
         public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
         {
-            var result = await services.CallAsync(new("Vega.Test.HotPlugin", "probe", 1), new ProbeMessage(41),
-                ProbeJsonContext.Default.ProbeMessage, ProbeJsonContext.Default.ProbeMessage, cancellationToken);
+            var result = await service.CallAsync(new ProbeMessage(41), cancellationToken);
             return result.Value?.Value == 42 ? CommandExecutionResult.Success : CommandExecutionResult.Failed("service.probe");
         }
     }

@@ -62,17 +62,18 @@ public sealed class PluginVirtualGestureTests
         var player = new PlayerSnapshot(opened.PlayerId, opened.PlayerName, false, 100, 100, 20, 20, new(1600, 1600), false, 0)
             { WorldId = world, SessionId = opened.SessionId };
         var directory = new Directory(player);
-        var clicks = new List<SceneButtonPress>();
+        var events = new Vega.Core.Events.WorldGameplayEventHub();
+        var clicks = new List<PluginPlayer>();
         var drags = new List<TileUiDragEvent>();
         var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, scenes, null);
         await using var scope = new HotModuleRegistrationScope(
-            new(new Registry(), new Logger()) { NativeWorld = nativeWorld, Players = new(Directory: directory) },
+            new(new Registry(), new Logger()) { NativeWorld = nativeWorld, World = new(Id: world, Events: events), Players = new(Directory: directory) },
             new("WidgetOwner", Path.GetTempPath()));
         IVegaPluginContext plugin = scope;
         var background = new SceneTile(0, WallType: 4);
         var layout = new TileUiLayout(8, 6, background).Container(new(1, 1, 6, 4), container => container
             .Label(new(0, 0, 4, 2), "A1", color: 2, background: background)
-            .Button("confirm", 4, 1, new(136, Flags: SceneTileFlags.Active), clicks.Add)
+            .Button("confirm", 4, 1, clicks.Add)
             .Drag("slider", new(0, 2, 4, 2), drags.Add));
         Assert.Throws<ArgumentOutOfRangeException>(() => layout.Container(new(0, 0, 2, 2), c => c.Paint(new(1, 0, 2, 1), SceneTile.Air)));
         Assert.Throws<ArgumentException>(() => layout.Label(new(0, 0, 2, 2), "too long"));
@@ -82,15 +83,23 @@ public sealed class PluginVirtualGestureTests
         Assert.That(snapshot[2, 2].FrameY, Is.EqualTo(18));
         Assert.That(snapshot[3, 1].FrameX, Is.EqualTo(36));
 
-        var panel = layout.CreatePersonalPanel(plugin, "widgets", 100, 100, [SceneSessionObserver.From(opened)]);
+        Assert.That(plugin.Players.TryGet(player.Id, out var observer), Is.True);
+        var panel = plugin.World.FakeProvider.ShowPersonalPanel("widgets", 100, 100, layout, observer!);
+        var idleTick = new WorldTickCompletedEvent(world, TimeSpan.Zero);
+        for (int i = 0; i < 1_000; i++) events.Publish(idleTick);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10_000; i++) events.Publish(idleTick);
+        long idleAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(idleAllocated, Is.LessThanOrEqualTo(4096), "Idle panels must not allocate per tick.");
         DateTimeOffset now = DateTimeOffset.UtcNow;
         Assert.That(scenes.TryRequestButtonPress(player, 105, 102), Is.True);
         Assert.That(scenes.ObserveGesturePosition(player, 4, 10, new(101, 103), now), Is.True);
-        Assert.That(panel.Dispatch(1), Is.EqualTo(1));
-        Assert.That(clicks.Single().Observer, Is.EqualTo(SceneSessionObserver.From(opened)));
-        // Even when one event per tick is allowed and more button input is pending, drag gets its turn.
+        events.Publish(new WorldTickCompletedEvent(world, TimeSpan.Zero));
+        Assert.That(clicks, Has.Count.EqualTo(1));
+        Assert.That(clicks[0].Observer, Is.EqualTo(SceneSessionObserver.From(opened)));
+        // The single host pump dispatches both lanes, without a plugin timer.
         Assert.That(scenes.TryRequestButtonPress(player, 105, 102), Is.True);
-        Assert.That(panel.Dispatch(1), Is.EqualTo(1));
+        events.Publish(new WorldTickCompletedEvent(world, TimeSpan.Zero));
         Assert.That(drags.Single().Phase, Is.EqualTo(SceneGesturePhase.Begin));
         Assert.That(drags.Single().LocalOrigin, Is.EqualTo(new WorldTilePosition(1, 3)));
         layout.Label(new(1, 1, 4, 2), "B2", 2, background: background);
@@ -98,7 +107,7 @@ public sealed class PluginVirtualGestureTests
         Assert.That(panel.Provider.Definition.Tiles[1, 1].FrameX, Is.EqualTo(396));
         Assert.That(scenes.ObserveGesturePosition(player, 4, 10, new(103, 104), now), Is.True);
         Assert.That(scenes.TryCompleteGesture(player, new(101, 103), new(103, 104), true, now), Is.True);
-        panel.Dispatch();
+        events.Publish(new WorldTickCompletedEvent(world, TimeSpan.Zero));
         Assert.That(drags.Select(d => d.Phase), Is.EqualTo(new[] { SceneGesturePhase.Begin, SceneGesturePhase.Move, SceneGesturePhase.End }));
         Assert.That(drags.Last().DeltaX, Is.EqualTo(2));
         Assert.That(drags.Last().DeltaY, Is.EqualTo(1));
@@ -111,8 +120,19 @@ public sealed class PluginVirtualGestureTests
         directory.Player = player with { SessionId = next.SessionId };
         Assert.That(panel.Dispatch(), Is.Zero, "Reused player slots cannot deliver old panel input.");
         Assert.That(scenes.TryRequestButtonPress(directory.Player, 105, 102), Is.False, "Personal panels must not become visible to a replacement connection.");
+        panel.Dispose();
+        Assert.That(plugin.Players.TryGet(player.Id, out var replacement), Is.True);
+        var faultPanel = plugin.World.FakeProvider.ShowPersonalPanel("fault", 100, 100,
+            new TileUiLayout(2, 2).Button("fault", 0, 0, _ => throw new InvalidOperationException("fixture")), replacement!);
+        Assert.That(scenes.TryRequestButtonPress(directory.Player, 100, 100), Is.True);
+        events.Publish(new WorldTickCompletedEvent(world, TimeSpan.Zero));
+        Assert.That(scope.Faults, Has.Count.EqualTo(1), "UI callbacks use the plugin fault guard.");
+        faultPanel.Dispose();
+        events.Publish(new WorldTickCompletedEvent(world, TimeSpan.Zero));
+        Assert.That(scope.Faults, Has.Count.EqualTo(1), "Manually disposed panels are removed from the pump.");
         await scope.DisposeAsync();
         Assert.That(panel.Dispatch(), Is.Zero, "Plugin scope owns the panel and stops callbacks at retirement.");
+        Assert.That(events.HasSubscribers<WorldTickCompletedEvent>(), Is.False);
     }
 
     [Test]

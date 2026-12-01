@@ -23,15 +23,22 @@ internal static partial class VegaPluginRuntime
 
             public bool TryTakeGesture(out SceneGestureEvent? input)
             {
-                input = Read(() =>
+                lock (Owner.sync)
                 {
-                    if (sceneRuntime is not ISceneGestureRuntime gestures) return null;
-                    while (gestures.TryTakeGesture(Scene.Id, Id, out var candidate) && candidate is not null)
-                        if (Owner.TryGetEditor(candidate.Observer.Player, out var player) && player is not null &&
-                            gestures.IsCurrentGesture(player, candidate)) return candidate;
-                    return null;
-                });
-                return input is not null;
+                    AssertAlive();
+                    if (sceneRuntime is ISceneGestureRuntime gestures)
+                    {
+                        while (gestures.TryTakeGesture(Scene.Id, Id, out var candidate) && candidate is not null)
+                            if (Owner.TryGetEditor(candidate.Observer.Player, out var player) && player is not null &&
+                                gestures.IsCurrentGesture(player, candidate))
+                            {
+                                input = candidate;
+                                return true;
+                            }
+                    }
+                    input = null;
+                    return false;
+                }
             }
         }
     }

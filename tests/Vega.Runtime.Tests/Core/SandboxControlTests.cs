@@ -1,4 +1,6 @@
 using NUnit.Framework;
+using Vega.Core.Commands;
+using Vega.Core.Modules;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
@@ -851,11 +853,33 @@ public sealed class SandboxControlTests
             true);
     }
 
+    [Test]
+    public async Task SdkCreatesAnExplicitlyProtectedSandboxWithoutStartingIt()
+    {
+        using var control = new FakeControl();
+        await using var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new RecordingLogger()) { SandboxControl = control },
+            new("SandboxSdk", Path.GetTempPath()));
+        var access = new SandboxAccessPolicy(SandboxAccessMode.Permission, "fixture.arena");
+        var result = await scope.Sandboxes.CreateAsync(new WorldId("arena"), access, playerCapacity: 4);
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(control.Created!.WorldId, Is.EqualTo("arena"));
+        Assert.That(control.Created.Access, Is.EqualTo(access));
+        Assert.That(control.Created.Persistence, Is.EqualTo(SandboxPersistenceMode.Temporary));
+        Assert.That(control.Created.PlayerCapacity, Is.EqualTo(4));
+        Assert.That(control.Created.SscMode, Is.EqualTo(SandboxSscMode.Inherit));
+    }
+
     private sealed class FakeControl(params SandboxStatus[] statuses) : ISandboxControlService
     {
         public IReadOnlyList<SandboxStatus> Statuses { get; set; } = statuses;
         public IReadOnlyList<SandboxStatus> Snapshot() => Statuses;
-        public ValueTask<SandboxOperationResult> CreateAsync(SandboxCreateRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public SandboxCreateRequest? Created { get; private set; }
+        public ValueTask<SandboxOperationResult> CreateAsync(SandboxCreateRequest request, CancellationToken cancellationToken = default)
+        {
+            Created = request;
+            return ValueTask.FromResult(new SandboxOperationResult(SandboxOperationStatus.Applied));
+        }
         public ValueTask<SandboxOperationResult> StartAsync(WorldId worldId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<SandboxOperationResult> StopAsync(WorldId worldId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<SandboxOperationResult> RestartAsync(WorldId worldId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

@@ -12,6 +12,8 @@ internal static partial class VegaPluginRuntime
 {
     private sealed class PluginRegions(IPluginWorldContext context) : IPluginRegions
     {
+        public IPluginRegionEvents Events => context.WorldEvents;
+
         public bool IsAvailable => context.WorldServices.Regions is not null;
 
         public IReadOnlyList<RegionSnapshot> Snapshot()

@@ -1,19 +1,91 @@
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Threading;
+using Vega.Contracts.Runtime;
 using Vega.PluginSdk;
 
 namespace Vega.Core.Modules;
 
 internal sealed partial class HotModuleRegistrationScope
 {
-    private sealed class PluginTasks(HotModuleRegistrationScope owner, IGameThreadDispatcher? gameThread, PluginTaskBudget budget) : IPluginTasks
+    private sealed class PluginTasks(HotModuleRegistrationScope owner, IGameThreadDispatcher? gameThread, PluginTaskBudget budget,
+        IRuntimeLifecycle? lifecycle) : IPluginTasks
     {
         private readonly CancellationToken stopping = owner.stopping;
         private readonly PluginTaskLimit io = new(8);
         private readonly PluginTaskLimit cpu = new(4);
         private readonly PluginTaskLimit timers = new(16);
         private readonly PluginTaskLimit posts = new(32);
+
+        public void WhenReady(string name, Func<CancellationToken, ValueTask> operation)
+        {
+            Validate(name, operation);
+            if (lifecycle is null) throw new NotSupportedException(GetText("Runtime readiness is unavailable in this host."));
+            if (Start(name, timers, budget.Timers, async () =>
+            {
+                try
+                {
+                    if (!await WaitReadyAsync().ConfigureAwait(false)) return false;
+                    while (owner.executionGuard.AcceptsCallbacks && !stopping.IsCancellationRequested)
+                    {
+                        if (await TryBackgroundAsync(name, operation).ConfigureAwait(false)) return true;
+                        await Task.Delay(50, stopping).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+                return false;
+            }) is null) throw new InvalidOperationException(GetText("Plugin task capacity is unavailable."));
+        }
+
+        private async Task<bool> WaitReadyAsync()
+        {
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnTransition(RuntimeLifecycleTransition transition)
+            {
+                if (transition.Stage >= RuntimeLifecycleStage.NetworkReady) ready.TrySetResult();
+            }
+            lifecycle!.Transitioned += OnTransition;
+            try
+            {
+                if (lifecycle.CurrentStage >= RuntimeLifecycleStage.NetworkReady) ready.TrySetResult();
+                await ready.Task.WaitAsync(stopping).ConfigureAwait(false);
+                return lifecycle.CurrentStage < RuntimeLifecycleStage.Stopping && !stopping.IsCancellationRequested;
+            }
+            finally { lifecycle.Transitioned -= OnTransition; }
+        }
+
+        public void EveryAsync(string name, TimeSpan interval, Func<CancellationToken, ValueTask> operation)
+        {
+            Validate(name, operation);
+            if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
+            if (Start(name, timers, budget.Timers, async () =>
+            {
+                try
+                {
+                    if (lifecycle is not null && !await WaitReadyAsync().ConfigureAwait(false)) return false;
+                    using var timer = new PeriodicTimer(interval);
+                    while (await timer.WaitForNextTickAsync(stopping).ConfigureAwait(false) && owner.executionGuard.AcceptsCallbacks)
+                        await TryBackgroundAsync(name, operation).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+                return true;
+            }) is null) throw new InvalidOperationException(GetText("Plugin task capacity is unavailable."));
+        }
+
+        private async ValueTask<bool> TryBackgroundAsync(string name, Func<CancellationToken, ValueTask> operation)
+        {
+            if (stopping.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks) return true;
+            if (!io.TryReserve(budget.Io)) return false;
+            try
+            {
+                stopping.ThrowIfCancellationRequested();
+                await operation(stopping).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+            catch (Exception ex) { owner.executionGuard.Record($"io:{name}", ex); }
+            finally { io.Release(budget.Io); }
+            return true;
+        }
 
         public bool Post(string name, Action action)
         {
@@ -70,12 +142,6 @@ internal sealed partial class HotModuleRegistrationScope
             }
 
             if (Start(name, timers, budget.Timers, () => RepeatAsync(name, interval, action)) is null)
-                throw new InvalidOperationException(GetText("Plugin task capacity is unavailable."));
-        }
-
-        public void RunIo<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply)
-        {
-            if (!TryRunIo(name, operation, apply))
                 throw new InvalidOperationException(GetText("Plugin task capacity is unavailable."));
         }
 
@@ -231,7 +297,7 @@ internal sealed partial class HotModuleRegistrationScope
             }
         }
 
-        private static void Validate(string name, Action action)
+        private static void Validate(string name, Delegate action)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(action);

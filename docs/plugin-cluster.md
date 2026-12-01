@@ -45,10 +45,12 @@ internal partial class LobbyJsonContext : JsonSerializerContext { }
 // Owned by the plugin activation; callbacks may overlap.
 var cache = new ConcurrentDictionary<ServerId, LobbyStatus>();
 
+var topic = Cluster.Topic("status", version: 1, payloadType: LobbyJsonContext.Default.LobbyStatus);
+
 // During activation:
-if (plugin.Cluster.IsAvailable)
+if (Cluster.IsAvailable)
 {
-    plugin.Cluster.Subscribe("status", 1, LobbyJsonContext.Default.LobbyStatus,
+    topic.Subscribe(
         (message, token) =>
         {
             // message.Sender is assigned by the authenticated transport, not the DTO.
@@ -60,11 +62,10 @@ if (plugin.Cluster.IsAvailable)
 }
 
 // Send or broadcast an immutable snapshot with the same topic/version:
-var result = await plugin.Cluster.SendAsync(new ServerId("survival"), "status", 1,
-    new LobbyStatus("Lobby", 20), LobbyJsonContext.Default.LobbyStatus, cancellationToken);
+var result = await topic.SendAsync(new ServerId("survival"),
+    new LobbyStatus("Lobby", 20), cancellationToken);
 
-var receipts = await plugin.Cluster.BroadcastAsync("status", 1,
-    new LobbyStatus("Lobby", 20), LobbyJsonContext.Default.LobbyStatus, cancellationToken);
+var receipts = await topic.BroadcastAsync(new LobbyStatus("Lobby", 20), cancellationToken);
 ```
 
 `LocalServerId` and `Peers` expose only configured IDs, not addresses, secrets or a liveness guarantee. A topic/version is scoped to the plugin's declared name (case-insensitive); it is not a global route. The receiving handler and DTO decoder are registered in the current activation and retired automatically, with pending operations tracked and cancellation propagated. Callback failures count against the receiving plugin's fault boundary, not the sender. The SDK never executes packet data as commands.

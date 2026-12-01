@@ -58,6 +58,8 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginWorld(IPluginWorldContext context) : IPluginWorld
     {
+        public IPluginWorldEvents Events => context.WorldEvents;
+
         public WorldId Current { get; } = context.WorldServices.WorldId;
         public IPluginWorldEnvironment Environment { get; } = new PluginEnvironment(context);
         public IPluginWorldTiles Tiles { get; } = new PluginTiles(context);

@@ -18,7 +18,7 @@ var creation = await context.World.Npcs.CreateActorAsync(
     new PlayerPosition(800, 800), cancellationToken);
 if (creation.Actor is { } merchant)
 {
-    await merchant.SetIntentAsync(new NpcActorIntent(NpcActorIntentKind.Stop), cancellationToken);
+    await merchant.StopAsync(cancellationToken);
     // Store the lease in the plugin; it is automatically retired on unload.
 }
 ```
@@ -34,6 +34,11 @@ vanilla presentation; new sprites, client-local dialogue/buttons and arbitrary
 client-side UI types require a compatible client extension. An unmodded
 Merchant (`BaseType = 17`) provides the usual native shop button.
 
+The SDK returns an `IPluginNpcActor`, not the native service interface. Use
+`MoveToAsync(position)`, `StopAsync()` or `FollowAsync(player)` for ordinary behavior.
+Shop, dialogue, quest and currency interactions accept `PluginPlayer` directly.
+Keep explicit revisions and stable currency operation IDs for transactional actions.
+
 Actor leases are tracked by one plugin-owned aggregate. Disposal retires the
 exact actor, never a reused NPC slot. The tick sweep is attached only while
 actors exist, also handling deferred retirement if the game-thread queue is
@@ -46,7 +51,7 @@ rather than blocking startup.
 
 ## Conversation, presentation, and purchase
 
-`WorldEvents.OnNpcActorInteracted` reports a confirmed native conversation for
+`World.Npcs.Events.OnNpcActorInteracted` reports a confirmed native conversation for
 the exact actor and connected player session, with a live player no more than
 256 pixels from the NPC. It does not report a shop open.
 `PresentShopAsync(player)` checks this conversation, proximity and socket
@@ -81,7 +86,7 @@ provide a command or its own interaction action and call
 The transaction validates the same current session and conversation, actor and
 catalog revision, funds and inventory capacity, prepares every replacement
 before mutation, rechecks the input slots and applies them together on the
-world thread. It publishes `WorldEvents.OnNpcActorPurchased` only after commit.
+world thread. It publishes `World.Npcs.Events.OnNpcActorPurchased` only after commit.
 Failed preparations leave the inventory untouched. Every changed native slot
 is sent directly to the purchasing client, then broadcast to other clients.
 `BuyOnce` in this lane

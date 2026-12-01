@@ -24,6 +24,7 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
     public Vega.Contracts.Sandboxes.ISandboxControlService? SandboxControl { get; init; }
     public IInboundPacketRateReader? PacketRates { get; init; }
     public Vega.Contracts.Localization.ILocalizationService? Localization { get; init; }
+    public Vega.Contracts.Runtime.IRuntimeLifecycle? Lifecycle { get; init; }
 
     public sealed record PlayerServices(IPlayerDirectory? Directory = null, IPlayerMessenger? Messenger = null,
         IPlayerOperations? Operations = null, IPlayerSessionLifecycle? Lifecycle = null, IGameThreadDispatcher? GameThread = null);

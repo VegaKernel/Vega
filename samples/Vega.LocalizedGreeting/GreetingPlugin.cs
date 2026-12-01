@@ -9,11 +9,11 @@ public sealed class GreetingPlugin : VegaPlugin
 {
     public override VegaModuleDescriptor Descriptor { get; } = new("LocalizedGreeting", "1.0.0", ["Vega.PluginSdk"]);
 
-    protected override void Configure(IVegaPluginContext plugin)
+    protected override void Configure()
     {
-        plugin.Commands.Register("greet", "localizedgreeting.use", cmd =>
+        Commands.Register("greet", "localizedgreeting.use", cmd =>
             cmd.Reply(GetString($"Hello, {cmd.Principal.Name}!")));
-        plugin.Players.OnEnteredWorld(player =>
-            plugin.Players.SendMessage(player, GetString($"Hello, {player.Name}!"), new ChatColor(100, 220, 255)));
+        Players.OnEnteredWorld(player =>
+            player.SendMessage(GetString($"Hello, {player.Name}!"), new ChatColor(100, 220, 255)));
     }
 }

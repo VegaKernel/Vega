@@ -17,7 +17,7 @@ internal sealed class VirtualSignPreviewCommand : ICommandHandler
     public VirtualSignPreviewCommand(IVegaPluginContext plugin)
     {
         this.plugin = plugin;
-        plugin.Tasks.Every("sample-sign-read", TimeSpan.FromMilliseconds(250), Poll);
+        plugin.Tasks.Every(TimeSpan.FromMilliseconds(250), Poll);
         plugin.Players.OnLeft(closed => { lock (sync) if (session == closed.SessionId) Clear(); });
     }
 
@@ -51,7 +51,7 @@ internal sealed class VirtualSignPreviewCommand : ICommandHandler
                 new(55, FrameX: 18, FrameY: 18, Flags: SceneTileFlags.Active)
             ]);
             var next = plugin.World.FakeProvider.CreatePersonal("logical sign", new(x, y, 2, 2), tiles,
-                [SceneSessionObserver.From(player)], layer: 100);
+                player, layer: 100);
             try
             {
                 var nextSign = next.CreateVirtualSign(0, 0, text, allowEdits);
@@ -76,7 +76,7 @@ internal sealed class VirtualSignPreviewCommand : ICommandHandler
             if (!sign.TryTakeReadRequest(out var pending) || pending is not { } request ||
                 !plugin.Players.TryGet(request.Observer.Player, out var player) || player is null ||
                 player.SessionId != request.Observer.Session || player.WorldId != request.Sign.WorldId) return;
-            if (!sign.TryPresentRead(request)) plugin.Players.SendMessage(player, request.Sign.Definition.Text);
+            if (!sign.TryPresentRead(request)) player.SendMessage(request.Sign.Definition.Text);
         }
     }
 

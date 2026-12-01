@@ -58,20 +58,19 @@ public sealed class HelloPlugin : VegaPlugin
     public override VegaModuleDescriptor Descriptor { get; } =
         new("MyPlugin", "1.0.0", ["Vega.PluginSdk"]);
 
-    protected override void Configure(IVegaPluginContext plugin)
+    protected override void Configure()
     {
-        plugin.Commands.Register("hello", "myplugin.hello",
-            command => PluginReply.Success($"Привет, {command.Principal.Name}!"), aliases: ["hi"]);
-        plugin.Players.OnEnteredWorld(player =>
-            plugin.Players.SendMessage(player, "Привет от MyPlugin!"));
+        Commands.Register("hello", "myplugin.hello",
+            command => command.Success($"Привет, {command.Principal.Name}!"), aliases: ["hi"]);
+        Players.OnEnteredWorld(player => player.SendMessage("Привет от MyPlugin!"));
     }
 }
 ```
 
 Фиксированный context предоставляет понятные фасады:
 
-- `Commands.Register` принимает обычную или асинхронную лямбду, а также типизированный обработчик. Для действий над автором команды используйте `Players.TryGetCommandPlayer(invocation, out var player)`. Полученный снимок можно передать в `MessageAsync`, `KickAsync` или `TeleportAsync`, и хост проверит сессию игрока.
-- `Players` даёт immutable snapshots, поиск, сообщения, kick/teleport, join/leave hooks и оптимистичный доступ к инвентарю;
+- `Commands.Register` принимает обычный или асинхронный метод. `cmd.Player` — точная сессия игрока или null для консоли; `cmd.Reply`, `cmd.Success`, `cmd.Error`, `cmd.Usage()` возвращают стандартные ответы.
+- `Players` возвращает сессионные объекты с неизменяемым `Snapshot`, поддерживает поиск, сообщения, игровые действия и события; инвентарь доступен через методы самого игрока.
 - `World` даёт безопасный доступ к текущему миру: environment, tiles, chests, NPC и plugin-owned scenes;
 - `Tasks` возвращает работу на game thread, планирует повторяющиеся действия и связывает async I/O с game-thread apply;
 - `Configuration` создаёт типизированные, валидируемые и перезагружаемые настройки под `config/plugins/<plugin-name>/`;
@@ -108,10 +107,10 @@ if (chest is not null)
         "Event rewards");
 }
 
-PlayerInventorySnapshot? inventory = await plugin.Players.Inventory.CaptureAsync(playerId);
+PlayerInventorySnapshot? inventory = await player.CaptureInventoryAsync();
 if (inventory is not null)
 {
-    InventoryMutationResult result = await plugin.Players.Inventory.ReplaceSlotAsync(
+    InventoryMutationResult result = await player.ReplaceInventorySlotAsync(
         inventory,
         new InventorySlotReplacement(0, itemType: 1, stack: 100));
 }
@@ -147,9 +146,9 @@ var result = existing is null
 ### Сообщения и статус клиента
 
 ```csharp
-await plugin.Players.SendMessageAsync(player, plugin.Localization.GetString($"Hello, {player.Name}!"));
-await plugin.Players.SetStatusTextAsync(player, "Rewards ready");
-await plugin.Players.SetStatusTextAsync(player, ""); // Очистить
+await player.SendMessageAsync(plugin.Localization.GetString($"Hello, {player.Name}!"));
+await player.SetStatusTextAsync("Rewards ready");
+await player.SetStatusTextAsync(""); // Очистить
 ```
 
 Оба метода принимают обычную строку или локализуемый дескриптор. Для чата можно задать `ChatColor`, для статуса — `shadows`. Статус является общим полем интерфейса клиента, последнее обновление побеждает; плагин отвечает за очистку. Сообщения адресуются конкретной сессии; статус не меняет прогресс загрузки мира.
@@ -162,7 +161,7 @@ await plugin.Players.SetStatusTextAsync(player, ""); // Очистить
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Authorization;
 
-plugin.Activity.OnChatPresentation(chat =>
+plugin.Chat.OnChatPresentation(chat =>
 {
     if (!plugin.Identity.TryGetAuthenticatedAccount(chat.Sender, out var account) ||
         account is null || chat.GroupName != account.GroupName ||
@@ -176,7 +175,7 @@ plugin.Activity.OnChatPresentation(chat =>
 
 Для фильтрации текста используйте `ChatText.StripTags(text, preserveItemIcons: true)` из `Vega.PluginSdk`. Вложенные цветовые теги раскрываются с сохранением текста, обычные скобки (`[VIP]`) остаются. Иконки предметов и глифы по умолчанию удаляются; их можно сохранить отдельными флагами. Неизвестная, экранированная и незакрытая разметка не удаляется. Это текстовая утилита, а не рендерер Terraria и не единственная проверка допустимого пользовательского ввода.
 
-`Activity.BeforeChatMessage` получает только текст обычного сообщения или уже разобранного `/whisper`, `/reply`, `/party`, `/me` с `ChatMessageKind`; он не получает произвольные аргументы команд или пароли. Возвращайте `ChatTextPolicyDecision.Allow`, `Replace(text)` либо `Reject(reason)`. Обработчик `BeforePublicChat` по-прежнему не видит личную переписку. Все изменения проходят штатную модерацию. `Activity.BeforeCharacterName` — короткая потокобезопасная политика предлагаемого имени на потоке проверки входа до отправки мира: она может отклонить имя с пояснением, не меняя его и не обходя проверку банов/белого списка. Для анализа частоты пакетов `InboundPacketRate.ConnectionGeneration` различает подключения в одном слоте, а `Timestamp` использует частоту `Packets.TimestampFrequency`; содержимое пакетов в этих данных не раскрывается.
+`Chat.BeforeChatMessage` получает только текст обычного сообщения или уже разобранного `/whisper`, `/reply`, `/party`, `/me` с `ChatMessageKind`; он не получает произвольные аргументы команд или пароли. Возвращайте `ChatTextPolicyDecision.Allow`, `Replace(text)` либо `Reject(reason)`. Обработчик `BeforePublicChat` по-прежнему не видит личную переписку. Все изменения проходят штатную модерацию. `Authentication.BeforeCharacterName` — короткая потокобезопасная политика предлагаемого имени на потоке проверки входа до отправки мира: она может отклонить имя с пояснением, не меняя его и не обходя проверку банов/белого списка. Для анализа частоты пакетов `InboundPacketRate.ConnectionGeneration` различает подключения в одном слоте, а `Timestamp` использует частоту `Packets.TimestampFrequency`; содержимое пакетов в этих данных не раскрывается.
 
 `World.Current` соответствует процессу: primary server получает `WorldId.Primary`, sandbox backend получает собственный `WorldId`. Управление жизненным циклом других миров выполняется через `plugin.Sandboxes`, а не через facade живого мира.
 
@@ -195,8 +194,9 @@ public sealed record Settings(
 
 private IPluginConfig<Settings>? settings;
 
-protected override void Configure(IVegaPluginContext plugin)
+protected override void Configure()
 {
+        var plugin = Context;
     settings = plugin.Configuration.Use(
         "settings.json",
         static () => new Settings(),
@@ -231,7 +231,7 @@ if (plugin.Sandboxes.CanControl)
 
 ## Асинхронный I/O
 
-Используйте `Tasks.RunIo` только для настоящего database/HTTP/file I/O. Операция выполняется без доступа к Terraria, а callback `apply` отправляется на авторитетный game thread. Синхронная часть I/O до первого `await` также выполняется в рабочем потоке. Cancellation, логирование исключений и ожидание при unload выполняет host.
+Используйте `Tasks.RunIoAsync` только для настоящего database/HTTP/file I/O. Операция выполняется без доступа к Terraria, а callback `apply` отправляется на авторитетный game thread. Синхронная часть I/O до первого `await` также выполняется в рабочем потоке. Cancellation, логирование исключений и ожидание при unload выполняет host.
 
 Хост допускает 8 одновременных I/O-операций на активацию и 64 на сервер. При переменной нагрузке вызывайте `Tasks.TryRunIo(name, operation, apply)`. Если метод вернул `false`, плагин может отложить запрос или сообщить о занятости. `RunIo` при отказе выбрасывает исключение. Место остаётся занятым до обработки результата игровым потоком. У активации может быть до 32 вызовов в очереди и до 16 периодических таймеров. Для сервера пределы составляют 256 и 128 соответственно.
 
@@ -245,7 +245,7 @@ if (plugin.Sandboxes.CanControl)
 
 Generic cancellable gameplay hooks не имитируются декоративным API. Они добавляются только там, где Vega реально владеет авторитетным event pipeline, deterministic registration и unload semantics. Join/leave уже соответствуют этому правилу; packet-level обработка остаётся advanced boundary.
 
-Типичные TShock-паттерны переводятся по поведению: `Initialize` → `Configure`, ручные add/remove команд → `Commands.Register`, player hooks → `Players.OnJoined`, `TSPlayer` → immutable snapshot + узкая операция, inventory → `Players.Inventory`, world/NPC/chests → `World`, timer/dispose → `Tasks.Every`, config → `Configuration.Use<T>`, произвольные данные → `Storage`, lifecycle управляемых миров → `Sandboxes`.
+Типичные TShock-паттерны переводятся по поведению: `Initialize` → `Configure`, ручные add/remove команд → `Commands.Register`, player hooks → `Players.OnJoined`, `TSPlayer` → immutable snapshot + узкая операция, inventory → `player.CaptureInventoryAsync()/ReplaceInventorySlotAsync()`, world/NPC/chests → `World`, timer/dispose → `Tasks.Every`, config → `Configuration.Use<T>`, произвольные данные → `Storage`, lifecycle управляемых миров → `Sandboxes`.
 
 `Players.OnEnteredWorld` сообщает о нативном входе в мир на игровом потоке, с точной сессией.
 `Players.OnClosing` вызывается до сброса персонажа, а `OnLeft` — при последующем закрытии сессии.
@@ -288,17 +288,17 @@ if (captured is not null && player.SessionId is not null)
 
 Глобальные панели создаются `CreateGlobal(name, bounds, tiles, layer)`. `SceneTileArea.Fill(width,height,tile)` создаёт неизменяемую заливку без лишней копии исходного массива. `Replace(bounds, tiles)` меняет размер/содержимое с сохранением ID; также доступны `SetEnabled`, `SetLayer`, `SetTop`, `SetObservers`, `Draw`, `Dispose`. Для одного и того же имени можно создавать разные независимые leases; храните соответствующий handle. Персональный scope принимает точные `SceneSessionObserver` (`From(PlayerSnapshot)` или `From(PlayerSessionOpened)`), пустой набор никому не виден; предыдущая сессия не восстанавливается при перемещении слоя и повторном использовании слота.
 
-`CreateVisibilityLayer(name, observers)` создаёт принадлежащий плагину слой видимости. `AssignPlayer`/`RemovePlayer` требуют точную сессию; `AssignNpc`/`AssignProjectile`, `RemoveNpc`/`RemoveProjectile` работают с нативными слотами — плагин должен снять назначение при despawn, до повторного использования ID. Это фильтрация поддерживаемых пакетов и интеракций, не независимая физика и не автоматический spawn/despawn/resync клиента. `CreatePersonal(..., fillOutsideWithAir: true)` и `SetFillOutsideWithAir(true)` включают персональный воздушный фон: глобальные слои скрываются только для выбранных сессий, загруженные секции перерисовываются постепенно. Это визуальный эффект, не конфиденциальность канонических секций и не независимая физика. `SupportsVirtualChests` и `IPluginTileProvider.CreateVirtualChest(localX, localY, name, items)` предоставляют логические сундуки, привязанные к слою: неизменяемое содержимое, `TryReplace` с ревизией, `TryTakeOpenRequest` с точной сессией и автоматическое освобождение. Логические таблички используют `SupportsVirtualSigns`, `IPluginTileProvider.CreateVirtualSign(localX, localY, text)`, `TrySetText` с ревизией и `TryTakeReadRequest`. `SupportsVirtualSignEdits` и `CreateVirtualSign(..., allowEdits: true)` включают ограниченный по времени запрос редактирования после чтения той же таблички; плагин явно подтверждает его через `TryTakeEditRequest` / `TryAcceptEdit` с проверкой текущей сессии, видимости, дистанции и ревизии. Сундуки и таблички имеют общую изоляцию слоя, мира и сессии. Для ответа на интеракцию используйте `plugin.Players.SendMessage(playerSnapshot, text)` или `SendMessageAsync(playerSnapshot, text)`: хост проверяет точную сессию и не подменяет её числовым слотом. `SupportsVirtualChestTransfers` и `Transfer(SceneVirtualChestTransferRequest)` позволяют явно переносить стаки между логическим сундуком и нативным инвентарём на игровом потоке при авторитетном SSC. Перенос проверяет актуальность сессии, видимость, дистанцию, ревизии и допустимые стаки/prefix; `SupportsManagedVirtualChestGui` / `TryPresentManagedGui` открывают нативное окно сундука в явном режиме управляемого сервером инвентаря до переподключения. Сбалансированный перенос между одним слотом сундука и одним слотом инвентаря или курсором оформляется через `TryTakeManagedGuiTransfer` и `AcceptManagedGuiTransfer`; неподдерживаемые действия закрывают окно и восстанавливают состояние. Это режим мини-игр с управляемым инвентарём; свободная совместимость с ванильным инвентарём и интерактивные инвентари tile entities ещё не квалифицированы. `SupportsVirtualSignUi` / `TryPresentRead` отправляют ванильный ответ открытия таблички в точную сессию без регистрации канонической таблички; `TryRefreshEdit` обновляет текст без повторного открытия. `SupportsVirtualDisplays` / `CreateVirtualDisplay` предоставляют read-only стойки оружия, манекены, вешалки и блюда с нативной метаинформацией; `SupportsManagedDisplayInteractions` / `TryArmManagedInteraction` включают размещение в пустой предметной рамке или стойке оружия при авторитетном SSC. `TryTakeManagedTransfer` / `AcceptManagedTransfer` атомарно применяют сбалансированное уменьшение инвентаря и новый revision объекта, отказ или отмена восстанавливают состояние. Управляемый режим длится до переподключения; автоматическое извлечение, интерактивные инвентари манекенов/вешалок и графические клиентские испытания остаются открыты. `SupportsVirtualItemFrames`, `CreateVirtualItemFrame` и `TryReplace` предоставляют read-only виртуальные рамки с нативной метаинформацией для точной сессии по завершении перерисовки; канонические реестры не изменяются. Пример — `samples/Vega.PluginSamples/VirtualChestPreviewCommand.cs`. `World.Scenes.Create` остаётся совместимым низкоуровневым API; для новых персональных провайдеров предпочтительна сессионная привязка FakeProvider.
+`CreateVisibilityLayer(name, observers)` создаёт принадлежащий плагину слой видимости. `AssignPlayer`/`RemovePlayer` требуют точную сессию; `AssignNpc`/`AssignProjectile`, `RemoveNpc`/`RemoveProjectile` работают с нативными слотами — плагин должен снять назначение при despawn, до повторного использования ID. Это фильтрация поддерживаемых пакетов и интеракций, не независимая физика и не автоматический spawn/despawn/resync клиента. `CreatePersonal(..., fillOutsideWithAir: true)` и `SetFillOutsideWithAir(true)` включают персональный воздушный фон: глобальные слои скрываются только для выбранных сессий, загруженные секции перерисовываются постепенно. Это визуальный эффект, не конфиденциальность канонических секций и не независимая физика. `SupportsVirtualChests` и `IPluginTileProvider.CreateVirtualChest(localX, localY, name, items)` предоставляют логические сундуки, привязанные к слою: неизменяемое содержимое, `TryReplace` с ревизией, `TryTakeOpenRequest` с точной сессией и автоматическое освобождение. Логические таблички используют `SupportsVirtualSigns`, `IPluginTileProvider.CreateVirtualSign(localX, localY, text)`, `TrySetText` с ревизией и `TryTakeReadRequest`. `SupportsVirtualSignEdits` и `CreateVirtualSign(..., allowEdits: true)` включают ограниченный по времени запрос редактирования после чтения той же таблички; плагин явно подтверждает его через `TryTakeEditRequest` / `TryAcceptEdit` с проверкой текущей сессии, видимости, дистанции и ревизии. Сундуки и таблички имеют общую изоляцию слоя, мира и сессии. Для ответа на интеракцию используйте `playerSnapshot.SendMessage(text)` или `SendMessageAsync(playerSnapshot, text)`: хост проверяет точную сессию и не подменяет её числовым слотом. `SupportsVirtualChestTransfers` и `Transfer(SceneVirtualChestTransferRequest)` позволяют явно переносить стаки между логическим сундуком и нативным инвентарём на игровом потоке при авторитетном SSC. Перенос проверяет актуальность сессии, видимость, дистанцию, ревизии и допустимые стаки/prefix; `SupportsManagedVirtualChestGui` / `TryPresentManagedGui` открывают нативное окно сундука в явном режиме управляемого сервером инвентаря до переподключения. Сбалансированный перенос между одним слотом сундука и одним слотом инвентаря или курсором оформляется через `TryTakeManagedGuiTransfer` и `AcceptManagedGuiTransfer`; неподдерживаемые действия закрывают окно и восстанавливают состояние. Это режим мини-игр с управляемым инвентарём; свободная совместимость с ванильным инвентарём и интерактивные инвентари tile entities ещё не квалифицированы. `SupportsVirtualSignUi` / `TryPresentRead` отправляют ванильный ответ открытия таблички в точную сессию без регистрации канонической таблички; `TryRefreshEdit` обновляет текст без повторного открытия. `SupportsVirtualDisplays` / `CreateVirtualDisplay` предоставляют read-only стойки оружия, манекены, вешалки и блюда с нативной метаинформацией; `SupportsManagedDisplayInteractions` / `TryArmManagedInteraction` включают размещение в пустой предметной рамке или стойке оружия при авторитетном SSC. `TryTakeManagedTransfer` / `AcceptManagedTransfer` атомарно применяют сбалансированное уменьшение инвентаря и новый revision объекта, отказ или отмена восстанавливают состояние. Управляемый режим длится до переподключения; автоматическое извлечение, интерактивные инвентари манекенов/вешалок и графические клиентские испытания остаются открыты. `SupportsVirtualItemFrames`, `CreateVirtualItemFrame` и `TryReplace` предоставляют read-only виртуальные рамки с нативной метаинформацией для точной сессии по завершении перерисовки; канонические реестры не изменяются. Пример — `samples/Vega.PluginSamples/VirtualChestPreviewCommand.cs`. `World.Scenes.Create` остаётся совместимым низкоуровневым API; для новых персональных провайдеров предпочтительна сессионная привязка FakeProvider.
 Рабочий пример команды `samplepreview` находится в `samples/Vega.PluginSamples/FakePreviewCommand.cs`: снимок ванильной области, персональное превью, перемещение и очистка.
 
 ## Нативные игровые события и схемы
 
 ```csharp
-context.WorldEvents.OnNpcKilled(e =>
+context.World.Npcs.Events.OnNpcKilled(e =>
     context.Log.Write(OperationsLogLevel.Information,
         $"NPC {e.Npc.Type} погиб в мире {e.Npc.WorldId}."));
-context.WorldEvents.AllowNpcTransform(e => e.RequestedType != blockedType);
-context.WorldEvents.AllowNpcLoot(e => e.Stack <= configuredStackLimit);
+context.World.Npcs.Events.AllowNpcTransform(e => e.RequestedType != blockedType);
+context.World.Npcs.Events.AllowNpcLoot(e => e.Stack <= configuredStackLimit);
 ```
 
 Доступны уведомления `OnNpcCreating`, `OnNpcKilled`, `OnNpcTransforming`,
@@ -359,3 +359,78 @@ plugin.Packets.AllowInbound(p => p.PacketId != playerControls || p.TypeCount <= 
 `TypeCount` включает текущий пакет и ранее отброшенные попытки с тем же ID. `TotalCount` учитывает все ID этого соединения. Возврат `false` отбрасывает только текущий пакет до игровой обработки. Возврат `true` передаёт его следующим проверкам. Обработчик вызывается синхронно, в том числе во время входа и для неизвестных ID. Выгрузка плагина снимает его правило.
 
 Счётчики работают и до регистрации правила. В любой момент `plugin.Packets.Read(new ConnectionId(slot), packetId)` возвращает оба счётчика текущего соединения в слоте (`Vega.Contracts.Networking`). После закрытия слота результат равен `null`, а при повторном подключении счёт начинается заново. По истечении окна чтение возвращает нули до следующего пакета. На границе двух окон возможны две последовательные серии до установленного лимита.
+
+## Основной API (новая редакция)
+
+Обычный плагин не хранит контекст и не реализует отдельные классы команд:
+
+```csharp
+using Vega.Contracts.Modules;
+using Vega.PluginSdk;
+
+[ApiVersion(1, 0)]
+public sealed partial class WelcomePlugin : VegaPlugin
+{
+    public override VegaModuleDescriptor Descriptor { get; } =
+        new("Welcome", "1.0.0", []);
+
+    private IPluginConfig<Settings> settings = null!;
+
+    protected override void Configure()
+    {
+        settings = Configuration.Use(type: SettingsJson.Default.Settings);
+        Players.OnEnteredWorld(player =>
+            player.SendMessage(GetString("Welcome, {0}!", player.Name)));
+        Commands.Register("healme", "welcome.heal", HealAsync,
+            allowServer: false, syntax: "healme");
+    }
+
+    private async ValueTask<Vega.Contracts.Commands.CommandExecutionResult> HealAsync(
+        PluginCommandContext cmd, CancellationToken token)
+    {
+        if (cmd.Player is not { } player)
+            return cmd.Error(GetString("Player required."));
+        var result = await player.HealAsync(settings.Current.HealAmount, token);
+        return result.IsSuccess
+            ? cmd.Success(GetString("Healed."))
+            : cmd.Error(GetString("Healing failed."));
+    }
+
+    public sealed class Settings
+    {
+        public int HealAmount { get; set; } = 100;
+    }
+    [System.Text.Json.Serialization.JsonSerializable(typeof(Settings))]
+    private partial class SettingsJson : System.Text.Json.Serialization.JsonSerializerContext { }
+}
+```
+
+- `Players.Online`, `TryGet` и `TryFindExact` возвращают сессионные объекты `PluginPlayer`. `Snapshot` — неизменяемое состояние на момент наблюдения; `Refresh()` возвращает новый снимок этой же сессии либо null. `Players.Snapshots` предназначен для массового чтения без создания объектов SDK. Не сохраняйте номер слота как идентификатор подключения.
+- `player.Account`, `player.HasPermission(permission)`, `player.SendMessage(...)`, `player.GiveAsync(...)`, `player.TeleportAsync(...)`, `player.CaptureInventoryAsync()` и `player.ReplaceInventorySlotAsync(...)` выполняются через исходные защищённые границы ядра.
+- Регистрация событий: `Players.Events`, `Chat`, `Authentication`, `Commands.Events`, `World.Events`, `World.Tiles.Events`, `World.Regions.Events`, `World.Npcs.Events`. Уведомления `On...` не отменяют действие, предикаты `Allow...` только ограничивают его.
+- `Configuration.Use(type: SettingsJson.Default.Settings)` загружает config.json, создаёт его по значениям DTO, поддерживает `validate:`, `Current`, `Save`, `Reload`. Метаданные JSON принадлежат конкретной активации. Для своих DTO нужен один source-generated JsonTypeInfo при открытии; для общих типов можно опустить. Это ограничение System.Text.Json для выгружаемых сборок, а не требование архитектуры плагинов.
+- `var records = Data.Collection("records", MyJson.Default.MyRecord);` привязывает тип и коллекцию один раз. `ReadAsync(key)`, `TrySetAsync(key, revision, value)`, `TryDeleteAsync(key, revision)`; атомарная группа изменений — `Data.CommitAsync([records.Set(...), records.Delete(...)])`. Для собственных DTO передайте один JsonTypeInfo при открытии; повторять его не нужно.
+- `var endpoint = Services.Bind(new("OtherPlugin", "query", 1), MyJson.Default.Request, MyJson.Default.Response);` и `await endpoint.CallAsync(request, token)`. Ссылка содержит только адрес и схему, не экземпляр другого плагина.
+- `Tasks.WhenReady(async token => ...)` используется для первой загрузки из БД после готовности сервера; `Tasks.EveryAsync(interval, async token => ...)` не допускает наложения запусков. `RunIoAsync`/ `RunCpuAsync` возвращают исход выполнения, `TryRunIo`/ `TryRunCpu` — результат неблокирующего допуска, `Post` — постановка на игровой поток. Имена задач необязательны.
+- `World.Tiles.CopyAsync(bounds)`, `PasteSectionAsync(player, x, y, image)`, `FillAsync(player, bounds, tile)`, `ClearAsync(player, bounds)` и `ReverseSectionAsync(player, receipt)` работают с проверкой редактора, мира и ревизии; заполнение/очистка удаляет регистрации объектов в области. Возвращённая квитанция undo используется для redo. `World.Tiles.Events.SelectNextTile(player, callback)` перехватывает один проверенный клик по тайлу для инструментов выделения.
+
+## Дополнительные возможности SDK
+
+Обычная кнопка внутриигрового интерфейса:
+
+```csharp
+var layout = new TileUiLayout(12, 6)
+    .Label(new(0, 0, 10, 2), "READY")
+    .Button("confirm", 10, 4, p => p.SendMessage("Confirmed"));
+
+var panel = World.FakeProvider.ShowPersonalPanel("dialog", x, y, layout, player);
+```
+
+Не нужны собственный таймер, опрос `Dispatch`, регистрация обработчика пакетов или ручная проверка слота. Панель принадлежит активации; `Dispose` удаляет её из общей обработки. Для перетаскивания используется `Drag(key, bounds, callback)`, в событии доступны `Player`, `Phase`, `DeltaX` и `DeltaY`. При необходимости разрешите выход за область перетаскивания через `captureOutside: true`.
+
+- `World.FakeProvider.CreatePersonal(name, bounds, tiles, player)` — один игрок; для группы доступен `player.Observer`.
+- `IPluginNpcActor` принимает игрока непосредственно в методах магазина, диалога, заданий и валюты. `MoveToAsync(position)`, `FollowAsync(player)` и `StopAsync()` задают обычное поведение NPC.
+- `CustomItems.Register(recipe)` регистрирует рецепт. `player.GiveCustomAsync(name)` выдаёт предмет. `CustomItems.Instances` хранит виртуальные экземпляры с сохранением ревизий.
+- `var topic = Cluster.Topic<int>("status");` связывает имя, версию и тип. Затем `topic.Subscribe(handler)`, `topic.SendAsync(peer, value)`, `topic.BroadcastAsync(value)`. Для собственного DTO передайте source-generated метаданные один раз.
+- `Rest.RegisterQuery<T>(name, handler)` и `RegisterAction<TRequest,TResponse>(name, handler)` используют тот же принцип метаданных. Авторизация операций REST не изменена.
+- `Sandboxes.CreateAsync(id, access, playerCapacity: 8)` только создаёт определение песочницы; запуск отдельным вызовом. Полный запрос остаётся для схем, SSC, защиты строительства и других параметров.

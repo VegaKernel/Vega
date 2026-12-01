@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using System.Diagnostics.CodeAnalysis;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -18,6 +19,9 @@ public interface IVegaPluginContext
     /// <summary>Builds messages using this plugin's translation catalogs and the recipient's language.</summary>
     IPluginLocalization Localization { get; }
 
+    /// <summary>Plugin-owned custom item recipes and virtual ownership ledger.</summary>
+    IPluginCustomItems CustomItems => Players.CustomItems;
+
     /// <summary>Reads online player snapshots and performs session-bound player operations.</summary>
     IPluginPlayers Players { get; }
 
@@ -28,10 +32,14 @@ public interface IVegaPluginContext
     IPluginWorld World { get; }
 
     /// <summary>Game-thread notifications. Subscriptions detach automatically on unload.</summary>
-    IPluginWorldEvents WorldEvents { get; }
+    internal IPluginWorldEventRegistry WorldEvents { get; }
 
     /// <summary>Observes authenticated sessions, public chat and completed player commands.</summary>
-    IPluginActivity Activity { get; }
+    internal IPluginActivity Activity { get; }
+    /// <summary>Chat policies, presentation and accepted messages.</summary>
+    IPluginChat Chat => Activity;
+    /// <summary>Authentication lifecycle and admission policies.</summary>
+    IPluginAuthentication Authentication => Activity;
 
     /// <summary>Queries accounts and permissions and performs delegated group changes.</summary>
     IPluginIdentity Identity { get; }
@@ -80,8 +88,14 @@ public interface IVegaPluginContext
 /// <summary>Registers commands and reads command metadata from the host.</summary>
 public interface IPluginCommands
 {
+    /// <summary>Command policies and completion observations.</summary>
+    IPluginCommandEvents Events { get; }
+
     /// <summary>Registers a command until the plugin is unloaded.</summary>
     void Register(ICommandHandler handler);
+
+    /// <summary>Registers a session-aware command delegate.</summary>
+    void Register(CommandDescriptor descriptor, Func<PluginCommandContext, CancellationToken, ValueTask<CommandExecutionResult>> handler);
 
     /// <summary>Reports whether the host exposes its command catalog.</summary>
     bool CatalogAvailable { get; }
@@ -93,26 +107,34 @@ public interface IPluginCommands
 /// <summary>Provides snapshots of connected players and operations on their sessions.</summary>
 public interface IPluginPlayers
 {
+    /// <summary>Gameplay notifications for player sessions.</summary>
+    IPluginPlayerEvents Events { get; }
     /// <summary>Gets snapshots of the players currently online.</summary>
-    IReadOnlyList<PlayerSnapshot> Online { get; }
+    IReadOnlyList<PlayerSnapshot> Snapshots { get; }
+    /// <summary>Gets session-bound players currently online.</summary>
+    IReadOnlyList<PluginPlayer> Online { get; }
 
     /// <summary>Optimistic, game-thread-dispatched access to player inventory.</summary>
-    IPluginPlayerInventory Inventory { get; }
+    internal IPluginPlayerInventory Inventory { get; }
 
     /// <summary>Gets native player actions for the observed session.</summary>
-    IPluginPlayerActions Actions { get; }
+    internal IPluginPlayerActions Actions { get; }
+    /// <summary>Plugin-owned custom item definitions.</summary>
+    internal IPluginCustomItems CustomItems => Actions.CustomItems;
 
     /// <summary>Attempts to read the current player snapshot for a slot.</summary>
-    bool TryGet(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player);
+    internal bool TryGetSnapshot(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player);
+    /// <summary>Finds the session currently occupying a player slot.</summary>
+    bool TryGet(PlayerId id, [NotNullWhen(true)] out PluginPlayer? player);
 
     /// <summary>Attempts to find an online player by exact name.</summary>
-    bool TryFindExact(string name, [NotNullWhen(true)] out PlayerSnapshot? player);
+    bool TryFindExact(string name, [NotNullWhen(true)] out PluginPlayer? player);
 
     /// <summary>Reads redacted metadata only while the observed world and native session still match.</summary>
     bool TryGetConnectionSummary(PlayerSnapshot expected, out PlayerConnectionSummary? summary)
     {
         ArgumentNullException.ThrowIfNull(expected);
-        if (expected.SessionId is { } session && TryGet(expected.Id, out var current) && current is not null &&
+        if (expected.SessionId is { } session && TryGetSnapshot(expected.Id, out var current) && current is not null &&
             current.SessionId == session && current.WorldId == expected.WorldId)
         {
             summary = new(current.Id, session, current.WorldId, current.Platform, current.ConnectedAt, current.Connection?.LoginPhase);
@@ -124,35 +146,35 @@ public interface IPluginPlayers
     }
 
     /// <summary>Counts reported platforms among current sessions in the specified world, including Unknown.</summary>
-    IReadOnlyList<PlayerPlatformCount> SnapshotPlatformCounts(WorldId worldId) => PlayerPlatformStatistics.Snapshot(Online, worldId);
+    IReadOnlyList<PlayerPlatformCount> SnapshotPlatformCounts(WorldId worldId) => PlayerPlatformStatistics.Snapshot(Snapshots, worldId);
 
     /// <summary>Sends text to the observed session, with optional RGB color. The host tracks delivery until unload.</summary>
-    void SendMessage(PlayerSnapshot player, string message, ChatColor? color = null);
+    internal void SendMessage(PlayerSnapshot player, string message, ChatColor? color = null);
 
     /// <summary>Translates a plugin message for the observed recipient and sends it with optional RGB color.</summary>
-    void SendMessage(PlayerSnapshot player, MessageDescriptor message, ChatColor? color = null);
+    internal void SendMessage(PlayerSnapshot player, MessageDescriptor message, ChatColor? color = null);
 
     /// <summary>Sends text only if the observed player session is still current and reports the delivery result.</summary>
-    ValueTask<PlayerOperationResult> SendMessageAsync(PlayerSnapshot player, string message, ChatColor? color = null,
+    internal ValueTask<PlayerOperationResult> SendMessageAsync(PlayerSnapshot player, string message, ChatColor? color = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Formats a localized message for the recipient, revalidates the session and reports the delivery result.</summary>
-    ValueTask<PlayerOperationResult> SendMessageAsync(PlayerSnapshot player, MessageDescriptor message, ChatColor? color = null,
+    internal ValueTask<PlayerOperationResult> SendMessageAsync(PlayerSnapshot player, MessageDescriptor message, ChatColor? color = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Sets the native status text for the exact fully connected recipient without modifying transfer progress. Empty text clears it.</summary>
-    ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, string text, bool shadows = true,
+    internal ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, string text, bool shadows = true,
         CancellationToken cancellationToken = default);
 
     /// <summary>Translates and sends status text for the recipient. The status field is shared by the client; the most recent update wins.</summary>
-    ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, MessageDescriptor text, bool shadows = true,
+    internal ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, MessageDescriptor text, bool shadows = true,
         CancellationToken cancellationToken = default);
 
     /// <summary>Disconnect only the originally observed session.</summary>
-    ValueTask<PlayerOperationResult> KickAsync(PlayerSnapshot player, string reason, CancellationToken cancellationToken = default);
+    internal ValueTask<PlayerOperationResult> KickAsync(PlayerSnapshot player, string reason, CancellationToken cancellationToken = default);
 
     /// <summary>Move only the originally observed session in its hosted world.</summary>
-    ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default);
+    internal ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default);
 
     /// <summary>Registers a game-thread player-join callback for this plugin lifetime.</summary>
     void OnJoined(Action<PlayerSessionOpened> handler);
@@ -161,7 +183,7 @@ public interface IPluginPlayers
     void OnLeft(Action<PlayerSessionClosed> handler);
 
     /// <summary>Game-thread player entry into the native world, bound to an exact session.</summary>
-    void OnEnteredWorld(Action<PlayerSnapshot> handler);
+    void OnEnteredWorld(Action<PluginPlayer> handler);
 
     /// <summary>Game-thread notification before the native character/session is reset.</summary>
     void OnClosing(Action<PlayerSessionClosed> handler);
@@ -183,37 +205,52 @@ public interface IPluginResources
 /// <summary>Schedules host-tracked game-thread and background work for this plugin.</summary>
 public interface IPluginTasks
 {
+    /// <summary>Runs once after the hosted world and persistence are ready.</summary>
+    void WhenReady(Func<CancellationToken, ValueTask> operation, string name = "ready") => WhenReady(name, operation);
+    /// <summary>Runs background I/O periodically without overlapping executions.</summary>
+    void EveryAsync(TimeSpan interval, Func<CancellationToken, ValueTask> operation, string name = "periodic-io") => EveryAsync(name, interval, operation);
+    /// <summary>Queues one action on the authoritative game thread.</summary>
+    bool Post(Action action, string name = "post") => Post(name, action);
+    /// <summary>Runs a repeating action on the authoritative game thread.</summary>
+    void Every(TimeSpan interval, Action action, string name = "periodic") => Every(name, interval, action);
+    /// <summary>Runs bounded asynchronous I/O and applies its result on the game thread. Returns the terminal outcome.</summary>
+    Task<PluginTaskOutcome> RunIoAsync<T>(Func<CancellationToken, ValueTask<T>> operation, Action<T> apply, string name = "io") =>
+        RunIoAsync(name, operation, apply);
+    /// <summary>Runs bounded CPU work on detached input and applies its result on the game thread.</summary>
+    Task<PluginTaskOutcome> RunCpuAsync<T>(Func<CancellationToken, T> compute, Action<T> apply, string name = "cpu") =>
+        RunCpuAsync(name, compute, apply);
+    /// <summary>Nonblocking admission for a synchronous hook; false means the work did not start.</summary>
+    bool TryRunIo<T>(Func<CancellationToken, ValueTask<T>> operation, Action<T> apply, string name = "io") =>
+        TryRunIo(name, operation, apply);
+    /// <summary>Nonblocking admission of CPU work for a synchronous hook.</summary>
+    bool TryRunCpu<T>(Func<CancellationToken, T> compute, Action<T> apply, string name = "cpu") =>
+        TryRunCpu(name, compute, apply);
+    /// <summary>Runs once on a worker after the hosted world and persistence are ready. Also runs for hot-loaded plugins in a ready world. Cancelled and joined on retirement.</summary>
+    internal void WhenReady(string name, Func<CancellationToken, ValueTask> operation);
+
+    /// <summary>Runs asynchronous background work at intervals, without overlapping executions. A busy process skips the interval; retirement cancels and joins the operation.</summary>
+    internal void EveryAsync(string name, TimeSpan interval, Func<CancellationToken, ValueTask> operation);
     /// <summary>Runs I/O once and reports whether its result was applied on the game thread.</summary>
-    Task<PluginTaskOutcome> RunIoAsync<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply);
+    internal Task<PluginTaskOutcome> RunIoAsync<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply);
 
     /// <summary>Runs bounded CPU work once and reports whether its result was applied on the game thread.</summary>
-    Task<PluginTaskOutcome> RunCpuAsync<T>(string name, Func<CancellationToken, T> compute, Action<T> apply);
+    internal Task<PluginTaskOutcome> RunCpuAsync<T>(string name, Func<CancellationToken, T> compute, Action<T> apply);
 
     /// <summary>Queues one action on the authoritative game thread.</summary>
-    bool Post(string name, Action action);
+    internal bool Post(string name, Action action);
 
     /// <summary>
     /// Runs a repeating action on the game thread. Scheduling and cancellation are owned by the host.
     /// </summary>
-    void Every(string name, TimeSpan interval, Action action);
-
-    /// <summary>
-    /// Starts genuine asynchronous I/O outside the game thread and applies its result on the game thread.
-    /// The host cancels and joins the operation during unload.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The host could not admit the operation. Use TryRunIo to handle backpressure.</exception>
-    void RunIo<T>(
-        string name,
-        Func<CancellationToken, ValueTask<T>> operation,
-        Action<T> apply);
+    internal void Every(string name, TimeSpan interval, Action action);
 
     /// <summary>Attempts to start I/O using the activation and server budgets. Returns false when
     /// either budget is full or the activation is retiring. Results run on the game thread.</summary>
-    bool TryRunIo<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply);
+    internal bool TryRunIo<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply);
 
     /// <summary>Admits bounded CPU work on a detached input; publishes the result on the game thread.
     /// Returns false under load or retirement. Do not capture mutable Terraria state. Respect cancellation.</summary>
-    bool TryRunCpu<T>(string name, Func<CancellationToken, T> compute, Action<T> apply);
+    internal bool TryRunCpu<T>(string name, Func<CancellationToken, T> compute, Action<T> apply);
 }
 
 /// <summary>Terminal outcome of host-tracked work. Only NotAdmitted guarantees the worker never started.</summary>
@@ -238,10 +275,10 @@ public interface IPluginStorage
     string DataDirectory { get; }
 
     /// <summary>Reads a JSON data file using the supplied defaults and optional validation.</summary>
-    T LoadJson<T>(string fileName, Func<T> defaults, Func<T, string?>? validate = null);
+    T LoadJson<T>(string fileName, Func<T> defaults, Func<T, string?>? validate = null, JsonTypeInfo<T>? type = null);
 
     /// <summary>Writes a value to a JSON file in the plugin's data directory.</summary>
-    void SaveJson<T>(string fileName, T value);
+    void SaveJson<T>(string fileName, T value, JsonTypeInfo<T>? type = null);
 }
 
 /// <summary>Writes plugin-scoped messages to the server operations log.</summary>

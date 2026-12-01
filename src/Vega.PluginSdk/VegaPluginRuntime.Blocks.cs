@@ -73,6 +73,8 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginTiles(IPluginWorldContext context) : IPluginWorldTiles
     {
+        public IPluginTileEvents Events => context.WorldEvents;
+
         public ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(PlayerSnapshot editor, WorldTileAreaSnapshot expected,
             int tileType, int style = 0, CancellationToken token = default)
         {

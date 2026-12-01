@@ -15,13 +15,20 @@ internal sealed partial class HotModuleRegistrationScope
     private sealed class PluginCluster(HotModuleRegistrationScope owner, string pluginName, PluginClusterRegistry? registry,
         IClusterNotificationSender? sender) : IPluginCluster
     {
-        public bool IsAvailable => registry is not null && sender?.IsAvailable == true;
-        public ServerId? LocalServerId => sender?.LocalServerId;
-        public IReadOnlyList<ServerId> Peers => sender?.Peers ?? [];
+        public bool IsAvailable => owner.executionGuard.AcceptsCallbacks && registry is not null && sender?.IsAvailable == true;
+        public ServerId? LocalServerId => owner.executionGuard.AcceptsCallbacks ? sender?.LocalServerId : null;
+        public IReadOnlyList<ServerId> Peers => owner.executionGuard.AcceptsCallbacks ? sender?.Peers ?? [] : [];
         public IReadOnlyList<ClusterServerStatus> SnapshotServers() => owner.executionGuard.AcceptsCallbacks && sender is IClusterServerDirectory directory
             ? directory.SnapshotServers() : [];
         public ClusterServerStatus? SelectRoute(ClusterServerRole role) => owner.executionGuard.AcceptsCallbacks && sender is IClusterServerDirectory directory
             ? directory.SelectRoute(role) : null;
+
+        public PluginClusterTopic<T> Topic<T>(string topic, int version = 1, JsonTypeInfo<T>? payloadType = null)
+        {
+            PluginClusterRegistry.Key(pluginName, topic, version);
+            if (!owner.executionGuard.AcceptsCallbacks) throw new ObjectDisposedException(nameof(PluginCluster));
+            return new(this, topic, version, payloadType ?? owner.JsonType<T>());
+        }
 
         public void Subscribe<T>(string topic, int version, JsonTypeInfo<T> payloadType,
             Func<PluginClusterMessage<T>, CancellationToken, ValueTask> handler)

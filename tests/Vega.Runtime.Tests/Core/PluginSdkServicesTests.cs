@@ -24,16 +24,16 @@ public sealed class PluginSdkServicesTests
         var registry = new PluginServiceRegistry();
         await using var consumer = Scope("consumer", registry);
         var address = new PluginServiceAddress("Provider", "balance", 1);
+        var endpoint = consumer.Services.Bind<ConsumerRequest, ConsumerResponse>(address);
         IPluginServices previousServices;
         await using (var provider = Scope("provider", registry))
         {
             previousServices = provider.Services;
-            provider.Services.Register("balance", 1, TypeInfo<ProviderRequest>(), TypeInfo<ProviderResponse>(),
-                (request, _) => ValueTask.FromResult(new ProviderResponse(request.Account + 10)));
+            provider.Services.Register<ProviderRequest, ProviderResponse>("balance", 1, (request, _) => ValueTask.FromResult(new ProviderResponse(request.Account + 10)));
             Assert.That(consumer.Services.Snapshot(), Has.Count.EqualTo(1));
             Assert.Throws<InvalidOperationException>(() => provider.Services.Register("Balance", 1,
                 TypeInfo<int>(), TypeInfo<int>(), (value, _) => ValueTask.FromResult(value)));
-            var result = await consumer.Services.CallAsync(address, new ConsumerRequest(42), TypeInfo<ConsumerRequest>(), TypeInfo<ConsumerResponse>());
+            var result = await endpoint.CallAsync(new ConsumerRequest(42));
             Assert.That(result.Status, Is.EqualTo(PluginServiceStatus.Success));
             Assert.That(result.Value?.Balance, Is.EqualTo(52));
             Assert.That((await consumer.Services.CallAsync(address with { Version = 2 }, 42, TypeInfo<int>(), TypeInfo<int>())).Status,
@@ -41,7 +41,7 @@ public sealed class PluginSdkServicesTests
         }
 
         Assert.That(consumer.Services.Snapshot(), Is.Empty);
-        Assert.That((await consumer.Services.CallAsync(address, 42, TypeInfo<int>(), TypeInfo<int>())).Status, Is.EqualTo(PluginServiceStatus.Unavailable));
+        Assert.That((await endpoint.CallAsync(new ConsumerRequest(42))).Status, Is.EqualTo(PluginServiceStatus.Unavailable));
         await using var replacement = Scope("provider", registry);
         replacement.Services.Register("balance", 1, TypeInfo<int>(), TypeInfo<int>(), (value, _) => ValueTask.FromResult(value + 100));
         Assert.That(previousServices.Snapshot(), Is.Empty);
@@ -104,14 +104,15 @@ public sealed class PluginSdkServicesTests
 
             var reopened = await SqliteVegaDatabase.OpenAsync(options);
             await using var reloaded = Scope("wallet", registry, reopened.PluginData);
-            var current = (await reloaded.Data.ReadAsync("wallets", "alice", TypeInfo<int>()))!;
+            var wallets = reloaded.Data.Collection<int>("wallets");
+            var current = (await wallets.ReadAsync("alice"))!;
             Assert.That(current.Value, Is.EqualTo(90));
-            Assert.That(await reloaded.Data.CommitAsync([PluginDataExtensions.Delete("wallets", "alice", current.Revision)]), Is.True);
+            Assert.That(await wallets.TryDeleteAsync("alice", current.Revision), Is.True);
             Assert.That(await reloaded.Data.ReadAsync("wallets", "alice"), Is.Null);
-            Assert.That(await reloaded.Data.CommitAsync([PluginDataExtensions.Set("wallets", "alice", 0, 100, TypeInfo<int>())]), Is.True);
-            Assert.That(await reloaded.Data.CommitAsync([PluginDataExtensions.Delete("wallets", "alice", current.Revision)]), Is.False,
+            Assert.That(await wallets.TrySetAsync("alice", 0, 100), Is.True);
+            Assert.That(await wallets.TryDeleteAsync("alice", current.Revision), Is.False,
                 "An old CAS revision cannot delete the newly created record.");
-            Assert.That(await reloaded.Data.ReadAsync("wallets", "alice", TypeInfo<int>()), Is.Not.Null);
+            Assert.That(await wallets.ReadAsync("alice"), Is.Not.Null);
         }
         finally
         {

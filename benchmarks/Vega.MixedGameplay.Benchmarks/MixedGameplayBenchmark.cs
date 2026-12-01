@@ -26,8 +26,9 @@ public sealed class MixedGameplayBenchmark : VegaPlugin
 {
     public override VegaModuleDescriptor Descriptor { get; } = new("Vega.Benchmarks.MixedGameplay", "1.0.0", ["Vega.PluginSdk"]);
 
-    protected override void Configure(IVegaPluginContext plugin)
+    protected override void Configure()
     {
+        var plugin = Context;
         if (Environment.GetEnvironmentVariable("VEGA_SYNTHETIC_BENCHMARK") == "1")
         {
             plugin.Commands.Register(new RunCommand(plugin));
@@ -49,7 +50,7 @@ public sealed class MixedGameplayBenchmark : VegaPlugin
 
             string mode = invocation.Arguments[0];
             string transport = invocation.Arguments.Count == 3 ? invocation.Arguments[2] : "recording";
-            bool posted = plugin.Tasks.Post("mixed-gameplay", () =>
+            bool posted = plugin.Tasks.Post(() =>
             {
                 string path = Path.GetFullPath($"mixed-{mode}.json");
                 try

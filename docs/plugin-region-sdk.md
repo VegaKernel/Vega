@@ -30,14 +30,14 @@ Pass the last observed `RegionSnapshot` as the expected handle for writes. The r
 ## Region events
 
 ```csharp
-context.WorldEvents.OnRegionEntered(e => {
+context.World.Regions.Events.OnRegionEntered(e => {
     var membership = e.Membership;
     // Use both PlayerId and SessionId before applying delayed work to this player.
 });
-context.WorldEvents.OnRegionLeft(e => {
+context.World.Regions.Events.OnRegionLeft(e => {
     // Restore per-region UI/visuals for this exact player session.
 });
-context.WorldEvents.OnRegionChanged(e => {
+context.World.Regions.Events.OnRegionChanged(e => {
     // e.Kind: Created, Updated, Renamed, AccessChanged or Deleted
     // e.Before / e.After: detached snapshots, with null before creation / after deletion
 });
@@ -54,14 +54,14 @@ Plugins can observe a player's validated interaction request and add a restricti
 ```csharp
 using Vega.Contracts.Worlds;
 
-context.WorldEvents.AllowTileInteraction(request =>
+context.World.Tiles.Events.AllowTileInteraction(request =>
 {
     var region = context.World.Regions.FindTop(request.Start.X, request.Start.Y);
     return request.Operation != TileEditOperation.BreakTile ||
            region?.Name != "preserve";
 });
 
-context.WorldEvents.OnTileInteractionRequested(request =>
+context.World.Tiles.Events.OnTileInteractionRequested(request =>
 {
     // Record an intent, not a successful world edit. Native processing may still refuse it.
 });
@@ -72,7 +72,7 @@ These callbacks run synchronously on the game thread **after** built-in authenti
 The analogous PvP stance/team policy supports region rules such as forbidding hostility in a lobby:
 
 ```csharp
-context.WorldEvents.AllowPlayerPvpChange(request =>
+context.Players.Events.AllowPlayerPvpChange(request =>
 {
     var region = context.World.Regions.FindTop((int)(request.Position.X / 16), (int)(request.Position.Y / 16));
     return region?.Name != "lobby" || request.RequestedHostile != true;
@@ -87,7 +87,7 @@ context.WorldEvents.AllowPlayerPvpChange(request =>
 For History-like plugins, subscribe to **actual detached cell differences** from accepted native player interactions:
 
 ```csharp
-context.WorldEvents.OnPlayerTileChangesCommitted(change =>
+context.World.Tiles.Events.OnPlayerTileChangesCommitted(change =>
 {
     foreach (var cell in change.Changes)
         RecordCellChange(change.Intent.SessionId, cell.Position, cell.Before, cell.After);

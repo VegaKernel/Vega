@@ -18,11 +18,76 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class PluginSdkContextTests
 {
+    [Test]
+    public async Task ReadyAndPeriodicWorkWaitForRuntimeAndNeverOverlap()
+    {
+        var lifecycle = new Vega.Operations.RuntimeLifecycleTracker(System.Diagnostics.Stopwatch.GetTimestamp());
+        await using var scope = new HotModuleRegistrationScope(new(new RecordingCommandRegistry(), new RecordingLogger())
+        { Lifecycle = lifecycle, Players = new(GameThread: new ImmediateDispatcher()) }, new("Plugin.Ready", Path.GetTempPath()));
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var repeated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int count = 0, running = 0, overlaps = 0, calls = 0;
+        scope.Tasks.WhenReady("initial", _ => { Interlocked.Increment(ref count); ready.TrySetResult(); return ValueTask.CompletedTask; });
+        scope.Tasks.EveryAsync("periodic", TimeSpan.FromMilliseconds(5), async token =>
+        {
+            if (Interlocked.Increment(ref running) != 1) Interlocked.Increment(ref overlaps);
+            try { await Task.Delay(15, token); if (Interlocked.Increment(ref calls) >= 2) repeated.TrySetResult(); }
+            finally { Interlocked.Decrement(ref running); }
+        });
+        await Task.Delay(30);
+        Assert.That(count, Is.Zero);
+        Assert.That(calls, Is.Zero);
+        for (int stage = 1; stage <= (int)Vega.Contracts.Runtime.RuntimeLifecycleStage.NetworkReady; stage++)
+            lifecycle.Advance((Vega.Contracts.Runtime.RuntimeLifecycleStage)stage);
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await repeated.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That(count, Is.EqualTo(1));
+        Assert.That(overlaps, Is.Zero);
+        var late = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scope.Tasks.WhenReady("hot-reload", _ => { late.TrySetResult(); return ValueTask.CompletedTask; });
+        await late.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await scope.DisposeAsync();
+        Assert.That(running, Is.Zero);
+    }
+
+    [Test]
+    public async Task TileSelectionConsumesOneExactSingleCellAndCancelsOnRetirement()
+    {
+        var world = WorldId.Primary;
+        var player = new PlayerSnapshot(new(1), "Editor", false, 100, 100, 20, 20, default, false, 0)
+        { WorldId = world, SessionId = PlayerSessionId.New() };
+        var players = new RecordingPlayers { Current = player };
+        var events = new Vega.Core.Events.WorldGameplayEventHub();
+        await using var scope = new HotModuleRegistrationScope(new(new RecordingCommandRegistry(), new RecordingLogger())
+        {
+            Players = new(Directory: players, Operations: players, Lifecycle: players, GameThread: new ImmediateDispatcher()),
+            World = new(Id: world, Events: events)
+        }, new("Plugin.Selection", Path.GetTempPath()));
+        Assert.That(scope.Players.TryGet(player.Id, out var selectionPlayer), Is.True);
+        var selected = new List<WorldTilePosition>();
+        var intent = new PlayerTileInteractionEvent(world, player.Id, player.SessionId!.Value, TileInteractionKind.Tile, TileInteractionAccess.Build,
+            new(10, 20), new(10, 20), TileEditOperation.BreakTile);
+        Assert.That(scope.World.Tiles.Events.SelectNextTile(selectionPlayer!, selected.Add), Is.True);
+        Assert.That(events.Allows(intent with { End = new(11, 20) }), Is.True);
+        Assert.That(events.Allows(intent with { SessionId = PlayerSessionId.New() }), Is.True);
+        Assert.That(events.Allows(intent), Is.False);
+        Assert.That(selected, Is.EqualTo(new[] { intent.Start }));
+        Assert.That(players.TileRefreshes, Is.EqualTo(new[] { (player, 10, 20) }));
+        Assert.That(events.Allows(intent), Is.True);
+        Assert.That(scope.World.Tiles.Events.SelectNextTile(selectionPlayer!, selected.Add), Is.True);
+        Assert.That(scope.World.Tiles.Events.CancelTileSelection(selectionPlayer!), Is.True);
+        Assert.That(events.Allows(intent), Is.True);
+        Assert.That(scope.World.Tiles.Events.SelectNextTile(selectionPlayer!, selected.Add), Is.True);
+        await scope.DisposeAsync();
+        Assert.That(events.Allows(intent), Is.True);
+        Assert.That(selected, Has.Count.EqualTo(1));
+    }
+
     private sealed class SecondGreeting : VegaPlugin
     {
         public override VegaModuleDescriptor Descriptor { get; } = new("SecondGreeting", "1", []);
-        protected override void Configure(IVegaPluginContext plugin) =>
-            plugin.Commands.Register("othergreet", "fixture.greet", cmd => cmd.Reply(GetString("Hello, {0}!", cmd.Principal.Name)));
+        protected override void Configure() =>
+            Commands.Register("othergreet", "fixture.greet", cmd => cmd.Reply(GetString("Hello, {0}!", cmd.Principal.Name)));
     }
 
     [Test]
@@ -127,8 +192,8 @@ public sealed class PluginSdkContextTests
                 World = new(Id: world)
             },
             new("Plugin.Convenience", Path.GetTempPath()));
-        scope.Commands.Register("hello", "fixture.hello", invocation => scope.Players.TryGetCommandPlayer(invocation, out var current)
-            ? PluginReply.Success($"Hello, {current.Name}!") : PluginReply.Error("fixture.stale", "Player is no longer connected."), aliases: ["hi"], allowServer: false);
+        scope.Commands.Register("hello", "fixture.hello", invocation => invocation.Player is { } current
+            ? invocation.Success($"Hello, {current.Name}!") : invocation.Error("Player is no longer connected.", "fixture.stale"), aliases: ["hi"], allowServer: false);
         var invocation = new CommandInvocation("hi", [], new ActivityPrincipal(player.Id, player.SessionId!.Value), Output.Instance) { WorldId = world };
         var result = await commands.DispatchAsync(invocation);
         Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
@@ -223,16 +288,18 @@ public sealed class PluginSdkContextTests
             new("Plugin.Actions", Path.GetTempPath()));
         IVegaPluginContext context = scope;
         IPluginPlayerActions actions = context.Players.Actions;
+        Assert.That(context.Players.TryGet(original.Id, out var handle), Is.True);
+        Assert.That(handle!.Snapshot, Is.EqualTo(original));
         try
         {
             Assert.That(actions.VitalsAvailable && actions.ItemDeliveryAvailable, Is.True);
-            Assert.That((await actions.HealAsync(original, 10)).IsSuccess, Is.True);
-            Assert.That((await actions.BuffAsync(original, "1", 10)).IsSuccess, Is.True);
-            Assert.That((await actions.KillAsync(original)).IsSuccess, Is.True);
-            Assert.That((await actions.SlapAsync(original, 1)).IsSuccess, Is.True);
-            Assert.That((await actions.RespawnAsync(original)).IsSuccess, Is.True);
-            Assert.That((await actions.GiveAsync(original, "1", 2, 0)).IsSuccess, Is.True);
-            Assert.That((await actions.GiveAsync(original, "1", -1)).ErrorCode, Is.EqualTo("item.invalid_request"));
+            Assert.That((await handle!.HealAsync(10)).IsSuccess, Is.True);
+            Assert.That((await handle!.BuffAsync("1", 10)).IsSuccess, Is.True);
+            Assert.That((await handle!.KillAsync()).IsSuccess, Is.True);
+            Assert.That((await handle!.SlapAsync(1)).IsSuccess, Is.True);
+            Assert.That((await handle!.RespawnAsync()).IsSuccess, Is.True);
+            Assert.That((await handle!.GiveAsync("1", 2, 0)).IsSuccess, Is.True);
+            Assert.That((await handle!.GiveAsync("1", -1)).ErrorCode, Is.EqualTo("item.invalid_request"));
             Assert.That(native.Delivered, Is.EqualTo(new[] { "heal:10", "buff:1:10", "kill", "slap:1", "respawn", "give:1:2:0" }));
             int accepted = native.Accepted;
             Assert.That((await actions.HealAsync(original with { SessionId = null }, 1)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
@@ -245,7 +312,7 @@ public sealed class PluginSdkContextTests
             Assert.That(native.Accepted, Is.EqualTo(accepted));
 
             native.Defer = true;
-            Task<PlayerOperationResult> queued = actions.GiveAsync(original, "1").AsTask();
+            Task<PlayerOperationResult> queued = handle!.GiveAsync("1").AsTask();
             var replacement = original with { SessionId = PlayerSessionId.New() };
             players.Current = replacement;
             native.Flush();
@@ -733,7 +800,7 @@ public sealed class PluginSdkContextTests
         plugin.Players.OnLeft(_ => Interlocked.Increment(ref leaves));
         plugin.Tasks.Every("probe-repeat", TimeSpan.FromMilliseconds(5),
             () => Interlocked.Increment(ref repeats));
-        plugin.Tasks.RunIo("probe-io",
+        _ = plugin.Tasks.RunIoAsync("probe-io",
             _ => ValueTask.FromResult(42),
             value => Volatile.Write(ref applied, value));
         plugin.Storage.SaveJson("settings.json", new ProbeSettings("ready"));
@@ -914,7 +981,7 @@ public sealed class PluginSdkContextTests
                 await Task.Yield();
         await WaitUntilAsync(() => Volatile.Read(ref applied) == 2000 && scope.TrackedTaskCount == 0);
 
-        scope.Tasks.RunIo("async-completed", _ => new ValueTask<int>(io.Task), _ => Interlocked.Increment(ref applied));
+        _ = scope.Tasks.RunIoAsync("async-completed", _ => new ValueTask<int>(io.Task), _ => Interlocked.Increment(ref applied));
         Assert.That(scope.TrackedTaskCount, Is.EqualTo(1));
         io.SetResult(1);
         await WaitUntilAsync(() => scope.TrackedTaskCount == 0);
@@ -922,7 +989,7 @@ public sealed class PluginSdkContextTests
 
         var active = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        scope.Tasks.RunIo("active", _ => { started.TrySetResult(); return new ValueTask<int>(active.Task); }, _ => Interlocked.Increment(ref applied));
+        _ = scope.Tasks.RunIoAsync("active", _ => { started.TrySetResult(); return new ValueTask<int>(active.Task); }, _ => Interlocked.Increment(ref applied));
         await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Task unload = scope.DisposeAsync().AsTask();
         Assert.That(unload.IsCompleted, Is.False);
@@ -1063,8 +1130,8 @@ public sealed class PluginSdkContextTests
         // Plugin operation exceptions are normally logged inside the task. A logging fault is
         // an example of the remaining task fault that existing unload aggregation must retain.
         for (int i = 0; i < 2; i++)
-            scope.Tasks.RunIo("fault", _ => ValueTask.FromException<int>(new InvalidOperationException("io")), _ => { });
-        scope.Tasks.RunIo("completed", _ => ValueTask.FromResult(1), _ => { });
+            _ = scope.Tasks.RunIoAsync("fault", _ => ValueTask.FromException<int>(new InvalidOperationException("io")), _ => { });
+        _ = scope.Tasks.RunIoAsync("completed", _ => ValueTask.FromResult(1), _ => { });
         await WaitUntilAsync(() => scope.Faults.Count == 2 && scope.TrackedTaskCount == 1);
         var failure = await Assert.ThrowsAsync<AggregateException>(async () => await scope.DisposeAsync());
         Assert.That(failure!.InnerExceptions, Has.Some.TypeOf<IOException>());
@@ -1192,6 +1259,7 @@ public sealed class PluginSdkContextTests
         IPlayerMessenger,
         IPlayerOperations,
         IPlayerStatusText,
+        IPlayerTileRefresh,
         IPlayerSessionLifecycle, IPlayerSessionEnteredWorld, IPlayerSessionClosing
     {
         public event Action<PlayerSessionOpened>? Opened;
@@ -1211,6 +1279,9 @@ public sealed class PluginSdkContextTests
         public List<PlayerSnapshot> ExactMessages { get; } = [];
         public List<(string Text, ChatColor? Color)> RenderedMessages { get; } = [];
         public List<(string Text, bool Shadows)> StatusTexts { get; } = [];
+        public List<(PlayerSnapshot Player, int X, int Y)> TileRefreshes { get; } = [];
+        public ValueTask<PlayerOperationResult> RefreshTileAsync(PlayerSnapshot player, int x, int y, CancellationToken cancellationToken = default)
+        { TileRefreshes.Add((player, x, y)); return ValueTask.FromResult(PlayerOperationResult.Applied()); }
         public ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, string text, bool shadows = true, CancellationToken cancellationToken = default)
         {
             StatusTexts.Add((text, shadows));

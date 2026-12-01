@@ -11,6 +11,44 @@ public abstract class VegaPlugin : IHotReloadableVegaModule
 {
     private IVegaPluginContext? context;
 
+    /// <summary>Capabilities scoped to the current activation.</summary>
+    protected IVegaPluginContext Context => context ?? throw new InvalidOperationException("Plugin context is available from Configure onwards.");
+    /// <summary>Registers commands and reads the command catalog.</summary>
+    protected IPluginCommands Commands => Context.Commands;
+    /// <summary>Finds players and observes their sessions.</summary>
+    protected IPluginPlayers Players => Context.Players;
+    /// <summary>Reads and edits the hosted world.</summary>
+    protected IPluginWorld World => Context.World;
+    /// <summary>Registers chat policies, presentation and notifications.</summary>
+    protected IPluginChat Chat => Context.Chat;
+    /// <summary>Registers authentication and admission callbacks.</summary>
+    protected IPluginAuthentication Authentication => Context.Authentication;
+    /// <summary>Manages configuration files.</summary>
+    protected IPluginConfiguration Configuration => Context.Configuration;
+    /// <summary>Schedules lifecycle-bound work.</summary>
+    protected IPluginTasks Tasks => Context.Tasks;
+    /// <summary>Accesses plugin-owned durable database documents.</summary>
+    protected IPluginData Data => Context.Data;
+    /// <summary>Queries accounts and permissions.</summary>
+    protected IPluginIdentity Identity => Context.Identity;
+    /// <summary>Writes to the server log.</summary>
+    protected IPluginLog Log => Context.Log;
+    /// <summary>Manages plugin-owned data files.</summary>
+    protected IPluginStorage Storage => Context.Storage;
+    /// <summary>Publishes and consumes versioned plugin services.</summary>
+    protected IPluginServices Services => Context.Services;
+
+    /// <summary>Defines native custom item recipes and manages persistent virtual items.</summary>
+    protected IPluginCustomItems CustomItems => Context.CustomItems;
+    /// <summary>Discovers and controls sandbox worlds.</summary>
+    protected IPluginSandboxes Sandboxes => Context.Sandboxes;
+    /// <summary>Exchanges typed notifications with configured peers.</summary>
+    protected IPluginCluster Cluster => Context.Cluster;
+    /// <summary>Registers authenticated operator REST operations.</summary>
+    protected IPluginRest Rest => Context.Rest;
+    /// <summary>Registers terminal operator pages.</summary>
+    protected IPluginWindows Windows => Context.Windows;
+
     /// <summary>Translate this plugin's source text in the recipient's language at delivery.</summary>
     /// <param name="text">English source template, with numbered placeholders for arguments.</param>
     /// <param name="arguments">Values to substitute when formatting the translation.</param>
@@ -27,8 +65,7 @@ public abstract class VegaPlugin : IHotReloadableVegaModule
     public abstract VegaModuleDescriptor Descriptor { get; }
 
     /// <summary>Registers commands, hooks and other plugin resources before the asynchronous startup hook runs.</summary>
-    /// <param name="plugin">Host capabilities scoped to this activation. Use its registries to bind handlers to the plugin lifetime.</param>
-    protected abstract void Configure(IVegaPluginContext plugin);
+    protected abstract void Configure();
 
     /// <summary>Runs after configuration to complete asynchronous startup.</summary>
     protected virtual ValueTask OnStartedAsync(CancellationToken cancellationToken) =>
@@ -52,7 +89,7 @@ public abstract class VegaPlugin : IHotReloadableVegaModule
         }
 
         this.context = plugin;
-        Configure(plugin);
+        Configure();
         await OnStartedAsync(cancellationToken).ConfigureAwait(false);
     }
 

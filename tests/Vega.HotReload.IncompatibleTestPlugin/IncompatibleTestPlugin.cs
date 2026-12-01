@@ -11,5 +11,5 @@ public sealed class IncompatibleTestPlugin : CompatibleBase
 {
     public IncompatibleTestPlugin() => throw new InvalidOperationException("Incompatible plugin constructor must not run.");
     public override VegaModuleDescriptor Descriptor { get; } = new("Vega.Test.IncompatiblePlugin", "1.0.0", []);
-    protected override void Configure(IVegaPluginContext plugin) => throw new NotSupportedException();
+    protected override void Configure() => throw new NotSupportedException();
 }

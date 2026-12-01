@@ -8,6 +8,9 @@ namespace Vega.PluginSdk;
 /// <summary>Curated access to the world hosted by the current Vega process.</summary>
 public interface IPluginWorld
 {
+    /// <summary>Subscriptions to World notifications and policies.</summary>
+    IPluginWorldEvents Events { get; }
+
     /// <summary>Gets the identifier of the world hosted by this process.</summary>
     WorldId Current { get; }
     /// <summary>Reads and changes the hosted world's environment.</summary>
@@ -40,6 +43,9 @@ public interface IPluginWorldMap
 /// <summary>Detached region snapshots and audited optimistic mutations in the hosted world only.</summary>
 public interface IPluginRegions
 {
+    /// <summary>Subscriptions to Region notifications and policies.</summary>
+    IPluginRegionEvents Events { get; }
+
     /// <summary>Reports whether region access is available for this world.</summary>
     bool IsAvailable { get; }
     /// <summary>Lists detached snapshots of regions in the hosted world.</summary>
@@ -81,6 +87,9 @@ public interface IPluginWorldEnvironment
 /// <summary>Captures world tile areas and applies conditional tile edits.</summary>
 public interface IPluginWorldTiles
 {
+    /// <summary>Subscriptions to Tile notifications and policies.</summary>
+    IPluginTileEvents Events { get; }
+
     /// <summary>Place a platform, vine or minecart track at the empty center of an exact 3x3 snapshot, including native framing.</summary>
     ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(PlayerSnapshot editor, WorldTileAreaSnapshot expected,
         int tileType, int style = 0, CancellationToken token = default);
@@ -148,12 +157,15 @@ public interface IPluginWorldChests
 /// <summary>Creates native NPCs and manages plugin-owned NPC actors.</summary>
 public interface IPluginWorldNpcs
 {
+    /// <summary>Subscriptions to Npc notifications and policies.</summary>
+    IPluginNpcEvents Events { get; }
+
     /// <summary>Finds native NPC types by numeric ID or name, returning matching detached catalog entries.</summary>
     ValueTask<IReadOnlyList<NpcTypeDefinition>> FindTypesAsync(string query, CancellationToken cancellationToken = default);
     /// <summary>Reads Terraria's recent recorded boss damage attempts for this hosted world.</summary>
     ValueTask<BossDamageHistorySnapshot?> GetBossDamageHistoryAsync(CancellationToken cancellationToken = default);
     /// <summary>Creates a plugin-owned NPC actor using the supplied definition and spawn position.</summary>
-    ValueTask<NpcActorCreationResult> CreateActorAsync(NpcActorDefinition definition, PlayerPosition position,
+    ValueTask<PluginNpcActorResult> CreateActorAsync(NpcActorDefinition definition, PlayerPosition position,
         CancellationToken cancellationToken = default);
     /// <summary>Lists snapshots of NPCs in the hosted world.</summary>
     ValueTask<IReadOnlyList<NpcSnapshot>> SnapshotAsync(CancellationToken cancellationToken = default);
@@ -167,7 +179,7 @@ public interface IPluginWorldNpcs
     ValueTask<NpcOperationResult> SpawnAsync(
         int type,
         PlayerPosition position,
-        PlayerSnapshot? target = null,
+        PluginPlayer? target = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Moves the NPC identified by the handle to the requested position.</summary>
@@ -203,7 +215,7 @@ public interface IPluginWorldSchematics
 }
 
 /// <summary>Reads player inventory snapshots and conditionally replaces slots.</summary>
-public interface IPluginPlayerInventory
+internal interface IPluginPlayerInventory
 {
     /// <summary>Captures an inventory snapshot for the player in the specified slot.</summary>
     ValueTask<PlayerInventorySnapshot?> CaptureAsync(

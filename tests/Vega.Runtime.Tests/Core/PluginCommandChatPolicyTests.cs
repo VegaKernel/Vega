@@ -1,3 +1,4 @@
+using Vega.PluginSdk;
 using NUnit.Framework;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
@@ -109,7 +110,7 @@ public sealed class PluginCommandChatPolicyTests
         var descriptor = catalog.Single(entry => entry.Name == "probe");
         Assert.Throws<NotSupportedException>(() => ((IList<string>)descriptor.Aliases)[0] = "changed");
 
-        var observed = new List<PlayerCommandPolicyContext>();
+        var observed = new List<PlayerCommandContext>();
         scope.Activity.BeforePlayerCommand(_ => throw new InvalidOperationException("fixture failure"));
         scope.Activity.BeforePlayerCommand(value =>
         {
@@ -122,7 +123,9 @@ public sealed class PluginCommandChatPolicyTests
         principal.Authorized = true;
         Assert.That((await commands.DispatchAsync(invocation)).ErrorCode, Is.EqualTo("command.policy_rejected"));
         Assert.That(command.Executions, Is.Zero);
-        Assert.That(observed.Single(), Is.EqualTo(new PlayerCommandPolicyContext(player.WorldId, "probe", "probe-alias", player.Id, player.SessionId!.Value)));
+        Assert.That(observed.Single().Player.Snapshot, Is.EqualTo(player));
+        Assert.That(observed.Single().CommandName, Is.EqualTo("probe"));
+        Assert.That(observed.Single().InvokedName, Is.EqualTo("probe-alias"));
         Assert.That(scope.Faults.Count, Is.EqualTo(1));
         // Neither stale player tenures nor a foreign world reaches this plugin's policy.
         players.Current = player with { SessionId = PlayerSessionId.New() };
@@ -173,7 +176,7 @@ public sealed class PluginCommandChatPolicyTests
             "stop" => ChatTextPolicyDecision.Reject("Please stop."),
             _ => ChatTextPolicyDecision.Allow
         });
-        var observed = new List<PublicChatPolicyContext>();
+        var observed = new List<PlayerChatContext>();
         scope.Activity.BeforePublicChat(value => { observed.Add(value); return ChatTextPolicyDecision.Allow; });
 
         ChatPipelineResult Process(string content, WorldId? world = null, PlayerSnapshot? sender = null) =>

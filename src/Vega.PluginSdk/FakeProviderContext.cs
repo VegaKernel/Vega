@@ -33,12 +33,21 @@ public interface IPluginFakeProvider
     bool SupportsVirtualGestures { get; }
     /// <summary>Creates a tile overlay visible to all observers in the hosted world.</summary>
     IPluginTileProvider CreateGlobal(string name, SceneBounds bounds, SceneTileArea tiles, int layer = 0);
-    /// <summary>Creates an overlay visible to the supplied player sessions.</summary>
+    /// <summary>Creates a personal overlay with optional air outside its bounds.</summary>
     IPluginTileProvider CreatePersonal(string name, SceneBounds bounds, SceneTileArea tiles,
+        IEnumerable<SceneSessionObserver> observers, int layer = 0, bool fillOutsideWithAir = false);
+    /// <summary>Creates a personal overlay for one exact player session.</summary>
+    IPluginTileProvider CreatePersonal(string name, SceneBounds bounds, SceneTileArea tiles, PluginPlayer player,
+        int layer = 0, bool fillOutsideWithAir = false) =>
+        CreatePersonal(name, bounds, tiles, [player.Observer], layer, fillOutsideWithAir);
+    /// <summary>Shows a widget layout to one player. Input callbacks run automatically on the game thread.</summary>
+    TileUiPanel ShowPersonalPanel(string name, int x, int y, TileUiLayout layout, PluginPlayer player, int layer = 0) =>
+        ShowPersonalPanel(name, x, y, layout, [player.Observer], layer);
+    /// <summary>Shows a widget layout to the supplied exact sessions.</summary>
+    TileUiPanel ShowPersonalPanel(string name, int x, int y, TileUiLayout layout,
         IEnumerable<SceneSessionObserver> observers, int layer = 0);
-    /// <summary>Creates a personal overlay and selects whether observers see air outside its bounds.</summary>
-    IPluginTileProvider CreatePersonal(string name, SceneBounds bounds, SceneTileArea tiles,
-        IEnumerable<SceneSessionObserver> observers, bool fillOutsideWithAir, int layer = 0);
+    /// <summary>Shows a widget layout to all players in this world.</summary>
+    TileUiPanel ShowGlobalPanel(string name, int x, int y, TileUiLayout layout, int layer = 0);
     /// <summary>Creates a layer that restricts assigned entities to the supplied observer sessions.</summary>
     IPluginVisibilityLayer CreateVisibilityLayer(string name, IEnumerable<SceneSessionObserver> observers);
 }
@@ -67,16 +76,14 @@ public interface IPluginTileProvider : IDisposable
     /// <summary>Requests a redraw of the provider's current tile contents.</summary>
     void Draw();
     /// <summary>Creates a virtual chest at provider-local tile coordinates with the supplied name and contents.</summary>
-    IPluginVirtualChest CreateVirtualChest(int localX, int localY, string name, IReadOnlyList<ChestItemSnapshot> items);
-    /// <summary>Creates a read-only virtual sign at provider-local tile coordinates.</summary>
-    IPluginVirtualSign CreateVirtualSign(int localX, int localY, string text);
-    /// <summary>Creates a virtual sign and selects whether player edit requests are accepted.</summary>
-    IPluginVirtualSign CreateVirtualSign(int localX, int localY, string text, bool allowEdits);
+    IPluginVirtualChest CreateVirtualChest(int localX, int localY, string name = "Chest", IReadOnlyList<ChestItemSnapshot>? items = null);
+    /// <summary>Creates a virtual sign, read-only unless edits are explicitly enabled.</summary>
+    IPluginVirtualSign CreateVirtualSign(int localX, int localY, string text, bool allowEdits = false);
     /// <summary>Creates a virtual item frame at provider-local tile coordinates with the given item, stack and prefix.</summary>
-    IPluginVirtualItemFrame CreateVirtualItemFrame(int localX, int localY, int itemType, int stack, byte prefix = 0);
+    IPluginVirtualItemFrame CreateVirtualItemFrame(int localX, int localY, int itemType, int stack = 1, byte prefix = 0);
     /// <summary>Creates a virtual equipment display at provider-local tile coordinates with item and dye slots.</summary>
     IPluginVirtualDisplay CreateVirtualDisplay(SceneVirtualDisplayKind kind, int localX, int localY,
-        IReadOnlyList<SceneDisplayItem> items, IReadOnlyList<SceneDisplayItem> dyes);
+        IReadOnlyList<SceneDisplayItem> items, IReadOnlyList<SceneDisplayItem>? dyes = null);
     /// <summary>Opt in to stock switch clicks at provider-local active tiles. Empty targets disable input.</summary>
     void SetButtonTargets(IReadOnlyList<SceneButtonTarget> targets);
     /// <summary>Consume a current exact-session click; use on the game thread, as with other virtual intents.</summary>
@@ -143,6 +150,9 @@ internal static partial class VegaPluginRuntime
         private readonly object sync = new();
         private readonly HashSet<OwnedLease> active = [];
         private bool tracked;
+        private TileUiPanel[] panels = [];
+        private bool panelPumpAttached;
+        private int panelCursor;
         private bool disposed;
 
         public bool IsAvailable { get { lock (sync) return !disposed && WorldServices.Scenes is not null; } }
@@ -160,11 +170,7 @@ internal static partial class VegaPluginRuntime
             Create(name, bounds, tiles, SceneObserverScope.Global, layer);
 
         public IPluginTileProvider CreatePersonal(string name, SceneBounds bounds, SceneTileArea tiles,
-            IEnumerable<SceneSessionObserver> observers, int layer = 0) =>
-            Create(name, bounds, tiles, SceneObserverScope.PersonalSessions(observers), layer);
-
-        public IPluginTileProvider CreatePersonal(string name, SceneBounds bounds, SceneTileArea tiles,
-            IEnumerable<SceneSessionObserver> observers, bool fillOutsideWithAir, int layer = 0) =>
+            IEnumerable<SceneSessionObserver> observers, int layer = 0, bool fillOutsideWithAir = false) =>
             Create(name, bounds, tiles, SceneObserverScope.PersonalSessions(observers), layer, fillOutsideWithAir);
 
         private IPluginTileProvider Create(string name, SceneBounds bounds, SceneTileArea tiles, SceneObserverScope scope, int layer,
@@ -208,6 +214,56 @@ internal static partial class VegaPluginRuntime
             }
         }
 
+        public TileUiPanel ShowPersonalPanel(string name, int x, int y, TileUiLayout layout,
+            IEnumerable<SceneSessionObserver> observers, int layer = 0)
+        {
+            ArgumentNullException.ThrowIfNull(layout);
+            return BindPanel(layout, layout.CreatePersonal(this, name, x, y, observers, layer));
+        }
+
+        public TileUiPanel ShowGlobalPanel(string name, int x, int y, TileUiLayout layout, int layer = 0)
+        {
+            ArgumentNullException.ThrowIfNull(layout);
+            return BindPanel(layout, layout.CreateGlobal(this, name, x, y, layer));
+        }
+
+        private TileUiPanel BindPanel(TileUiLayout layout, IPluginTileProvider provider)
+        {
+            var panel = layout.BindPanel(context.World.Current, context.Players, provider, RemovePanel);
+            try
+            {
+                lock (sync)
+                {
+                    EnsureTracked();
+                    if (panel.HasInput && !panelPumpAttached)
+                    {
+                        context.WorldEvents.OnTickCompleted(_ => DispatchPanels());
+                        panelPumpAttached = true;
+                    }
+                    Volatile.Write(ref panels, [.. panels, panel]);
+                }
+                return panel;
+            }
+            catch { panel.Dispose(); throw; }
+        }
+
+        private void RemovePanel(TileUiPanel panel)
+        {
+            lock (sync) Volatile.Write(ref panels, panels.Where(candidate => !ReferenceEquals(candidate, panel)).ToArray());
+        }
+
+        // One bounded, round-robin pass per activation, independent of the number of registered controls.
+        private void DispatchPanels()
+        {
+            TileUiPanel[] current = Volatile.Read(ref panels);
+            if (current.Length == 0) return;
+            int remaining = 32;
+            for (int visited = 0; visited < Math.Min(current.Length, 32) && remaining > 0; visited++)
+            {
+                if ((uint)panelCursor >= (uint)current.Length) panelCursor = 0;
+                remaining -= current[panelCursor++].Dispatch(Math.Min(4, remaining));
+            }
+        }
         private void EnsureTracked()
         {
             ObjectDisposedException.ThrowIf(disposed || !IsActive, this);
@@ -219,20 +275,29 @@ internal static partial class VegaPluginRuntime
 
         public void Dispose()
         {
+            TileUiPanel[] ownedPanels;
+            OwnedLease[] owned;
             lock (sync)
             {
                 if (disposed) return;
                 disposed = true;
-                List<Exception>? failures = null;
-                foreach (var lease in active.ToArray())
-                {
-                    try { lease.Dispose(); }
-                    catch (Exception ex) { (failures ??= []).Add(ex); }
-                }
-                if (failures is not null) throw new AggregateException("FakeProvider cleanup failed.", failures);
+                ownedPanels = panels;
+                Volatile.Write(ref panels, []);
+                owned = active.ToArray();
             }
+            List<Exception>? failures = null;
+            foreach (var panel in ownedPanels)
+            {
+                try { panel.Dispose(); }
+                catch (Exception ex) { (failures ??= []).Add(ex); }
+            }
+            foreach (var lease in owned)
+            {
+                try { lease.Dispose(); }
+                catch (Exception ex) { (failures ??= []).Add(ex); }
+            }
+            if (failures is not null) throw new AggregateException("FakeProvider cleanup failed.", failures);
         }
-
         private abstract class OwnedLease(PluginFakeProvider owner, IDisposable lease) : IDisposable
         {
             protected PluginFakeProvider Owner { get; } = owner;
@@ -287,10 +352,10 @@ internal static partial class VegaPluginRuntime
             public void SetTop() => Mutate(() => Require(Scene.BringToFront(Id)));
             public void Draw() => Mutate(() => Require(Scene.Redraw(Id)));
 
-            public IPluginVirtualChest CreateVirtualChest(int localX, int localY, string name, IReadOnlyList<ChestItemSnapshot> items) => Read(() =>
+            public IPluginVirtualChest CreateVirtualChest(int localX, int localY, string name = "Chest", IReadOnlyList<ChestItemSnapshot>? items = null) => Read(() =>
             {
                 if (!sceneRuntime.SupportsVirtualChests) throw new NotSupportedException("Virtual chests are unavailable in this host.");
-                var chest = new SceneVirtualChestDefinition(VirtualChestId.New(), localX, localY, name, 1, items);
+                var chest = new SceneVirtualChestDefinition(VirtualChestId.New(), localX, localY, name, 1, items ?? []);
                 SetChests([.. definition.VirtualChests, chest]);
                 return new VirtualChest(this, chest.Id);
             });

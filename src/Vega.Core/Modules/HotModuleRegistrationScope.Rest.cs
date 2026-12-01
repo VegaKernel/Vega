@@ -13,20 +13,20 @@ internal sealed partial class HotModuleRegistrationScope
 
     private sealed class PluginRest(HotModuleRegistrationScope owner, string pluginName, PluginRestRegistry? registry) : IPluginRest
     {
-        public bool IsAvailable => registry is not null;
-        public void RegisterQuery<TResponse>(string operation, JsonTypeInfo<TResponse> responseType,
-            Func<CancellationToken, ValueTask<PluginRestReply<TResponse>>> handler)
+        public bool IsAvailable => owner.executionGuard.AcceptsCallbacks && registry is not null;
+        public void RegisterQuery<TResponse>(string operation, Func<CancellationToken, ValueTask<PluginRestReply<TResponse>>> handler,
+            JsonTypeInfo<TResponse>? responseType = null)
         {
             ArgumentNullException.ThrowIfNull(handler);
-            ArgumentNullException.ThrowIfNull(responseType);
+            responseType ??= owner.JsonType<TResponse>();
             Register(operation, PluginRestMethod.Query, (_, token) => owner.InvokeRestAsync(operation, handler, responseType, token));
         }
 
-        public void RegisterAction<TRequest, TResponse>(string operation, JsonTypeInfo<TRequest> requestType,
-            JsonTypeInfo<TResponse> responseType, Func<TRequest, CancellationToken, ValueTask<PluginRestReply<TResponse>>> handler)
+        public void RegisterAction<TRequest, TResponse>(string operation, Func<TRequest, CancellationToken, ValueTask<PluginRestReply<TResponse>>> handler,
+            JsonTypeInfo<TRequest>? requestType = null, JsonTypeInfo<TResponse>? responseType = null)
         {
-            ArgumentNullException.ThrowIfNull(requestType);
-            ArgumentNullException.ThrowIfNull(responseType);
+            requestType ??= owner.JsonType<TRequest>();
+            responseType ??= owner.JsonType<TResponse>();
             ArgumentNullException.ThrowIfNull(handler);
             Register(operation, PluginRestMethod.Action, (json, cancellationToken) => owner.RunRestOperationAsync(operation, async token =>
             {

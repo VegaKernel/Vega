@@ -2,8 +2,8 @@
 
 Vega exposes two distinct item abstractions:
 
-- `plugin.Players.Actions.CustomItems` registers native recipes and delivers physical Terraria items. Native world-item stats are transient.
-- `plugin.Players.Actions.CustomItems.Instances` is a durable **virtual item ownership ledger**. It stores immutable, versioned recipe snapshots and an account owner, independently from the native inventory.
+- `plugin.CustomItems` registers native recipes and delivers physical Terraria items. Native world-item stats are transient.
+- `plugin.CustomItems.Instances` is a durable **virtual item ownership ledger**. It stores immutable, versioned recipe snapshots and an account owner, independently from the native inventory.
 
 Stock inventory, SSC, trade, chests and reconnect do not carry an authoritative unique item ID or arbitrary stats. A virtual instance is therefore not a physical item and does not prove possession of a physical item. Issuing, transferring, finding or revoking one never creates, modifies or removes Terraria inventory/world items. There is no automatic materialization or automatic trade/SSC binding. Plugin code must not interpret two physical items of the same type/prefix as the same instance.
 
@@ -12,7 +12,7 @@ Stock inventory, SSC, trade, chests and reconnect do not carry an authoritative 
 The ledger is available on a host with the persistent document store, an account session service and a hosted world. Check `Instances.IsAvailable`; recipe registration independently requires native recipe support. Register a single-item recipe once during activation:
 
 ```csharp
-var items = plugin.Players.Actions.CustomItems;
+var items = plugin.CustomItems;
 if (items.IsAvailable && items.Instances.IsAvailable)
 {
     items.Register(new CustomItemRecipe("quest-sword", 24)
@@ -25,7 +25,7 @@ if (items.IsAvailable && items.Instances.IsAvailable)
 Within your authorized gameplay flow, retain a stable, nonempty GUID for each logical award (including retries):
 
 ```csharp
-var ledger = plugin.Players.Actions.CustomItems.Instances;
+var ledger = plugin.CustomItems.Instances;
 var issued = await ledger.IssueAsync(player, awardId, "quest-sword", 1, cancellationToken);
 if (issued.Succeeded)
 {

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Commands;
@@ -13,9 +14,14 @@ namespace Vega.Core.Modules;
 
 internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, IAsyncDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    // Reflection metadata for plugin-defined DTOs must not survive the activation.
+    // A distinct resolver also prevents equivalent-options cache sharing across generations.
+    private JsonSerializerOptions jsonOptions = CreateJsonOptions();
+
+    private static JsonSerializerOptions CreateJsonOptions() => new(JsonSerializerDefaults.Web)
     {
-        WriteIndented = true
+        WriteIndented = true,
+        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver()
     };
 
     private VegaPluginRuntimeServices worldServices;
@@ -76,7 +82,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         Windows = new PluginWindows(this, pluginName, extensions.Windows);
         Localization = new PluginLocalization(this, host.Localization, players.Directory, world.Id);
         InitializePluginCluster(pluginName, extensions.Cluster, extensions.ClusterSender);
-        Tasks = new PluginTasks(this, players.GameThread, host.TaskBudget);
+        Tasks = new PluginTasks(this, players.GameThread, host.TaskBudget, host.Lifecycle);
 
         Configuration = new PluginConfiguration(this, pluginName, activation.ConfigurationDirectory);
         Storage = new PluginStorage(this, activation.DataDirectory);
@@ -93,9 +99,11 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
     public IPluginWorld World { get; }
     public IPluginCommands Commands { get; }
     public IPluginPlayers Players { get; }
-    public IPluginWorldEvents WorldEvents { get; }
+    internal IPluginWorldEventRegistry WorldEvents { get; }
+    IPluginWorldEventRegistry IVegaPluginContext.WorldEvents => WorldEvents;
     public IPluginPackets Packets { get; }
-    public IPluginActivity Activity { get; }
+    internal IPluginActivity Activity { get; }
+    IPluginActivity IVegaPluginContext.Activity => Activity;
     public IPluginIdentity Identity { get; }
     public IPluginStatistics Statistics { get; }
     public IPluginWarps Warps { get; }
@@ -236,6 +244,8 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         }
 
         failures = await PluginActivationResources.ReleaseAsync(owned, failures).ConfigureAwait(false);
+        ((PluginConfiguration)Configuration).Clear();
+        jsonOptions = CreateJsonOptions();
         work.Dispose();
         if (failures is not null)
         {
@@ -266,12 +276,12 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
 
         public string DataDirectory { get; }
 
-        public T LoadJson<T>(string fileName, Func<T> defaults, Func<T, string?>? validate = null)
+        public T LoadJson<T>(string fileName, Func<T> defaults, Func<T, string?>? validate = null, JsonTypeInfo<T>? type = null)
         {
             ArgumentNullException.ThrowIfNull(defaults);
             string path = Resolve(fileName);
             T value = File.Exists(path)
-                ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), JsonOptions) ??
+                ? JsonSerializer.Deserialize(File.ReadAllText(path), type ?? owner.JsonType<T>()) ??
                     throw new InvalidDataException(GetText($"Plugin JSON '{path}' contains null."))
                 : defaults();
             string? error = validate?.Invoke(value);
@@ -283,7 +293,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
             return value;
         }
 
-        public void SaveJson<T>(string fileName, T value) => owner.WritePluginJson(Resolve(fileName), value);
+        public void SaveJson<T>(string fileName, T value, JsonTypeInfo<T>? type = null) => owner.WritePluginJson(Resolve(fileName), value, type ?? owner.JsonType<T>());
 
         private string Resolve(string fileName)
         {
@@ -307,14 +317,14 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         }
     }
 
-    private void WritePluginJson<T>(string path, T value)
+    private void WritePluginJson<T>(string path, T value, JsonTypeInfo<T> type)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(value, JsonOptions));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(value, type));
             lock (sync)
             {
                 // A stale writer may have finished serializing after its replacement started.

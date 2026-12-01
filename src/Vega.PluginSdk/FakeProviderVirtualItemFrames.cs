@@ -10,7 +10,7 @@ public interface IPluginVirtualItemFrame : IDisposable, IPluginManagedDisplayInt
     /// <summary>Gets the item frame contents and revision.</summary>
     SceneVirtualItemFrameDefinition Definition { get; }
     /// <summary>Replaces the displayed item if the observed frame revision still matches.</summary>
-    bool TryReplace(long expectedRevision, int itemType, int stack, byte prefix = 0);
+    bool TryReplace(long expectedRevision, int itemType, int stack = 1, byte prefix = 0);
 }
 
 internal static partial class VegaPluginRuntime
@@ -19,7 +19,7 @@ internal static partial class VegaPluginRuntime
     {
         private sealed partial class TileProvider
         {
-            public IPluginVirtualItemFrame CreateVirtualItemFrame(int localX, int localY, int itemType, int stack, byte prefix = 0) => Read(() =>
+            public IPluginVirtualItemFrame CreateVirtualItemFrame(int localX, int localY, int itemType, int stack = 1, byte prefix = 0) => Read(() =>
             {
                 if (!sceneRuntime.SupportsVirtualItemFrames) throw new NotSupportedException("Virtual item frames are unavailable in this host.");
                 var frame = new SceneVirtualItemFrameDefinition(VirtualItemFrameId.New(), localX, localY, itemType, stack, prefix, 1);
@@ -57,7 +57,7 @@ internal static partial class VegaPluginRuntime
                 private int disposed;
                 public VirtualItemFrameId Id => id;
                 public SceneVirtualItemFrameDefinition Definition { get { AssertOpen(); return provider.ReadItemFrame(id); } }
-                public bool TryReplace(long expectedRevision, int itemType, int stack, byte prefix = 0)
+                public bool TryReplace(long expectedRevision, int itemType, int stack = 1, byte prefix = 0)
                 {
                     AssertOpen();
                     return provider.ReplaceItemFrame(id, expectedRevision, itemType, stack, prefix);

@@ -17,11 +17,45 @@ internal sealed partial class HotModuleRegistrationScope
         IPlayerOperations? operations,
         IPlayerSessionLifecycle? lifecycle, WorldId? worldId) : IPluginPlayers
     {
-        public IReadOnlyList<PlayerSnapshot> Online => owner.executionGuard.AcceptsCallbacks && directory is not null ? directory.SnapshotOnlinePlayers() : [];
+        public IReadOnlyList<PlayerSnapshot> Snapshots => owner.executionGuard.AcceptsCallbacks && directory is not null ? directory.SnapshotOnlinePlayers() : [];
+        public IPluginPlayerEvents Events => owner.WorldEvents;
         public IPluginPlayerInventory Inventory { get; } = VegaPluginRuntime.CreateInventory(owner);
         public IPluginPlayerActions Actions { get; } = new PluginPlayerActions(owner, directory, worldId, operations);
 
-        public bool TryGet(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player)
+        private readonly object onlineSync = new();
+        private IReadOnlyList<PlayerSnapshot>? cachedSource;
+        private IReadOnlyList<PluginPlayer> cachedPlayers = [];
+        private PluginPlayer Wrap(PlayerSnapshot snapshot) => new(snapshot, this, owner.Identity);
+
+        public IReadOnlyList<PluginPlayer> Online
+        {
+            get
+            {
+                var source = Snapshots;
+                if (source.Count == 0) return [];
+                lock (onlineSync)
+                {
+                    if (!ReferenceEquals(source, cachedSource))
+                    {
+                        cachedPlayers = Array.AsReadOnly(source.Select(Wrap).ToArray());
+                        cachedSource = source;
+                    }
+                    return cachedPlayers;
+                }
+            }
+        }
+        public bool TryGet(PlayerId id, [NotNullWhen(true)] out PluginPlayer? player)
+        {
+            player = TryGetSnapshot(id, out var snapshot) ? Wrap(snapshot) : null;
+            return player is not null;
+        }
+
+        public bool TryFindExact(string name, [NotNullWhen(true)] out PluginPlayer? player)
+        {
+            player = TryFindSnapshot(name, out var snapshot) ? Wrap(snapshot) : null;
+            return player is not null;
+        }
+        public bool TryGetSnapshot(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player)
         {
             if (owner.executionGuard.AcceptsCallbacks && directory is not null)
             {
@@ -32,7 +66,7 @@ internal sealed partial class HotModuleRegistrationScope
             return false;
         }
 
-        public bool TryFindExact(string name, [NotNullWhen(true)] out PlayerSnapshot? player)
+        private bool TryFindSnapshot(string name, [NotNullWhen(true)] out PlayerSnapshot? player)
         {
             ArgumentNullException.ThrowIfNull(name);
             if (owner.executionGuard.AcceptsCallbacks && directory is not null)
@@ -172,11 +206,11 @@ internal sealed partial class HotModuleRegistrationScope
             owner.Subscribe(() => lifecycle.Closed += guarded, () => lifecycle.Closed -= guarded);
         }
 
-        public void OnEnteredWorld(Action<PlayerSnapshot> handler)
+        public void OnEnteredWorld(Action<PluginPlayer> handler)
         {
             ArgumentNullException.ThrowIfNull(handler);
             if (lifecycle is not IPlayerSessionEnteredWorld entering) return;
-            Action<PlayerSnapshot> guarded = player => owner.executionGuard.TryInvoke("players.entered-world", handler, player);
+            Action<PlayerSnapshot> guarded = player => owner.executionGuard.TryInvoke("players.entered-world", handler, Wrap(player));
             owner.Subscribe(() => entering.EnteredWorld += guarded, () => entering.EnteredWorld -= guarded);
         }
 

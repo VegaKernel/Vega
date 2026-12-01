@@ -61,20 +61,21 @@ internal sealed partial class HotModuleRegistrationScope
         public bool PublicChatPolicyAvailable => worldId.HasValue && players is not null && publicChat is IPublicChatPolicyEvents;
         public bool ChatMessagePolicyAvailable => worldId.HasValue && players is not null && publicChat is IChatMessagePolicyEvents;
 
-        public void BeforeChatMessage(Func<ChatMessagePolicyContext, ChatTextPolicyDecision> policy)
+        public void BeforeChatMessage(Func<PlayerChatContext, ChatTextPolicyDecision> policy)
         {
             ArgumentNullException.ThrowIfNull(policy);
             Ensure(ChatMessagePolicyAvailable);
             var events = (IChatMessagePolicyEvents)publicChat!;
             SubscribePolicy<ChatMessagePolicyContext, ChatTextPolicyDecision>("before-chat-message", value =>
             {
-                var decision = policy(value);
+                if (!TryCurrentPlayer(value.WorldId, value.PlayerId, value.SessionId, out var player)) return default;
+                var decision = policy(new(new PluginPlayer(player!, owner.Players, owner.Identity), value.Kind, value.Content, value.RecipientCount));
                 if (!decision.Rejected && decision.Replacement is { } replacement &&
                     !Messaging.ChatPipeline.IsValidMessageReplacement(replacement, value.Kind))
                     throw new ArgumentException(GetText("Chat replacement does not satisfy the message type's text limits."));
                 return decision;
             }, callback => events.BeforeChatMessage += callback, callback => events.BeforeChatMessage -= callback,
-                value => IsCurrentSession(value.WorldId, value.PlayerId, value.SessionId));
+                static _ => true);
         }
         public bool ChatPresentationAvailable => worldId.HasValue && players is not null && publicChat is IChatPresentationEvents;
 
@@ -171,23 +172,29 @@ internal sealed partial class HotModuleRegistrationScope
                 value => value.WorldId == worldId);
         }
 
-        public void BeforePlayerCommand(Func<PlayerCommandPolicyContext, CommandPolicyDecision> policy)
+        public void BeforePlayerCommand(Func<PlayerCommandContext, CommandPolicyDecision> policy)
         {
+            ArgumentNullException.ThrowIfNull(policy);
             Ensure(PlayerCommandPolicyAvailable);
-            SubscribePolicy("before-player-command", policy,
+            SubscribePolicy<PlayerCommandPolicyContext, CommandPolicyDecision>("before-player-command", value =>
+                TryCurrentPlayer(value.WorldId, value.PlayerId, value.SessionId, out var player)
+                    ? policy(new(new PluginPlayer(player!, owner.Players, owner.Identity), value.CommandName, value.InvokedName)) : default,
                 callback => commandPolicy!.BeforePlayerCommand += callback,
                 callback => commandPolicy!.BeforePlayerCommand -= callback,
-                value => IsCurrentSession(value.WorldId, value.PlayerId, value.SessionId));
+                static _ => true);
         }
 
-        public void BeforePublicChat(Func<PublicChatPolicyContext, ChatTextPolicyDecision> policy)
+        public void BeforePublicChat(Func<PlayerChatContext, ChatTextPolicyDecision> policy)
         {
+            ArgumentNullException.ThrowIfNull(policy);
             Ensure(PublicChatPolicyAvailable);
             var events = (IPublicChatPolicyEvents)publicChat!;
-            SubscribePolicy("before-public-chat", policy,
+            SubscribePolicy<PublicChatPolicyContext, ChatTextPolicyDecision>("before-public-chat", value =>
+                TryCurrentPlayer(value.WorldId, value.PlayerId, value.SessionId, out var player)
+                    ? policy(new(new PluginPlayer(player!, owner.Players, owner.Identity), ChatMessageKind.Public, value.Content, value.RecipientCount)) : default,
                 callback => events.BeforePublicChat += callback,
                 callback => events.BeforePublicChat -= callback,
-                value => IsCurrentSession(value.WorldId, value.PlayerId, value.SessionId),
+                static _ => true,
                 decision =>
                 {
                     if (!decision.Rejected && decision.Replacement is { } replacement && !Messaging.ChatPipeline.IsValidReplacement(replacement))
@@ -196,8 +203,16 @@ internal sealed partial class HotModuleRegistrationScope
         }
 
         private bool IsCurrentSession(WorldId world, PlayerId player, PlayerSessionId session) =>
-            world == worldId && players!.TryGet(player, out PlayerSnapshot? current) && current is not null &&
-            current.WorldId == world && current.SessionId == session;
+            TryCurrentPlayer(world, player, session, out _);
+
+        private bool TryCurrentPlayer(WorldId world, PlayerId id, PlayerSessionId session, out PlayerSnapshot? player)
+        {
+            player = null;
+            if (world != worldId || players is null || !players.TryGet(id, out var current) || current is null ||
+                current.WorldId != world || current.SessionId != session) return false;
+            player = current;
+            return true;
+        }
 
         // Decisions must run inline at the existing command/chat boundary; they never wait for
         // the game-thread queue. A fault, retirement, or stale session leaves built-in policy intact.

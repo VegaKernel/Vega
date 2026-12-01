@@ -28,11 +28,10 @@ internal static partial class VegaPluginRuntime
 {
     private sealed partial class PluginFakeProvider
     {
-        private bool TryGetEditor(PlayerId id, out PlayerSnapshot? player) => context.Players.TryGet(id, out player);
+        private bool TryGetEditor(PlayerId id, out PlayerSnapshot? player) => context.Players.TryGetSnapshot(id, out player);
         private sealed partial class TileProvider
         {
-            public IPluginVirtualSign CreateVirtualSign(int localX, int localY, string text) => CreateVirtualSign(localX, localY, text, false);
-            public IPluginVirtualSign CreateVirtualSign(int localX, int localY, string text, bool allowEdits) => Read(() =>
+            public IPluginVirtualSign CreateVirtualSign(int localX, int localY, string text, bool allowEdits = false) => Read(() =>
             {
                 if (!sceneRuntime.SupportsVirtualSigns) throw new NotSupportedException("Virtual signs are unavailable in this host.");
                 if (allowEdits && !sceneRuntime.SupportsVirtualSignEdits) throw new NotSupportedException("Virtual sign edits are unavailable in this host.");

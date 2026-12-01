@@ -87,8 +87,9 @@ The diagnostics registration is owned by the plugin scope and is removed during 
 ## Plugin example
 
 ```csharp
-protected override void Configure(IVegaPluginContext plugin)
+protected override void Configure()
 {
+        var plugin = Context;
     if ((plugin.Debug.Capabilities & VegaDebugCapabilities.Runtime) != 0)
     {
         VegaDebugRuntimeSnapshot runtime = plugin.Debug.CaptureRuntime();

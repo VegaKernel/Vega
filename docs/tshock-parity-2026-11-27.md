@@ -201,7 +201,7 @@ specific identified gaps without changing the native ownership model:
 - `context.Players.Actions` exposes the existing typed native heal/buff/kill/
   slap/respawn/give operations, with exact session/world ownership and tracked
   lifetime cancellation. These do not expose mutable native objects or packets.
-- `WorldEvents.OnTickCompleted` and `OnSaveCompleted` expose native completed
+- `World.Events.OnTickCompleted` and `OnSaveCompleted` expose native completed
   tick/save boundaries; asynchronous save completions marshal to the owning
   game thread on a best-effort basis. They are observations, not veto points;
   no-subscriber paths avoid publishing records. World-ready/stopping timing

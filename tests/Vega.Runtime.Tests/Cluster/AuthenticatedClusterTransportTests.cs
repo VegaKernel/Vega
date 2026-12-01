@@ -101,17 +101,18 @@ public sealed class AuthenticatedClusterTransportTests
         await using var sending = Scope("Lobby", pair.FirstRegistry, pair.First);
         var receiving = Scope("lobby", pair.SecondRegistry, pair.Second);
         var observed = new List<PluginClusterMessage<int>>();
-        receiving.Cluster.Subscribe("presence", 1, TypeInfo<int>(), (message, _) => { observed.Add(message); return ValueTask.CompletedTask; });
+        receiving.Cluster.Topic<int>("presence").Subscribe((message, _) => { observed.Add(message); return ValueTask.CompletedTask; });
         Assert.That(sending.Cluster.IsAvailable, Is.True);
         Assert.That(sending.Cluster.LocalServerId, Is.EqualTo(new ServerId("a")));
         Assert.That(sending.Cluster.Peers, Is.EqualTo(new[] { new ServerId("b") }));
-        Assert.That((await sending.Cluster.SendAsync(new("b"), "presence", 1, 42, TypeInfo<int>())).IsDelivered, Is.True);
+        var topic = sending.Cluster.Topic<int>("presence");
+        Assert.That((await topic.SendAsync(new("b"), 42)).IsDelivered, Is.True);
         Assert.That(observed, Has.Count.EqualTo(1));
         Assert.That(observed[0].Sender, Is.EqualTo(new ServerId("a")));
         Assert.That(observed[0].Payload, Is.EqualTo(42));
         Assert.That(observed[0].MessageId.Value, Is.Not.EqualTo(Guid.Empty));
 
-        var broadcast = await sending.Cluster.BroadcastAsync("PRESENCE", 1, 43, TypeInfo<int>());
+        var broadcast = await topic.BroadcastAsync(43);
         Assert.That(broadcast.Single().Delivery.IsDelivered, Is.True);
         Assert.That(observed.Select(m => m.Payload), Is.EqualTo(new[] { 42, 43 }));
         Assert.That((await sending.Cluster.SendAsync(new("b"), "presence", 2, 99, TypeInfo<int>())).IsDelivered, Is.False);
@@ -126,7 +127,7 @@ public sealed class AuthenticatedClusterTransportTests
         Assert.That((await sending.Cluster.SendAsync(new("b"), "presence", 1, 99, TypeInfo<int>())).IsDelivered, Is.False);
         await using var replacement = Scope("Lobby", pair.SecondRegistry, pair.Second);
         replacement.Cluster.Subscribe("presence", 1, TypeInfo<int>(), (message, _) => { observed.Add(message); return ValueTask.CompletedTask; });
-        Assert.That((await sending.Cluster.SendAsync(new("b"), "presence", 1, 44, TypeInfo<int>())).IsDelivered, Is.True);
+        Assert.That((await topic.SendAsync(new("b"), 44)).IsDelivered, Is.True);
         Assert.That(observed.Select(m => m.Payload), Is.EqualTo(new[] { 42, 43, 44 }));
     }
 

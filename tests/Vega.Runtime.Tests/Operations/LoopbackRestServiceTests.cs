@@ -49,28 +49,26 @@ public sealed class LoopbackRestServiceTests
                 new(new CommandDispatcher([]), logger) { Extensions = new(Rest: routes) },
                 new("test.plugin", root));
             var requestType = (JsonTypeInfo<PluginRequest>)JsonSerializerOptions.Default.GetTypeInfo(typeof(PluginRequest));
-            var intType = (JsonTypeInfo<int>)JsonSerializerOptions.Default.GetTypeInfo(typeof(int));
-            var stringType = (JsonTypeInfo<string>)JsonSerializerOptions.Default.GetTypeInfo(typeof(string));
             int amount = 10;
-            plugin.Rest.RegisterQuery("balance", intType, _ => ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, amount)));
-            plugin.Rest.RegisterAction("balance", requestType, intType, (request, _) =>
+            plugin.Rest.RegisterQuery<int>("balance", _ => ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, amount)));
+            plugin.Rest.RegisterAction<PluginRequest, int>("balance", (request, _) =>
             {
                 if (request.Amount <= 0) return ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Conflict));
                 amount += request.Amount;
                 return ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, amount));
-            });
-            Assert.Throws<InvalidOperationException>(() => plugin.Rest.RegisterQuery("Balance", intType, _ => ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, 0))));
-            Assert.Throws<ArgumentException>(() => plugin.Rest.RegisterQuery("invalid/route", intType, _ => ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, 0))));
-            plugin.Rest.RegisterQuery("large", stringType, _ => ValueTask.FromResult(new PluginRestReply<string>(PluginRestStatus.Success, new string('x', 64 * 1024))));
-            plugin.Rest.RegisterQuery("fault", intType, _ => throw new InvalidOperationException("plugin fixture fault"));
+            }, requestType: requestType);
+            Assert.Throws<InvalidOperationException>(() => plugin.Rest.RegisterQuery<int>("Balance", _ => ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, 0))));
+            Assert.Throws<ArgumentException>(() => plugin.Rest.RegisterQuery<int>("invalid/route", _ => ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, 0))));
+            plugin.Rest.RegisterQuery<string>("large", _ => ValueTask.FromResult(new PluginRestReply<string>(PluginRestStatus.Success, new string('x', 64 * 1024))));
+            plugin.Rest.RegisterQuery<int>("fault", _ => throw new InvalidOperationException("plugin fixture fault"));
             var releaseSlow = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            plugin.Rest.RegisterQuery("slow", intType, async _ =>
+            plugin.Rest.RegisterQuery<int>("slow", async _ =>
             {
                 await releaseSlow.Task; // Test-only non-cooperative callback; host must bound its HTTP wait.
                 return new(PluginRestStatus.Success, 0);
             });
             var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            plugin.Rest.RegisterQuery("cancel", intType, async token =>
+            plugin.Rest.RegisterQuery<int>("cancel", async token =>
             {
                 waiting.TrySetResult();
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);

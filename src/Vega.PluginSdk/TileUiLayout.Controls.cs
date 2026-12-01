@@ -15,7 +15,7 @@ public enum TileUiAlignment
 
 public sealed partial class TileUiLayout
 {
-    private readonly Dictionary<string, Action<SceneButtonPress>> buttonHandlers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Action<PluginPlayer>> buttonHandlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Action<TileUiDragEvent>> dragHandlers = new(StringComparer.Ordinal);
 
     /// <summary>Paint a label using native alphabet statue frames (Latin letters, digits, spaces and newlines).</summary>
@@ -72,19 +72,19 @@ public sealed partial class TileUiLayout
     };
 
     /// <summary>Registers a button at layout-local tile coordinates and invokes the callback on a press.</summary>
-    public TileUiLayout Button(string key, int x, int y, SceneTile switchTile, Action<SceneButtonPress> onClick)
+    public TileUiLayout Button(string key, int x, int y, Action<PluginPlayer> onClick, SceneTile? switchTile = null)
     {
         ArgumentNullException.ThrowIfNull(onClick);
-        Button(key, x, y, switchTile);
+        Button(key, x, y, switchTile ?? new SceneTile(136, Flags: SceneTileFlags.Active));
         buttonHandlers.Add(key, onClick);
         return this;
     }
 
     /// <summary>Register all drag phases. Commit only End; Cancel terminates a preview.</summary>
-    public TileUiLayout Drag(string key, SceneBounds rectangle, Action<TileUiDragEvent> onDrag)
+    public TileUiLayout Drag(string key, SceneBounds rectangle, Action<TileUiDragEvent> onDrag, bool captureOutside = false)
     {
         ArgumentNullException.ThrowIfNull(onDrag);
-        Gesture(key, rectangle);
+        Gesture(key, rectangle, captureOutside);
         dragHandlers.Add(key, onDrag);
         return this;
     }
@@ -98,28 +98,8 @@ public sealed partial class TileUiLayout
         return this;
     }
 
-    /// <summary>Creates a panel at world tile coordinates for the specified observer sessions.</summary>
-    public TileUiPanel CreatePersonalPanel(IVegaPluginContext plugin, string name, int x, int y,
-        IEnumerable<SceneSessionObserver> observers, int layer = 0)
-    {
-        ArgumentNullException.ThrowIfNull(plugin);
-        return BindPanel(plugin, CreatePersonal(plugin.World.FakeProvider, name, x, y, observers, layer));
-    }
-
-    /// <summary>Creates a panel at world tile coordinates for all observers.</summary>
-    public TileUiPanel CreateGlobalPanel(IVegaPluginContext plugin, string name, int x, int y, int layer = 0)
-    {
-        ArgumentNullException.ThrowIfNull(plugin);
-        return BindPanel(plugin, CreateGlobal(plugin.World.FakeProvider, name, x, y, layer));
-    }
-
-    private TileUiPanel BindPanel(IVegaPluginContext plugin, IPluginTileProvider provider)
-    {
-        var panel = new TileUiPanel(this, provider, buttons.ToArray(), gestures.ToArray(), new(buttonHandlers), new(dragHandlers));
-        try { return plugin.Resources.Own(panel); }
-        catch { panel.Dispose(); throw; }
-    }
-
+    internal TileUiPanel BindPanel(Vega.Contracts.Worlds.WorldId world, IPluginPlayers players, IPluginTileProvider provider, Action<TileUiPanel> onDispose) =>
+        new(this, provider, world, players, onDispose, buttons.ToArray(), gestures.ToArray(), new(buttonHandlers), new(dragHandlers));
     internal bool HasControlGeometry(IReadOnlyList<SceneButtonTarget> expectedButtons, IReadOnlyList<SceneGestureTarget> expectedGestures) =>
         buttons.SequenceEqual(expectedButtons) && gestures.SequenceEqual(expectedGestures);
 }
@@ -143,15 +123,15 @@ public sealed class TileUiContainer
         SceneTile background = default) { layout.Label(Translate(rectangle), text, color, alignment, background); return this; }
 
     /// <summary>Adds a button at container-local tile coordinates.</summary>
-    public TileUiContainer Button(string key, int x, int y, SceneTile switchTile, Action<SceneButtonPress> onClick)
+    public TileUiContainer Button(string key, int x, int y, Action<PluginPlayer> onClick, SceneTile? switchTile = null)
     {
         var position = Translate(new(x, y, 1, 1));
-        layout.Button(key, position.X, position.Y, switchTile, onClick);
+        layout.Button(key, position.X, position.Y, onClick, switchTile);
         return this;
     }
 
     /// <summary>Registers a drag target inside a container-local rectangle.</summary>
-    public TileUiContainer Drag(string key, SceneBounds rectangle, Action<TileUiDragEvent> onDrag) { layout.Drag(key, Translate(rectangle), onDrag); return this; }
+    public TileUiContainer Drag(string key, SceneBounds rectangle, Action<TileUiDragEvent> onDrag, bool captureOutside = false) { layout.Drag(key, Translate(rectangle), onDrag, captureOutside); return this; }
 
     /// <summary>Builds a child container within the specified local bounds.</summary>
     public TileUiContainer Container(SceneBounds rectangle, Action<TileUiContainer> build)

@@ -16,8 +16,24 @@ internal sealed partial class HotModuleRegistrationScope
         Data = new PluginData(this, pluginName, store);
     }
 
+    private JsonTypeInfo<T> JsonType<T>()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        // System.Text.Json still roots some reflection metadata for collectible types
+        // (dotnet/runtime#65323). Do not use reflection serialization for plugin DTOs.
+        if (typeof(T).IsCollectible)
+            throw new InvalidOperationException("Provide a source-generated JsonTypeInfo for plugin-defined JSON types to support hot reload.");
+        return (JsonTypeInfo<T>)jsonOptions.GetTypeInfo(typeof(T));
+    }
+
     private sealed class PluginData(HotModuleRegistrationScope owner, string pluginName, IPluginDocumentStore? store) : IPluginData
     {
+        public PluginCollection<T> Collection<T>(string name, JsonTypeInfo<T>? type = null)
+        {
+            CheckCollection(name);
+            return new(this, name, type ?? owner.JsonType<T>());
+        }
+
         private IPluginDocumentStore Store => store ?? throw new NotSupportedException(GetText("Plugin database storage is unavailable in this host."));
         public ValueTask<PluginDocument?> ReadAsync(string collection, string key, CancellationToken cancellationToken)
         {
@@ -52,6 +68,14 @@ internal sealed partial class HotModuleRegistrationScope
     private sealed class PluginServices(HotModuleRegistrationScope owner, string pluginName, PluginServiceRegistry registry) : IPluginServices
     {
         private const int MaximumPayload = 64 * 1024;
+
+        public PluginService<TRequest, TResponse> Bind<TRequest, TResponse>(PluginServiceAddress address,
+            JsonTypeInfo<TRequest>? requestType = null, JsonTypeInfo<TResponse>? responseType = null) =>
+            new(this, address, requestType ?? owner.JsonType<TRequest>(), responseType ?? owner.JsonType<TResponse>());
+
+        public void Register<TRequest, TResponse>(string name, int version, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler,
+            JsonTypeInfo<TRequest>? requestType = null, JsonTypeInfo<TResponse>? responseType = null) =>
+            Register(name, version, requestType ?? owner.JsonType<TRequest>(), responseType ?? owner.JsonType<TResponse>(), handler);
 
         public IReadOnlyList<PluginServiceAddress> Snapshot() => owner.executionGuard.AcceptsCallbacks ? registry.Snapshot() : [];
 

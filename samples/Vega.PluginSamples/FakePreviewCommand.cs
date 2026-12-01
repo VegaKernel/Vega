@@ -58,7 +58,7 @@ internal sealed class FakePreviewCommand : ICommandHandler
             if (!plugin.Players.TryGet(player.Id, out var current) || current?.SessionId != player.SessionId)
                 return CommandExecutionResult.Failed("player.not_found");
             var next = plugin.World.FakeProvider.CreatePersonal("clipboard", new SceneBounds(tx, ty, w, h),
-                source.Tiles, [SceneSessionObserver.From(player)], layer: 100);
+                source.Tiles, player, layer: 100);
             Clear();
             preview = next;
             session = player.SessionId;

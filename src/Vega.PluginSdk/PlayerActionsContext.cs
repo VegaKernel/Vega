@@ -4,7 +4,7 @@ using Vega.Contracts.Items;
 namespace Vega.PluginSdk;
 
 /// <summary>Typed, native-authoritative actions on an exact player session; no raw packet access.</summary>
-public interface IPluginPlayerActions
+internal interface IPluginPlayerActions
 {
     /// <summary>Reports whether the host can change player health and apply buffs.</summary>
     bool VitalsAvailable { get; }
@@ -46,5 +46,5 @@ public interface IPluginCustomItems
     /// <summary>Lists the custom item recipes registered by this activation.</summary>
     IReadOnlyList<CustomItemRecipe> Snapshot();
     /// <summary>Delivers the recipe under the exact-session native constraints. WorldStats are transient world-item stats only.</summary>
-    ValueTask<PlayerOperationResult> GiveAsync(PlayerSnapshot player, string name, CancellationToken cancellationToken = default);
+    internal ValueTask<PlayerOperationResult> GiveAsync(PlayerSnapshot player, string name, CancellationToken cancellationToken = default);
 }

@@ -1,13 +1,71 @@
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
+using Vega.Contracts.Players;
 using Vega.PluginSdk;
 
 namespace Vega.Core.Modules;
 
 internal sealed partial class HotModuleRegistrationScope
 {
-    private sealed class PluginWorldEvents(HotModuleRegistrationScope owner, IWorldGameplayEvents? events) : IPluginWorldEvents
+    private sealed class PluginWorldEvents(HotModuleRegistrationScope owner, IWorldGameplayEvents? events) : IPluginWorldEventRegistry
     {
+        private readonly object selectionSync = new();
+        private readonly Dictionary<PlayerId, (PlayerSessionId Session, WorldId World, Action<WorldTilePosition> Callback)> selections = [];
+        private bool selectionAttached;
+
+        public bool SelectNextTile(PluginPlayer player, Action<WorldTilePosition> selected)
+        {
+            ArgumentNullException.ThrowIfNull(player);
+            ArgumentNullException.ThrowIfNull(selected);
+            if (events is null || player.SessionId is not { } session || !owner.executionGuard.AcceptsCallbacks ||
+                !owner.Players.TryGetSession(player.Id, session, player.WorldId, out _)) return false;
+            lock (selectionSync)
+            {
+                if (!selectionAttached)
+                {
+                    owner.RegisterOwned(() => events.SubscribePolicy<PlayerTileInteractionEvent>(Select));
+                    owner.Players.OnLeft(closed =>
+                    {
+                        lock (selectionSync)
+                            if (selections.TryGetValue(closed.PlayerId, out var pending) && pending.Session == closed.SessionId)
+                                selections.Remove(closed.PlayerId);
+                    });
+                    owner.Resources.OnCleanup(() => { lock (selectionSync) selections.Clear(); });
+                    selectionAttached = true;
+                }
+                selections[player.Id] = (session, player.WorldId, selected);
+                return true;
+            }
+        }
+
+        public bool CancelTileSelection(PluginPlayer player)
+        {
+            ArgumentNullException.ThrowIfNull(player);
+            lock (selectionSync)
+                return selections.TryGetValue(player.Id, out var pending) && pending.Session == player.SessionId &&
+                    pending.World == player.WorldId && selections.Remove(player.Id);
+        }
+
+        private bool Select(PlayerTileInteractionEvent intent)
+        {
+            if (!owner.executionGuard.AcceptsCallbacks || owner.stopping.IsCancellationRequested ||
+                intent.Access != TileInteractionAccess.Build || intent.Start != intent.End ||
+                intent.Kind is not (TileInteractionKind.Tile or TileInteractionKind.Wiring)) return true;
+            Action<WorldTilePosition> callback;
+            lock (selectionSync)
+            {
+                if (!selections.TryGetValue(intent.PlayerId, out var pending) || pending.Session != intent.SessionId ||
+                    pending.World != intent.WorldId) return true;
+                selections.Remove(intent.PlayerId);
+                callback = pending.Callback;
+            }
+            if (!owner.Players.TryGetSession(intent.PlayerId, intent.SessionId, intent.WorldId, out var player)) return true;
+            // Selection is a deny-only policy: never let an inspection click edit the world,
+            // even when the callback fails. Native prediction is refreshed for the exact session.
+            _ = player.RefreshTileAsync(intent.Start.X, intent.Start.Y);
+            owner.executionGuard.TryInvoke("world.tile.selection", callback, intent.Start);
+            return false;
+        }
         public void OnTickCompleted(Action<WorldTickCompletedEvent> handler) => Register("world.tick.completed", handler);
         public void OnHardmodeChanged(Action<WorldHardmodeChangedEvent> handler) => Register("world.hardmode.changed", handler);
         public void OnSaveCompleted(Action<WorldSaveCompletedEvent> handler) => Register("world.save.completed", handler);

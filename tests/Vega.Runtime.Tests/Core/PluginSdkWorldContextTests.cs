@@ -658,7 +658,7 @@ public sealed class PluginSdkWorldContextTests
             Assert.That(global::HookEvents.Terraria.NPC.InvokeAI(native, () => { }).ContinueExecution, Is.False);
             Assert.That(native.velocity.X, Is.Zero);
             Assert.That(native.velocity.Y, Is.EqualTo(2));
-            Assert.That(await actor.SetIntentAsync(new NpcActorIntent(NpcActorIntentKind.MoveTo, new(500, 200))), Is.True);
+            Assert.That(await actor.MoveToAsync(new(500, 200)), Is.True);
             Assert.That(global::HookEvents.Terraria.NPC.InvokeAI(native, () => { }).ContinueExecution, Is.False);
             Assert.That(native.velocity.X, Is.GreaterThan(0));
             Assert.That(await actor.RenameAsync("New Trader"), Is.True);
@@ -1695,8 +1695,54 @@ public sealed class PluginSdkWorldContextTests
         }
     }
 
+    [Test]
+    public async Task SectionHelpersKeepRevisionReceiptsAndDoNotApplyStaleUndo()
+    {
+        var world = WorldId.Primary;
+        var bounds = new SceneBounds(1, 2, 2, 2);
+        var native = new RecordingTiles
+        {
+            Section = new(world, Guid.NewGuid(), 1, bounds,
+                new(SceneTileArea.Fill(2, 2, SceneTile.Air), []))
+        };
+        await using var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger())
+            { NativeWorld = new VegaPluginRuntimeServices(world, null, native, null, null, null, null) },
+            new("Plugin.Section", Path.GetTempPath()));
+        var snapshot = new PlayerSnapshot(new(1), "editor", false, 100, 100, 20, 20, default, false, 0)
+            { WorldId = world, SessionId = PlayerSessionId.New() };
+        var editor = new PluginPlayer(snapshot, scope.Players, scope.Identity);
+        var tiles = scope.World.Tiles;
+        var air = (await tiles.CopyAsync(bounds))!;
+        var solid = new SceneTile(1, Flags: SceneTileFlags.Active);
+        var fill = await tiles.FillAsync(editor, bounds, solid);
+        Assert.That(fill.Status, Is.EqualTo(WorldTileMutationStatus.Applied));
+        Assert.That(fill.After!.Image.Tiles[0, 0], Is.EqualTo(solid));
+        var undo = await tiles.ReverseSectionAsync(editor, fill);
+        Assert.That(undo.After!.Image.Tiles[0, 0], Is.EqualTo(SceneTile.Air));
+        Assert.That((await tiles.ReverseSectionAsync(editor, fill)).Status, Is.EqualTo(WorldTileMutationStatus.RevisionConflict));
+        var redo = await tiles.ReverseSectionAsync(editor, undo);
+        Assert.That(redo.After!.Image.Tiles[0, 0], Is.EqualTo(solid));
+        var paste = await tiles.PasteSectionAsync(editor, bounds.X, bounds.Y, air);
+        Assert.That(paste.After!.Image.Tiles[0, 0], Is.EqualTo(SceneTile.Air));
+        Assert.That(native.LastSectionEditor, Is.EqualTo(snapshot));
+    }
     private sealed class RecordingTiles : IWorldTileService
     {
+        public WorldSectionSnapshot? Section { get; set; }
+        public PlayerSnapshot? LastSectionEditor { get; private set; }
+
+        public ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(WorldId world, SceneBounds bounds, CancellationToken token = default) =>
+            ValueTask.FromResult(Section is { } section && section.WorldId == world && section.Bounds == bounds ? section : null);
+
+        public ValueTask<WorldSectionEditResult> ReplaceSectionAsync(PlayerSnapshot editor, WorldSectionSnapshot expected,
+            WorldSectionImage replacement, CancellationToken token = default)
+        {
+            LastSectionEditor = editor;
+            if (Section != expected) return ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.RevisionConflict));
+            Section = expected with { Revision = expected.Revision + 1, Image = replacement };
+            return ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Applied, expected, Section));
+        }
         public string? LastActor { get; private set; }
 
         public ValueTask<WorldTileAreaSnapshot?> CaptureAsync(
@@ -1772,11 +1818,11 @@ public sealed class PluginSdkWorldContextTests
         Assert.That(history.LastWorld, Is.EqualTo(world));
         var target = new PlayerSnapshot(new(1), "Viewer", false, 100, 100, 20, 20, new(10, 20), false, 0)
             { WorldId = world, SessionId = PlayerSessionId.New() };
-        Assert.That((await api.SpawnAsync(1, new(10, 20), target)).IsSuccess, Is.True);
+        Assert.That((await api.SpawnAsync(1, new(10, 20), new PluginPlayer(target, scope.Players, scope.Identity))).IsSuccess, Is.True);
         Assert.That(npcs.LastSpawn!.TargetPlayer, Is.EqualTo(target));
         Assert.That(npcs.LastSpawn.TargetPlayerSlot, Is.Null);
-        Assert.That((await api.SpawnAsync(1, new(10, 20), target with { WorldId = WorldId.Primary })).Status, Is.EqualTo(NpcOperationStatus.Invalid));
-        Assert.That((await api.SpawnAsync(1, new(10, 20), target with { SessionId = null })).Status, Is.EqualTo(NpcOperationStatus.Invalid));
+        Assert.That((await api.SpawnAsync(1, new(10, 20), new PluginPlayer(target with { WorldId = WorldId.Primary }, scope.Players, scope.Identity))).Status, Is.EqualTo(NpcOperationStatus.Invalid));
+        Assert.That((await api.SpawnAsync(1, new(10, 20), new PluginPlayer(target with { SessionId = null }, scope.Players, scope.Identity))).Status, Is.EqualTo(NpcOperationStatus.Invalid));
         Assert.That(npcs.LastSpawn.TargetPlayer, Is.EqualTo(target));
     }
 

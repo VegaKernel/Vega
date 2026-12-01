@@ -23,15 +23,22 @@ internal static partial class VegaPluginRuntime
 
             public bool TryTakeButtonPress(out SceneButtonPress? press)
             {
-                press = Read(() =>
+                lock (Owner.sync)
                 {
-                    if (sceneRuntime is not ISceneButtonRuntime buttons) return null;
-                    while (buttons.TryTakeButtonPress(Scene.Id, Id, out var candidate) && candidate is not null)
-                        if (Owner.TryGetEditor(candidate.Observer.Player, out var player) && player is not null &&
-                            buttons.IsCurrentButtonPress(player, candidate)) return candidate;
-                    return null;
-                });
-                return press is not null;
+                    AssertAlive();
+                    if (sceneRuntime is ISceneButtonRuntime buttons)
+                    {
+                        while (buttons.TryTakeButtonPress(Scene.Id, Id, out var candidate) && candidate is not null)
+                            if (Owner.TryGetEditor(candidate.Observer.Player, out var player) && player is not null &&
+                                buttons.IsCurrentButtonPress(player, candidate))
+                            {
+                                press = candidate;
+                                return true;
+                            }
+                    }
+                    press = null;
+                    return false;
+                }
             }
         }
     }

@@ -19,7 +19,7 @@ internal sealed class VirtualChestPreviewCommand : ICommandHandler
     public VirtualChestPreviewCommand(IVegaPluginContext plugin)
     {
         this.plugin = plugin;
-        plugin.Tasks.Every("sample-chest-open", TimeSpan.FromMilliseconds(250), Poll);
+        plugin.Tasks.Every(TimeSpan.FromMilliseconds(250), Poll);
         plugin.Players.OnLeft(closed => { lock (sync) if (session == closed.SessionId) Clear(); });
     }
 
@@ -50,7 +50,7 @@ internal sealed class VirtualChestPreviewCommand : ICommandHandler
                 new(21, FrameX: 18, FrameY: 18, Flags: SceneTileFlags.Active)
             ]);
             var next = plugin.World.FakeProvider.CreatePersonal("logical chest", new(x, y, 2, 2), tiles,
-                [SceneSessionObserver.From(player)], layer: 100);
+                player, layer: 100);
             try
             {
                 var nextChest = next.CreateVirtualChest(0, 0, "Preview rewards", [new(0, 1, 1, 0)]);
@@ -79,11 +79,11 @@ internal sealed class VirtualChestPreviewCommand : ICommandHandler
                 player.SessionId != request.Observer.Session || player.WorldId != request.Chest.Identity.WorldId) return;
             if (managedGui)
             {
-                plugin.Players.SendMessage(player,"Managed GUI uses server-controlled inventory until you reconnect.");
+                player.SendMessage("Managed GUI uses server-controlled inventory until you reconnect.");
                 if (chest.TryPresentManagedGui(request)) return;
             }
             var contents = request.Chest.Definition;
-            plugin.Players.SendMessage(player, $"{contents.Name}: " + string.Join(", ", contents.Items
+            player.SendMessage($"{contents.Name}: " + string.Join(", ", contents.Items
                 .Where(item => item.ItemType != 0).Select(item => $"item {item.ItemType} x{item.Stack}")));
         }
     }

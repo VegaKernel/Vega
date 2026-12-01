@@ -4,6 +4,16 @@ Paged native reference storage remains the default. The structural-storage exper
 
 The RC1 ownership audit covers activation retirement, scene projection, SSC reconnect, NPC motion and player effects. Its qualification record tracks the native tail-latency and stock-client checks that remain open. [Audit and validation](rc1-ownership-audit.md)
 
+## Plugin SDK usability redesign
+
+- [x] Replace public player action registries and command delegate invocation with session-bound handles and replies.
+- [x] Group event subscriptions, simplify configuration, bind typed documents/services once, and consolidate task entry points.
+- [x] Provide authorized tile clipboard, fill, clear and reversible section operations; add one-click selection and History journal projection.
+- [x] Simplify remaining advanced SDK contracts: automatic widget dispatch, session-bound NPC/item interactions, bound cluster topics, REST registration and sandbox creation.
+- [ ] Rebuild external RC7 plugins against the redesigned package and qualify full native multiplayer performance on the release build.
+
+[SDK design, migration and verification](sdk-api-design.md).
+
 ## RC1 targeted architecture audit
 
 - [x] Reserve game-thread capacity for independently revalidated ban enforcement. Preserve normal FIFO order and cooperative tick boundaries. Exercise contention, nested posts and single-step tick budgets.
