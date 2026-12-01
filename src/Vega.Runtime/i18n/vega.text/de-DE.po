@@ -4443,12 +4443,6 @@ msgstr "Vega muss von einem eigenen Serververzeichnis aus ausgeführt werden, ni
 msgid "Vega operations sampling failed: {0}"
 msgstr "Vega Operations Sampling fehlgeschlagen: {0}"
 
-msgid "Vega packed native tile storage: {0}x{1}."
-msgstr "Kompakter Kachelspeicher von Vega: {0}x{1}."
-
-msgid "Vega compact native tile storage: {0}x{1}."
-msgstr "Kompakter Kachelspeicher von Vega mit Referenzen: {0}x{1}."
-
 msgid "Vega paged native tile storage: {0}x{1}."
 msgstr "Vega-Seiten nativer Kachelspeicher: {0} x {1}."
 

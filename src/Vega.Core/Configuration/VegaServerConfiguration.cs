@@ -22,8 +22,7 @@ public sealed record VegaServerConfiguration(
     bool MentionsEnabled = true,
     bool UuidLoginEnabled = true,
     bool DisableHardmode = false,
-    string? ChatFormat = null,
-    bool? PackedTileStorageEnabled = null);
+    string? ChatFormat = null);
 
 public sealed record EffectiveConfigurationValue(string DisplayValue, string Source);
 
@@ -122,8 +121,6 @@ public static class VegaServerConfigurationStore
         ApplyString(arguments, values, "ui", "--vega-ui", "VEGA_UI", file.UiMode, environment, equalsSyntax: true);
         ApplyBoolean(arguments, values, "worldImage", "--vega-world-image", "VEGA_WORLD_IMAGE", file.WorldImageEnabled, environment);
         ApplyBoolean(arguments, values, "pagedTileStorage", "--vega-paged-tiles", "VEGA_PAGED_TILES", file.PagedTileStorageEnabled, environment);
-        ApplyBoolean(arguments, values, "packedTileStorage", "--vega-packed-tiles", "VEGA_PACKED_TILES", file.PackedTileStorageEnabled, environment, defaultValue: false);
-        ApplyBoolean(arguments, values, "compactTileStorage", "--vega-compact-tiles", "VEGA_COMPACT_TILES", null, environment, defaultValue: false);
 
         return new EffectiveVegaServerConfiguration(
             Array.AsReadOnly(arguments.ToArray()),
@@ -284,8 +281,7 @@ public static class VegaServerConfigurationStore
         string option,
         string environmentName,
         bool? fileValue,
-        Func<string, string?> environment,
-        bool defaultValue = true)
+        Func<string, string?> environment)
     {
         if (TryReadCommandLine(arguments, option, out string? commandLineValue))
         {
@@ -300,7 +296,7 @@ public static class VegaServerConfigurationStore
             : fileValue;
         if (value is null)
         {
-            values[name] = new EffectiveConfigurationValue(defaultValue ? "on" : "off", "Vega/default");
+            values[name] = new EffectiveConfigurationValue("on", "Vega/default");
             return;
         }
 

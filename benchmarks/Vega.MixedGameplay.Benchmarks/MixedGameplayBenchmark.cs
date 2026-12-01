@@ -31,9 +31,7 @@ public sealed class MixedGameplayBenchmark : VegaPlugin
         if (Environment.GetEnvironmentVariable("VEGA_SYNTHETIC_BENCHMARK") == "1")
         {
             plugin.Commands.Register(new RunCommand(plugin));
-            var startup = Environment.GetEnvironmentVariable("VEGA_BENCH_TILE_STARTUP_PROMOTIONS") == "1"
-                ? plugin.Resources.Own(new TilePromotionProbe(allThreads: true)) : null;
-            plugin.Commands.Register(new FullWorldMixedCommand(plugin, startup));
+            plugin.Commands.Register(new FullWorldMixedCommand(plugin));
         }
     }
 

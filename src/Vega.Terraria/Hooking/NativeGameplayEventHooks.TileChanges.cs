@@ -98,7 +98,7 @@ internal sealed partial class NativeGameplayEventHooks
             for (int y = bounds.Y; y < bounds.Bottom; y++)
                 for (int x = bounds.X; x < bounds.Right; x++)
                 {
-                    var tile = cells[i++] = TerrariaWorldTileService.Snapshot(grid, x, y);
+                    var tile = cells[i++] = TerrariaWorldTileService.Snapshot(grid[x, y]);
                     TerrariaObjectHistory.ObserveCell(ref frame.Objects, bounds, x, y, tile);
                 }
             frame.Bounds = bounds;
@@ -154,7 +154,7 @@ internal sealed partial class NativeGameplayEventHooks
             for (int x = bounds.X; x < bounds.Right; x++)
             {
                 var original = before[i++];
-                var after = TerrariaWorldTileService.Snapshot(grid, x, y);
+                var after = TerrariaWorldTileService.Snapshot(grid[x, y]);
                 TerrariaObjectHistory.ObserveCell(ref objects, bounds, x, y, after);
                 if (original != after) (changes ??= []).Add(new(new(x, y), original, after));
             }

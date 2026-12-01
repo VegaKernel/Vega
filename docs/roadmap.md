@@ -1,6 +1,6 @@
 # Vega roadmap
 
-Packed native tile storage is available for opt-in memory testing. The release default remains the paged grid. The structural TileData experiment moves non-escaping native operations and world/section codecs onto compact values. Column census, line of sight, biome and world-startup log scans reduce the number of materialized cells and private memory. The most recent direct all-size comparison still favors Paged for tick deadlines. Liquid settling now dominates sampled startup materialization; complete conversion of reference-bearing paths and sustained tick performance remain open. [Structural migration and measurements](native-tile-data.md)
+Paged native reference storage remains the default. The structural-storage experiment was discontinued after all-size gameplay comparisons showed higher tick latency despite reducing private memory. Native world semantics and easy runtime upgrades take priority. [Archived experiment and measurements](native-tile-data.md).
 
 The RC1 ownership audit covers activation retirement, scene projection, SSC reconnect, NPC motion and player effects. Its qualification record tracks the native tail-latency and stock-client checks that remain open. [Audit and validation](rc1-ownership-audit.md)
 

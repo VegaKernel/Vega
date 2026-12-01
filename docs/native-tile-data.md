@@ -1,4 +1,6 @@
-# Native TileData experiment
+# Native TileData experiment (archived)
+
+> Historical report for the discontinued TileData, Packed and Compact backends. These modes and their configuration/build switches have been removed. The experiment can be reproduced from Vega commit `97217829` and TerrariaRuntime commit `0d31d7d`. Commands and configuration below describe those commits, not the current server.
 
 The RC3 reference is TerrariaRuntime 1.1.10 with the paged reference grid selected by default. The structural runtime is built locally for qualification. Vega enables the matching adapter by setting the MSBuild property `TileDataRuntimeVersion` to an exact experimental package version. The existing `packedTileStorageEnabled` setting selects the packed grid during startup.
 

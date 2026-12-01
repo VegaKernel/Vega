@@ -10,10 +10,6 @@
     <MonoMod_ReallySkipCheckTargetRuntime>true</MonoMod_ReallySkipCheckTargetRuntime>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TileDataRuntimeVersion)' != ''">
-    <DefineConstants>$(DefineConstants);NATIVE_TILE_DATA</DefineConstants>
-  </PropertyGroup>
-
   <ItemGroup>
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.1" Aliases="LegacyBCrypt" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />

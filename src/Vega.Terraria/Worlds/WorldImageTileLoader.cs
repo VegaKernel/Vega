@@ -275,10 +275,16 @@ internal static class WorldImageTileLoader
 
     private static void ApplyRun(int x, int y, TileRun run, int[] tileCounts)
     {
-        if (global::Terraria.Main.tile is not PackedNativeTileCollection packed ||
-            !packed.TryApplyImageRun(x, y, run.RunLength, new PackedTile(run.Type, run.Wall,
-                run.Liquid, run.STileHeader, run.BTileHeader, run.BTileHeader2, run.BTileHeader3, run.FrameX, run.FrameY)))
-            ApplyReferenceRun(x, y, run);
+        global::Terraria.ITile tile = global::Terraria.Main.tile[x, y];
+        if (run.Type != 0) tile.type = run.Type;
+        if (run.Wall != 0) tile.wall = run.Wall;
+        if (run.Liquid != 0) tile.liquid = run.Liquid;
+        if (run.STileHeader != 0) tile.sTileHeader = run.STileHeader;
+        if (run.BTileHeader != 0) tile.bTileHeader = run.BTileHeader;
+        if (run.BTileHeader2 != 0) tile.bTileHeader2 = run.BTileHeader2;
+        if (run.BTileHeader3 != 0) tile.bTileHeader3 = run.BTileHeader3;
+        if (run.FrameX != 0) tile.frameX = run.FrameX;
+        if (run.FrameY != 0) tile.frameY = run.FrameY;
 
         if ((run.STileHeader & 0x20) != 0)
         {
@@ -300,20 +306,6 @@ internal static class WorldImageTileLoader
                 tileCounts[run.Type] += run.RunLength + 1;
             }
         }
-    }
-
-    private static void ApplyReferenceRun(int x, int y, TileRun run)
-    {
-        global::Terraria.ITile tile = global::Terraria.Main.tile[x, y];
-        if (run.Type != 0) tile.type = run.Type;
-        if (run.Wall != 0) tile.wall = run.Wall;
-        if (run.Liquid != 0) tile.liquid = run.Liquid;
-        if (run.STileHeader != 0) tile.sTileHeader = run.STileHeader;
-        if (run.BTileHeader != 0) tile.bTileHeader = run.BTileHeader;
-        if (run.BTileHeader2 != 0) tile.bTileHeader2 = run.BTileHeader2;
-        if (run.BTileHeader3 != 0) tile.bTileHeader3 = run.BTileHeader3;
-        if (run.FrameX != 0) tile.frameX = run.FrameX;
-        if (run.FrameY != 0) tile.frameY = run.FrameY;
 
         for (int runOffset = 1; runOffset <= run.RunLength; runOffset++)
         {

@@ -4443,12 +4443,6 @@ msgstr "Vega doit fonctionner à partir de son propre répertoire serveur, pas �
 msgid "Vega operations sampling failed: {0}"
 msgstr "L'échantillonnage des opérations Vega a échoué : {0}"
 
-msgid "Vega packed native tile storage: {0}x{1}."
-msgstr "Stockage compact des tuiles Vega: {0}x{1}."
-
-msgid "Vega compact native tile storage: {0}x{1}."
-msgstr "Stockage compact des tuiles Vega avec références: {0}x{1}."
-
 msgid "Vega paged native tile storage: {0}x{1}."
 msgstr "Stockage de tuiles natives paged de Vega: {0} x {1}."
 

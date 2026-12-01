@@ -314,5 +314,5 @@ public sealed partial class TerrariaSceneRenderSink(
 
     private SceneTile ResolveTile(PlayerId observer, int x, int y) =>
         scenes!.TryResolveTile(currentWorld, observer, x, y, out SceneTile sceneTile, out _)
-            ? sceneTile : TerrariaWorldTileService.Snapshot(global::Terraria.Main.tile, x, y);
+            ? sceneTile : TerrariaWorldTileService.Snapshot(global::Terraria.Main.tile[x, y]);
 }

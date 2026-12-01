@@ -4443,12 +4443,6 @@ msgstr "Vega должен запускаться из собственного �
 msgid "Vega operations sampling failed: {0}"
 msgstr "Операции Vega не удались: {0}"
 
-msgid "Vega packed native tile storage: {0}x{1}."
-msgstr "Плотное хранилище тайлов Vega: {0}x{1}."
-
-msgid "Vega compact native tile storage: {0}x{1}."
-msgstr "Компактное хранилище тайлов Vega с прокси: {0}x{1}."
-
 msgid "Vega paged native tile storage: {0}x{1}."
 msgstr "Vega Страница нативного хранилища плитки: {0} x {1}."
 

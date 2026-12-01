@@ -26,17 +26,13 @@ The older FakeProvider `StructTile` packs the raw nine tile fields into 14 bytes
 
 Making coordinate wrappers permanent would require a reference identity table and an object per materialized tile, cancelling much of the compact-payload saving. A packed value engine could use a distinct, explicitly value-based access API, but is not a drop-in `ICollection<ITile>` implementation. Native `Tile` object storage is intentionally not changed by the paged backend.
 
-## Packed storage in Vega
+## Storage decision
 
-Set `"packedTileStorageEnabled": true` in `config/server.json` before starting the process, or pass `--vega-packed-tiles=on`. The environment override is `VEGA_PACKED_TILES`. This selection takes precedence over the paged switch. The default is the paged reference grid. Both use standard Terraria world files. To switch back, disable packed storage and restart with the same world.
-
-Each 64 x 64 page tracks private cell presence separately from the 14-byte tile payload. A blank page needs no payload array. The public native indexer promotes a private cell to a stable Terraria tile the first time any caller requests its reference. The grid retains that object until replacement. Assigning an existing object to multiple coordinates preserves aliasing. Custom tile factories receive the native allocation calls, and custom tile subclasses keep their virtual methods. Plugins that retain references throughout a large area reduce the potential saving in proportion to the area they expose.
-
-During native world load, RLE copies can write values directly. The world-image decoder can also initialize whole runs of private cells. Native save uses separate method-local scratch objects for read-only comparisons and switches to ordinary references for worlds with custom tile implementations. Collision queries, legacy entity checks, dry-liquid checks and the skyblock census can inspect private values without publishing references. Terraria continues to execute conversions, wet-cell updates and serialization. These hooks target TerrariaRuntime 1.1.10 and are installed only for the packed mode. The native adapter tests cover the pinned instruction shapes and compare tile section bytes.
+Packed, Compact and structural TileData storage were tested and removed. Paged remains the only Vega-owned canonical world provider, with a stock-grid diagnostic opt-out. See the [archived structural storage experiment](native-tile-data.md). Separate detached snapshots used in world images, schematics and FakeProvider overlays are unchanged.
 
 ## Verification
 
-### Vega packed versus paged, 30 November 2026
+### Historical Vega packed versus paged, 30 November 2026
 
 The Windows x64 comparison used the same Release server, TerrariaRuntime 1.1.9, a copy of a 6400 x 1800 world and one storage switch. With the world-image cache disabled, the server accepted a loopback client, processed its chat command and saved on shutdown in both modes. One cold start per mode gave 718.7 MiB paged versus 575.9 MiB packed in process private bytes before login, and 723.0 versus 595.8 MiB after login. Time to listen rose from 6.73 to 10.11 seconds. A separate packed run with the cache enabled saved the world and reloaded it with a verified cache hit.
 
@@ -64,9 +60,9 @@ A second ABBA test kept packed storage enabled in all four processes and changed
 
 All runs verified 600 native updates and matching payload hashes for 255 peers on the same TerrariaRuntime 1.1.9 build. All measured GC pause time fell in over-budget intervals, but most overruns occurred without a GC pause. Pinning saved about 16 MiB and did not consistently improve p99, so the release uses ordinary arrays. On the A1 slow ticks the mean native update took 11.43 ms and movement sends took another 6.43 ms. These measurements motivate separate work on simulation and movement fan-out as well as GC.
 
-### Packed collision prototype, 30 November 2026
+### Historical packed collision prototype, 30 November 2026
 
-TerrariaRuntime's `tests/PackedCollisionProbe` compares the native four-integer `Collision.SolidTiles` overload with a direct read of packed tile values. The prototype preserves the order of the native bounds, missing-cell, active, actuated, solid and solid-top checks. A separate presence bitmap distinguishes missing cells from air. Run `PackedCollisionProbe verify` to compare every answer in a deterministic set of 65,536 rectangles against the patched engine. Run `native` and `packed` in separate processes for the memory and timing measurements.
+The archived TerrariaRuntime commit `92effc2` contains `tests/PackedCollisionProbe`, which compares the native four-integer `Collision.SolidTiles` overload with a direct read of packed tile values. The prototype preserves the order of the native bounds, missing-cell, active, actuated, solid and solid-top checks. A separate presence bitmap distinguishes missing cells from air. Run `PackedCollisionProbe verify` to compare every answer in a deterministic set of 65,536 rectangles against the patched engine. Run `native` and `packed` in separate processes for the memory and timing measurements.
 
 | Medium synthetic grid, 6400 × 1800 | Native objects, A₁ / A₂ | Packed values, B₁ / B₂ |
 | --- | ---: | ---: |

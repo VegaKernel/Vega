@@ -3,7 +3,6 @@ using Vega.Contracts.Runtime;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
-using TileGrid = TerrariaRuntime.ICollection<Terraria.ITile>;
 
 namespace Vega.Terraria.Worlds;
 
@@ -137,7 +136,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
     }
 
     internal static (SceneTileArea Area, long Fingerprint) CaptureArea(
-        TileGrid nativeTiles, SceneBounds bounds)
+        global::TerrariaRuntime.ICollection<global::Terraria.ITile> nativeTiles, SceneBounds bounds)
     {
         var hash = new HashCode();
         hash.Add(bounds.Width);
@@ -151,7 +150,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
             {
                 for (int x = rectangle.X; x < right; x++)
                 {
-                    SceneTile tile = Snapshot(nativeTiles, x, y);
+                    SceneTile tile = Snapshot(nativeTiles[x, y]);
                     tiles[index++] = tile;
                     hash.Add(tile);
                 }
@@ -269,7 +268,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
         return true;
     }
 
-    private static void ApplyArea(TileGrid native,
+    private static void ApplyArea(global::TerrariaRuntime.ICollection<global::Terraria.ITile> native,
         SceneBounds bounds, SceneTileArea tiles, SceneTileArea? previous = null)
     {
         for (int y = 0; y < bounds.Height; y++)
@@ -312,32 +311,6 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
         tile.LiquidKind <= 3 &&
         (tile.Flags & ~KnownFlags) == 0 &&
         (tile.Slope == 0 || (tile.Flags & SceneTileFlags.HalfBlock) == 0);
-
-    internal static SceneTile Snapshot(TileGrid grid, int x, int y)
-    {
-#if NATIVE_TILE_DATA
-        if (grid is global::Terraria.ITileDataSnapshots { CanEncodeTileValues: true } data &&
-            data.TryReadTileData(x, y, out var tile))
-        {
-            SceneTileFlags flags = SceneTileFlags.None;
-            if (tile.active()) flags |= SceneTileFlags.Active;
-            if (tile.wire()) flags |= SceneTileFlags.WireRed;
-            if (tile.wire2()) flags |= SceneTileFlags.WireBlue;
-            if (tile.wire3()) flags |= SceneTileFlags.WireGreen;
-            if (tile.wire4()) flags |= SceneTileFlags.WireYellow;
-            if (tile.halfBrick()) flags |= SceneTileFlags.HalfBlock;
-            if (tile.actuator()) flags |= SceneTileFlags.Actuator;
-            if (tile.inActive()) flags |= SceneTileFlags.Inactive;
-            if (tile.fullbrightBlock()) flags |= SceneTileFlags.FullbrightBlock;
-            if (tile.fullbrightWall()) flags |= SceneTileFlags.FullbrightWall;
-            if (tile.invisibleBlock()) flags |= SceneTileFlags.InvisibleBlock;
-            if (tile.invisibleWall()) flags |= SceneTileFlags.InvisibleWall;
-            return new SceneTile(tile.Type, tile.Wall, tile.FrameX, tile.FrameY, tile.Liquid,
-                tile.liquidType(), tile.color(), tile.wallColor(), tile.slope(), flags);
-        }
-#endif
-        return Snapshot(grid[x, y]);
-    }
 
     internal static SceneTile Snapshot(global::Terraria.ITile tile)
     {

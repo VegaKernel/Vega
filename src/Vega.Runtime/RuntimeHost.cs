@@ -54,11 +54,9 @@ internal static partial class RuntimeHost
         if (ReadLaunch(args) is not { } launch) return 2;
 
         string[] serverArgs = launch.TileStorageOptions.ServerArguments.ToArray();
-        using var tileStorage = launch.TileStorageOptions.Enabled
-            ? new NativeTileStorageScope(launch.TileStorageOptions.Packed, launch.TileStorageOptions.Compact) : null;
+        using var tileStorage = launch.TileStorageOptions.Enabled ? new NativeTileStorageScope() : null;
         TerrariaServerHost.PrepareSavePath(serverArgs);
         if (!PrepareWorld(launch, tileStorage)) return 2;
-        using var packedHooks = launch.TileStorageOptions.Packed ? new PackedNativeTileHooks() : null;
 
         // Every successfully created resource is released in the original reverse construction order.
         var foundation = CreateFoundation(resources, launch, processStartedAt, localization);
@@ -141,9 +139,7 @@ internal static partial class RuntimeHost
             try
             {
                 var canonical = tileStorage.Complete();
-                if (launch.TileStorageOptions.Compact) Console.WriteLine(ServerText($"Vega compact native tile storage: {canonical.Width}x{canonical.Height}."));
-                else if (launch.TileStorageOptions.Packed) Console.WriteLine(ServerText($"Vega packed native tile storage: {canonical.Width}x{canonical.Height}."));
-                else Console.WriteLine(ServerText($"Vega paged native tile storage: {canonical.Width}x{canonical.Height}."));
+                Console.WriteLine(ServerText($"Vega paged native tile storage: {canonical.Width}x{canonical.Height}."));
             }
             catch (Exception ex) when (ex is InvalidOperationException or TypeInitializationException)
             {

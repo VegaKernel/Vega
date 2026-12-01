@@ -51,11 +51,6 @@ internal sealed record WorldImageRuntimeSnapshot(
         return new(sourceHash, width, height, [], []) { CapturedTileChunks = CaptureTileRuns(width, height) };
     }
 
-    private static PackedTile Read(int x, int y) =>
-        global::Terraria.Main.tile is PackedNativeTileCollection packed
-            ? packed.Read(x, y)
-            : PackedTile.From(global::Terraria.Main.tile[x, y]);
-
     private static TileRunChunk[] CaptureTileRuns(int maxTilesX, int maxTilesY)
     {
         int chunkCount = (maxTilesX + VegaWorldImageFormat.TileChunkColumns - 1) /
@@ -70,13 +65,13 @@ internal sealed record WorldImageRuntimeSnapshot(
 
             for (int x = startX; x < startX + columnCount; x++)
             {
-                PackedTile current = Read(x, 0);
+                PackedTile current = PackedTile.From(global::Terraria.Main.tile[x, 0]);
                 ushort runLength = 0;
                 // Read each native tile exactly once, including the tile at a
                 // run boundary. The detached records contain values, not ITile references.
                 for (int y = 1; y < maxTilesY; y++)
                 {
-                    PackedTile next = Read(x, y);
+                    PackedTile next = PackedTile.From(global::Terraria.Main.tile[x, y]);
                     if (runLength < ushort.MaxValue && current == next)
                     {
                         runLength++;
