@@ -999,6 +999,29 @@ public sealed class PluginSdkContextTests
     }
 
     [Test]
+    public async Task AwaitableTasksReturnValuesAndRethrowWithoutCountingFaults()
+    {
+        var dispatcher = new QueuedDispatcher();
+        var host = new ServerPluginHostServices(new RecordingCommandRegistry(), new RecordingLogger())
+            { Players = new(GameThread: dispatcher) };
+        await using var scope = new HotModuleRegistrationScope(host, new("Awaitable", Path.GetTempPath()));
+        IPluginTasks tasks = ((IVegaPluginContext)scope).Tasks;
+        async Task<T> Delivered<T>(Task<T> task)
+        {
+            while (!task.IsCompleted) { dispatcher.Drain(); await Task.Delay(5); }
+            return await task;
+        }
+
+        Assert.That(await Delivered(tasks.IoAsync(_ => ValueTask.FromResult(21))), Is.EqualTo(21));
+        Assert.That(await Delivered(tasks.CpuAsync(_ => 21 * 2)), Is.EqualTo(42));
+        Assert.That(async () => await Delivered(tasks.IoAsync<int>(_ => throw new TimeoutException("db down"))),
+            Throws.TypeOf<TimeoutException>().With.Message.EqualTo("db down"));
+        Assert.That(async () => await Delivered(tasks.CpuAsync<int>(_ => throw new FormatException("bad"))),
+            Throws.TypeOf<FormatException>());
+        Assert.That(scope.Faults.Count, Is.Zero, "Rethrown task errors belong to the caller, not the fault breaker.");
+    }
+
+    [Test]
     public async Task SaturationRetriesOnlyDeliveryAndReportsTerminalOutcomes()
     {
         var dispatcher = new QueuedDispatcher(initialRejections: 2);
