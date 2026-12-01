@@ -12,7 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Vega.Contracts\Vega.Contracts.csproj" />
     <ProjectReference Include="..\TerraRuntime.Schematics\TerraRuntime.Schematics.csproj" />
-    <PackageReference Include="TerrariaRuntime" Version="1.1.10" />
+    <PackageReference Include="TerrariaRuntime" Version="1.1.11" />
     <PackageReference Include="MonoMod.RuntimeDetour" Version="25.4.0-prerelease.3" />
     <PackageReference Include="Multiplicity" Version="4.0.2" />
   </ItemGroup>
