@@ -10,6 +10,8 @@ The RC1 ownership audit covers activation retirement, scene projection, SSC reco
 - [x] Group event subscriptions, simplify configuration, bind typed documents/services once, and consolidate task entry points.
 - [x] Provide authorized tile clipboard, fill, clear and reversible section operations; add one-click selection and History journal projection.
 - [x] Simplify remaining advanced SDK contracts: automatic widget dispatch, session-bound NPC/item interactions, bound cluster topics, REST registration and sandbox creation.
+- [x] RC9, from porting TerraZ WorldImage and ServerLock: pre-world `BeforeAdmission` with GeoIP country, local-address flag and remembered account; `Players.OnReady` after automatic login settles; awaitable `Tasks.IoAsync`/`CpuAsync` whose errors do not trip the fault breaker; `ServerPlugins/Name/` folders with copied dependencies and `VegaShared` dependencies.
+- [ ] Qualify RC9 admission and `OnReady` with real clients (UUID auto-login, GeoIP database, locked server) before the stable release.
 - [ ] Rebuild external RC7 plugins against the redesigned package and qualify full native multiplayer performance on the release build.
 
 [SDK design, migration and verification](sdk-api-design.md).

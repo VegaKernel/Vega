@@ -36,7 +36,19 @@ dotnet restore MyPlugin/MyPlugin.csproj "-p:RestoreAdditionalProjectSources=$PWD
 dotnet build MyPlugin/MyPlugin.csproj --configuration Release --no-restore
 ```
 
-Copy only `MyPlugin.dll` to the server's top-level `ServerPlugins/` directory. Set `enabled` to `true` in `config/modules.json` and restart the server to apply this setting. The loader then activates plugins at startup and watches the directory for changes.
+Copy the build output folder to `ServerPlugins/MyPlugin/` (the folder name must match `MyPlugin.dll`). A plugin without dependencies can also be deployed as a single `ServerPlugins/MyPlugin.dll`. Set `enabled` to `true` in `config/modules.json` and restart the server to apply this setting. The loader then activates plugins at startup and watches the directory, including plugin folders, for changes.
+
+### Plugin dependencies
+
+Reference NuGet packages as usual. The build copies the runtime assemblies of packages you reference directly next to `MyPlugin.dll`; Vega itself and its dependencies (for example `MySqlConnector`) come from the server and are not copied. Changing any DLL in `ServerPlugins/MyPlugin/` reloads the plugin.
+
+A few libraries start static timers or threads (for example `SixLabors.ImageSharp`'s memory pool). Loaded into the plugin's unloadable context, they keep it alive after unload and Vega reports *restart required*. Mark them as shared:
+
+```xml
+<PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" VegaShared="true" />
+```
+
+A shared dependency is loaded once into a non-unloadable server context. The plugin still reloads normally; replacing the shared library itself needs a restart. If another plugin already loaded a different major version, or an older version than required, the plugin is rejected with an explicit error instead of being given a mismatched copy. Keep everything else private (the default). Only direct package references are copied; give a transitive runtime dependency its own `PackageReference` if needed, or set `VegaCopyPluginDependencies=false` to manage files yourself.
 
 ### SDK compatibility declaration
 
@@ -167,6 +179,25 @@ activation when needed.
 For persistent, versioned virtual custom items with exact account ownership,
 atomic transfer and permanent revocation, use [Custom item instances](plugin-custom-item-instances.md).
 This deliberately does not attach arbitrary persistent stats to physical Terraria items.
+
+### Admission and join readiness
+
+`Authentication.BeforeAdmission` decides whether a connection may enter, after whitelist, bans and name policies and before the world is sent. Rejected players never enter, so no join or leave messages are shown:
+
+```csharp
+Authentication.BeforeAdmission(request =>
+{
+    if (locked && !request.KnownAccountHasPermission("myplugin.join"))
+        return AdmissionDecision.Reject("Try again later.");
+    if (regionLocked && !request.IsLocalAddress && request.CountryCode is not ("RU" or "KZ"))
+        return AdmissionDecision.Reject("Region locked.");
+    return AdmissionDecision.Allow;
+});
+```
+
+The request carries the character name, the upper-case ISO country code from the server's GeoIP database (`config/GeoIP/GeoLite2-Country.mmdb`; null when missing or local), whether the address is local, the reported platform and `KnownAccount`, the account automatic login will use for this client UUID and address. It never carries the raw address. Keep the callback short, in-memory and thread-safe.
+
+`Players.OnReady(player => ...)` runs on the game thread after world entry, once automatic (UUID) login has finished or was not attempted. Use it instead of `OnEnteredWorld` for permission checks on join: there `player.Account` may still be null for a player who is about to be logged in automatically. A player can still `/login` later; observe `OnAuthenticationEstablished` for that.
 
 ### Player activity, command/chat policy and regions
 
@@ -535,6 +566,19 @@ The facade exposes `Snapshot`, `CreateAsync`, `StartAsync`, `StopAsync`, `Restar
 `CanControl` reports whether the current process owns the sandbox control plane. Plugin code should use that capability instead of inferring authority from process role or filesystem layout.
 
 ## Async I/O
+
+When you need the value, await it:
+
+```csharp
+try
+{
+    PlayerStats stats = await Tasks.IoAsync(token => repository.LoadAsync(player.Name, token));
+    byte[] image = await Tasks.CpuAsync(token => Encode(stats, token));
+}
+catch (MySqlException ex) { Log.Warn($"Stats unavailable: {ex.Message}"); }
+```
+
+`IoAsync` and `CpuAsync` use the same budgets, tracking and unload cancellation as `RunIoAsync`/`RunCpuAsync`. Exceptions from your operation are rethrown to the caller and do **not** count towards the plugin fault breaker, so an unavailable database does not retire the plugin. A full budget throws `InvalidOperationException`; unload throws `OperationCanceledException`. The code after `await` does not run on the game thread; use `Tasks.Post` for world changes.
 
 Use `Tasks.RunIoAsync` only for genuine database, HTTP or file I/O. The operation runs without Terraria access; the `apply` callback is posted to the authoritative game thread:
 
