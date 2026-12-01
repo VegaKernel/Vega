@@ -209,6 +209,21 @@ internal sealed partial class HotModuleRegistrationScope
                 });
         }
 
+        /// <summary>Backs Players.OnReady. Without an account service, world entry is already the settled state.</summary>
+        internal bool TryOnEntrySettled(Action<PluginPlayer> handler)
+        {
+            ArgumentNullException.ThrowIfNull(handler);
+            if (!AuthenticationAvailable) return false;
+            Subscribe<PlayerSnapshot>("players.ready", entered =>
+                {
+                    if (entered.SessionId is { } session && TryCurrentPlayer(entered.WorldId, entered.Id, session, out var current))
+                        handler(new PluginPlayer(current!, owner.Players, owner.Identity));
+                },
+                callback => authentication!.EntryAuthenticationSettled += callback,
+                callback => authentication!.EntryAuthenticationSettled -= callback);
+            return true;
+        }
+
         private bool IsCurrentSession(WorldId world, PlayerId player, PlayerSessionId session) =>
             TryCurrentPlayer(world, player, session, out _);
 

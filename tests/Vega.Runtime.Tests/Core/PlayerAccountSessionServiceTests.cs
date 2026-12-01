@@ -767,6 +767,38 @@ public sealed class PlayerAccountSessionServiceTests
     }
 
     [Test]
+    public async Task EntrySettlesOnceAfterUuidLoginOrImmediatelyWithoutIt()
+    {
+        var database = await OpenAsync();
+        const string token = "CaseSensitive-ID", ip = "192.0.2.1";
+        var account = (await database.Accounts.CreateAsync("Alice", "example password", "default", "server")).After!;
+        await database.Accounts.RecordLoginWithConnectionAsync(account.Name, DateTimeOffset.UtcNow, account.Revision, account.Name, ip, token);
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(database.Accounts, database.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        var settled = new System.Collections.Concurrent.ConcurrentQueue<(string Name, bool Authenticated)>();
+        sessions.EntryAuthenticationSettled += p => settled.Enqueue((p.Name, sessions.TryGetBinding(p, out _)));
+        PlayerSnapshot Player(int slot, string name, string? uuid) => new(new(slot), name, false, 100, 100, 20, 20, new(0, 0), false, 0)
+        {
+            SessionId = lifecycle.Open(new(slot)), Connection = new(new(slot), ip, ip,
+                Vega.Contracts.Networking.ConnectionForwardingProvenance.Direct, Vega.Contracts.Networking.ClientPlatformInfo.Unknown, uuid,
+                Vega.Contracts.Networking.ConnectionLoginPhase.FullyConnected)
+        };
+
+        var guest = Player(3, "Guest", null);
+        lifecycle.Enter(guest);
+        Assert.That(settled, Is.EqualTo(new[] { ("Guest", false) }), "No UUID: settles synchronously and unauthenticated.");
+        var alice = Player(2, "Alice", token);
+        lifecycle.Enter(alice);
+        Assert.That(() => settled.Count, Is.EqualTo(2).After(5000, 20));
+        Assert.That(settled.Last(), Is.EqualTo(("Alice", true)), "Known UUID: settles after the binding exists.");
+        lifecycle.Enter(alice);
+        lifecycle.Enter(guest);
+        await Task.Delay(100);
+        Assert.That(settled, Has.Count.EqualTo(2), "Repeated entry of the same session does not settle twice.");
+    }
+
+    [Test]
     public async Task AuthenticationVetoCoversEveryVerifiedBindingPathAndRetiresWithThePlugin()
     {
         var db = await OpenAsync();

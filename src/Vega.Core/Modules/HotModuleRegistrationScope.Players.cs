@@ -214,6 +214,11 @@ internal sealed partial class HotModuleRegistrationScope
             owner.Subscribe(() => entering.EnteredWorld += guarded, () => entering.EnteredWorld -= guarded);
         }
 
+        public void OnReady(Action<PluginPlayer> handler)
+        {
+            if (!((PluginActivity)owner.Activity).TryOnEntrySettled(handler)) OnEnteredWorld(handler);
+        }
+
         public void OnClosing(Action<PlayerSessionClosed> handler)
         {
             ArgumentNullException.ThrowIfNull(handler);

@@ -185,6 +185,11 @@ public interface IPluginPlayers
     /// <summary>Game-thread player entry into the native world, bound to an exact session.</summary>
     void OnEnteredWorld(Action<PluginPlayer> handler);
 
+    /// <summary>Game-thread notification after world entry, once automatic (UUID) login has finished or was not attempted.
+    /// Use it for permission checks on join: <see cref="PluginPlayer.Account"/> and <see cref="PluginPlayer.HasPermission"/>
+    /// reflect the settled login. The player may still /login later; observe Authentication.OnAuthenticationEstablished for that.</summary>
+    void OnReady(Action<PluginPlayer> handler);
+
     /// <summary>Game-thread notification before the native character/session is reset.</summary>
     void OnClosing(Action<PlayerSessionClosed> handler);
 }

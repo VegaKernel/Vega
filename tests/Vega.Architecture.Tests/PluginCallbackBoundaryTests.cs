@@ -18,7 +18,7 @@ public sealed class PluginCallbackBoundaryTests
             .ToArray();
         Assert.That(callbackMethods, Is.EquivalentTo(new[]
         {
-            "IPluginPlayers.OnJoined", "IPluginPlayers.OnLeft", "IPluginPlayers.OnEnteredWorld", "IPluginPlayers.OnClosing",
+            "IPluginPlayers.OnJoined", "IPluginPlayers.OnLeft", "IPluginPlayers.OnEnteredWorld", "IPluginPlayers.OnReady", "IPluginPlayers.OnClosing",
             "IPluginAuthentication.OnAuthenticationEstablished", "IPluginAuthentication.OnAuthenticationEnded",
             "IPluginCommandEvents.OnUserInfo", "IPluginAuthentication.BeforeAuthentication", "IPluginAuthentication.BeforeCharacterName", "IPluginAuthentication.BeforeAdmission",
             "IPluginCommandEvents.BeforeUserCommand", "IPluginCommandEvents.OnUserCommandCompleted",
