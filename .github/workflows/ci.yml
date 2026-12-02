@@ -203,6 +203,9 @@ jobs:
         shell: bash
         run: |
           docker exec -i -e MYSQL_PWD=root_test_password "${{ job.services.mysql.id }}" mysql -uroot <<'SQL'
+          -- The disposable CI database uses triggers to inject transaction failures.
+          -- Do not require SUPER for the normal Vega test user or change production setup.
+          SET GLOBAL log_bin_trust_function_creators = 1;
           CREATE DATABASE vega_test_tshock;
           CREATE DATABASE vega_test_import;
           CREATE DATABASE vega_test_import_from_sqlite;
