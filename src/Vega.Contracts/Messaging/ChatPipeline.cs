@@ -14,6 +14,8 @@ public sealed record ChatMessageContext(
     public bool IsCommandMessage { get; init; }
     /// <summary>Known typed chat-command body, never arbitrary command arguments.</summary>
     public ChatMessageKind Kind { get; init; }
+    /// <summary>Literal command-shaped public text must retain its original characters. Moderation may still reject it.</summary>
+    public bool PreserveContent { get; init; }
 }
 
 public enum ChatMessageKind { Public, Whisper, Reply, Party, Emote }

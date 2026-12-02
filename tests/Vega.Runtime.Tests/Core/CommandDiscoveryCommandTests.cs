@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Multiplicity.Packets;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
@@ -9,6 +10,23 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class CommandDiscoveryCommandTests
 {
+    [TestCase(" /help")]
+    [TestCase("   /help   2  ")]
+    [TestCase(" .help")]
+    public void InboundSayPreservesExactWhitespaceAndNeverBecomesACommand(string body)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write((ushort)NetworkModuleTypes.NetTextModule);
+            writer.Write("Say");
+            writer.Write(body);
+        }
+        var bytes = stream.ToArray();
+        Assert.That(NativePlayerCommandHooks.TryDecodeInboundChat(bytes, 0, bytes.Length, out var decoded), Is.True);
+        Assert.That(decoded, Is.EqualTo(body));
+        Assert.That(NativePlayerCommandHooks.IsCommandInput(decoded), Is.False);
+    }
     [Test]
     public async Task StockHelpCommandIdListsFourLinesPerPageAndClampsToLastPage()
     {

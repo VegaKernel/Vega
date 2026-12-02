@@ -139,6 +139,7 @@
 | `/savessc` | `savessc` | `vega.ssc.save`<br>`vega.admin.savessi` | Оба |
 | `/overridessc`, `/ossc` | `overridessc <authenticated-player>` | `vega.ssc.override`<br>`vega.admin.savessi` | Оба |
 | `/uploadssc` | `uploadssc [player]` | `vega.ssc.upload` | Оба |
+| `/loadssc`, `/restoressc` | `loadssc [player]` | `vega.ssc.override`<br>`vega.admin.savessi` | Оба |
 | `/chestpolicy`, `/infchest`, `/chestregen` | `chestpolicy list`<br>`capture <infinite\|regenerate> <x> <y> [delay-seconds]`<br>`restore <x> <y>`<br>`remove <x> <y>` | `vega.chests.manage` | Оба |
 | `/scene`, `/regionvision` | `scene <list\|border <player> <x> <y> <width> <height> [tile]\|clear <player>>` | `vega.scenes.manage` | Оба |
 | `/schematic` | `schematic inspect <file>`<br>`schematic export <file> <x> <y> <width> <height>`<br>`schematic place <file> <x> <y>` | `vega.scenes.manage` | Оба |
@@ -184,14 +185,14 @@
 | `/kick`, `/mute` | У цели может быть иммунитет к кику из игры `vega.admin.nokick`. Для мута проверяется уровень модератора относительно цели по `extendedbans.mute.<N>`, включая `extendedbans.mute.*`. |
 | `/invsee <player> set …` | Изменение слота требует `vega.inventory.mutate` и актуальной ревизии инвентаря. |
 | `/godmode <player>`, `/respawn <player>`, `/sync <player>` | Указание цели требует соответственно `vega.players.godmode.others`, `vega.players.respawn.others` или `vega.world.sync.others`. |
-| `/slap`, `/butcher`, `/clear … all` | Урон `slap` выше 15 требует `vega.players.kill`. `butcher` без аргумента поражает враждебных NPC, включая боссов при наличии `vega.world.butcher.boss`; мирные NPC остаются. Стена плоти до Hardmode защищена от включения Hardmode таким способом. `clear npc` удаляет городских NPC в радиусе; для варианта `clear … all` требуется `vega.world.clear.all`. |
+| `/slap`, `/butcher`, `/clear … all` | Урон `slap` выше 15 требует `vega.players.kill`. `butcher` без аргумента поражает враждебных NPC, включая боссов при наличии `vega.world.butcher.boss`; мирные NPC остаются. Стена плоти до Hardmode защищена от включения Hardmode таким способом. `clear npc` удаляет всех NPC в радиусе, включая городских NPC и боссов; для варианта `clear … all` требуется `vega.world.clear.all`. |
 | `/itemban`, `/projban`, `/tileban` с `allow` или `disallow` | При изменении разрешения группы игрок должен иметь одновременно `vega.groups.manage` и делегируемое право `vega.restrictions.allow.item.<id>`, `vega.restrictions.allow.projectile.<id>` или `vega.restrictions.allow.tile.<id>`. |
 | `/grow <тип>` | При вызове из игры нужны все три права — `vega.regions.bypass`, `vega.world.build.bypass`, `vega.world.spawn.bypass`. Для shadewood, ebonwood, pearlwood, hallowpalm, crimsonpalm и corruptpalm также нужно `vega.world.grow.evil`. Консоль задаёт координаты. |
 | `/region tp <имя>` | Дополнительно требуется `vega.navigation.tp` или `vega.tp.self`. В игре `/region set 1` и `/region set 2` ожидают взаимодействия с тайлом. |
 | `/tp <source> <destination>`, `/warp send` | Перемещение другого игрока требует `vega.navigation.others` или `vega.tp.others`. Для `/tp * <destination>` и `/tphere *` нужны также `vega.navigation.allothers` или `vega.tp.allothers`. Блокировку телепортации можно обойти с `vega.navigation.override` или `vega.tp.override`. `vega.tp.silent` изменяет уведомление об инициаторе. |
 | `/warp add`, `del`, `hide` | Дополнительно требуется `vega.navigation.warp.manage` или `vega.admin.warp`. При создании точки берутся координаты живого игрока. |
 | `/sethome` | Базовое право позволяет сохранить один дом. Лимит задаётся через `homes.set.<N>`, например `homes.set.5`. Право `homes.set.*` снимает числовое ограничение. Для персональных домов требуется вход в аккаунт. |
-| `/uploadssc <player>` | При указании имени требуется `vega.ssc.upload.others` или `vega.ssc.upload.others`. При вызове SSC-команд из игры проверяется текущая привязка сессии к аккаунту. |
+| `/uploadssc <player>` | При указании имени требуется `vega.ssc.upload.others`. При вызове SSC-команд из игры проверяется текущая привязка сессии к аккаунту. |
 | `/worldtransfer` | Право команды проверяется у инициатора. Право входа, настроенное для целевой песочницы, проверяется у перемещаемого игрока. |
 | `/tpsstats`, `/tpsalerts`, `/tpsreset`, `/tpsmetrics` | В игре для этих четырёх вариантов требуется `tickrate.admin`. Для обычной `/tps` достаточно `tickrate.check`. |
 | `/su`, `/sudo` | Для повышения полномочий игрок должен войти в аккаунт и обладать `vega.su`. В `sudo` повышение действует на один вложенный вызов. |
@@ -236,3 +237,9 @@
 | Шаблон vega-plugin | `/hello`, `/hi` | `vega.plugin-template.hello` |
 
 Для сверки с конкретной установкой вызовите `plugin.Commands.Snapshot()` из обработчика активного плагина после запуска сервера. Каждая запись содержит `Name`, `Aliases`, `Permissions`, `AllowPlayer`, `AllowServer` и `Syntax`. Дополнительные условия зависят от аргументов и проверяются обработчиком команды. [Plugin SDK](plugin-sdk.md)
+
+## SSC и вайп
+
+`/overridessc <player>` сохраняет текущее состояние авторизованного персонажа в выбранное общее хранилище (по умолчанию SQLite). `/savessc` сохраняет всех готовых персонажей. `/uploadssc` как в TShock импортирует снимок инвентаря при первом входе; `/loadssc [player]` восстанавливает последнюю сохранённую серверную ревизию. Для восстановления необходим нативный SSC (`enabled: true` в основном мире или активный SSC-режим песочницы); запись сохранять вручную можно и при выключенном SSC. Команды не сообщают об успешном восстановлении, если клиент не принимает серверное состояние.
+
+`/wipe` действует только в текущем физическом мире: основной мир или песочница уровня 2 с явно включённым модулем Wipe. Игрок должен оставаться в этой же сессии, мире и сохранять права до подтверждения, генерации и фиксации. Без `seed:` генерируется случайный сид; без `size:` сохраняется размер текущего мира. `evil:0` означает случайный вариант, `evil:1` — багрянец, `evil:2` — искажение. Новый мир генерируется отдельно, старый сохраняется как резервная копия при следующем запуске.

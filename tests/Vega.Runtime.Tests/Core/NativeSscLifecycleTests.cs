@@ -7,6 +7,7 @@ using Terraria.ID;
 using Terraria.Net;
 using Terraria.Net.Sockets;
 using Vega.Contracts.Accounts;
+using Vega.Contracts.Commands;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
@@ -26,6 +27,30 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture, NonParallelizable]
 public sealed class NativeSscLifecycleTests
 {
+    [Test]
+    public void RestrictedSelectionClearsNativeUseAndSendsBothControlDebuffsToOwner()
+    {
+        using var native = new NativeFixture(false);
+        using var boundary = new TerrariaPlayerBoundary(native.Dispatcher, worldId: WorldId.Primary, connectionMetadata: new());
+        boundary.Attach();
+        var player = native.Open(boundary);
+        native.Player.controlUseItem = true;
+        native.Player.releaseUseItem = true;
+        native.Player.itemAnimation = 15;
+        native.Player.itemTime = 15;
+        boundary.SuppressItemUse(player.Id, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(native.Player.controlUseItem, Is.False);
+            Assert.That(native.Player.releaseUseItem, Is.False);
+            Assert.That(native.Player.itemAnimation, Is.Zero);
+            Assert.That(native.Player.itemTime, Is.Zero);
+            Assert.That(native.Socket.BuffTypes, Does.Contain(BuffID.Webbed).And.Contain(BuffID.Cursed));
+        });
+        int sent = native.Socket.BuffTypes.Count;
+        boundary.SuppressItemUse(player.Id, 0);
+        Assert.That(native.Socket.BuffTypes.Count, Is.EqualTo(sent));
+    }
     [Test]
     public void ResizingPlayerSlotsPreservesSessionsAndLateCloseTargetsOnlyItsOriginalSocket()
     {
@@ -206,6 +231,17 @@ public sealed class NativeSscLifecycleTests
         SetItem(player.Loadouts[1].Armor[0], ItemID.CopperHelmet, 1);
         player.CurrentLoadoutIndex = 1;
         player.statLife = 240; player.statLifeMax = 400; player.statMana = 80; player.statManaMax = 100;
+        var checkpoint = new OverrideSscCommand(coordinator, boundary).ExecuteAsync(new("overridessc", [first.Name], new FixturePrincipal(), null!), default).AsTask();
+        native.Dispatcher.Until(() => checkpoint.IsCompleted);
+        Assert.That(checkpoint.Result.Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(Read(store, alice.Id, WorldId.Primary, SandboxSscMode.Inherit)?.Inventory[5].Stack, Is.EqualTo(37));
+        SetItem(player.inventory[5], ItemID.DirtBlock, 1);
+        var restore = new LoadSscCommand(coordinator, boundary).ExecuteAsync(new("loadssc", [first.Name], new FixturePrincipal(), null!), default).AsTask();
+        native.Dispatcher.Until(() => restore.IsCompleted);
+        Assert.That(restore.Result.Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(player.inventory[5].type, Is.EqualTo(ItemID.StoneBlock));
+        Assert.That(player.inventory[5].stack, Is.EqualTo(37));
+        Assert.That(native.Socket.Equipment[5], Is.EqualTo(((short)ItemID.StoneBlock, (short)37)));
         Assert.That(accounts.Logout(first.Id, first.SessionId).Succeeded, Is.True);
         Assert.That(player.inventory[5].type, Is.Zero);
         Assert.That(player.bank.item[2].type, Is.Zero);
@@ -411,6 +447,8 @@ public sealed class NativeSscLifecycleTests
     {
         public bool FailTransfer { get; set; }
         public HashSet<byte> PacketIds { get; } = [];
+        public List<int> BuffTypes { get; } = [];
+        public Dictionary<int, (short Type, short Stack)> Equipment { get; } = [];
         public void Close() { }
         public bool IsConnected() => true;
         public bool IsDataAvailable() => false;
@@ -423,10 +461,24 @@ public sealed class NativeSscLifecycleTests
             if (FailTransfer && size >= 3 && data[offset + 2] == (byte)Multiplicity.Packets.PacketTypes.Placeholder)
                 throw new IOException("Test transfer send failed.");
             if (size >= 3) PacketIds.Add(data[offset + 2]);
+            if (size >= 6 && data[offset + 2] == (byte)Multiplicity.Packets.PacketTypes.PlayerAddBuff)
+                BuffTypes.Add(System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset + 4, 2)));
+            if (size >= 12 && data[offset + 2] == MessageID.SyncEquipment)
+                Equipment[System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(offset + 4, 2))] =
+                    (System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(offset + 9, 2)),
+                     System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(offset + 6, 2)));
             callback(state);
         }
         public void AsyncReceive(byte[] data, int offset, int size, SocketReceiveCallback callback, object? state = null) => throw new NotSupportedException();
     }
     private sealed class QuietLogger : IOperationsLogger
     { public void Log(OperationsLogLevel level, string source, string text, Exception? exception = null, string? correlationId = null) { } }
+
+    private sealed class FixturePrincipal : ICommandPrincipal
+    {
+        public string Name => "fixture-console";
+        public bool IsServer => true;
+        public string CultureSubjectId => "server";
+        public bool HasPermission(string permission) => true;
+    }
 }

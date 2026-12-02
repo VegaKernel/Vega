@@ -1673,3 +1673,12 @@ msgstr "Перенос игрока недоступен."
 
 msgid "sandbox.transfer.same_world"
 msgstr "Игрок уже находится в целевом мире."
+
+msgid "ssc.native_authority_required"
+msgstr "Включите SSC в config/primary-character-persistence.json (enabled: true) и переподключитесь. Клиент не принимает восстановление инвентаря без SSC."
+
+msgid "ssc.saved_character_missing"
+msgstr "Сохранённый серверный персонаж не найден."
+
+msgid "ssc.restored_saved"
+msgstr "Восстановлено сохранённое состояние персонажа {0}."

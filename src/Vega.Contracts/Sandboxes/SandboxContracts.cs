@@ -340,6 +340,8 @@ public sealed record SandboxSscCharacterApplyResult(
 
 public interface ISandboxSscCharacterAdapter
 {
+    /// <summary>Whether the connected client accepts server-authoritative character replacements.</summary>
+    bool SupportsLiveRestore => true;
     ValueTask<SandboxSscCharacterCaptureResult> CaptureAsync(
         PlayerId playerId,
         CancellationToken cancellationToken = default);

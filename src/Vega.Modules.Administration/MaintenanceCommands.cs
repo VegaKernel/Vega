@@ -68,7 +68,7 @@ public sealed class ClearCommand(IWorldEntityMaintenance entities, IWorldNpcServ
             {
                 var active = await npcs.SnapshotAsync(invocation.WorldId, token).ConfigureAwait(false);
                 int removed = 0;
-                foreach (var npc in active.Where(n => Within(n.Position) && (all || !n.Boss)))
+                foreach (var npc in active.Where(n => Within(n.Position)))
                 {
                     token.ThrowIfCancellationRequested();
                     if ((await npcs.DespawnAsync(new(npc.Handle, invocation.Principal.Name), token).ConfigureAwait(false)).IsSuccess) removed++;

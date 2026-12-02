@@ -78,6 +78,26 @@ public sealed class UploadSscCommand(SandboxSscSessionCoordinator coordinator, I
     }
 }
 
+/// <summary>Restore the latest saved server character, without importing the client's join inventory.</summary>
+public sealed class LoadSscCommand(SandboxSscSessionCoordinator coordinator, IPlayerDirectory players) : ICommandHandler
+{
+    public CommandDescriptor Descriptor { get; } = new("loadssc", ["restoressc"], ["vega.ssc.override", "vega.admin.savessi"], Syntax: "loadssc [player]");
+
+    public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
+    {
+        if (invocation.Arguments.Count == 0 && invocation.Principal.IsServer)
+            return new(CommandExecutionStatus.InvalidUsage, "command.syntax", [MessageDescriptor.Error("command.syntax", Descriptor.Syntax).WithDefaultText("Usage: {0}.")]);
+        var authorized = coordinator.CommandAuthorization.Bind(invocation, Descriptor);
+        if (authorized is null) return new(CommandExecutionStatus.Forbidden, "ssc.command_identity_changed");
+        var target = invocation.Arguments.Count == 0 ? SscTargets.Self(players, invocation) : SscTargets.Find(players, invocation, string.Join(' ', invocation.Arguments));
+        if (target is null) return CommandExecutionResult.Failed("ssc.player_not_unique");
+        var result = await coordinator.LoadSavedAsync(target, authorized, cancellationToken).ConfigureAwait(false);
+        return result.Succeeded
+            ? CommandExecutionResult.WithMessages(MessageDescriptor.Success("ssc.restored_saved", target.Name).WithDefaultText("Restored saved character state of {0}."))
+            : CommandExecutionResult.Failed(result.ErrorCode ?? "ssc.import_failed");
+    }
+}
+
 internal static class SscTargets
 {
     public static PlayerSnapshot? Self(IPlayerDirectory players, CommandInvocation invocation) =>

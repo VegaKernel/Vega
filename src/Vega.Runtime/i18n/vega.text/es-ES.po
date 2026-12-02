@@ -5678,3 +5678,6 @@ msgstr "Se eliminarán los datos de instancia y personajes. Se conservan los arc
 
 msgid "Schematic file"
 msgstr "Archivo de esquema"
+
+msgid "Restored saved character state of {0}."
+msgstr "Estado guardado del personaje {0} restaurado."

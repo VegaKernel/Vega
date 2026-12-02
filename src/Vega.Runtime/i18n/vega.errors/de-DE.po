@@ -1673,3 +1673,12 @@ msgstr "Spielerübertragung ist nicht verfügbar."
 
 msgid "sandbox.transfer.same_world"
 msgstr "Der Spieler befindet sich bereits in der Zielwelt."
+
+msgid "ssc.native_authority_required"
+msgstr "Aktivieren Sie SSC in config/primary-character-persistence.json (enabled: true) und verbinden Sie sich erneut."
+
+msgid "ssc.saved_character_missing"
+msgstr "Kein gespeicherter Servercharakter gefunden."
+
+msgid "ssc.restored_saved"
+msgstr "Gespeicherter Charakterzustand von {0} wiederhergestellt."

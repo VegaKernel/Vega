@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Globalization;
+using System.Security.Cryptography;
+using Vega.Contracts.Players;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Modules;
@@ -33,7 +36,8 @@ public sealed record WipeSettings(int? Size = null, int? Mode = null, int Evil =
                     settings = settings with { Mode = mode };
                     break;
                 case "evil":
-                    int evil = value switch { "random" or "-1" => -1, "corruption" or "0" => 0, "crimson" or "1" => 1, _ => 2 };
+                    // Wipe plugin numbers: 0=random, 1=crimson, 2=corruption.
+                    int evil = value switch { "random" or "0" or "-1" => -1, "corruption" or "2" => 0, "crimson" or "1" => 1, _ => 2 };
                     if (evil == 2) return null;
                     settings = settings with { Evil = evil };
                     break;
@@ -48,7 +52,8 @@ public sealed record WipeSettings(int? Size = null, int? Mode = null, int Evil =
 }
 
 public sealed class WipeModule(IWorldResetOrchestrator resets, IServerControl server,
-    Func<WorldId, CancellationToken, ValueTask<(string Path, WorldEnvironmentSnapshot World)?>> captureWorld, TimeProvider? timeProvider = null) : IVegaModule
+    Func<WorldId, CancellationToken, ValueTask<(string Path, WorldEnvironmentSnapshot World)?>> captureWorld,
+    WorldId hostWorld, IPlayerDirectory players, TimeProvider? timeProvider = null) : IVegaModule
 {
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     private readonly object sync = new();
@@ -64,9 +69,22 @@ public sealed class WipeModule(IWorldResetOrchestrator resets, IServerControl se
     private static object? Owner(ICommandPrincipal principal) => principal.IsServer ? "console" :
         (principal as IPlayerCommandPrincipal)?.SessionId;
 
+    internal bool CanOperate(CommandInvocation invocation) => invocation.WorldId == hostWorld &&
+        (invocation.Principal.IsServer || invocation.Principal is IPlayerCommandPrincipal { SessionId: { } session } actor &&
+            players.TryGet(actor.PlayerId, out var player) && player?.SessionId == session && player.WorldId == hostWorld) &&
+        invocation.Principal.HasPermission("vega.world.reset");
+
+    internal static string ResolveSeed(string seed, int? previousSeed)
+    {
+        if (!string.IsNullOrWhiteSpace(seed)) return seed;
+        int value;
+        do { value = RandomNumberGenerator.GetInt32(int.MaxValue); } while (value == previousSeed);
+        return value.ToString(CultureInfo.InvariantCulture);
+    }
+
     internal bool Prepare(CommandInvocation invocation, WipeSettings settings)
     {
-        if (Owner(invocation.Principal) is not { } owner) return false;
+        if (!CanOperate(invocation) || Owner(invocation.Principal) is not { } owner) return false;
         lock (sync)
         {
             if (running is not null) return false;
@@ -92,7 +110,7 @@ public sealed class WipeModule(IWorldResetOrchestrator resets, IServerControl se
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         lock (sync)
         {
-            if (running is not null || pending is not { } candidate || candidate.Until <= time.GetUtcNow() ||
+            if (!CanOperate(invocation) || running is not null || pending is not { } candidate || candidate.Until <= time.GetUtcNow() ||
                 candidate.World != invocation.WorldId || !Equals(candidate.Owner, Owner(invocation.Principal))) return false;
             request = candidate;
             pending = null;
@@ -108,14 +126,16 @@ public sealed class WipeModule(IWorldResetOrchestrator resets, IServerControl se
             if (size == 0) return false;
             await invocation.Output.InfoAsync(GetText("World reset confirmed. Use /wipe cancel within 60 seconds to cancel."), cancellation.Token);
             await Task.Delay(TimeSpan.FromMinutes(1), time, cancellation.Token).ConfigureAwait(false);
+            if (!CanOperate(invocation)) return false;
             staging = Directory.CreateTempSubdirectory("vega-wipe-");
             string output = Path.Combine(staging.FullName, "world.wld");
             var entry = Assembly.GetEntryAssembly()?.Location;
             var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, WorkingDirectory = staging.FullName };
             if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) start.ArgumentList.Add(entry!);
-            foreach (string arg in new[] { "--vega-generate-wipe", output, size.ToString(), (request.Settings.Mode ?? world.GameMode ?? 0).ToString(),
-                request.Settings.Evil.ToString(), request.Settings.Seed, world.Name ?? Path.GetFileNameWithoutExtension(path) }) start.ArgumentList.Add(arg);
+            string seed = ResolveSeed(request.Settings.Seed, world.Seed);
+            foreach (string arg in new[] { "--vega-generate-wipe", output, size.ToString(CultureInfo.InvariantCulture), (request.Settings.Mode ?? world.GameMode ?? 0).ToString(CultureInfo.InvariantCulture),
+                request.Settings.Evil.ToString(CultureInfo.InvariantCulture), seed, world.Name ?? Path.GetFileNameWithoutExtension(path) }) start.ArgumentList.Add(arg);
             using var process = Process.Start(start) ?? throw new IOException("World generator failed to start.");
             var drain = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
             try
@@ -129,7 +149,12 @@ public sealed class WipeModule(IWorldResetOrchestrator resets, IServerControl se
                 if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync().ConfigureAwait(false); }
                 await drain.ConfigureAwait(false);
             }
-            if (process.ExitCode != 0 || !File.Exists(output) || !File.Exists(output + ".ready")) return false;
+            if (process.ExitCode != 0 || !File.Exists(output) || !File.Exists(output + ".ready") || !CanOperate(invocation)) return false;
+            // A reset prepared for one native file must never be committed to a
+            // different world if the host or player changed during generation.
+            if (await captureWorld(hostWorld, cancellation.Token).ConfigureAwait(false) is not { } current ||
+                !string.Equals(Path.GetFullPath(current.Path), Path.GetFullPath(path), StringComparison.Ordinal) ||
+                current.World.FileIdentity != world.FileIdentity || !CanOperate(invocation)) return false;
             var plan = new WorldResetPlan(Guid.NewGuid(), invocation.WorldId, path, output, invocation.Principal.Name, time.GetUtcNow());
             var result = await resets.ExecuteAsync(plan, cancellation.Token).ConfigureAwait(false);
             if (!result.Succeeded) return false;
@@ -152,6 +177,7 @@ public sealed class WipeCommand(WipeModule module) : ICommandHandler
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
+        if (!module.CanOperate(invocation)) return new(CommandExecutionStatus.Forbidden, "command.permission_denied");
         if (invocation.Arguments.Count == 1 && invocation.Arguments[0].Equals("cancel", StringComparison.OrdinalIgnoreCase))
             return Info(module.Cancel() ? GetText("World reset cancelled.") : GetText("No world reset is pending."));
         if (invocation.Arguments.Count == 1 && invocation.Arguments[0].Equals("confirm", StringComparison.OrdinalIgnoreCase))

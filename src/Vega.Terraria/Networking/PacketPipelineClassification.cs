@@ -102,7 +102,7 @@ internal static class PacketPipelineClassification
             _ => PacketFamily.Other
         };
 
-        bool processed = family != PacketFamily.Other || packetType is PacketTypes.SyncExtraValue or PacketTypes.NpcStrike;
+        bool processed = family != PacketFamily.Other || packetType is PacketTypes.SyncExtraValue or PacketTypes.NpcStrike or PacketTypes.NpcAddBuff;
         if (!processed)
         {
             return new PacketPipelineProfile(

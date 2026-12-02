@@ -12,6 +12,8 @@ public sealed class NativePlayerPacketSecurityHooksTests
     [TestCase((int)TerrariaConnectionState.AwaitingHello, PacketTypes.PlayerHp, false)]
     [TestCase((int)TerrariaConnectionState.FullyConnected - 1, PacketTypes.PlayerMana, false)]
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.PlayerHp, true)]
+    [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.NpcStrike, true)]
+    [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.NpcAddBuff, true)]
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.PlayerSlot, true)]
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.SyncLoadout, true)]
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.ItemDrop, true)]

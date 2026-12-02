@@ -66,6 +66,16 @@ def run(phase,with_peers):
      peers.append((q,log));wait_text(op,name+' has joined',process,30,start);wait_text(log,'joined',q);wait_text(log,'registered and authenticated',q)
     for i in range(2):
      text=f'SourceSoA fixture ordinary chat {i}';q=peers[i][0];q.stdin.write((' '+text+'\n').encode());q.stdin.flush();wait_text(peers[1-i][1],text,peers[1-i][0])
+    for literal in [' /help','   /help   2']:
+     before=len(read(op));peer_before=len(read(peers[1][1]));q=peers[0][0]
+     q.stdin.write((' '+literal+'\n').encode());q.stdin.flush()
+     expected='SoAFixture0: '+literal
+     wait_text(op,expected,process,30,before)
+     wait_text(peers[1][1],expected,peers[1][0],30,peer_before)
+     entries=[json.loads(line) for line in read(op)[before:].splitlines()]
+     assert any(row.get('Source')=='chat' and row.get('Text')==expected for row in entries), entries
+     assert not any(row.get('Source')=='commands' and '/help:' in row.get('Text','') for row in entries), entries
+    print('Literal escaped command chat delivered with exact spaces: PASS',flush=True)
     command_start=len(read(op));process.stdin.write(('soa-fixture\n').encode('utf-16-le' if os.name=='nt' else 'utf-8'));process.stdin.flush()
     wait_text(op,'SOA_FIXTURE_PASS',process,30,command_start)
     print('Native SDK tile edit, schematic, WorldEdit clipboard, FakeProvider canonical isolation, undo: PASS',flush=True)

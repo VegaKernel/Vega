@@ -1673,3 +1673,12 @@ msgstr "Player transfer is unavailable."
 
 msgid "sandbox.transfer.same_world"
 msgstr "The player is already in the target world."
+
+msgid "ssc.native_authority_required"
+msgstr "Enable SSC in config/primary-character-persistence.json (enabled: true) and reconnect. The client does not accept inventory restore in client-character mode."
+
+msgid "ssc.saved_character_missing"
+msgstr "No saved server character was found."
+
+msgid "ssc.restored_saved"
+msgstr "Restored saved character state of {0}."

@@ -260,3 +260,6 @@ msgstr "Stoppen Sie zuerst den Regen."
 
 msgid "worldevent.invasion_stopped"
 msgstr "Stoppte die aktuelle Invasion."
+
+msgid "ssc.restored_saved"
+msgstr "Gespeicherter Charakterzustand von {0} wiederhergestellt."

@@ -45,7 +45,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
     {
         ArgumentNullException.ThrowIfNull(context);
         string content = context.Content;
-        bool changed = false;
+        bool changed = context.PreserveContent;
         // Plugin replacements pass through native transforms/moderation below. Unknown native
         // command-like messages are not ordinary public chat and cannot be rewritten here.
         if (!context.IsCommandMessage && BeforePublicChat is { } policies && context.Sender.WorldId == context.WorldId &&
@@ -113,7 +113,9 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         }
 
         string acceptedText = content;
-        if (decorateAccepted is not null && !context.IsCommandMessage && content.Contains('@'))
+        if (context.PreserveContent && !string.Equals(content, context.Content, StringComparison.Ordinal))
+            return new(false, true, Array.Empty<ChatDelivery>(), GetText("Chat message rejected by server policy."));
+        if (decorateAccepted is not null && !context.IsCommandMessage && !context.PreserveContent && content.Contains('@'))
         {
             var decorated = decorateAccepted.Transform(context, content);
             content = decorated.Content;
@@ -158,7 +160,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         {
             PlayerSnapshot recipient = context.Recipients[index];
             string rendered = content;
-            foreach (IChatRecipientRenderer renderer in renderers)
+            foreach (IChatRecipientRenderer renderer in context.PreserveContent ? Array.Empty<IChatRecipientRenderer>() : renderers)
             {
                 ChatRecipientRenderResult result = renderer.Render(context, recipient, rendered);
                 rendered = result.Content ?? string.Empty;

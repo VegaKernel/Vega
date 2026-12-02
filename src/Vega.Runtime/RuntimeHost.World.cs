@@ -249,9 +249,11 @@ internal static partial class RuntimeHost
             var wipe = new WipeModule(
                 world.WorldReset,
                 world.ServerControl,
-                world.WorldEnvironment.CaptureForResetAsync);
+                world.WorldEnvironment.CaptureForResetAsync, foundation.RuntimeWorldId, playerBoundary);
             var sceneConsumers = new SceneConsumersModule(world.Scenes, world.Visibility, playerBoundary, foundation.RuntimeWorldId);
-            IVegaModule[] candidates = [pvp, cleaner, mentions, chests, wipe, sceneConsumers];
+            bool wipeEnabled = !backendLaunch.IsBackend || backendLaunch.EnabledModules.Contains("Vega.Modules.Wipe") || backendLaunch.EnabledModules.Contains("Wipe");
+            IVegaModule[] candidates = wipeEnabled ? [pvp, cleaner, mentions, chests, wipe, sceneConsumers] : [pvp, cleaner, mentions, chests, sceneConsumers];
+            if (!wipeEnabled) wipe.Dispose();
             IVegaModule[] configured = backendLaunch.IsBackend && backendLaunch.EnabledModules.Count > 0
                 ? candidates.Where(module =>
                 {

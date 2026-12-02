@@ -130,8 +130,9 @@ public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuth
                 if (selection.TryGetItemType(player, update.SelectedItem, out int item) && !IsAllowed(player, RestrictedContentKind.Item, item))
                 {
                     selection.SuppressItemUse(player, update.SelectedItem);
-                    if ((update.ControlFlags & UpdatePlayerControlFlags.ControlUseItem) != 0)
-                        return PacketProcessingDecision.Reject("restriction.item_use");
+                    // Reject the entire control update, as TShock does. Native application
+                    // must not restore animation/control state for a prohibited selection.
+                    return PacketProcessingDecision.Reject("restriction.item_use");
                 }
                 break;
             case PacketTypes.ProjectileNew:

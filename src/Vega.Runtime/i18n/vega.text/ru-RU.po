@@ -5678,3 +5678,6 @@ msgstr "Данные экземпляра песочницы и персонаж
 
 msgid "Schematic file"
 msgstr "Файл схемы"
+
+msgid "Restored saved character state of {0}."
+msgstr "Восстановлено сохранённое состояние персонажа {0}."

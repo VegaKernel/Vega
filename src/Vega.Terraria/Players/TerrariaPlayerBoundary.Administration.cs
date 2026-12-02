@@ -64,6 +64,8 @@ public sealed partial class TerrariaPlayerBoundary
 	private (int Id, string Name)[]? itemCatalog;
 	private (int Id, string Name)[]? buffCatalog;
 	private IContentRestrictionPolicy? contentRestrictions;
+    private readonly uint[] restrictionBuffTick = new uint[global::Terraria.Main.maxPlayers];
+    private readonly global::Terraria.Player?[] restrictionBuffPlayer = new global::Terraria.Player?[global::Terraria.Main.maxPlayers];
 
 	public void ConfigureContentRestrictions(IContentRestrictionPolicy policy) => contentRestrictions = policy;
 
@@ -82,6 +84,7 @@ public sealed partial class TerrariaPlayerBoundary
             if ((uint)player.selectedItem < (uint)player.inventory.Length &&
                 !restrictions.IsAllowed(id, RestrictedContentKind.Item, player.inventory[player.selectedItem].type))
                 SuppressItemUse(id, player.selectedItem);
+            else restrictionBuffPlayer[id.Slot] = null;
         }
     }
 
@@ -89,12 +92,17 @@ public sealed partial class TerrariaPlayerBoundary
     {
         if (!TerrariaPlayerDirectory.TryGetActivePlayer(player, out var live) || (uint)selectedSlot >= (uint)live.inventory.Length) return;
         live.controlUseItem = false;
+        live.releaseUseItem = false;
         live.itemAnimation = live.itemTime = 0;
         live.selectedItemState.Select(selectedSlot);
-        const int duration = 30;
-        int index = live.FindBuffIndex(BuffID.Cursed);
-        if (index >= 0 && live.buffTime[index] > duration / 2) return;
-        live.AddBuff(BuffID.Cursed, duration, true);
+        // TShock uses Webbed to disable control while a prohibited item is held.
+        // Refresh on a server-owned clock, not the client's reported buff duration.
+        uint tick = global::Terraria.Main.GameUpdateCount;
+        if (ReferenceEquals(restrictionBuffPlayer[player.Slot], live) && unchecked(tick - restrictionBuffTick[player.Slot]) < 60) return;
+        restrictionBuffPlayer[player.Slot] = live;
+        restrictionBuffTick[player.Slot] = tick;
+        const int duration = 330;
+        global::Terraria.NetMessage.SendData((int)PacketTypes.PlayerAddBuff, player.Slot, -1, null, player.Slot, BuffID.Webbed, duration);
         global::Terraria.NetMessage.SendData((int)PacketTypes.PlayerAddBuff, player.Slot, -1, null, player.Slot, BuffID.Cursed, duration);
     }
 

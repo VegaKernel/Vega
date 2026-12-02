@@ -68,7 +68,7 @@ public sealed class ContentRestrictionTests
             var reopened = new RestrictionStore(path, 100, 100, 100);
             var auth = new Authorization();
             var policy = new ContentRestrictionPolicy(reopened, auth, new Selection());
-            Assert.That(Process(policy, useItem: false).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+            Assert.That(Process(policy, useItem: false).Reason, Is.EqualTo("restriction.item_use"));
             Assert.That(Process(policy, useItem: true).Reason, Is.EqualTo("restriction.item_use"));
             Assert.That(ProjectileDecision(policy).Reason, Is.EqualTo("restriction.item_use"));
             Assert.That(AttackDecision(policy, new NpcStrike { Damage = 10 }, PacketTypes.NpcStrike).Reason, Is.EqualTo("restriction.item_use"));

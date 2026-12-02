@@ -19,6 +19,7 @@ namespace Vega.Terraria.Players;
 public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dispatcher, TerrariaPlayerBoundary? players = null,
     SscStarterProfile? starter = null, bool keepPlayerAppearance = false, bool allowTeams = true) : ISandboxSscCharacterAdapter
 {
+    public bool SupportsLiveRestore => global::Terraria.Main.ServerSideCharacter;
     private readonly ItemState[] starterInventory = BuildStarterInventory(starter ?? new());
     private const int SchemaVersion = 1;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -289,6 +290,8 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
     private SandboxSscCharacterApplyResult Apply(PlayerId playerId, CharacterState state, bool synchronize = true)
     {
         dispatcher.AssertGameThread();
+        if (synchronize && global::Terraria.Main.netMode == 2 && !SupportsLiveRestore)
+            return new SandboxSscCharacterApplyResult(false, "ssc.native_authority_required");
         if (!TryGetPlayer(playerId, out global::Terraria.Player? player) || player is null)
         {
             return new SandboxSscCharacterApplyResult(false, "player.not_found");
@@ -484,10 +487,15 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
             SyncSlots(index, PlayerItemSlotID.Loadout3_Dye_0, player.Loadouts[2].Dye.Length, broadcast);
         }
 
-        int destination = broadcast ? -1 : index;
-        global::Terraria.NetMessage.SendData(4, destination, -1, NetworkText.FromLiteral(player.name), index);
-        global::Terraria.NetMessage.SendData(42, destination, -1, NetworkText.Empty, index);
-        global::Terraria.NetMessage.SendData(16, destination, -1, NetworkText.Empty, index);
+        global::Terraria.NetMessage.SendData(4, index, -1, NetworkText.FromLiteral(player.name), index);
+        global::Terraria.NetMessage.SendData(42, index, -1, NetworkText.Empty, index);
+        global::Terraria.NetMessage.SendData(16, index, -1, NetworkText.Empty, index);
+        if (broadcast)
+        {
+            global::Terraria.NetMessage.SendData(4, -1, index, NetworkText.FromLiteral(player.name), index);
+            global::Terraria.NetMessage.SendData(42, -1, index, NetworkText.Empty, index);
+            global::Terraria.NetMessage.SendData(16, -1, index, NetworkText.Empty, index);
+        }
         if (broadcast) global::Terraria.NetMessage.SendData(50, -1, index, NetworkText.Empty, index);
         global::Terraria.NetMessage.SendData(50, index, -1, NetworkText.Empty, index);
         global::Terraria.NetMessage.SendData(76, index, -1, NetworkText.Empty, index);

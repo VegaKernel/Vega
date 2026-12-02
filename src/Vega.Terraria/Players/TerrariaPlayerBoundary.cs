@@ -308,6 +308,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	private void OnConnectionClosing(int slot, global::Terraria.Net.Sockets.ISocket closingSocket)
 	{
 		if (!dispatcher.IsGameThread || directory.ClosingSession(slot, closingSocket) is not { } closing) return;
+		if ((uint)slot < (uint)restrictionBuffPlayer.Length) restrictionBuffPlayer[slot] = null;
 		soundEffects.Stop(closing.SessionId);
 		GodMode.Clear(slot, closing.SessionId);
 		try { Closing?.Invoke(closing); }

@@ -179,6 +179,7 @@ internal static partial class RuntimeHost
         resources.Own(commandDispatcher.Register(new SaveSscCommand(sandboxSscSessions)));
         resources.Own(commandDispatcher.Register(new OverrideSscCommand(sandboxSscSessions, playerBoundary)));
         resources.Own(commandDispatcher.Register(new UploadSscCommand(sandboxSscSessions, playerBoundary)));
+        resources.Own(commandDispatcher.Register(new LoadSscCommand(sandboxSscSessions, playerBoundary)));
 
         return new(gameplayOptions, primaryCharacterOptions, authoritativeCharacters, sandboxSscSessions, npcEconomy, worldNpcActors);
     }

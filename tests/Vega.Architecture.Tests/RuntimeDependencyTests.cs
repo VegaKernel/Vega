@@ -573,7 +573,7 @@ public sealed class RuntimeDependencyTests
     }
 
     [Test]
-    public void Vega_native_player_commands_use_Multiplicity_and_modern_player_contracts()
+    public void Vega_native_player_commands_decode_directional_chat_and_use_modern_player_contracts()
     {
         var repositoryRoot = FindRepositoryRoot();
         var source = File.ReadAllText(Path.Combine(
@@ -585,8 +585,9 @@ public sealed class RuntimeDependencyTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(source, Does.Contain("MultiplicityPacketProcessing.TryParseInboundPayload"));
-            Assert.That(source, Does.Contain("NetTextModuleView"));
+            Assert.That(source, Does.Contain("TryDecodeInboundChat"));
+            Assert.That(source, Does.Contain("NetworkModuleTypes.NetTextModule"));
+            Assert.That(source, Does.Contain("stream.Position != stream.Length"));
             Assert.That(source, Does.Contain("IPlayerMessenger"));
             Assert.That(source, Does.Not.Contain("Commands.HandleCommand"));
             Assert.That(source, Does.Not.Contain("TSPlayer"));

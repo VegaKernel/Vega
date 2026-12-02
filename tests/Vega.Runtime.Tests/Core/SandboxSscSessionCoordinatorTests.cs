@@ -515,6 +515,16 @@ public sealed class SandboxSscSessionCoordinatorTests
             Assert.That((await save.ExecuteAsync(Invoke("savessc"), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("saved-all"));
 
+            var load = new LoadSscCommand(coordinator, directory);
+            characters.CapturePayload = "changed-after-save";
+            Assert.That((await load.ExecuteAsync(Invoke("loadssc", "7"), default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That(characters.AppliedPayload, Is.EqualTo("saved-all"));
+            characters.SupportsLiveRestore = false;
+            Assert.That((await upload.ExecuteAsync(Invoke("uploadssc"), default)).ErrorCode, Is.EqualTo("ssc.native_authority_required"));
+            Assert.That((await load.ExecuteAsync(Invoke("loadssc", "7"), default)).ErrorCode, Is.EqualTo("ssc.native_authority_required"));
+            Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("saved-all"));
+            characters.SupportsLiveRestore = true;
+
             var stale = new CommandPlayer(player with { SessionId = PlayerSessionId.New() }, ["vega.ssc.override"]);
             Assert.That((await current.ExecuteAsync(new("ossc", ["7"], stale, new Output()), default)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
             characters.DeferCapture = true;
@@ -714,6 +724,8 @@ public sealed class SandboxSscSessionCoordinatorTests
             Assert.Throws<InvalidDataException>(() => PrimaryCharacterPersistenceOptions.Load(path));
             File.WriteAllText(path, "{\"enabled\":true,\"requireCharacterReady\":true}");
             Assert.That(PrimaryCharacterPersistenceOptions.Load(path).GameplayGateEnabled, Is.True);
+            File.WriteAllText(path, "{\"enabled\":true,\"authoritative\":false}");
+            Assert.That(PrimaryCharacterPersistenceOptions.Load(path).Authoritative, Is.True);
             File.WriteAllText(path, "{\"authoritative\":true}");
             Assert.Throws<InvalidDataException>(() => PrimaryCharacterPersistenceOptions.Load(path));
             File.WriteAllText(path, "{\"enabled\":true,\"authoritative\":true}");
@@ -857,6 +869,7 @@ public sealed class SandboxSscSessionCoordinatorTests
 
     private sealed class FakeCharacters : ISandboxSscCharacterAdapter
     {
+        public bool SupportsLiveRestore { get; set; } = true;
         public bool FailAuthenticatedApply { get; set; }
         public TaskCompletionSource? ApplyRelease { get; set; }
         private int applyStarted;

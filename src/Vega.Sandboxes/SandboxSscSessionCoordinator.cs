@@ -400,7 +400,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 !accounts.TryGetBinding(current, out var actual) || actual != binding)
                 return SscManagementResult.Failure("ssc.command_identity_changed");
             var result = store.Save(key, worldId, SandboxSscMode.Inherit, capture.Payload, revision, timeProvider.GetUtcNow());
-            return result.IsSuccess ? SscManagementResult.Success : SscManagementResult.Failure(result.ErrorCode ?? "ssc.save_failed");
+            return result.IsSuccess && result.State is not null ? SscManagementResult.Success : SscManagementResult.Failure(result.ErrorCode ?? "ssc.save_failed");
         }, token).ConfigureAwait(false);
     }
 
@@ -417,8 +417,42 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
     }
 
+    internal async ValueTask<SscManagementResult> LoadSavedAsync(PlayerSnapshot target, Func<bool> authorized, CancellationToken token)
+    {
+        if (!characters.SupportsLiveRestore) return SscManagementResult.Failure("ssc.native_authority_required");
+        var session = ManagementSession(target);
+        if (session?.AccountBinding is not { } binding) return SscManagementResult.Failure("ssc.authenticated_session_not_ready");
+        if (!authorized()) return SscManagementResult.Failure("ssc.command_identity_changed");
+        if (!session.OperationGate.Wait(0)) return SscManagementResult.Failure("ssc.operation_busy");
+        session.Importing = true;
+        try
+        {
+            if (!Ready(session) || !authorized()) return SscManagementResult.Failure("ssc.command_identity_changed");
+            var saved = await Task.Run(() => CharacterStore(session).Read(session.AccountId, worldId, CharacterMode(session)), token).ConfigureAwait(false);
+            if (saved is null) return SscManagementResult.Failure("ssc.saved_character_missing");
+            if (saved.Revision != session.Revision || !Ready(session) || !authorized())
+                return SscManagementResult.Failure("ssc.command_identity_changed");
+            var result = await characters.ApplyAuthenticatedAsync(session.Player, accounts, binding, saved.Payload, token).ConfigureAwait(false);
+            if (!result.Succeeded || !IsCurrent(session))
+            {
+                session.Failed = true;
+                return SscManagementResult.Failure(result.ErrorCode ?? "ssc.import_saved_apply_failed");
+            }
+            session.LastCheckpoint = timeProvider.GetUtcNow();
+            return SscManagementResult.Success;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText("Explicit SSC join import failed."), ex, correlationId: session.SessionId.ToString());
+            return SscManagementResult.Failure("ssc.import_failed");
+        }
+        finally { session.Importing = false; session.OperationGate.Release(); }
+    }
+
     internal async ValueTask<SscManagementResult> UploadJoinAsync(PlayerSnapshot target, Func<bool> authorized, CancellationToken cancellationToken)
     {
+        if (!characters.SupportsLiveRestore) return SscManagementResult.Failure("ssc.native_authority_required");
         if (worldId == WorldId.Primary && primaryCharacterStore is null)
             return await UploadExplicitPrimaryAsync(target, authorized, cancellationToken).ConfigureAwait(false);
         var session = ManagementSession(target);

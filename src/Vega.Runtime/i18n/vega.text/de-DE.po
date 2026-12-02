@@ -5678,3 +5678,6 @@ msgstr "Instanzdaten und Charakterzustand werden entfernt. Externe Weltdateien b
 
 msgid "Schematic file"
 msgstr "Schemadatei"
+
+msgid "Restored saved character state of {0}."
+msgstr "Gespeicherter Charakterzustand von {0} wiederhergestellt."

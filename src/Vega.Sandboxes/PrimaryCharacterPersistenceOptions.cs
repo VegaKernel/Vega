@@ -4,7 +4,7 @@ using Vega.Contracts.Sandboxes;
 
 namespace Vega.Sandboxes;
 
-/// <summary>Opt-in authenticated-character persistence and optional native SSC authority.</summary>
+/// <summary>Opt-in native server-side character persistence.</summary>
 public sealed record PrimaryCharacterPersistenceOptions(bool Enabled = false, bool RequireLogin = false, bool RequireCharacterReady = false, bool Authoritative = false,
     SscStarterProfile? Starter = null, bool KeepPlayerAppearance = false)
 {
@@ -19,6 +19,8 @@ public sealed record PrimaryCharacterPersistenceOptions(bool Enabled = false, bo
             ?? throw new InvalidDataException(GetText("Primary character persistence settings are empty."));
         if (options.EffectiveRequireCharacterReady && !options.Enabled)
             throw new InvalidDataException(GetText("RequireCharacterReady and Authoritative require primary character persistence to be enabled."));
-        return options;
+        // A stock client ignores its own inventory sync when native SSC is off.
+        // Enabling persistence therefore also enables native authority.
+        return options with { Authoritative = options.Enabled };
     }
 }

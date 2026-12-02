@@ -15,6 +15,18 @@ public sealed class AdministrationGameplayCommandTests
     private static readonly WorldId World = new("test");
 
     [Test]
+    public async Task WipeCannotBeRequestedFromAnotherWorldOrRetiredPlayerSession()
+    {
+        var fixture = new Fixture();
+        using var module = new Vega.Modules.Wipe.WipeModule(null!, null!, (_, _) => throw new InvalidOperationException(), World, fixture);
+        var command = new Vega.Modules.Wipe.WipeCommand(module);
+        var request = fixture.Command("wipe", []);
+        Assert.That((await command.ExecuteAsync(request with { WorldId = new("other") }, default)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await command.ExecuteAsync(request with { Principal = new Principal(fixture.Alice with { SessionId = PlayerSessionId.New() }) }, default)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await command.ExecuteAsync(request, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+    }
+
+    [Test]
     public async Task NamedPrefixAndLegacyClearSelectorReuseExistingOperations()
     {
         var fixture = new Fixture();
@@ -46,7 +58,7 @@ public sealed class AdministrationGameplayCommandTests
         await dispatcher.DispatchAsync(fixture.Command("clear", ["p", "1", "all"]));
         Assert.That(fixture.Removal!.Projectiles.Select(p => p.Slot), Is.EqualTo(new[] { 1, 2 }));
         await dispatcher.DispatchAsync(fixture.Command("clear", ["n"]));
-        Assert.That(fixture.Despawned, Is.EqualTo(new[] { 2, 3 }));
+        Assert.That(fixture.Despawned, Is.EqualTo(new[] { 2, 3, 4 }));
     }
 
     [Test]

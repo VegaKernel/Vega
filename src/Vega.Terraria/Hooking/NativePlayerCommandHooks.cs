@@ -1,6 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
-using Multiplicity.Packets.Views;
 using TerrariaRuntime;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Accounts;
@@ -11,7 +10,6 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Moderation;
 using Vega.Contracts.Worlds;
-using Vega.Terraria.Networking;
 
 namespace Vega.Terraria.Hooking;
 
@@ -114,11 +112,12 @@ internal sealed class NativePlayerCommandHooks : IDisposable
 
         if (player is null) return;
         var audience = players.SnapshotOnlinePlayers().Where(recipient => recipient.WorldId == player.WorldId).ToArray();
+        bool literal = IsLiteralCommandText(messageText);
         var chatContext = new ChatMessageContext(
             player.WorldId,
             player,
             messageText,
-            audience);
+            audience) { PreserveContent = literal };
         using var chatLanguage = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(playerId)));
         ChatPipelineResult chatResult = chat.Process(chatContext);
         if (!chatResult.Allowed)
@@ -133,7 +132,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             return;
         }
 
-        if (!chatResult.RequiresCustomDelivery && IsLiteralCommandText(messageText))
+        if (!chatResult.RequiresCustomDelivery && literal)
             chatResult = chatResult with { RequiresCustomDelivery = true };
         if (chatResult.RequiresCustomDelivery)
         {
@@ -149,40 +148,27 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         Hooks.MessageBuffer.GetDataEventArgs args,
         out string commandText)
     {
-        commandText = string.Empty;
+        return TryDecodeInboundChat(args.Instance.readBuffer, args.ReadOffset, args.GetPayloadLength(), out commandText);
+    }
 
-        if (!MultiplicityPacketProcessing.TryParseInboundPayload(
-                args.PacketId,
-                args.Instance.readBuffer,
-                args.ReadOffset,
-                args.GetPayloadLength(),
-                out PacketView packet))
-        {
-            return false;
-        }
-
+    internal static bool TryDecodeInboundChat(byte[] buffer, int offset, int length, out string text)
+    {
+        text = string.Empty;
+        if (offset < 0 || length < sizeof(ushort) || offset > buffer.Length || length > buffer.Length - offset) return false;
+        // NetTextModule has different encodings in the two directions. This hook is
+        // inbound: decode the client command and exact text, never infer direction.
         try
         {
-            var module = new LoadNetModuleView(packet);
-            if (module.ModuleType != NetworkModuleTypes.NetTextModule)
-            {
-                return false;
-            }
-
-            var textModule = new NetTextModuleView(module);
-            if (textModule.PayloadKind != NetTextModulePayloadKind.ClientChatMessage)
-            {
-                return false;
-            }
-
-            commandText = DecodeChatInput(textModule.CommandName, textModule.ChatMessage);
+            using var stream = new MemoryStream(buffer, offset, length, writable: false);
+            using var reader = new BinaryReader(stream);
+            if (reader.ReadUInt16() != (ushort)NetworkModuleTypes.NetTextModule) return false;
+            string command = reader.ReadString();
+            string body = reader.ReadString();
+            if (stream.Position != stream.Length) return false;
+            text = DecodeChatInput(command, body);
             return true;
         }
-        catch (Exception)
-        {
-            // Malformed or unsupported chat payloads remain available to Terraria's normal chat path.
-            return false;
-        }
+        catch (Exception ex) when (ex is IOException or FormatException or ArgumentException) { return false; }
     }
 
     internal static bool IsCommandInput(string text) => text.AsSpan() is [('/' or '.'), ..];

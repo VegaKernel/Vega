@@ -32,6 +32,8 @@ public sealed class AdministrationPrimitiveTests
         Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["size:medium", "mode:2", "seed:Test Seed"]),
             Is.EqualTo(new Vega.Modules.Wipe.WipeSettings(2, 2, -1, "Test Seed")));
         Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["evil:crimson"])!.Evil, Is.EqualTo(1));
+        Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["evil:0"])!.Evil, Is.EqualTo(-1));
+        Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["evil:2"])!.Evil, Is.Zero);
         Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["prepare", "existing.wld"]), Is.Null);
         Assert.That(Vega.Modules.Wipe.WipeSettings.Parse(["size:3", "size:2", "evil:0", "mode:1"]), Is.Null);
     }
@@ -67,6 +69,23 @@ public sealed class AdministrationPrimitiveTests
         var disabled = new ChatPipeline();
         Assert.That(disabled.Process(context).RequiresCustomDelivery, Is.False);
         Assert.That(renderer.Transform(context with { IsCommandMessage = true }, context.Content).Changed, Is.False);
+    }
+
+    [Test]
+    public void EscapedCommandTextKeepsEverySpaceAndRemainsPublicChat()
+    {
+        var sender = Player(1, "Alice") with { SessionId = PlayerSessionId.New() };
+        var recipient = Player(2, "Bob");
+        var pipeline = new ChatPipeline(decorateAccepted: Mentions());
+        const string literal = "   /help  @Bob  ";
+        var context = new ChatMessageContext(WorldId.Primary, sender, literal, [sender, recipient]) { PreserveContent = true };
+        var result = pipeline.Process(context);
+        Assert.That(result.Allowed, Is.True);
+        Assert.That(result.RequiresCustomDelivery, Is.True);
+        Assert.That(result.PublicContent, Is.EqualTo(literal));
+        Assert.That(result.Deliveries.Select(d => d.Content), Is.EqualTo(new[] { "Alice: " + literal, "Alice: " + literal }));
+        pipeline.BeforePublicChat += _ => ChatTextPolicyDecision.Reject();
+        Assert.That(pipeline.Process(context).Allowed, Is.False);
     }
 
     [Test]

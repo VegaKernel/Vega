@@ -5678,3 +5678,6 @@ msgstr "Les données de l'instance et des personnages seront supprimées. Les fi
 
 msgid "Schematic file"
 msgstr "Fichier de schéma"
+
+msgid "Restored saved character state of {0}."
+msgstr "État enregistré du personnage {0} restauré."

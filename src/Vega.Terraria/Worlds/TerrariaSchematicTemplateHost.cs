@@ -2,6 +2,7 @@ using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using TerraRuntime.Schematics;
 using TerrariaRuntime;
 using Vega.Contracts.Scenes;
@@ -21,18 +22,22 @@ internal static class TerrariaSchematicTemplateHost
         string path = Path.GetFullPath(input[1]);
         if (File.Exists(path) || !path.EndsWith(".wld", StringComparison.OrdinalIgnoreCase)) return 2;
         string dir = Path.GetDirectoryName(path)!;
+        string seed = string.IsNullOrWhiteSpace(input[5])
+            ? RandomNumberGenerator.GetInt32(int.MaxValue).ToString(CultureInfo.InvariantCulture) : input[5];
         string config = Path.Combine(dir, "generation.cfg");
         using (var file = new StreamWriter(new FileStream(config, FileMode.CreateNew, FileAccess.Write)))
         {
             file.WriteLine($"difficulty={mode}");
-            file.WriteLine($"seed={input[5]}");
+            file.WriteLine($"seed={seed}");
             file.WriteLine($"worldname={input[6]}");
         }
         bool ready = false;
         void OnReady()
         {
             ready = global::Terraria.Main.ActiveWorldFileData is { IsCloudSave: false } active &&
-                Path.GetFullPath(active.Path) == path && File.Exists(path) && global::Terraria.Main.GameMode == mode;
+                Path.GetFullPath(active.Path) == path && File.Exists(path) && global::Terraria.Main.GameMode == mode &&
+                global::Terraria.Main.maxTilesX == (size switch { 1 => 4200, 2 => 6400, _ => 8400 }) &&
+                !string.IsNullOrWhiteSpace(active.SeedText);
             if (ready)
                 File.WriteAllText(path + ".ready", string.Join(" ", global::Terraria.Main.maxTilesX, global::Terraria.Main.GameMode,
                     global::Terraria.WorldGen.crimson, global::Terraria.Main.ActiveWorldFileData.SeedText));
@@ -45,6 +50,7 @@ internal static class TerrariaSchematicTemplateHost
         {
             TerrariaServerHost.PrepareSavePath(args);
             TerrariaServerHost.InitialiseTerrariaInternals();
+            global::Terraria.Main.AutogenSeedName = seed;
             global::Terraria.WorldGen.WorldGenParam_Evil = evil;
             TerrariaServerHost.LaunchNativeServer(args);
             return ready ? 0 : 1;

@@ -1673,3 +1673,12 @@ msgstr "Le transfert de joueur est indisponible."
 
 msgid "sandbox.transfer.same_world"
 msgstr "Le joueur est déjà dans le monde de destination."
+
+msgid "ssc.native_authority_required"
+msgstr "Activez SSC dans config/primary-character-persistence.json (enabled: true) et reconnectez-vous."
+
+msgid "ssc.saved_character_missing"
+msgstr "Aucun personnage serveur enregistré."
+
+msgid "ssc.restored_saved"
+msgstr "État enregistré du personnage {0} restauré."
