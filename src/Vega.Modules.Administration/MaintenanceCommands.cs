@@ -21,7 +21,7 @@ public sealed class BroadcastCommand(IPlayerDirectory players, IPlayerMessenger 
         {
             token.ThrowIfCancellationRequested();
             if (players.TryGet(player.Id, out var current) && current is not null && current.SessionId == player.SessionId && current.WorldId == invocation.WorldId &&
-                (await messenger.SendMessageAsync(player, ForPlayer(player.Id, $"[Server] {message}"), token).ConfigureAwait(false)).IsSuccess) delivered++;
+                (await messenger.SendChatMessageAsync(player, ForPlayer(player.Id, $"[Server] {message}"), ChatColor.ForSeverity(MessageSeverity.Info), token).ConfigureAwait(false)).IsSuccess) delivered++;
         }
         return CommandExecutionResult.WithMessages(MessageDescriptor.Info("broadcast.sent", delivered).WithDefaultText("Broadcast delivered to {0} players."));
     }

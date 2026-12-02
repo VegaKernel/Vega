@@ -2,6 +2,7 @@ using static Vega.Contracts.Localization.VegaText;
 using Vega.Core.Operations;
 using Vega.Core.Commands.Administration;
 using Vega.Contracts.Commands;
+using Vega.Contracts.Messaging;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Events;
 using Vega.Contracts.Worlds;
@@ -205,7 +206,7 @@ internal static partial class RuntimeHost
         {
             foreach (var player in playerBoundary.SnapshotOnlinePlayers())
                 if (playerAuthorization.HasPermission(player.Id, "tickrate.admin"))
-                    _ = playerBoundary.SendMessageAsync(player, ForPlayer(player.Id, $"[WARNING] Low TPS detected: {tps:F2}"));
+                    _ = playerBoundary.SendChatMessageAsync(player, ForPlayer(player.Id, $"[WARNING] Low TPS detected: {tps:F2}"), ChatColor.ForSeverity(MessageSeverity.Warning));
         };
         var moduleRouter = new RuntimeModuleGenerationRouter();
         ICommandHandler[] commandHandlers =

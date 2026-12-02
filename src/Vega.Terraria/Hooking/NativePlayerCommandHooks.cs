@@ -105,7 +105,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             else
             {
                 using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(playerId)));
-                _ = messenger.SendMessageAsync(player, GetText("Unknown command."));
+                _ = messenger.SendChatMessageAsync(player, GetText("Unknown command."), ChatColor.ForSeverity(MessageSeverity.Error));
             }
             return;
         }
@@ -123,7 +123,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         if (!chatResult.Allowed)
         {
             args.Result = HookResult.Cancel;
-            _ = messenger.SendMessageAsync(player, chatResult.RejectionReason ?? GetText("Chat message rejected."));
+            _ = messenger.SendChatMessageAsync(player, chatResult.RejectionReason ?? GetText("Chat message rejected."), ChatColor.ForSeverity(MessageSeverity.Warning));
             logger.Log(
                 OperationsLogLevel.Information,
                 "moderation",
@@ -347,36 +347,37 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             authorization.HasPermission(PlayerId, permission);
     }
 
-    private sealed class PlayerCommandOutput(
+    internal sealed class PlayerCommandOutput(
         IPlayerMessenger messenger,
         PlayerSnapshot player) : ICommandOutput
     {
         public ValueTask InfoAsync(
             string message,
             CancellationToken cancellationToken = default) =>
-            SendAsync(message, cancellationToken);
+            SendAsync(message, MessageSeverity.Info, cancellationToken);
 
         public ValueTask SuccessAsync(
             string message,
             CancellationToken cancellationToken = default) =>
-            SendAsync(message, cancellationToken);
+            SendAsync(message, MessageSeverity.Success, cancellationToken);
 
         public ValueTask WarningAsync(
             string message,
             CancellationToken cancellationToken = default) =>
-            SendAsync(message, cancellationToken);
+            SendAsync(message, MessageSeverity.Warning, cancellationToken);
 
         public ValueTask ErrorAsync(
             string message,
             CancellationToken cancellationToken = default) =>
-            SendAsync(message, cancellationToken);
+            SendAsync(message, MessageSeverity.Error, cancellationToken);
 
         private async ValueTask SendAsync(
             string message,
+            MessageSeverity severity,
             CancellationToken cancellationToken)
         {
             _ = await messenger
-                .SendMessageAsync(player, message, cancellationToken)
+                .SendChatMessageAsync(player, message, ChatColor.ForSeverity(severity), cancellationToken)
                 .ConfigureAwait(false);
         }
     }

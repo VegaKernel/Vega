@@ -4,6 +4,7 @@ using Multiplicity.Packets.Views;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Items;
+using Vega.Contracts.Messaging;
 using Vega.Contracts.Worlds;
 using Vega.Core.Authorization;
 using Vega.Core.Bans;
@@ -208,7 +209,7 @@ internal static partial class RuntimeHost
             {
                 playerBoundary.CorrectBuildInteraction(player, first, last);
                 if (message is not null)
-                    _ = playerBoundary.SendMessageAsync(player, foundation.Localization.Format(message, foundation.Localization.Resolve($"player:{player.Id.Slot}")));
+                    _ = playerBoundary.SendChatMessageAsync(player, foundation.Localization.Format(message, foundation.Localization.Resolve($"player:{player.Id.Slot}")), ChatColor.ForSeverity(message.Severity));
             });
         world.WorldTiles.ConfigureSectionEditing((editor, bounds) =>
         {

@@ -48,12 +48,17 @@ public sealed class PluginPlayer
     public PluginPlayer? Refresh() => players.TryGetSession(Id, SessionId, WorldId, out var current) ? current : null;
     /// <summary>Sends a chat message to this exact session.</summary>
     public void SendMessage(string message, ChatColor? color = null) => players.SendMessage(Snapshot, message, color);
-    /// <summary>Sends a message in the player's selected language.</summary>
+    /// <summary>Sends a plain server message using the standard color for its severity.</summary>
+    public void SendMessage(string message, MessageSeverity severity) => SendMessage(message, ChatColor.ForSeverity(severity));
+    /// <summary>Sends a message in the player's selected language, using its severity color unless overridden.</summary>
     public void SendMessage(MessageDescriptor message, ChatColor? color = null) => players.SendMessage(Snapshot, message, color);
     /// <summary>Sends a message and reports whether delivery succeeded.</summary>
     public ValueTask<PlayerOperationResult> SendMessageAsync(string message, ChatColor? color = null, CancellationToken cancellationToken = default) =>
         players.SendMessageAsync(Snapshot, message, color, cancellationToken);
-    /// <summary>Sends a localized message and reports whether delivery succeeded.</summary>
+    /// <summary>Sends a plain message using the standard severity color and reports delivery.</summary>
+    public ValueTask<PlayerOperationResult> SendMessageAsync(string message, MessageSeverity severity, CancellationToken cancellationToken = default) =>
+        SendMessageAsync(message, ChatColor.ForSeverity(severity), cancellationToken);
+    /// <summary>Sends a localized message and reports whether delivery succeeded. Severity determines the default color.</summary>
     public ValueTask<PlayerOperationResult> SendMessageAsync(MessageDescriptor message, ChatColor? color = null, CancellationToken cancellationToken = default) =>
         players.SendMessageAsync(Snapshot, message, color, cancellationToken);
     /// <summary>Sets the client's status text.</summary>

@@ -108,7 +108,7 @@ internal sealed partial class HotModuleRegistrationScope
             ArgumentNullException.ThrowIfNull(message);
             return RunExactAsync(player, messenger?.SupportsSessionBoundMessages == true,
                 token => owner.Localization.Format(player, message) is { } text
-                    ? SendRenderedAsync(player, text, color, token)
+                    ? SendRenderedAsync(player, text, color ?? ChatColor.ForSeverity(message.Severity), token)
                     : ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()), cancellationToken);
         }
 

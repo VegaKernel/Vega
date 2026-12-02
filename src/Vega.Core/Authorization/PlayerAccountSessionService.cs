@@ -3,6 +3,7 @@ using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Bans;
 using Vega.Contracts.Localization;
+using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
 using Vega.Contracts.Runtime;
 using System.Net;
@@ -550,7 +551,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         if (result.Succeeded && lifecycle is IPlayerMessenger messenger && cultures is ILocalizationService localization)
         {
             using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(player.Id)));
-            await messenger.SendMessageAsync(player, GetText($"Authenticated as {account.DisplayName}.")).ConfigureAwait(false);
+            await messenger.SendChatMessageAsync(player, GetText($"Authenticated as {account.DisplayName}."), ChatColor.ForSeverity(MessageSeverity.Success)).ConfigureAwait(false);
         }
     }
 

@@ -153,11 +153,11 @@ public sealed class NavigationModule(
         if (messenger is not null)
         {
             if (here || source.Id != actor.Id)
-                await messenger.SendMessageAsync(source, here || silent ? ForPlayer(source.Id, $"You were teleported to {target.Name}.") :
-                    ForPlayer(source.Id, $"{actor.Name} teleported you to {target.Name}."), cancellationToken).ConfigureAwait(false);
+                await messenger.SendChatMessageAsync(source, here || silent ? ForPlayer(source.Id, $"You were teleported to {target.Name}.") :
+                    ForPlayer(source.Id, $"{actor.Name} teleported you to {target.Name}."), ChatColor.ForSeverity(MessageSeverity.Info), cancellationToken).ConfigureAwait(false);
             if (!here && (source.Id == actor.Id && !silent || source.Id != actor.Id && target.Id != actor.Id))
-                await messenger.SendMessageAsync(target, source.Id == actor.Id ? ForPlayer(target.Id, $"{actor.Name} teleported to you.") :
-                    silent ? ForPlayer(target.Id, $"{source.Name} was teleported to you.") : ForPlayer(target.Id, $"{actor.Name} teleported {source.Name} to you."), cancellationToken).ConfigureAwait(false);
+                await messenger.SendChatMessageAsync(target, source.Id == actor.Id ? ForPlayer(target.Id, $"{actor.Name} teleported to you.") :
+                    silent ? ForPlayer(target.Id, $"{source.Name} was teleported to you.") : ForPlayer(target.Id, $"{actor.Name} teleported {source.Name} to you."), ChatColor.ForSeverity(MessageSeverity.Info), cancellationToken).ConfigureAwait(false);
         }
         if (here) return CommandExecutionResult.WithMessages(MessageDescriptor.Success("navigation.teleported_here", source.Name)
             .WithDefaultText("Teleported {0} to yourself."));
@@ -292,7 +292,7 @@ public sealed class NavigationModule(
         {
             try
             {
-                await messenger!.SendMessageAsync(source, ForPlayer(source.Id, $"{invocation.Principal.Name} sent you to warp '{warpName}'."), token)
+                await messenger!.SendChatMessageAsync(source, ForPlayer(source.Id, $"{invocation.Principal.Name} sent you to warp '{warpName}'."), ChatColor.ForSeverity(MessageSeverity.Info), token)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }

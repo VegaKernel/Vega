@@ -64,7 +64,7 @@ public sealed class ItemCommand(IPlayerDirectory players, IPlayerItemDelivery de
         if (!giveOthers)
             return CommandExecutionResult.WithMessages(MessageDescriptor.Success("item.given", delivered, label, delivered > 1 ? "s" : "").WithDefaultText("Gave {0} {1}{2}."));
         if (delivery is IPlayerMessenger { SupportsSessionBoundMessages: true } messenger)
-            await messenger.SendMessageAsync(target, ForPlayer(target.Id, $"{invocation.Principal.Name} gave you {delivered} {label}{(delivered > 1 ? "s" : "")}."), token).ConfigureAwait(false);
+            await messenger.SendChatMessageAsync(target, ForPlayer(target.Id, $"{invocation.Principal.Name} gave you {delivered} {label}{(delivered > 1 ? "s" : "")}."), ChatColor.ForSeverity(MessageSeverity.Success), token).ConfigureAwait(false);
         return CommandExecutionResult.WithMessages(MessageDescriptor.Success("item.given", delivered, target.Name, label, delivered > 1 ? "s" : "").WithDefaultText("Gave {0} {1} {2}{3}."));
     }
 }

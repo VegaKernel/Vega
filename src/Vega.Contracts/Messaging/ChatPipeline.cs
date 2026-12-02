@@ -32,7 +32,18 @@ public readonly record struct ChatModerationDecision(bool Allowed, string? Reaso
 public readonly record struct ChatRecipientRenderResult(string Content, bool Changed = false);
 
 /// <summary>RGB chat text color, with each channel in the range 0–255.</summary>
-public readonly record struct ChatColor(byte Red, byte Green, byte Blue);
+public readonly record struct ChatColor(byte Red, byte Green, byte Blue)
+{
+    /// <summary>Standard readable colors for server-generated messages. Explicit chat colors take precedence.</summary>
+    public static ChatColor ForSeverity(MessageSeverity severity) => severity switch
+    {
+        MessageSeverity.Info => new(255, 235, 128),
+        MessageSeverity.Success => new(120, 220, 125),
+        MessageSeverity.Warning => new(255, 170, 70),
+        MessageSeverity.Error => new(255, 105, 105),
+        _ => new(255, 255, 255)
+    };
+}
 
 public sealed record ChatDelivery(PlayerId RecipientId, string Content)
 {

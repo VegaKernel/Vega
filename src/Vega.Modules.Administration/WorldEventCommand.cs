@@ -51,7 +51,7 @@ public sealed class WorldEventCommand(IWorldEnvironmentService world, IPlayerDir
             {
                 if (player.WorldId != invocation.WorldId || invocation.Principal is IPlayerCommandPrincipal source &&
                     source.PlayerId == player.Id) continue;
-                await messenger.SendMessageAsync(player, ForPlayer(player.Id, announcement), cancellationToken).ConfigureAwait(false);
+                await messenger.SendChatMessageAsync(player, ForPlayer(player.Id, announcement), ChatColor.ForSeverity(MessageSeverity.Info), cancellationToken).ConfigureAwait(false);
             }
         }
         return CommandExecutionResult.WithMessages(MessageDescriptor.Info("worldevent.announcement", announcement.GetArguments())

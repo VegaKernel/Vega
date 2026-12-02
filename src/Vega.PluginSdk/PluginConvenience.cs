@@ -49,6 +49,10 @@ public static class PluginReply
     public static CommandExecutionResult Success(string text) => CommandExecutionResult.WithMessages(MessageDescriptor.Success("plugin.reply.success", text).WithDefaultText("{0}"));
     /// <summary>Return a localized success without losing its catalog or formatting arguments.</summary>
     public static CommandExecutionResult Success(MessageDescriptor message) => CommandExecutionResult.WithMessages(message with { Severity = MessageSeverity.Success });
+    /// <summary>Creates a warning reply without reporting the command as failed.</summary>
+    public static CommandExecutionResult Warning(string text) => CommandExecutionResult.WithMessages(MessageDescriptor.Warning("plugin.reply.warning", text).WithDefaultText("{0}"));
+    /// <summary>Return a localized warning without changing its template key or domain.</summary>
+    public static CommandExecutionResult Warning(MessageDescriptor message) => CommandExecutionResult.WithMessages(message with { Severity = MessageSeverity.Warning });
     /// <summary>Creates a failed command result with an error code and a message for the caller.</summary>
     public static CommandExecutionResult Error(string code, string text) => CommandExecutionResult.Failed(code, MessageDescriptor.Error(code, text).WithDefaultText("{0}"));
     /// <summary>Return a localized error without changing its template key or domain.</summary>

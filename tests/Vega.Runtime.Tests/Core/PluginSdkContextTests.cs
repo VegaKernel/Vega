@@ -747,6 +747,29 @@ public sealed class PluginSdkContextTests
     }
 
     [Test]
+    public async Task CommandOutputUsesDistinctServerMessageColors()
+    {
+        var player = new PlayerSnapshot(new(1), "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
+            { SessionId = PlayerSessionId.New() };
+        var messenger = new RecordingPlayers { Current = player };
+        ICommandOutput output = new Vega.Terraria.Hooking.NativePlayerCommandHooks.PlayerCommandOutput(messenger, player);
+        await output.InfoAsync("Info");
+        await output.SuccessAsync("Success");
+        await output.WarningAsync("Warning");
+        await output.ErrorAsync("Error");
+        Assert.That(messenger.RenderedMessages, Is.EqualTo(new[]
+        {
+            ("Info", (ChatColor?)new ChatColor(255, 235, 128)),
+            ("Success", (ChatColor?)new ChatColor(120, 220, 125)),
+            ("Warning", (ChatColor?)new ChatColor(255, 170, 70)),
+            ("Error", (ChatColor?)new ChatColor(255, 105, 105))
+        }));
+        Assert.That(messenger.ExactMessages, Is.EqualTo(Enumerable.Repeat(player, 4)));
+        Assert.That(messenger.RawMessages, Is.Zero);
+        Assert.That(PluginReply.Warning("Warning").Messages!.Single().Severity, Is.EqualTo(MessageSeverity.Warning));
+    }
+
+    [Test]
     public async Task LocalizedColoredMessagesAreRenderedForTheExactRecipient()
     {
         var world = WorldId.Primary;
@@ -765,13 +788,21 @@ public sealed class PluginSdkContextTests
         var color = new ChatColor(12, 34, 56);
         Assert.That((await scope.Players.SendMessageAsync(player, descriptor, color)).IsSuccess, Is.True);
         Assert.That(players.RenderedMessages, Is.EqualTo(new[] { ("Bonjour Alice", (ChatColor?)color) }));
+        Assert.That((await scope.Players.SendMessageAsync(player, descriptor with { Severity = MessageSeverity.Warning })).IsSuccess, Is.True);
+        Assert.That((await scope.Players.SendMessageAsync(player, "Plain text")).IsSuccess, Is.True);
+        Assert.That(players.RenderedMessages, Is.EqualTo(new[]
+        {
+            ("Bonjour Alice", (ChatColor?)color),
+            ("Bonjour Alice", (ChatColor?)ChatColor.ForSeverity(MessageSeverity.Warning)),
+            ("Plain text", (ChatColor?)null)
+        }));
         Assert.That((await scope.Players.SetStatusTextAsync(player, descriptor)).IsSuccess, Is.True);
         Assert.That(players.StatusTexts, Is.EqualTo(new[] { ("Bonjour Alice", true) }));
         players.Current = player with { SessionId = PlayerSessionId.New() };
         Assert.That((await scope.Players.SendMessageAsync(player, descriptor, color)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
         Assert.That((await scope.Players.SetStatusTextAsync(player, "stale")).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
         Assert.That(players.StatusTexts, Has.Count.EqualTo(1));
-        Assert.That(players.ExactMessages, Is.EqualTo(new[] { player }));
+        Assert.That(players.ExactMessages, Is.EqualTo(Enumerable.Repeat(player, 3)));
         Assert.That(players.RawMessages, Is.Zero);
     }
 
