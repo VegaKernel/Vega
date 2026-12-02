@@ -4,6 +4,7 @@ using XenoAtom.Terminal.Backends;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
+using XenoAtom.Terminal.UI.Styling;
 using XenoAtom.Terminal.UI.Testing;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
@@ -22,9 +23,10 @@ public sealed class TerminalUiInteractionTests
     {
         private readonly TerminalInstance terminal = new(new InMemoryTerminalBackend(new TerminalSize(120, 32)));
         internal readonly TerminalAppDriver Driver;
-        internal ScreenSession(Visual root)
+        internal ScreenSession(Visual root, bool operatorTheme = false)
         {
             Driver = new(new TerminalApp(root, terminal, new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen }));
+            if (operatorTheme) OperatorTheme.Apply(Driver.App.Root);
             Driver.Start();
             Driver.Tick();
         }
@@ -63,6 +65,75 @@ public sealed class TerminalUiInteractionTests
     private sealed class TestPages : IOperatorPageSource
     {
         public IReadOnlyList<OperatorPage> Pages { get; set; } = [];
+    }
+
+    [TestCase("TextBox")]
+    [TestCase("TextArea")]
+    [TestCase("PromptEditor")]
+    [TestCase("LogControl")]
+    public void OperatorThemeKeepsSelectedTextReadable(string kind)
+    {
+        const string sample = "Selection sample";
+        Visual editor = kind switch
+        {
+            "TextBox" => new TextBox(sample),
+            "TextArea" => new TextArea(sample),
+            "PromptEditor" => new PromptEditor(sample),
+            _ => new LogControl()
+        };
+        if (editor is LogControl log) log.AppendLine(sample);
+        using var session = new ScreenSession(editor, operatorTheme: true);
+        session.Click(sample);
+        var (x, y) = session.Find(sample);
+        var normal = CheckTextContrast(session.Driver.Screen[x, y].Style);
+        session.Driver.SendKey('a', TerminalModifiers.Ctrl);
+        session.Driver.Tick();
+        var style = session.Driver.Screen[x, y].Style;
+        var selected = CheckTextContrast(style);
+        Assert.That(selected, Is.EqualTo(OperatorTheme.Palette.Selection).And.Not.EqualTo(normal));
+        Assert.That(style.TextStyle.HasFlag(TextStyle.Bold), Is.True);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void OperatorThemeHighlightsSelectedRowsWithAndWithoutFocus(bool tree)
+    {
+        const string row = "Selected row";
+        Visual items;
+        if (tree)
+        {
+            var nodes = new TreeView { MaxHeight = 5 };
+            nodes.Roots.Add(new TreeNode(new TextBlock(row)));
+            nodes.Roots.Add(new TreeNode(new TextBlock("Other row")));
+            items = nodes;
+        }
+        else
+        {
+            var list = new ListBox<string> { MaxHeight = 5 };
+            list.Items.Add(row);
+            list.Items.Add("Other row");
+            items = list;
+        }
+        using var session = new ScreenSession(new VStack(items, new TextBox("Move focus")), operatorTheme: true);
+        session.Click(row);
+        var (x, y) = session.Find(row);
+        var (nx, ny) = session.Find("Other row");
+        var normal = CheckTextContrast(session.Driver.Screen[nx, ny].Style);
+        var focused = CheckTextContrast(session.Driver.Screen[x, y].Style);
+        Assert.That(focused, Is.EqualTo(OperatorTheme.Palette.Selection).And.Not.EqualTo(normal));
+        session.Click("Move focus");
+        var unfocused = CheckTextContrast(session.Driver.Screen[x, y].Style);
+        Assert.That(unfocused, Is.Not.EqualTo(normal).And.Not.EqualTo(focused));
+    }
+
+    private static Color CheckTextContrast(Style style)
+    {
+        Assert.That(style.TryGetForeground(out Color foreground), Is.True);
+        Assert.That(style.TryGetBackground(out Color background), Is.True);
+        float a = foreground.GetRelativeLuminance(), b = background.GetRelativeLuminance();
+        Assert.That((Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05),
+            Is.GreaterThanOrEqualTo(4.5), $"Foreground {foreground}, background {background}");
+        return background;
     }
 
     [Test]

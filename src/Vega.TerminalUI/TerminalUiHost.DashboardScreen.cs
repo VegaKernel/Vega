@@ -55,7 +55,7 @@ public sealed partial class TerminalUiHost
 
         internal void BindControls()
         {
-            App.Root.Style(OperatorTheme.Palette);
+            OperatorTheme.Apply(App.Root);
             workspace.Changed += () =>
             {
                 Volatile.Write(ref nextIdleCapture, 0);
