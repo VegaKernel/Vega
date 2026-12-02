@@ -168,7 +168,7 @@ internal static partial class RuntimeHost
             admission.SandboxSscStore,
             admission.SandboxCharacterAdapter,
             runtimeWorldId,
-            backendLaunch.IsBackend ? backendLaunch.SscMode : SandboxSscMode.Inherit,
+            backendLaunch.IsBackend ? backendLaunch.SscMode : primaryCharacterOptions.Enabled ? SandboxSscMode.Inherit : SandboxSscMode.Disabled,
             logger,
             primaryCharacterStore: !backendLaunch.IsBackend && primaryCharacterOptions.Enabled ? admission.SandboxSscStore : null));
         var npcAccountStore = new FileNpcAccountStore(Path.Combine(foundation.RuntimeDataRoot, "npc-account-progress"));

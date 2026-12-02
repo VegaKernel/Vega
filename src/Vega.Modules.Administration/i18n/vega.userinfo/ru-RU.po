@@ -19,7 +19,7 @@ msgid "command.userinfo.uuid"
 msgstr "Короткий UUID: {0}"
 
 msgid "command.userinfo.account"
-msgstr " -> Авторизован как: {0}; группа: {1}."
+msgstr " -> Авторизован как {0}; группа: {1}."
 
 msgid "command.userinfo.platform"
 msgstr "Платформа: {0}"

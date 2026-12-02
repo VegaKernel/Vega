@@ -43,7 +43,7 @@ public sealed class SandboxWorldContextCatalog(
                 status.State is SandboxLifecycleState.Starting or SandboxLifecycleState.Ready or SandboxLifecycleState.Degraded
                     ? WorldContextSimulationState.Running
                     : WorldContextSimulationState.Stopped,
-                Array.Empty<PlayerId>(),
+                status.Players.Select(static player => player.Id).ToArray(),
                 (int)Math.Min(int.MaxValue, status.Descriptor.Revision),
                 $"{status.Descriptor.Persistence}/{status.Descriptor.SscMode}",
                 remaining)

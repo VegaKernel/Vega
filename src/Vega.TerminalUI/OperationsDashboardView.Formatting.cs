@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
+using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Regions;
 using Vega.Contracts.Bans;
 using Vega.Contracts.Moderation;
@@ -32,6 +33,9 @@ internal sealed partial class OperationsDashboardView
                 context));
             if (collapsedWorlds.Contains(context.Id)) continue;
             rows.AddRange(members.Select(player => new PlayerListRow($"  {RenderPlayer(player)}", player, null)));
+            if (context.Sandbox is { State: SandboxLifecycleState.Ready } sandbox)
+                rows.AddRange(sandbox.Players.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(p => new PlayerListRow($"  [{p.Id.Slot,3}] {p.Name}", null, null, p)));
         }
 
         foreach (var unknown in playersByWorld.Where(group => !knownWorlds.Contains(group.Key)))
@@ -52,9 +56,9 @@ internal sealed partial class OperationsDashboardView
             : string.Empty;
         string tps = playerCount == 0 ? "—" : $"{context.Sandbox?.TicksPerSecond ?? localTps:F1}";
         string backend = context.Sandbox is { } sandbox
-            ? GetText($" · {sandbox.State} · :{sandbox.Descriptor.ListenerPort} · {tps} TPS · {sandbox.Resources.WorkingSetBytes / 1024 / 1024} MiB")
+            ? GetText($" · {GetText(sandbox.State.ToString())} · :{sandbox.Descriptor.ListenerPort} · {tps} TPS · {sandbox.Resources.WorkingSetBytes / 1024 / 1024} MiB")
             : context.Kind == WorldContextKind.Primary ? GetText($" · {tps} TPS") : string.Empty;
-        return $"{context.DisplayName} [{kind}] · {playerCount}p · {context.SimulationState}{backend}{ttl}";
+        return $"{context.DisplayName} [{kind}] · {playerCount}p · {GetText(context.SimulationState.ToString())}{backend}{ttl}";
     }
 
     private static string RenderRegion(RegionSnapshot region)
@@ -155,6 +159,11 @@ internal sealed partial class OperationsDashboardView
     private sealed record PlayerListRow(
         string Text,
         PlayerSnapshot? Player,
-        WorldContextSnapshot? Context);
+        WorldContextSnapshot? Context,
+        SandboxPlayerPresence? Remote = null)
+    {
+        public SandboxPlayerPresence? Source => Remote ?? (Player is { SessionId: { } id } p
+            ? new(p.WorldId, p.Id, id, p.Name) : null);
+    }
 
 }

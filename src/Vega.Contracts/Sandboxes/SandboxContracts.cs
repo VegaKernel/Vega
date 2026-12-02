@@ -103,6 +103,12 @@ public sealed record SandboxResourceSnapshot(
     long WorkingSetBytes,
     long StorageBytes);
 
+/// <summary>Read-only identity of a connected player, scoped to its owning world and session.</summary>
+public sealed record SandboxPlayerPresence(WorldId WorldId, PlayerId Id, PlayerSessionId SessionId, string Name)
+{
+    public bool Matches(PlayerSnapshot player) => player.WorldId == WorldId && player.Id == Id && player.SessionId == SessionId;
+}
+
 public sealed record SandboxStatus(
     SandboxDescriptor Descriptor,
     SandboxLifecycleState State,
@@ -120,6 +126,7 @@ public sealed record SandboxStatus(
 {
     /// <summary>Generation identity of the currently observed backend, when running.</summary>
     public Guid? InstanceId { get; init; }
+    public IReadOnlyList<SandboxPlayerPresence> Players { get; init; } = [];
 }
 
 public enum SandboxOperationStatus
@@ -425,4 +432,7 @@ public sealed record SandboxBackendHeartbeat(
     double TicksPerSecond,
     long WorkingSetBytes,
     string RuntimeVersion,
-    string Signature);
+    string Signature)
+{
+    public IReadOnlyList<SandboxPlayerPresence> Players { get; init; } = [];
+}

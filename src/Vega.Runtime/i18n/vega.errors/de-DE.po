@@ -1197,8 +1197,8 @@ msgstr "Zulassung erforderlich."
 msgid "sandbox.transfer.backend_lost"
 msgstr "Backend verloren."
 
-msgid "sandbox.transfer.dimensions_required"
-msgstr "Die Übertragung erfordert einen verbundenen Spieler mit vertrauenswürdigem Proxy oder geeigneter lokaler Verbindung."
+msgid "sandbox.transfer.not_eligible"
+msgstr "Der Spieler ist nicht bereit für den Wechsel. Die direkte Übergabe erfordert eine Anmeldung, einen geladenen Charakter und eine geeignete Verbindung."
 
 msgid "sandbox.transfer.expired"
 msgstr "Läuft ab."
@@ -1650,8 +1650,8 @@ msgstr "Wähle ein Feld zum Anpflanzen."
 msgid "grow.outside_world"
 msgstr "Wähle ein Feld weiter vom Weltrand entfernt."
 
-msgid "sandbox.transfer.direct_ssc_required"
-msgstr "Die lokale Übertragung erfordert serverseitiges SSC in beiden Welten."
+msgid "sandbox.transfer.direct_character_mode"
+msgstr "Bei einer direkten Übergabe müssen beide Welten serverseitige oder beide clientseitige Charaktere verwenden."
 
 msgid "sandbox.transfer.direct_ssc_busy"
 msgstr "Der Charakter wird gerade durch eine andere SSC-Operation bearbeitet."
@@ -1682,3 +1682,18 @@ msgstr "Kein gespeicherter Servercharakter gefunden."
 
 msgid "ssc.restored_saved"
 msgstr "Gespeicherter Charakterzustand von {0} wiederhergestellt."
+
+msgid "sandbox.transfer.account_changed"
+msgstr "Das Spielerkonto hat sich während des Wechsels geändert."
+
+msgid "sandbox.transfer.cancelled"
+msgstr "Der Wechsel wurde abgebrochen."
+
+msgid "sandbox.transfer.control_timeout"
+msgstr "Keine Wechselbestätigung vom Sandbox-Prozess. Prüfen Sie vor einem erneuten Versuch die Spielerliste."
+
+msgid "sandbox.transfer.dispatcher_unavailable"
+msgstr "Der Spielthread ist für den Wechsel nicht verfügbar."
+
+msgid "sandbox.transfer.io_failed"
+msgstr "Der Sandbox-Prozess ist nicht erreichbar."

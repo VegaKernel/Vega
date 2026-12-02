@@ -300,7 +300,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         logger.Log(
             OperationsLogLevel.Information,
             "sandboxes",
-            ServerText($"Accepted transferred player slot {session.PlayerId.Slot} into world '{worldId}' with SSC mode {mode}."),
+            ServerText($"Accepted transferred player slot {session.PlayerId.Slot} into world '{worldId}' with SSC mode {ServerText(mode.ToString())}."),
             correlationId: session.SessionId.ToString());
     }
 

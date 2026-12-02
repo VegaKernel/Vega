@@ -141,9 +141,8 @@ public sealed partial class TerminalUiHost
                 dashboard.PlayerMoveRequested += (player, world) => RunAction(async () =>
                 {
                     var result = await host.operators.MovePlayer(player, world, serverStopping);
-                    return result.Status == CommandExecutionStatus.Success ? GetText($"Transferring {player.Name} to {world}.")
-                        : result.ErrorCode == "sandbox.transfer.dimensions_required" ? GetText("Player transfer requires a trusted Dimensions connection.")
-                        : result.ErrorCode ?? result.Status.ToString();
+                    return result.Applied ? GetText($"Player {player.Name} transferred to {world}.")
+                        : FormatError(result.ErrorCode ?? "sandbox.transfer.failed");
                 });
             }
         }

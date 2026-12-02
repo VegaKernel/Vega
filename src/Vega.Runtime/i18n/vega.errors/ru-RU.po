@@ -4,82 +4,82 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "account.already-authenticated"
-msgstr "Уже аутентифицировано."
+msgstr "Вы уже вошли в аккаунт. Сначала выйдите из него."
 
 msgid "account.authentication-changed"
-msgstr "Аутентификация изменилась."
+msgstr "Состояние авторизации изменилось. Повторите операцию."
 
 msgid "account.authentication-denied"
 msgstr "Правило сервера запретило вход в аккаунт."
 
 msgid "account.banned"
-msgstr "Запрещено."
+msgstr "Аккаунт заблокирован."
 
 msgid "account.in-use"
-msgstr "В использовании."
+msgstr "Этот аккаунт уже используется."
 
 msgid "account.login-throttled"
 msgstr "Вход временно ограничен. Попробуйте позже."
 
 msgid "account.invalid-credentials"
-msgstr "Недействительные полномочия."
+msgstr "Неверное имя аккаунта или пароль."
 
 msgid "account.invalid-name"
-msgstr "Недействительное имя."
+msgstr "Недопустимое имя аккаунта."
 
 msgid "account.invalid-password"
 msgstr "Длина пароля должна быть от 8 до 1024 символов."
 
 msgid "account.invalid-transfer-identity"
-msgstr "Недействительная передача личности."
+msgstr "Не удалось подтвердить личность переносимого игрока."
 
 msgid "account.not-authenticated"
-msgstr "Не аутентифицировано."
+msgstr "Вы не вошли в аккаунт."
 
 msgid "account.not-found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Аккаунт не найден."
 
 msgid "account.session-changed"
-msgstr "Сеанс изменился."
+msgstr "Игровая сессия изменилась."
 
 msgid "account.transfer-consumed"
-msgstr "Трансфер потребляется."
+msgstr "Этот запрос переноса уже использован."
 
 msgid "admission.whitelist"
-msgstr "Белый список."
+msgstr "Вас нет в белом списке."
 
 msgid "admission.whitelist_unavailable"
 msgstr "Белый список недоступен."
 
 msgid "annoy.already_active"
-msgstr "Уже активен."
+msgstr "Эффект уже действует на игрока."
 
 msgid "annoy.duration"
-msgstr "Продолжительность."
+msgstr "Некорректная длительность эффекта."
 
 msgid "annoy.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "annoy.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "annoy.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "auto-world-cleaner.run"
-msgstr "Беги."
+msgstr "Очистка мира."
 
 msgid "auto_world_cleaner.dispatch_queue_full"
-msgstr "Очередь диспетчеров полная."
+msgstr "Очередь задач игрового потока переполнена."
 
 msgid "auto_world_cleaner.dispatcher_unavailable"
-msgstr "Диспетчер недоступен."
+msgstr "Игровой поток недоступен."
 
 msgid "auto_world_cleaner.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "auto_world_cleaner.wrong_world"
-msgstr "Не тот мир."
+msgstr "Операция недоступна в этом мире."
 
 msgid "bossdamage.page_unavailable"
 msgstr "Страница недоступна."
@@ -94,19 +94,19 @@ msgid "broadcast.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "buff.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "buff.invalid_duration"
-msgstr "Недействительная продолжительность."
+msgstr "Некорректная длительность."
 
 msgid "buff.invalid_type"
-msgstr "Недействительный тип."
+msgstr "Неизвестный эффект."
 
 msgid "buff.not_unique"
-msgstr "Не уникально."
+msgstr "Найдено несколько совпадений."
 
 msgid "buff.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "buff.usage"
 msgstr "Неверный синтаксис команды."
@@ -118,16 +118,16 @@ msgid "build.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "build.wrong_world"
-msgstr "Не тот мир."
+msgstr "Операция недоступна в этом мире."
 
 msgid "butcher.boss_permission"
-msgstr "Разрешение босса."
+msgstr "Недостаточно прав для уничтожения боссов."
 
 msgid "butcher.completed"
-msgstr "Завершено."
+msgstr "Операция завершена."
 
 msgid "butcher.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "butcher.usage"
 msgstr "Неверный синтаксис команды."
@@ -136,34 +136,34 @@ msgid "chat.invalid_text"
 msgstr "Неверный текст."
 
 msgid "chat.no_reply"
-msgstr "Раньше вы не получали никаких шепотов."
+msgstr "Вам ещё никто не писал в личные сообщения."
 
 msgid "chat.no_team"
-msgstr "Ты не на вечеринке!"
+msgstr "Вы не состоите в команде!"
 
 msgid "chat.rejected"
-msgstr "Чат отклонен."
+msgstr "Сообщение отклонено."
 
 msgid "chat.reply_hint"
-msgstr "Вы можете использовать /w для шепота другим игрокам."
+msgstr "Чтобы написать игроку личное сообщение, используйте /w."
 
 msgid "chat.target_not_unique"
-msgstr "Выберите другого онлайн-игрока."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "chat.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "chat.whisper_blocked"
-msgstr "Шепот заблокирован."
+msgstr "Личные сообщения этому игроку недоступны."
 
 msgid "chat.whisper_not_found"
-msgstr "Шепот не найден."
+msgstr "Получатель личного сообщения не найден."
 
 msgid "chat.whisper_offline"
-msgstr "Сервер"
+msgstr "Получатель не в сети."
 
 msgid "chat.whisper_self"
-msgstr "Вы не можете шептать себе."
+msgstr "Нельзя отправить личное сообщение самому себе."
 
 msgid "chat.whisper_usage"
 msgstr "Личное сообщение: /whisper <player> <message>"
@@ -172,43 +172,43 @@ msgid "chest.cancelled"
 msgstr "Отменено."
 
 msgid "chest.capture_failed"
-msgstr "Шаблон сундука не мог быть захвачен."
+msgstr "Не удалось сохранить шаблон сундука."
 
 msgid "chest.dispatcher_unavailable"
-msgstr "Диспетчер недоступен."
+msgstr "Игровой поток недоступен."
 
 msgid "chest.invalid_items"
-msgstr "Недействительные вещи."
+msgstr "Некорректный список предметов."
 
 msgid "chest.not_found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Сундук не найден."
 
 msgid "chest.rejected"
-msgstr "Отвергнут."
+msgstr "Операция отклонена."
 
 msgid "chest.replace"
-msgstr "Заменить."
+msgstr "Замена содержимого сундука."
 
 msgid "chest.restore_failed"
 msgstr "Шаблон сундука восстановить не удалось."
 
 msgid "chest.revision_conflict"
-msgstr "Пересмотр конфликта."
+msgstr "Данные изменились. Повторите операцию."
 
 msgid "chest.template_not_found"
-msgstr "Шаблон для груди не найден."
+msgstr "Шаблон сундука не найден."
 
 msgid "chest.unavailable"
 msgstr "Эта операция недоступна."
 
 msgid "chest.wrong_world"
-msgstr "Не тот мир."
+msgstr "Операция недоступна в этом мире."
 
 msgid "clear.not_ready"
-msgstr "Не готов."
+msgstr "Сервер ещё не готов."
 
 msgid "clear.queue_full"
-msgstr "Очередь полная."
+msgstr "Очередь очистки мира переполнена."
 
 msgid "clear.usage"
 msgstr "Неверный синтаксис команды."
@@ -217,22 +217,22 @@ msgid "command.account-session.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.account.delegation-denied"
-msgstr "Делегация отрицала."
+msgstr "Недостаточно прав для управления этим аккаунтом."
 
 msgid "command.account.details"
-msgstr "никогда"
+msgstr "Сведения об аккаунте."
 
 msgid "command.account.not-found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Аккаунт не найден."
 
 msgid "command.account.temp-failed"
-msgstr "Темп провалился."
+msgstr "Не удалось назначить временную группу."
 
 msgid "command.account.temp-granted"
-msgstr "Добавлена новая временная группа."
+msgstr "Временная группа назначена."
 
 msgid "command.account.temp-revoked"
-msgstr "Временная группа была удалена."
+msgstr "Временная группа отозвана."
 
 msgid "command.account.usage"
 msgstr "Неверный синтаксис команды."
@@ -244,7 +244,7 @@ msgid "command.aliases.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.backup.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "command.backup.status"
 msgstr "Статус."
@@ -253,22 +253,22 @@ msgid "command.backup.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.ban.add-usage"
-msgstr "Синтаксис: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Duration examples: 30m, 12h, 7d."
+msgstr "Синтаксис: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Примеры длительности: 30m, 12h, 7d."
 
 msgid "command.ban.details"
 msgstr "Подробности."
 
 msgid "command.ban.invalid-subject"
-msgstr "Недействительный субъект."
+msgstr "Недопустимый тип блокировки или значение."
 
 msgid "command.ban.multiple-matches"
-msgstr "Несколько матчей."
+msgstr "Найдено несколько совпадений. Уточните запрос."
 
 msgid "command.ban.not-found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Блокировка не найдена."
 
 msgid "command.ban.persist-failed"
-msgstr "Персист провалился."
+msgstr "Не удалось сохранить изменения."
 
 msgid "command.ban.player-not-found"
 msgstr "Игрок не найден."
@@ -280,37 +280,37 @@ msgid "command.ban.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.bt.range.permission"
-msgstr "Разрешение."
+msgstr "Недостаточно прав для указанного диапазона."
 
 msgid "command.bt.ticket"
-msgstr "Билет."
+msgstr "Билет переноса."
 
 msgid "command.bt.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.checkupdates.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось проверить обновления."
 
 msgid "command.chestpolicy.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.config.invalid"
-msgstr "Конфигурация сервера недействительна; политика не была перезагружена."
+msgstr "Некорректная конфигурация сервера. Прежние настройки сохранены."
 
 msgid "command.console_only"
-msgstr "Только консоль."
+msgstr "Эта команда доступна только в консоли."
 
 msgid "command.empty"
-msgstr "Пусто."
+msgstr "Введите команду."
 
 msgid "command.group.mutation-failed"
-msgstr "Мутация провалилась."
+msgstr "Не удалось изменить группу."
 
 msgid "command.group.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.help.not_found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Команда не найдена."
 
 msgid "command.help.usage"
 msgstr "Неверный синтаксис команды."
@@ -322,13 +322,13 @@ msgid "command.invsee.updated"
 msgstr "Обновлено."
 
 msgid "command.kick.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "command.kick.immune"
-msgstr "Вы не можете пинать игрока с неприкосновенностью."
+msgstr "Вы не можете отключить игрока, защищённого от исключения."
 
 msgid "command.kick.multiple-matches"
-msgstr "Несколько матчей."
+msgstr "Найдено несколько совпадений. Уточните запрос."
 
 msgid "command.kick.player-not-found"
 msgstr "Игрок не найден."
@@ -337,7 +337,7 @@ msgid "command.kick.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.lang.player-only"
-msgstr "Выбор языка доступен игрокам; консоль использует настроенную серверную культуру."
+msgstr "Выбрать язык могут только игроки. В консоли используется язык сервера."
 
 msgid "command.lang.unavailable"
 msgstr "Эта операция недоступна."
@@ -346,25 +346,25 @@ msgid "command.lang.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.logout.success"
-msgstr "Вышли из машины."
+msgstr "Вы вышли из аккаунта."
 
 msgid "command.module.unavailable"
 msgstr "Эта операция недоступна."
 
 msgid "command.mute.applied"
-msgstr "Применяется."
+msgstr "Игроку запрещено писать в чат."
 
 msgid "command.mute.authority"
-msgstr "Власть."
+msgstr "Недостаточно прав для ограничения чата этого игрока."
 
 msgid "command.mute.invalid"
-msgstr "Недействительно."
+msgstr "Некорректные параметры ограничения чата."
 
 msgid "command.mute.multiple-matches"
-msgstr "Несколько игроков совпали."
+msgstr "Найдено несколько игроков. Укажите точное имя."
 
 msgid "command.mute.persist-failed"
-msgstr "Персист провалился."
+msgstr "Не удалось сохранить изменения."
 
 msgid "command.mute.player-not-found"
 msgstr "Игрок не найден."
@@ -373,16 +373,16 @@ msgid "command.mute.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.not_found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Команда не найдена."
 
 msgid "command.password.success"
-msgstr "Пароль изменился."
+msgstr "Пароль изменён."
 
 msgid "command.permission_denied"
-msgstr "Разрешение отказано."
+msgstr "Недостаточно прав."
 
 msgid "command.player.session_ended"
-msgstr "Завершилась отобранная игровая сессия."
+msgstr "Игровая сессия выбранного игрока завершилась."
 
 msgid "command.playing.ids-forbidden"
 msgstr "У вас нет разрешения на просмотр идентификаторов игроков."
@@ -391,16 +391,16 @@ msgid "command.playing.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.policy_rejected"
-msgstr "Политика отвергнута."
+msgstr "Команда запрещена правилами сервера."
 
 msgid "command.region.teleport-failed"
-msgstr "Телепорт провалился."
+msgstr "Не удалось телепортироваться в регион."
 
 msgid "command.region.teleport-forbidden"
-msgstr "Телепорт запрещен."
+msgstr "Телепортация в этот регион запрещена."
 
 msgid "command.region.teleported"
-msgstr "Телепортирован."
+msgstr "Вы телепортированы в регион."
 
 msgid "command.region.usage"
 msgstr "Неверный синтаксис команды."
@@ -409,7 +409,7 @@ msgid "command.reload.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.sandbox.transfer"
-msgstr "Трансфер."
+msgstr "Перенос игрока."
 
 msgid "command.sandbox.usage"
 msgstr "Неверный синтаксис команды."
@@ -421,22 +421,22 @@ msgid "command.scene.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.server_not_allowed"
-msgstr "Сервер не допускается."
+msgstr "Эту команду может выполнить только игрок."
 
 msgid "command.serverpassword.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.softrestart.busy"
-msgstr "Занято."
+msgstr "Операция уже выполняется."
 
 msgid "command.softrestart.completed"
-msgstr "Завершено."
+msgstr "Операция завершена."
 
 msgid "command.softrestart.confirmation-required"
 msgstr "Используйте «softrestart confirm» для всех модулей, или назовите один или несколько модулей явно."
 
 msgid "command.softrestart.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "command.softrestart.usage"
 msgstr "Неверный синтаксис команды."
@@ -445,43 +445,43 @@ msgid "command.tempgroup.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.time.applied"
-msgstr "Применяется."
+msgstr "Время в мире изменено."
 
 msgid "command.time.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.tps.admin"
-msgstr "Админ."
+msgstr "Недостаточно прав для изменения TPS."
 
 msgid "command.tps.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.unban.applied"
-msgstr "Применяется."
+msgstr "Блокировка снята."
 
 msgid "command.unban.persist-failed"
-msgstr "Персист провалился."
+msgstr "Не удалось сохранить изменения."
 
 msgid "command.unban.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.unmute.applied"
-msgstr "Применяется."
+msgstr "Ограничение чата снято."
 
 msgid "command.unmute.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "command.userinfo.invalid_player"
-msgstr "Недействительный игрок."
+msgstr "Игрок не найден."
 
 msgid "command.userinfo.multiple_matches"
-msgstr "Несколько матчей."
+msgstr "Найдено несколько совпадений. Уточните запрос."
 
 msgid "command.userinfo.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.wind.applied"
-msgstr "Применяется."
+msgstr "Ветер в мире изменён."
 
 msgid "command.wind.unavailable"
 msgstr "Эта операция недоступна."
@@ -490,10 +490,10 @@ msgid "command.wind.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.wipe.committed"
-msgstr "Замена инсценирована. Выключение сервера запрошено; следующий запуск применяет его атомарно."
+msgstr "Новый мир подготовлен. Сервер остановится; замена мира произойдёт при следующем запуске."
 
 msgid "command.wipe.prepared"
-msgstr "Готово."
+msgstr "Новый мир подготовлен."
 
 msgid "command.wipe.usage"
 msgstr "Неверный синтаксис команды."
@@ -502,49 +502,49 @@ msgid "command.worldclean.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "config.invalid"
-msgstr "Недействительно."
+msgstr "Некорректная конфигурация."
 
 msgid "config.port.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось изменить порт сервера."
 
 msgid "config.reload.busy"
 msgstr "Перезагрузка уже началась."
 
 msgid "config.reload.partial"
-msgstr "Частично."
+msgstr "Не все настройки удалось обновить."
 
 msgid "config.wrong_world"
-msgstr "Не тот мир."
+msgstr "Операция недоступна в этом мире."
 
 msgid "connection_metadata.dimensions_invalid_address"
-msgstr "Недействительный адрес Dimensions."
+msgstr "Некорректный адрес Dimensions."
 
 msgid "connection_metadata.dimensions_malformed"
-msgstr "Dimensions деформирован."
+msgstr "Некорректный пакет Dimensions."
 
 msgid "connection_metadata.dimensions_untrusted_peer"
-msgstr "Dimensions ненадежный аналог."
+msgstr "Соединение получено от недоверенного прокси Dimensions."
 
 msgid "connection_metadata.parse_failed"
-msgstr "Парс провалился."
+msgstr "Не удалось разобрать данные соединения."
 
 msgid "connection_metadata.platform_changed"
 msgstr "Платформа изменилась."
 
 msgid "connection_metadata.platform_invalid"
-msgstr "Платформа недействительна."
+msgstr "Недопустимый идентификатор платформы."
 
 msgid "connection_metadata.uuid_invalid"
-msgstr "Уид недействителен."
+msgstr "Некорректный UUID."
 
 msgid "connection_metadata.uuid_wrong_phase"
-msgstr "Неправильная фаза."
+msgstr "UUID получен на недопустимом этапе подключения."
 
 msgid "custom_item.recipe_not_found"
 msgstr "Рецепт не найден."
 
 msgid "death.player_unavailable"
-msgstr "Игрок отсутствует."
+msgstr "Игрок недоступен."
 
 msgid "death.usage"
 msgstr "Неверный синтаксис команды."
@@ -553,7 +553,7 @@ msgid "displaylogs.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "evil.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "evil.updated"
 msgstr "Обновлено."
@@ -562,187 +562,187 @@ msgid "evil.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "fake-provider.command"
-msgstr "Командир."
+msgstr "Команда виртуального провайдера."
 
 msgid "firework.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "firework.invalid_style"
 msgstr "Неверный стиль."
 
 msgid "firework.no_free_slot"
-msgstr "Бесплатного места нет."
+msgstr "Нет свободных слотов."
 
 msgid "firework.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "firework.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "godmode.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "godmode.ghost"
-msgstr "Призрак."
+msgstr "Режим бессмертия недоступен призраку."
 
 msgid "godmode.others_permission"
-msgstr "Другие разрешения."
+msgstr "Недостаточно прав для выполнения операции над другим игроком."
 
 msgid "godmode.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "grow.admin_required"
-msgstr "Требуется администратор."
+msgstr "Для этой операции нужны права администратора."
 
 msgid "grow.completed"
-msgstr "Завершено."
+msgstr "Операция завершена."
 
 msgid "grow.evil_permission"
-msgstr "Злое разрешение."
+msgstr "Недостаточно прав для выращивания растений заражённых биомов."
 
 msgid "grow.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "grow.native_declined"
 msgstr "Terraria не смогла вырастить растение в этом месте. Проверьте биом и свободное пространство."
 
 msgid "grow.player_unavailable"
-msgstr "Игрок отсутствует."
+msgstr "Игрок недоступен."
 
 msgid "grow.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "heal.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "heal.invalid_amount"
-msgstr "Недействительная сумма."
+msgstr "Некорректное количество здоровья."
 
 msgid "heal.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "heal.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "homes.invalid_position"
-msgstr "Домой на этой позиции не поставишь."
+msgstr "В этой точке нельзя создать дом."
 
 msgid "homes.limit"
-msgstr "Вы достигли своего домашнего предела!"
+msgstr "Достигнут лимит точек дома."
 
 msgid "homes.login"
-msgstr "Ты не зарегистрирован."
+msgstr "Сначала войдите в аккаунт."
 
 msgid "homes.set"
-msgstr "Готово."
+msgstr "Точка дома сохранена."
 
 msgid "homes.storage"
-msgstr "Хранилище."
+msgstr "Хранилище точек дома недоступно."
 
 msgid "homes.teleport"
-msgstr "Телепорт."
+msgstr "Телепортация домой."
 
 msgid "homes.teleported"
-msgstr "Телепортирован."
+msgstr "Вы телепортированы домой."
 
 msgid "homes.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "homes.world"
-msgstr "Мир пока не имеет постоянной идентичности."
+msgstr "Не удалось определить постоянный идентификатор мира."
 
 msgid "inventory.cancelled"
 msgstr "Отменено."
 
 msgid "inventory.dispatcher_unavailable"
-msgstr "Диспетчер недоступен."
+msgstr "Игровой поток недоступен."
 
 msgid "inventory.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "inventory.invalid_item"
-msgstr "Недействительный предмет."
+msgstr "Недопустимый предмет."
 
 msgid "inventory.invalid_stack_or_prefix"
-msgstr "Недействительный стек или префикс."
+msgstr "Некорректное количество предметов или модификатор."
 
 msgid "inventory.replace-slot"
-msgstr "Замените слот."
+msgstr "Замена предмета в слоте."
 
 msgid "inventory.unavailable"
 msgstr "Эта операция недоступна."
 
 msgid "item.delivery_failed"
-msgstr "Доставка провалилась."
+msgstr "Не удалось выдать предмет."
 
 msgid "item.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "item.invalid_request"
-msgstr "Недействительная просьба."
+msgstr "Некорректный запрос."
 
 msgid "item.invalid_stack_or_prefix"
-msgstr "Недействительный стек или префикс."
+msgstr "Некорректное количество предметов или модификатор."
 
 msgid "item.invalid_type"
-msgstr "Недействительный тип."
+msgstr "Недопустимый тип предмета."
 
 msgid "item.inventory_full"
-msgstr "Инвентаризация полная."
+msgstr "Инвентарь переполнен."
 
 msgid "item.no_free_slot"
-msgstr "Бесплатного места нет."
+msgstr "Нет свободных слотов."
 
 msgid "item.not_unique"
-msgstr "Не уникально."
+msgstr "Предмет не найден или найдено несколько совпадений."
 
 msgid "item.pickups_disabled"
-msgstr "Пикапы отключены."
+msgstr "Подбор предметов отключён."
 
 msgid "item.player_unavailable"
-msgstr "Игрок отсутствует."
+msgstr "Игрок недоступен."
 
 msgid "item.prefix_not_unique"
-msgstr "Префикс не уникальный."
+msgstr "Модификатор предмета не найден или найдено несколько совпадений."
 
 msgid "item.spawn_changed"
-msgstr "Спаун изменился."
+msgstr "Состояние созданного предмета изменилось."
 
 msgid "item.spawn_failed"
-msgstr "Спаун провалился."
+msgstr "Не удалось создать предмет."
 
 msgid "item.unsupported_world_stats"
-msgstr "Неподдерживаемая мировая статистика."
+msgstr "Изменение этих характеристик предмета в мире не поддерживается."
 
 msgid "item.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "kill.already_dead"
-msgstr "Уже мертв."
+msgstr "Игрок уже мёртв."
 
 msgid "kill.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "kill.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "kill.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "mute.not-found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Ограничение чата не найдено."
 
 msgid "navigation.ambiguous"
-msgstr "Неоднозначно."
+msgstr "Найдено несколько совпадений. Уточните запрос."
 
 msgid "navigation.dead"
-msgstr "Мертвые игроки не могут создавать деформации."
+msgstr "Мёртвые игроки не могут создавать точки телепортации."
 
 msgid "navigation.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "navigation.npc_not_unique"
-msgstr "NPC не найден или неоднозначен; используйте уникальное имя или слот: число."
+msgstr "NPC не найден или найдено несколько совпадений. Укажите точное имя или slot:<номер>."
 
 msgid "navigation.teleport_disabled"
 msgstr "Игрок отключил входящие телепорты."
@@ -751,145 +751,145 @@ msgid "navigation.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "navigation.warp_not_found"
-msgstr "Варп не найден."
+msgstr "Точка телепортации не найдена."
 
 msgid "navigation.warp_page"
-msgstr "Страница деформации."
+msgstr "Указанной страницы нет."
 
 msgid "navigation.warp_storage"
-msgstr "Варп-хранилище недоступно; никаких изменений не было."
+msgstr "Хранилище точек телепортации недоступно. Изменения не внесены."
 
 msgid "navigation.world_unavailable"
-msgstr "Мир пока не имеет постоянной идентичности."
+msgstr "Не удалось определить постоянный идентификатор мира."
 
 msgid "npc.actor_invalid_definition"
-msgstr "Недействительное определение актера."
+msgstr "Некорректное описание пользовательского NPC."
 
 msgid "npc.actor_shop_requires_town_npc"
-msgstr "Актерский магазин требует городской НПЦ."
+msgstr "Магазин пользовательского NPC требует городского NPC."
 
 msgid "npc.actor_spawn_failed"
-msgstr "Актёрский спаун провалился."
+msgstr "Не удалось создать пользовательского NPC."
 
 msgid "npc.actor_spawn_type_changed"
-msgstr "Актёрский икроножный тип изменился."
+msgstr "Тип создаваемого пользовательского NPC изменился."
 
 msgid "npc.actors_unavailable"
-msgstr "Актеры недоступны."
+msgstr "Пользовательские NPC недоступны."
 
 msgid "npc.boss_spawn_declined"
-msgstr "Босс нерестили уменьшился."
+msgstr "Не удалось призвать босса."
 
 msgid "npc.cancelled"
 msgstr "Отменено."
 
 msgid "npc.dispatcher_unavailable"
-msgstr "Диспетчер недоступен."
+msgstr "Игровой поток недоступен."
 
 msgid "npc.invalid_rename"
-msgstr "Недействительное переименование."
+msgstr "Некорректное имя NPC."
 
 msgid "npc.invalid_selection"
-msgstr "Неверный отбор."
+msgstr "Некорректный выбор NPC."
 
 msgid "npc.not_found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "NPC не найден."
 
 msgid "npc.spawn_failed"
-msgstr "Спаун провалился."
+msgstr "Не удалось создать NPC."
 
 msgid "npc.town_npc_not_found"
-msgstr "Городской НПК не найден."
+msgstr "Городской NPC не найден."
 
 msgid "npc.unavailable"
 msgstr "Эта операция недоступна."
 
 msgid "npc.unsupported"
-msgstr "Без поддержки."
+msgstr "Операция не поддерживается."
 
 msgid "npc.wrong_world"
-msgstr "Не тот мир."
+msgstr "Операция недоступна в этом мире."
 
 msgid "packet.build.disabled"
-msgstr "Инвалид."
+msgstr "Строительство отключено."
 
 msgid "packet.build.permission"
-msgstr "Разрешение."
+msgstr "Недостаточно прав для строительства."
 
 msgid "packet.build.spawn_protected"
-msgstr "Спаун защищен."
+msgstr "Точка появления защищена от строительства."
 
 msgid "packet.build.spawn_unavailable"
-msgstr "Спаун недоступен."
+msgstr "Не удалось определить точку появления."
 
 msgid "packet.build.wrong_world"
-msgstr "Не тот мир."
+msgstr "Операция недоступна в этом мире."
 
 msgid "packet.chest.capacity_unavailable"
-msgstr "Вместимость недоступна."
+msgstr "Не удалось определить вместимость сундука."
 
 msgid "packet.chest.position_mismatch"
-msgstr "Несовпадение позиций."
+msgstr "Координаты сундука не совпадают."
 
 msgid "packet.chest.session_mismatch"
-msgstr "Несоответствие сеанса."
+msgstr "Сессия доступа к сундуку не совпадает."
 
 msgid "packet.chest.size_not_authoritative"
-msgstr "Размер не авторитетный."
+msgstr "Размер сундука не соответствует данным сервера."
 
 msgid "packet.chest.slot_out_of_range"
-msgstr "Слот вне зоны действия."
+msgstr "Номер слота выходит за пределы сундука."
 
 msgid "packet.gameplay.interaction_too_far"
-msgstr "Взаимодействие слишком далеко."
+msgstr "Объект находится слишком далеко от игрока."
 
 msgid "packet.gameplay.living_ghost"
-msgstr "Живой призрак."
+msgstr "Живой игрок не может быть призраком."
 
 msgid "packet.gameplay.repeated_death"
-msgstr "Повторяющаяся смерть."
+msgstr "Повторное сообщение о смерти игрока."
 
 msgid "packet.gameplay.spectate_while_alive"
-msgstr "Загляните, пока живы."
+msgstr "Живой игрок не может перейти в режим наблюдения."
 
 msgid "packet.invalid_payload"
-msgstr "Недействительный груз."
+msgstr "Некорректные данные пакета."
 
 msgid "packet.inventory.validation_failed"
-msgstr "Проверка провалилась."
+msgstr "Данные инвентаря не прошли проверку."
 
 msgid "packet.item_policy.session_unavailable"
-msgstr "Сеанс недоступен."
+msgstr "Игровая сессия недоступна."
 
 msgid "packet.pvp_policy.session_unavailable"
-msgstr "Сеанс недоступен."
+msgstr "Игровая сессия недоступна."
 
 msgid "packet.quick_stack.direction"
-msgstr "Направление."
+msgstr "Недопустимое направление быстрой укладки предметов."
 
 msgid "packet.region.build_denied"
-msgstr "Строить отказано."
+msgstr "Строительство в этом регионе запрещено."
 
 msgid "packet.region.invalid_tile_rectangle"
-msgstr "Недействительный прямоугольник."
+msgstr "Недопустимые координаты области тайлов."
 
 msgid "packet.region.player_unavailable"
-msgstr "Игрок отсутствует."
+msgstr "Игрок недоступен."
 
 msgid "packet.region.use_denied"
-msgstr "Использовать отказано."
+msgstr "Взаимодействие с объектами этого региона запрещено."
 
 msgid "packet.sign.position_mismatch"
-msgstr "Несовпадение позиций."
+msgstr "Координаты таблички не совпадают."
 
 msgid "packet.tile_entity.not_found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Объект мира не найден."
 
 msgid "packet.tile_policy.session_unavailable"
-msgstr "Сеанс недоступен."
+msgstr "Игровая сессия недоступна."
 
 msgid "packet.world.validation_failed"
-msgstr "Проверка провалилась."
+msgstr "Данные мира не прошли проверку."
 
 msgid "platform.others_permission"
 msgstr "У вас нет разрешения на проверку платформ других игроков."
@@ -901,349 +901,349 @@ msgid "platform.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "player.action_failed"
-msgstr "Действия провалились."
+msgstr "Не удалось выполнить действие над игроком."
 
 msgid "player.annoy"
-msgstr "Нервничаю."
+msgstr "Наложение эффекта annoy."
 
 msgid "player.buff"
-msgstr "Бафф."
+msgstr "Наложение эффекта."
 
 msgid "player.firework"
 msgstr "Фейерверк."
 
 msgid "player.give-item"
-msgstr "Отдай товар."
+msgstr "Выдача предмета."
 
 msgid "player.godmode"
-msgstr "Годмод."
+msgstr "Режим бессмертия."
 
 msgid "player.heal"
-msgstr "Исцели."
+msgstr "Лечение."
 
 msgid "player.kick_not_synchronous"
-msgstr "Не синхронно."
+msgstr "Не удалось синхронно отключить игрока."
 
 msgid "player.kill"
-msgstr "Убей."
+msgstr "Уничтожение персонажа."
 
 msgid "player.navigation"
 msgstr "Навигация."
 
 msgid "player.not_found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Игрок не найден."
 
 msgid "player.operation_failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "player.refresh-tile"
-msgstr "Обновить плитку."
+msgstr "Обновление тайла."
 
 msgid "player.respawn"
-msgstr "Респаун."
+msgstr "Возрождение."
 
 msgid "player.rocket"
-msgstr "Ракета."
+msgstr "Запуск ракеты."
 
 msgid "player.slap"
-msgstr "Пощечина."
+msgstr "Удар."
 
 msgid "player.sync"
 msgstr "Синхронизация."
 
 msgid "player.sync_failed"
-msgstr "Синхронизация провалилась."
+msgstr "Не удалось синхронизировать игрока."
 
 msgid "player.sync_position"
-msgstr "Синхронная позиция."
+msgstr "Синхронизация позиции."
 
 msgid "player.sync_radius"
-msgstr "Синхронный радиус."
+msgstr "Радиус синхронизации."
 
 msgid "player.teleport.invalid_destination"
-msgstr "Недействительный пункт назначения."
+msgstr "Недопустимые координаты телепортации."
 
 msgid "player.teleport_failed"
-msgstr "Телепорт провалился."
+msgstr "Не удалось телепортировать игрока."
 
 msgid "playtime.not-authenticated-in-world"
-msgstr "Не аутентифицируется в мире."
+msgstr "Игрок не вошёл в аккаунт в этом мире."
 
 msgid "playtime.session-unavailable"
-msgstr "Сеанс недоступен."
+msgstr "Игровая сессия недоступна."
 
 msgid "plugin.callback_failed"
-msgstr "Обратная связь провалилась."
+msgstr "Ошибка обработчика плагина."
 
 msgid "plugin.operation_failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "plugin.quarantined"
-msgstr "Карантин."
+msgstr "Плагин изолирован из-за ошибки."
 
 msgid "plugin.reply.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "pvp.damage_attacker_mismatch"
-msgstr "Несоответствие нападающего."
+msgstr "Атакующий не совпадает с отправителем пакета."
 
 msgid "pvp.damage_participant_unavailable"
-msgstr "Повреждение участника недоступно."
+msgstr "Один из участников PvP недоступен."
 
 msgid "pvp.damage_weapon_mismatch"
-msgstr "Несоответствие оружия повреждениям."
+msgstr "Оружие не соответствует данным об ударе."
 
 msgid "pvp.death_player_mismatch"
-msgstr "Несовпадение игроков смерти."
+msgstr "Игрок в сообщении о смерти не совпадает с ожидаемым."
 
 msgid "pvp.health_server_authoritative"
-msgstr "Сервер здоровья авторитетный."
+msgstr "Значение здоровья определяется сервером."
 
 msgid "pvp.player_not_found"
 msgstr "Игрок не найден."
 
 msgid "pvp.projectile_while_inactive"
-msgstr "Снаряд пока неактивен."
+msgstr "PvP-снаряд выпущен вне активного PvP."
 
 msgid "reference.busy"
-msgstr "Занято."
+msgstr "Операция уже выполняется."
 
 msgid "reference.exported"
-msgstr "Экспортируется."
+msgstr "Данные экспортированы."
 
 msgid "reference.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "reference.invalid_request"
-msgstr "Недействительная просьба."
+msgstr "Некорректный запрос."
 
 msgid "reference.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "reference.write_failed"
-msgstr "Писать не удалось."
+msgstr "Не удалось записать данные."
 
 msgid "renamenpc.completed"
-msgstr "Завершено."
+msgstr "Имя NPC изменено."
 
 msgid "renamenpc.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "renamenpc.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "respawn.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "respawn.ghost"
-msgstr "Призрак."
+msgstr "Призрак не может возродиться."
 
 msgid "respawn.not_dead"
-msgstr "Не умер."
+msgstr "Игрок не мёртв."
 
 msgid "respawn.others_permission"
-msgstr "Другие разрешения."
+msgstr "Недостаточно прав для выполнения операции над другим игроком."
 
 msgid "respawn.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "rest.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "rest.wrong_world"
-msgstr "Не тот мир."
+msgstr "Операция недоступна в этом мире."
 
 msgid "restriction.group_delegation_denied"
-msgstr "Делегация группы опровергла это."
+msgstr "Недостаточно прав для изменения ограничений этой группы."
 
 msgid "restriction.group_or_content_missing"
-msgstr "Отсутствует группа или контент."
+msgstr "Группа или объект ограничения не найдены."
 
 msgid "restriction.group_update_failed"
-msgstr "Обновление группы провалилось."
+msgstr "Не удалось обновить ограничения группы."
 
 msgid "restriction.group_updated"
 msgstr "Группа обновлена."
 
 msgid "restriction.item_give"
-msgstr "Предмет дай."
+msgstr "Выдача этого предмета запрещена."
 
 msgid "restriction.item_projectile"
-msgstr "Снаряд с предметами."
+msgstr "Снаряд этого предмета запрещён."
 
 msgid "restriction.item_use"
-msgstr "Пользуйтесь предметом."
+msgstr "Использование этого предмета запрещено."
 
 msgid "restriction.projectile"
-msgstr "Снаряд."
+msgstr "Этот снаряд запрещён."
 
 msgid "restriction.storage"
-msgstr "Ограничение хранения недоступно."
+msgstr "Хранилище ограничений недоступно."
 
 msgid "restriction.tile"
-msgstr "Тиля."
+msgstr "Использование этого тайла запрещено."
 
 msgid "restriction.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "rocket.authentication_changed"
-msgstr "Аутентификация изменилась."
+msgstr "Состояние авторизации изменилось."
 
 msgid "rocket.authentication_required"
-msgstr "Требуется аутентификация."
+msgstr "Сначала войдите в аккаунт."
 
 msgid "rocket.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "rocket.native_ssc_required"
-msgstr "Нужны местные ssc."
+msgstr "Для операции требуется серверное хранение персонажей (SSC)."
 
 msgid "rocket.player_unavailable"
-msgstr "Игрок отсутствует."
+msgstr "Игрок недоступен."
 
 msgid "rocket.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "role-lease.not-found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Назначение временной группы не найдено."
 
 msgid "sandbox.confirmation_required"
 msgstr "Требуется подтверждение."
 
 msgid "sandbox.confirmed_mutation_unsupported"
-msgstr "Подтвержденная мутация не подтверждена."
+msgstr "Операция с подтверждением не поддерживается."
 
 msgid "sandbox.control_unavailable"
-msgstr "Контроль недоступен."
+msgstr "Управление песочницами недоступно."
 
 msgid "sandbox.create_failed"
-msgstr "Создать не удалось."
+msgstr "Не удалось создать песочницу."
 
 msgid "sandbox.destroy_failed"
-msgstr "Уничтожение провалилось."
+msgstr "Не удалось удалить песочницу."
 
 msgid "sandbox.not_found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Песочница не найдена."
 
 msgid "sandbox.operation_failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "sandbox.reset_failed"
-msgstr "Перезагрузка провалилась."
+msgstr "Не удалось сбросить песочницу."
 
 msgid "sandbox.ssc.apply_failed"
-msgstr "Подать заявление не удалось."
+msgstr "Не удалось восстановить состояние персонажа."
 
 msgid "sandbox.ssc.cancelled"
 msgstr "Отменено."
 
 msgid "sandbox.ssc.capture_failed"
-msgstr "Захват провалился."
+msgstr "Не удалось получить состояние персонажа."
 
 msgid "sandbox.ssc.capture_invalid"
-msgstr "Захват недействителен."
+msgstr "Получено некорректное состояние персонажа."
 
 msgid "sandbox.ssc.commit_failed"
-msgstr "Обязательство провалилось."
+msgstr "Не удалось завершить перенос персонажа."
 
 msgid "sandbox.ssc.disabled"
-msgstr "Инвалид."
+msgstr "SSC отключён в этом мире."
 
 msgid "sandbox.ssc.dispatcher_unavailable"
-msgstr "Диспетчер недоступен."
+msgstr "Игровой поток недоступен."
 
 msgid "sandbox.ssc.lease_mismatch"
-msgstr "Несоответствие аренды."
+msgstr "Параметры записи переноса персонажа не совпадают."
 
 msgid "sandbox.ssc.lease_missing"
-msgstr "Аренда пропала."
+msgstr "Запись переноса персонажа не найдена."
 
 msgid "sandbox.ssc.payload_too_large"
-msgstr "Слишком большая нагрузка."
+msgstr "Сохранённое состояние персонажа слишком велико."
 
 msgid "sandbox.ssc.primary_baseline_missing"
-msgstr "Первичная базовая линия отсутствует."
+msgstr "Исходное состояние персонажа в основном мире не найдено."
 
 msgid "sandbox.ssc.rejected"
-msgstr "Отвергнут."
+msgstr "Операция отклонена."
 
 msgid "sandbox.ssc.revision_conflict"
-msgstr "Пересмотр конфликта."
+msgstr "Данные изменились. Повторите операцию."
 
 msgid "sandbox.ssc.session_changed"
-msgstr "Сеанс изменился."
+msgstr "Игровая сессия изменилась."
 
 msgid "sandbox.ssc.source_state_missing"
-msgstr "Исходное состояние отсутствует."
+msgstr "Исходное состояние персонажа не найдено."
 
 msgid "sandbox.ssc.store_unavailable"
-msgstr "Магазины недоступны."
+msgstr "Хранилище SSC недоступно."
 
 msgid "sandbox.ssc.unsupported"
-msgstr "Без поддержки."
+msgstr "Этот режим SSC не поддерживается."
 
 msgid "sandbox.start_failed"
-msgstr "Начало провалилось."
+msgstr "Не удалось запустить песочницу."
 
 msgid "sandbox.start_timeout"
-msgstr "Начинай тайм-аут."
+msgstr "Истекло время ожидания запуска песочницы."
 
 msgid "sandbox.transfer.admission_rejected"
-msgstr "Прием отклонен."
+msgstr "Целевой мир отклонил подключение игрока."
 
 msgid "sandbox.transfer.admission_required"
-msgstr "Требуется прием."
+msgstr "Требуется подтверждение допуска в целевой мир."
 
 msgid "sandbox.transfer.backend_lost"
-msgstr "Бэкенд проиграл."
+msgstr "Целевой процесс песочницы недоступен."
 
-msgid "sandbox.transfer.dimensions_required"
-msgstr "Для переноса нужен игрок, подключённый через доверенный прокси или подходящее локальное соединение."
+msgid "sandbox.transfer.not_eligible"
+msgstr "Игрок не готов к переносу. Для прямой передачи соединения войдите в аккаунт и дождитесь загрузки персонажа."
 
 msgid "sandbox.transfer.expired"
-msgstr "Исчезла."
+msgstr "Истёк срок действия запроса на перенос."
 
 msgid "sandbox.transfer.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось перенести игрока."
 
 msgid "sandbox.transfer.forbidden"
-msgstr "Разрешение отказано."
+msgstr "Недостаточно прав."
 
 msgid "sandbox.transfer.full"
-msgstr "Полный."
+msgstr "В целевом мире нет свободных мест."
 
 msgid "sandbox.transfer.identity_invalid"
-msgstr "Личность недействительна."
+msgstr "Не удалось подтвердить личность переносимого игрока."
 
 msgid "sandbox.transfer.not_found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Целевой мир не найден."
 
 msgid "sandbox.transfer.not_ready"
-msgstr "Не готов."
+msgstr "Целевой мир ещё не готов."
 
 msgid "sandbox.transfer.player_not_found"
 msgstr "Игрок не найден."
 
 msgid "sandbox.transfer.rejected"
-msgstr "Отвергнут."
+msgstr "Перенос отклонён."
 
 msgid "sandbox.transfer_failed"
-msgstr "Трансфер провалился."
+msgstr "Не удалось перенести игрока."
 
 msgid "scene.hidden_entity_interaction"
-msgstr "Скрытое взаимодействие сущности."
+msgstr "Взаимодействие со скрытым объектом запрещено."
 
 msgid "scene.phantom_interaction"
-msgstr "Призрачное взаимодействие."
+msgstr "Взаимодействие с виртуальным объектом отклонено."
 
 msgid "settle.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "settle.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "setup.granted"
-msgstr "Согласен."
+msgstr "Права администратора выданы."
 
 msgid "setup.unknown"
 msgstr "Аккаунт не найден."
@@ -1252,115 +1252,115 @@ msgid "setup.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "slap.already_dead"
-msgstr "Уже мертв."
+msgstr "Игрок уже мёртв."
 
 msgid "slap.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "slap.invalid_damage"
-msgstr "Недействительный ущерб."
+msgstr "Некорректное значение урона."
 
 msgid "slap.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "slap.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "spawnmob.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "spawnmob.partial"
-msgstr "Частично."
+msgstr "Создана только часть запрошенных NPC."
 
 msgid "spawnmob.player_unavailable"
-msgstr "Игрок отсутствует."
+msgstr "Игрок недоступен."
 
 msgid "spawnmob.result"
-msgstr "Результат."
+msgstr "Результат создания NPC."
 
 msgid "spawnmob.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "ssc.apply_failed"
-msgstr "Подать заявление не удалось."
+msgstr "Не удалось применить сохранённое состояние персонажа."
 
 msgid "ssc.authenticated_capture_unavailable"
-msgstr "Подлинный захват недоступен."
+msgstr "Не удалось получить состояние авторизованного персонажа."
 
 msgid "ssc.authenticated_session_not_ready"
-msgstr "Аутентификация сессии не готова."
+msgstr "Игрок ещё не вошёл в аккаунт или его персонаж не готов."
 
 msgid "ssc.capture_failed"
-msgstr "Захват провалился."
+msgstr "Не удалось получить состояние персонажа."
 
 msgid "ssc.command_identity_changed"
-msgstr "Изменилась командная идентичность."
+msgstr "Состояние авторизации игрока изменилось во время выполнения команды."
 
 msgid "ssc.import_failed"
-msgstr "Импорт провалился."
+msgstr "Не удалось импортировать состояние персонажа."
 
 msgid "ssc.import_saved_apply_failed"
 msgstr "Импорт сохранён, но применить его к текущему персонажу не удалось."
 
 msgid "ssc.initial_failed"
-msgstr "Первоначальный провал."
+msgstr "Не удалось создать начальное состояние персонажа."
 
 msgid "ssc.initial_save_failed"
-msgstr "Первоначальный сейв провалился."
+msgstr "Не удалось сохранить начальное состояние персонажа."
 
 msgid "ssc.initial_unavailable"
-msgstr "Первоначальный недоступен."
+msgstr "Начальное состояние персонажа недоступно."
 
 msgid "ssc.join.capture"
-msgstr "Захват."
+msgstr "Сохранение состояния персонажа при входе."
 
 msgid "ssc.join_snapshot_too_large"
-msgstr "Присоединяйтесь к снимку слишком большого размера."
+msgstr "Снимок персонажа при входе слишком велик."
 
 msgid "ssc.join_snapshot_unavailable"
-msgstr "Присоединяйтесь к недоступному снимку."
+msgstr "Снимок персонажа при входе недоступен."
 
 msgid "ssc.operation_busy"
-msgstr "Операция занята."
+msgstr "Другая операция SSC ещё не завершена."
 
 msgid "ssc.override_current"
-msgstr "Преодолейте ток."
+msgstr "Перезапись сохранённого персонажа текущим."
 
 msgid "ssc.override_usage"
-msgstr "Преодолеть использование."
+msgstr "Неверный синтаксис команды /overridessc."
 
 msgid "ssc.partial_save"
-msgstr "Частичное спасение."
+msgstr "Сохранены не все персонажи."
 
 msgid "ssc.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "ssc.primary_session_not_ready"
-msgstr "Первичная сессия не готова."
+msgstr "Персонаж в основном мире ещё не готов."
 
 msgid "ssc.save_failed"
 msgstr "Не удалось сохранить."
 
 msgid "ssc.save_usage"
-msgstr "Сохранить использование."
+msgstr "Синтаксис: /savessc"
 
 msgid "ssc.saved_all"
-msgstr "Спасла всех."
+msgstr "Все персонажи сохранены."
 
 msgid "ssc.upload_permission"
-msgstr "Загрузить разрешение."
+msgstr "Недостаточно прав для загрузки персонажа."
 
 msgid "ssc.upload_usage"
 msgstr "Синтаксис: /uploadssc [player]"
 
 msgid "su.denied"
-msgstr "Разрешение отказано."
+msgstr "Недостаточно прав."
 
 msgid "su.disabled"
 msgstr "Ваш предыдущий набор разрешений был восстановлен."
 
 msgid "su.enabled"
-msgstr "Ваш аккаунт был поднят до суперадминистратора в течение 10 минут."
+msgstr "Вы получили права суперадминистратора на 10 минут."
 
 msgid "su.usage"
 msgstr "Неверный синтаксис команды."
@@ -1369,10 +1369,10 @@ msgid "sudo.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "sync.others_permission"
-msgstr "Другие разрешения."
+msgstr "Недостаточно прав для выполнения операции над другим игроком."
 
 msgid "sync.player_not_unique"
-msgstr "Игрок не уникальный."
+msgstr "Игрок не найден или найдено несколько совпадений. Укажите точное имя."
 
 msgid "sync.usage"
 msgstr "Неверный синтаксис команды."
@@ -1381,16 +1381,16 @@ msgid "text.read_failed"
 msgstr "Не удалось прочитать данные."
 
 msgid "text.too_long"
-msgstr "Слишком долго."
+msgstr "Текст слишком длинный."
 
 msgid "text.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "tickrate.admin"
-msgstr "Админ."
+msgstr "Недостаточно прав для изменения частоты игровых тиков."
 
 msgid "update.check_failed"
-msgstr "Проверка провалилась."
+msgstr "Ошибка проверки."
 
 msgid "version.usage"
 msgstr "Неверный синтаксис команды."
@@ -1402,37 +1402,37 @@ msgid "whitelist.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "world-reset.confirmation-invalid"
-msgstr "Подтверждение сброса является недействительным или истекло."
+msgstr "Некорректное или просроченное подтверждение сброса мира."
 
 msgid "world-reset.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "world-reset.no-active-path"
-msgstr "Для перезагрузки требуется явный -world/config worldPath."
+msgstr "Для сброса мира необходимо явно задать путь через -world или worldPath в конфигурации."
 
 msgid "world.clear"
-msgstr "Чисто."
+msgstr "Очистка мира."
 
 msgid "world.clearangler"
-msgstr "Сегодняшний список завершенных работ прояснился."
+msgstr "Список выполненных сегодня заданий Рыбака очищен."
 
 msgid "world.clearangler.player"
-msgstr "Игрок."
+msgstr "Список выполненных заданий Рыбака очищен для игрока."
 
 msgid "world.clearangler_failed"
-msgstr "Клиренглер провалился."
+msgstr "Не удалось сбросить задания Рыбака."
 
 msgid "world.clearangler_usage"
-msgstr "Использование Clearangler."
+msgstr "Неверный синтаксис команды /clearangler."
 
 msgid "world.environment.cancelled"
 msgstr "Отменено."
 
 msgid "world.environment.dispatcher_unavailable"
-msgstr "Диспетчер недоступен."
+msgstr "Игровой поток недоступен."
 
 msgid "world.environment.patch"
-msgstr "Пэтч."
+msgstr "Изменение окружения мира."
 
 msgid "world.environment.unavailable"
 msgstr "Эта операция недоступна."
@@ -1441,61 +1441,61 @@ msgid "world.event.coin_rain_unavailable"
 msgstr "Монетный дождь недоступен."
 
 msgid "world.event.conflict"
-msgstr "Конфликт."
+msgstr "Запуск события невозможен из-за другого активного события."
 
 msgid "world.event.invasion_unavailable"
 msgstr "Вторжение недоступно."
 
 msgid "world.event.meteor_declined"
-msgstr "Метеор снизился."
+msgstr "Не удалось вызвать падение метеорита."
 
 msgid "world.event.meteor_no_players"
-msgstr "Метеор не играет."
+msgstr "Для падения метеорита в мире должен находиться хотя бы один игрок."
 
 msgid "world.event.native_not_applied"
-msgstr "Родные не применялись."
+msgstr "Игровой движок отклонил запуск события."
 
 msgid "world.event.no_invasion"
-msgstr "Никакого вторжения."
+msgstr "В данный момент нет активного вторжения."
 
 msgid "world.event.slime_rain_conflict"
-msgstr "Конфликт из-за дождя."
+msgstr "Дождь из слизней конфликтует с текущим событием."
 
 msgid "world.hardmode.declined"
-msgstr "Упал."
+msgstr "Игровой движок отклонил переход в сложный режим."
 
 msgid "world.hardmode_failed"
-msgstr "Хардмод провалился."
+msgstr "Не удалось включить сложный режим."
 
 msgid "world.hardmode_started"
-msgstr "Начался Hardmode; на заднем плане происходит трансформация ванильного мира."
+msgstr "Сложный режим включён. Преобразование мира продолжается в фоновом режиме."
 
 msgid "world.hardmode_unavailable"
 msgstr "Режим недоступен."
 
 msgid "world.hardmode_usage"
-msgstr "Жесткое использование."
+msgstr "Неверный синтаксис команды /hardmode."
 
 msgid "world.mode_failed"
-msgstr "Режим провалился."
+msgstr "Не удалось изменить режим мира."
 
 msgid "world.mode_unavailable"
 msgstr "Режим недоступен."
 
 msgid "world.mode_usage"
-msgstr "Режим использования."
+msgstr "Неверный синтаксис команды смены режима мира."
 
 msgid "world.npcs.butcher"
-msgstr "Мясник."
+msgstr "Уничтожение NPC."
 
 msgid "world.npcs.rename"
-msgstr "Переименовать."
+msgstr "Переименование NPC."
 
 msgid "world.objects.apply_failed"
-msgstr "Подать заявление не удалось."
+msgstr "Не удалось применить изменения."
 
 msgid "world.objects.replay"
-msgstr "Повторяй."
+msgstr "Восстановление объектов мира."
 
 msgid "world.objects.unavailable"
 msgstr "Эта операция недоступна."
@@ -1504,133 +1504,133 @@ msgid "world.point"
 msgstr "Точка."
 
 msgid "world.point_failed"
-msgstr "Пойнт провалился."
+msgstr "Не удалось изменить точку в мире."
 
 msgid "world.point_usage"
-msgstr "Использование точки."
+msgstr "Неверный синтаксис команды."
 
 msgid "world.season_failed"
-msgstr "Сезон провалился."
+msgstr "Не удалось изменить сезонное событие."
 
 msgid "world.season_unavailable"
-msgstr "Сезон недоступен"
+msgstr "Сезонное событие недоступно."
 
 msgid "world.season_usage"
-msgstr "Сезон использования."
+msgstr "Неверный синтаксис команды."
 
 msgid "world.sections.apply_failed"
-msgstr "Подать заявление не удалось."
+msgstr "Не удалось применить изменения."
 
 msgid "world.sections.build_denied"
-msgstr "Строить отказано."
+msgstr "Строительство в области запрещено."
 
 msgid "world.sections.busy"
-msgstr "Занято."
+msgstr "Операция уже выполняется."
 
 msgid "world.sections.conflict"
-msgstr "Конфликт."
+msgstr "Область мира изменилась. Повторите операцию."
 
 msgid "world.sections.in_use"
-msgstr "В использовании."
+msgstr "Область уже используется."
 
 msgid "world.sections.invalid_area"
-msgstr "Недействительная зона."
+msgstr "Недопустимые координаты области."
 
 msgid "world.sections.invalid_object"
-msgstr "Недействительный объект."
+msgstr "Некорректный объект мира."
 
 msgid "world.sections.replace"
-msgstr "Заменить."
+msgstr "Замена области мира."
 
 msgid "world.sections.unavailable"
 msgstr "Эта операция недоступна."
 
 msgid "world.sections.wrong_world"
-msgstr "Не тот мир."
+msgstr "Операция недоступна в этом мире."
 
 msgid "world.settle"
-msgstr "Успокойся."
+msgstr "Стабилизация жидкостей."
 
 msgid "world.settle_failed"
-msgstr "Поселение провалилось."
+msgstr "Не удалось стабилизировать жидкости."
 
 msgid "world.spawn_settings_failed"
-msgstr "Настройка Spawn провалилась."
+msgstr "Не удалось изменить параметры появления NPC."
 
 msgid "world.spawn_settings_unavailable"
-msgstr "Настройки Spawn недоступны."
+msgstr "Параметры появления NPC недоступны."
 
 msgid "world.spawn_settings_usage"
-msgstr "Использование настроек Spawn."
+msgstr "Неверный синтаксис команды."
 
 msgid "world.tiles.apply_failed"
-msgstr "Подать заявление не удалось."
+msgstr "Не удалось применить изменения."
 
 msgid "world.tiles.cancelled"
 msgstr "Отменено."
 
 msgid "world.tiles.dimension_mismatch"
-msgstr "Несовпадение измерений."
+msgstr "Размеры областей не совпадают."
 
 msgid "world.tiles.dispatcher_unavailable"
-msgstr "Диспетчер недоступен."
+msgstr "Игровой поток недоступен."
 
 msgid "world.tiles.duplicate_cell"
-msgstr "Двойная камера."
+msgstr "Повторяющийся тайл в списке изменений."
 
 msgid "world.tiles.invalid_journal"
-msgstr "Недействительный журнал."
+msgstr "Некорректный журнал изменений тайлов."
 
 msgid "world.tiles.invalid_journal_cell"
-msgstr "Недействительная камера."
+msgstr "Некорректный тайл в журнале изменений."
 
 msgid "world.tiles.invalid_placement"
-msgstr "Недействительное размещение."
+msgstr "Некорректные параметры размещения тайлов."
 
 msgid "world.tiles.invalid_receipt"
-msgstr "Недействительный чек."
+msgstr "Некорректная запись об изменении тайлов."
 
 msgid "world.tiles.invalid_tile"
-msgstr "Недействительная плитка."
+msgstr "Некорректный тайл."
 
 msgid "world.tiles.not_found"
-msgstr "Не было найдено ни одной соответствующей записи."
+msgstr "Тайл не найден."
 
 msgid "world.tiles.object_requires_replay"
-msgstr "Объект требует повторения."
+msgstr "Для объекта требуется восстановление с повторным размещением."
 
 msgid "world.tiles.occupied_or_special_neighbors"
-msgstr "Занятые или особые соседи."
+msgstr "Соседние тайлы заняты или содержат специальные объекты."
 
 msgid "world.tiles.place-style"
-msgstr "Стиль места."
+msgstr "Размещение тайла заданного стиля."
 
 msgid "world.tiles.placement_declined"
-msgstr "Размещение сократилось."
+msgstr "Игровой движок отклонил размещение тайла."
 
 msgid "world.tiles.replace"
-msgstr "Заменить."
+msgstr "Замена тайлов."
 
 msgid "world.tiles.replay"
-msgstr "Повторяй."
+msgstr "Восстановление тайлов."
 
 msgid "world.tiles.revision_conflict"
-msgstr "Пересмотр конфликта."
+msgstr "Данные изменились. Повторите операцию."
 
 msgid "world.tiles.unavailable"
 msgstr "Эта операция недоступна."
 
 msgid "world.tiles.world_file_changed"
-msgstr "Мировой файл изменился."
+msgstr "Файл мира изменился."
 
 msgid "world.tiles.world_not_active"
-msgstr "Мир не активен."
+msgstr "Мир не загружен."
 
 msgid "world.tiles.wrong_world"
-msgstr "Не тот мир."
+msgstr "Операция недоступна в этом мире."
 
 msgid "worldevent.failed"
-msgstr "Операция провалилась."
+msgstr "Не удалось выполнить операцию."
 
 msgid "worldevent.usage"
 msgstr "Неверный синтаксис команды."
@@ -1650,8 +1650,8 @@ msgstr "Выберите тайл для роста."
 msgid "grow.outside_world"
 msgstr "Выберите тайл дальше от границы мира."
 
-msgid "sandbox.transfer.direct_ssc_required"
-msgstr "Локальный перенос требует серверного SSC в обоих мирах."
+msgid "sandbox.transfer.direct_character_mode"
+msgstr "Для прямого переноса оба мира должны одинаково хранить персонажей: на сервере (SSC) или на клиенте."
 
 msgid "sandbox.transfer.direct_ssc_busy"
 msgstr "Персонаж занят другой операцией SSC."
@@ -1666,7 +1666,7 @@ msgid "sandbox.transfer.direct_disconnected"
 msgstr "Исходная сессия закрыта, но целевой сервер не подтвердил перенос. Подключитесь повторно."
 
 msgid "sandbox.transfer.direct_rejected"
-msgstr "Целевой сервер отклонил локальный перенос."
+msgstr "Не удалось перенести игрока. Проверьте доступность, размер мира и режим хранения персонажа в целевой песочнице."
 
 msgid "sandbox.transfer.unavailable"
 msgstr "Перенос игрока недоступен."
@@ -1682,3 +1682,18 @@ msgstr "Сохранённый серверный персонаж не найд
 
 msgid "ssc.restored_saved"
 msgstr "Восстановлено сохранённое состояние персонажа {0}."
+
+msgid "sandbox.transfer.account_changed"
+msgstr "Аккаунт игрока изменился во время переноса."
+
+msgid "sandbox.transfer.cancelled"
+msgstr "Перенос отменён."
+
+msgid "sandbox.transfer.control_timeout"
+msgstr "Нет подтверждения переноса от процесса песочницы. Проверьте список игроков перед повторной попыткой."
+
+msgid "sandbox.transfer.dispatcher_unavailable"
+msgstr "Игровой поток недоступен для переноса."
+
+msgid "sandbox.transfer.io_failed"
+msgstr "Не удалось связаться с процессом песочницы."

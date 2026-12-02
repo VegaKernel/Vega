@@ -1197,8 +1197,8 @@ msgstr "Admission required."
 msgid "sandbox.transfer.backend_lost"
 msgstr "Backend lost."
 
-msgid "sandbox.transfer.dimensions_required"
-msgstr "Transfer requires a connected player using a trusted forwarder or an eligible local handoff connection."
+msgid "sandbox.transfer.not_eligible"
+msgstr "The player is not ready to move. Direct handoff requires a signed-in player with a ready character and a compatible connection."
 
 msgid "sandbox.transfer.expired"
 msgstr "Expired."
@@ -1650,8 +1650,8 @@ msgstr "Choose a tile to grow on."
 msgid "grow.outside_world"
 msgstr "Choose a tile farther from the edge of the world."
 
-msgid "sandbox.transfer.direct_ssc_required"
-msgstr "Local handoff requires server-authoritative SSC in both worlds."
+msgid "sandbox.transfer.direct_character_mode"
+msgstr "Direct handoff requires matching character ownership: both worlds must use server-side characters or both must use client-side characters."
 
 msgid "sandbox.transfer.direct_ssc_busy"
 msgstr "The character is busy with another SSC operation."
@@ -1682,3 +1682,18 @@ msgstr "No saved server character was found."
 
 msgid "ssc.restored_saved"
 msgstr "Restored saved character state of {0}."
+
+msgid "sandbox.transfer.account_changed"
+msgstr "The player's account changed during transfer."
+
+msgid "sandbox.transfer.cancelled"
+msgstr "Transfer cancelled."
+
+msgid "sandbox.transfer.control_timeout"
+msgstr "The sandbox process did not confirm the transfer. Check the player roster before retrying."
+
+msgid "sandbox.transfer.dispatcher_unavailable"
+msgstr "The game thread is unavailable for transfer."
+
+msgid "sandbox.transfer.io_failed"
+msgstr "Could not communicate with the sandbox process."

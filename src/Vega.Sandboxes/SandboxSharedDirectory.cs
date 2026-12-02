@@ -65,7 +65,7 @@ public sealed class SandboxSharedDirectory : ISandboxDirectory
                 new SandboxResourceSnapshot(0, heartbeat.WorkingSetBytes, StorageBytes(descriptor)),
                 0,
                 null,
-                state is SandboxLifecycleState.Starting or SandboxLifecycleState.Ready) { InstanceId = heartbeat.InstanceId };
+                state is SandboxLifecycleState.Starting or SandboxLifecycleState.Ready) { InstanceId = heartbeat.InstanceId, Players = state == SandboxLifecycleState.Ready ? heartbeat.Players : [] };
         }
 
         return new SandboxStatus(

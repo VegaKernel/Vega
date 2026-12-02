@@ -5681,3 +5681,54 @@ msgstr "Fichier de schéma"
 
 msgid "Restored saved character state of {0}."
 msgstr "État enregistré du personnage {0} restauré."
+
+msgid "DEBUG API is enabled. "
+msgstr "API de débogage activée. "
+
+msgid "DEBUG API is disabled. "
+msgstr "API de débogage désactivée. "
+
+msgid "Server plugin hot reload is enabled. "
+msgstr "Rechargement à chaud des plugins activé. "
+
+msgid "Server plugin hot reload is disabled. "
+msgstr "Rechargement à chaud des plugins désactivé. "
+
+msgid "Defined"
+msgstr "Défini"
+
+msgid "Materializing"
+msgstr "Préparation du monde"
+
+msgid "Ready"
+msgstr "Prêt"
+
+msgid "Resetting"
+msgstr "Réinitialisation"
+
+msgid "Destroying"
+msgstr "Suppression"
+
+msgid "Degraded"
+msgstr "Dégradé"
+
+msgid "Player {0} transferred to {1}."
+msgstr "Le joueur {0} a été transféré vers le monde {1}."
+
+msgid "created"
+msgstr "créé"
+
+msgid "starting"
+msgstr "démarrage"
+
+msgid "ready"
+msgstr "prêt"
+
+msgid "stopping"
+msgstr "arrêt en cours"
+
+msgid "stopped"
+msgstr "arrêté"
+
+msgid "reset"
+msgstr "réinitialisé"

@@ -1197,8 +1197,8 @@ msgstr "Admisión requerida."
 msgid "sandbox.transfer.backend_lost"
 msgstr "Backend perdido."
 
-msgid "sandbox.transfer.dimensions_required"
-msgstr "La transferencia requiere un jugador conectado mediante un proxy de confianza o una conexión local compatible."
+msgid "sandbox.transfer.not_eligible"
+msgstr "El jugador no está listo para el traslado. La transferencia directa requiere una cuenta autenticada, un personaje cargado y una conexión compatible."
 
 msgid "sandbox.transfer.expired"
 msgstr "Expirado."
@@ -1650,8 +1650,8 @@ msgstr "Elige una casilla para plantar."
 msgid "grow.outside_world"
 msgstr "Elige una casilla más alejada del borde del mundo."
 
-msgid "sandbox.transfer.direct_ssc_required"
-msgstr "La transferencia local requiere SSC autoritativo en ambos mundos."
+msgid "sandbox.transfer.direct_character_mode"
+msgstr "La transferencia directa requiere que ambos mundos guarden los personajes en el servidor o ambos en el cliente."
 
 msgid "sandbox.transfer.direct_ssc_busy"
 msgstr "Otra operación SSC está usando el personaje."
@@ -1682,3 +1682,18 @@ msgstr "No se encontró un personaje guardado."
 
 msgid "ssc.restored_saved"
 msgstr "Estado guardado del personaje {0} restaurado."
+
+msgid "sandbox.transfer.account_changed"
+msgstr "La cuenta del jugador cambió durante el traslado."
+
+msgid "sandbox.transfer.cancelled"
+msgstr "Traslado cancelado."
+
+msgid "sandbox.transfer.control_timeout"
+msgstr "El proceso de la sala no confirmó el traslado. Comprueba la lista de jugadores antes de reintentar."
+
+msgid "sandbox.transfer.dispatcher_unavailable"
+msgstr "El hilo del juego no está disponible para el traslado."
+
+msgid "sandbox.transfer.io_failed"
+msgstr "No se pudo contactar con el proceso de la sala."

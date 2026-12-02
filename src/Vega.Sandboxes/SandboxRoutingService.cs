@@ -8,7 +8,8 @@ public sealed class SandboxRoutingService(
     ISandboxDirectory sandboxes,
     ISandboxTransferTicketService tickets,
     Func<SandboxEndpoint> primaryEndpoint,
-    ISandboxSscStore? sscStore = null) : ISandboxRoutingService
+    ISandboxSscStore? sscStore = null,
+    SandboxSscMode primaryMode = SandboxSscMode.Disabled) : ISandboxRoutingService
 {
     public SandboxTransferResult PrepareEnter(
         string accountId,
@@ -21,7 +22,7 @@ public sealed class SandboxRoutingService(
     {
         SandboxEndpoint endpoint = primaryEndpoint();
         SandboxSscMode originMode = ModeFor(originWorldId);
-        SandboxSscMode targetMode = sscStore is null ? SandboxSscMode.Disabled : SandboxSscMode.Inherit;
+        SandboxSscMode targetMode = primaryMode;
         SandboxSscTransferPreparation prepared = PrepareSsc(
             accountId, originWorldId, WorldId.Primary, originMode, targetMode);
         if (!prepared.Accepted)
@@ -148,7 +149,7 @@ public sealed class SandboxRoutingService(
     {
         if (worldId == WorldId.Primary)
         {
-            return sscStore is null ? SandboxSscMode.Disabled : SandboxSscMode.Inherit;
+            return primaryMode;
         }
 
         return sandboxes.Snapshot().FirstOrDefault(status => status.Descriptor.WorldId == worldId)?.Descriptor.SscMode

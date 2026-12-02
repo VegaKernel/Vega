@@ -69,12 +69,12 @@ internal static partial class RuntimeHost
         var packetPolicies = CreatePacketPolicies(resources, foundation, admission, world, identity, characters);
         var networkOptions = ServerNetworkOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "network.json"), foundation.Logger);
         var worldAdmission = new WorldBanAdmission(admission.Whitelist, identity.BanService, identity.AccountSessions, admission.CharacterNames);
-        LocalPlayerSessionTransfers? localTransfers = characters.AuthoritativeCharacters &&
+        LocalPlayerSessionTransfers? localTransfers = (launch.BackendLaunch.IsBackend || !characters.PrimaryCharacterOptions.Enabled || characters.AuthoritativeCharacters) &&
             (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
             ? resources.Own(new LocalPlayerSessionTransfers(AppContext.BaseDirectory, launch.BackendLaunch, admission.SandboxDirectory,
                 foundation.GameThreadDispatcher, new NativeLocalSessionHandoff(foundation.GameThreadDispatcher, foundation.PlayerBoundary,
                     foundation.ConnectionMetadata, identity.AccountSessions, admission.SandboxCharacterAdapter),
-                admission.SandboxAdmissions, characters.SandboxSscSessions,
+                admission.SandboxAdmissions, characters.SandboxSscSessions, characters.AuthoritativeCharacters,
                 worldAdmission.EvaluateAsync, foundation.Logger)) : null;
         var nativeNetwork = new TerrariaServerHostServices.NetworkServices(
             foundation.ConnectionMetadata, packetPolicies.PlayerPacketPolicies, foundation.NetworkMetrics,

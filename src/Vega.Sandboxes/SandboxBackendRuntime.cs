@@ -186,6 +186,7 @@ public sealed class SandboxBackendReporter : IDisposable
     {
         ServerRuntimeStateSnapshot runtime = server.Read();
         using Process process = Process.GetCurrentProcess();
+        var roster = players.SnapshotOnlinePlayers();
         var unsigned = new SandboxBackendHeartbeat(
             launch.WorldId,
             launch.InstanceId,
@@ -193,11 +194,17 @@ public sealed class SandboxBackendReporter : IDisposable
             Environment.ProcessId,
             DateTimeOffset.UtcNow,
             startedAt,
-            players.SnapshotOnlinePlayers().Count,
+            roster.Count,
             runtime.TicksPerSecond,
             process.WorkingSet64,
             typeof(SandboxBackendReporter).Assembly.GetName().Version?.ToString() ?? GetText("unknown"),
-            string.Empty);
+            string.Empty)
+        {
+            Players = state == SandboxLifecycleState.Ready
+                ? roster.Where(p => p.SessionId.HasValue && p.WorldId == launch.WorldId)
+                    .Select(p => new SandboxPlayerPresence(p.WorldId, p.Id, p.SessionId!.Value, p.Name)).ToArray()
+                : []
+        };
         return unsigned with
         {
             Signature = SandboxHeartbeatCodec.Sign(unsigned, launch.AuthenticationKey)
@@ -261,7 +268,8 @@ internal static class SandboxHeartbeatCodec
             heartbeat.OnlinePlayers,
             heartbeat.TicksPerSecond.ToString("R", CultureInfo.InvariantCulture),
             heartbeat.WorkingSetBytes,
-            heartbeat.RuntimeVersion);
+            heartbeat.RuntimeVersion,
+            JsonSerializer.Serialize(heartbeat.Players));
         return Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
     }
 }

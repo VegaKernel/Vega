@@ -16,9 +16,11 @@ public sealed class HandoffFixture : VegaPlugin
         {
             Commands.Register("fixture-start", "fixture.start", async (cmd, token) =>
             {
-                var id = new WorldId(cmd.Arguments.Count == 1 ? cmd.Arguments[0] : "handoff");
-                var created = await Sandboxes.CreateAsync(id, new SandboxAccessPolicy(SandboxAccessMode.Public),
-                    Path.Combine(AppContext.BaseDirectory, "worlds", "target.wld"), 4, cancellationToken: token);
+                var id = new WorldId(cmd.Arguments.Count >= 1 ? cmd.Arguments[0] : "handoff");
+                var mode = cmd.Arguments.Count == 2 && cmd.Arguments[1] == "client" ? SandboxSscMode.Disabled : SandboxSscMode.Inherit;
+                var created = await Sandboxes.CreateAsync(new SandboxCreateRequest(id.Value, id.Value,
+                    Path.Combine(AppContext.BaseDirectory, "worlds", "target.wld"), SandboxPersistenceMode.Temporary, 4,
+                    new(SandboxAccessMode.Public), null, mode, new HashSet<string>()), token);
                 if (!created.IsSuccess) return PluginReply.Error("fixture.create", created.ToString());
                 var started = await Sandboxes.StartAsync(id, token);
                 return started.IsSuccess ? PluginReply.Success("Fixture sandbox ready.") : PluginReply.Error("fixture.start", started.ToString());
@@ -44,6 +46,9 @@ public sealed class HandoffFixture : VegaPlugin
             if (cmd.Player is not { } player) return PluginReply.Error("fixture.player", "Player required.");
             var inventory = await player.CaptureInventoryAsync(token);
             if (inventory is null) return PluginReply.Error("fixture.inventory", "Inventory unavailable.");
+            if (cmd.Arguments.Count == 1 && cmd.Arguments[0] == "client")
+                return player.Account is not null
+                    ? PluginReply.Success("Authenticated client inventory available.") : PluginReply.Error("fixture.inventory", "Client character unavailable.");
             if (cmd.Arguments.Count == 1 && cmd.Arguments[0] == "set")
             {
                 var changed = await player.ReplaceInventorySlotAsync(inventory, new(10, 9, 17), token);

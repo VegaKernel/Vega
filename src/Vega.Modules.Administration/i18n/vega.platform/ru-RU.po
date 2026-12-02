@@ -4,7 +4,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "platform.summary.title"
-msgstr "Платформы по данным клиентов ({0} игроков в этом мире):"
+msgstr "Платформы подключённых игроков (по данным клиентов; всего в этом мире: {0}):"
 
 msgid "platform.summary.unknown"
 msgstr "Неизвестно: {0}"
@@ -19,13 +19,13 @@ msgid "platform.player.unknown"
 msgstr "{0}: платформа клиента неизвестна."
 
 msgid "platform.player.unrecognized"
-msgstr "{0}: клиент сообщил нераспознанную платформу."
+msgstr "{0}: клиент сообщил неизвестный тип платформы."
 
 msgid "platform.player.reported"
-msgstr "{0}: платформа по данным клиента: {1}."
+msgstr "{0}: платформа — {1} (по данным клиента)."
 
 msgid "platform.player_not_found"
-msgstr "В текущем мире не найдена подходящая сессия игрока."
+msgstr "В этом мире нет такого подключённого игрока."
 
 msgid "platform.usage"
 msgstr "Использование: {0}."

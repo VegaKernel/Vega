@@ -44,7 +44,7 @@ public sealed class SandboxPlayerTransferCommand(
         if (targetId == player.WorldId)
             return Failure("sandbox.transfer.same_world", "The player is already in the target world.");
         if (!await boundary.CanTransferAsync(player, cancellationToken).ConfigureAwait(false))
-            return Failure("sandbox.transfer.dimensions_required", "Transfer requires a connected player using a trusted forwarder or an eligible local handoff connection.");
+            return Failure("sandbox.transfer.not_eligible", "Transfer requires a connected player using a trusted forwarder or an eligible local handoff connection.");
         SandboxTransferResult prepared = await Task.Run(() => Prepare(player, targetId), cancellationToken).ConfigureAwait(false);
         if (!prepared.Accepted || prepared.Endpoint is null || prepared.Ticket is null)
         {

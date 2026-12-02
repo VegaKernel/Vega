@@ -5681,3 +5681,54 @@ msgstr "Archivo de esquema"
 
 msgid "Restored saved character state of {0}."
 msgstr "Estado guardado del personaje {0} restaurado."
+
+msgid "DEBUG API is enabled. "
+msgstr "API de depuración activada. "
+
+msgid "DEBUG API is disabled. "
+msgstr "API de depuración desactivada. "
+
+msgid "Server plugin hot reload is enabled. "
+msgstr "Recarga en caliente de plugins activada. "
+
+msgid "Server plugin hot reload is disabled. "
+msgstr "Recarga en caliente de plugins desactivada. "
+
+msgid "Defined"
+msgstr "Definida"
+
+msgid "Materializing"
+msgstr "Preparando mundo"
+
+msgid "Ready"
+msgstr "Lista"
+
+msgid "Resetting"
+msgstr "Restableciendo"
+
+msgid "Destroying"
+msgstr "Eliminando"
+
+msgid "Degraded"
+msgstr "Funcionamiento degradado"
+
+msgid "Player {0} transferred to {1}."
+msgstr "Jugador {0} trasladado al mundo {1}."
+
+msgid "created"
+msgstr "creado"
+
+msgid "starting"
+msgstr "inicio"
+
+msgid "ready"
+msgstr "listo"
+
+msgid "stopping"
+msgstr "detención"
+
+msgid "stopped"
+msgstr "detenido"
+
+msgid "reset"
+msgstr "restablecido"

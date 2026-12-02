@@ -56,7 +56,7 @@ public sealed class TerrariaSandboxPlayerTransfer(
         {
             var identity = await OnGameThreadAsync(() => ReadIdentity(player), token).ConfigureAwait(false);
             if (identity is null) return directTransfer is not null
-                ? await directTransfer(player, ticket, token).ConfigureAwait(false) : new(false, "sandbox.transfer.dimensions_required");
+                ? await directTransfer(player, ticket, token).ConfigureAwait(false) : new(false, "sandbox.transfer.not_eligible");
             string liveAccount = identity.Value.Binding?.AccountId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? $"guest:{player.Name}";
             if (liveAccount != ticket.AccountId) return new(false, "sandbox.transfer.account_changed");
 

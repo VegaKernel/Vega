@@ -97,12 +97,16 @@ internal sealed class NativeLocalSessionHandoff(IGameThreadDispatcher dispatcher
         return captured.IsCompletedSuccessfully && captured.Result is { Succeeded: true, Payload: { } payload } ? payload : null;
     }
 
-    internal Released? Release(Source source, string staged, Action markRetired)
+    internal Released? Release(Source source, string? staged, Action markRetired)
     {
         dispatcher.AssertGameThread();
         if (ReadySocket(source) is null || source.Connection.OutboundSnapshot.OutstandingRequests != 0) return null;
-        var captured = characters.CaptureAsync(source.Player);
-        if (!captured.IsCompletedSuccessfully || captured.Result is not { Succeeded: true, Payload: { } payload }) return null;
+        if (staged is not null)
+        {
+            var captured = characters.CaptureAsync(source.Player);
+            if (!captured.IsCompletedSuccessfully || captured.Result is not { Succeeded: true, Payload: { } payload } ||
+                !string.Equals(staged, payload, StringComparison.Ordinal)) return null;
+        }
         byte[] reset = NativeClientWorldReset.Capture(source.Player.Id.Slot);
         Socket? detached = source.Connection.TryCommitHandoff();
         if (detached is null) return null;

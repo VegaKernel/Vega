@@ -1197,8 +1197,8 @@ msgstr "Admission requise."
 msgid "sandbox.transfer.backend_lost"
 msgstr "Le moteur est perdu."
 
-msgid "sandbox.transfer.dimensions_required"
-msgstr "Le transfert nécessite un joueur connecté via un proxy de confiance ou une connexion locale compatible."
+msgid "sandbox.transfer.not_eligible"
+msgstr "Le joueur n’est pas prêt au transfert. Le transfert direct nécessite un compte connecté, un personnage chargé et une connexion compatible."
 
 msgid "sandbox.transfer.expired"
 msgstr "Expiré."
@@ -1650,8 +1650,8 @@ msgstr "Choisissez une case de plantation."
 msgid "grow.outside_world"
 msgstr "Choisissez une case plus éloignée du bord du monde."
 
-msgid "sandbox.transfer.direct_ssc_required"
-msgstr "Le transfert local exige le SSC côté serveur dans les deux mondes."
+msgid "sandbox.transfer.direct_character_mode"
+msgstr "Pour un transfert direct, les deux mondes doivent utiliser le même mode de stockage des personnages : serveur ou client."
 
 msgid "sandbox.transfer.direct_ssc_busy"
 msgstr "Le personnage est occupé par une autre opération SSC."
@@ -1682,3 +1682,18 @@ msgstr "Aucun personnage serveur enregistré."
 
 msgid "ssc.restored_saved"
 msgstr "État enregistré du personnage {0} restauré."
+
+msgid "sandbox.transfer.account_changed"
+msgstr "Le compte du joueur a changé pendant le transfert."
+
+msgid "sandbox.transfer.cancelled"
+msgstr "Transfert annulé."
+
+msgid "sandbox.transfer.control_timeout"
+msgstr "Le processus du monde isolé n’a pas confirmé le transfert. Vérifiez la liste des joueurs avant de réessayer."
+
+msgid "sandbox.transfer.dispatcher_unavailable"
+msgstr "Le fil de jeu n’est pas disponible pour le transfert."
+
+msgid "sandbox.transfer.io_failed"
+msgstr "Impossible de joindre le processus du monde isolé."

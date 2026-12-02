@@ -2,6 +2,7 @@ using NUnit.Framework;
 using Vega.Core.Commands;
 using Vega.Core.Modules;
 using Vega.Contracts.Operations;
+using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using Vega.Sandboxes;
@@ -44,6 +45,44 @@ public sealed class SandboxControlTests
             Assert.That((await control.StopAsync(new("two"))).IsSuccess, Is.True);
         }
         finally { directory.Delete(true); }
+    }
+
+    [Test]
+    public async Task OperatorMoveUsesRemoteRosterAndKeepsBackendResponsive()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-sandbox-operator-move-");
+        try
+        {
+            string source = Path.Combine(root.FullName, "source.wld");
+            await File.WriteAllBytesAsync(source, [1]);
+            var logger = new RecordingLogger();
+            using var control = new SandboxControlService(root.FullName, SandboxOptions.Default, logger, FindTestBackend());
+            var id = new WorldId("move-source");
+            var request = new SandboxCreateRequest(id.Value, id.Value, source, SandboxPersistenceMode.Persistent, 255,
+                new(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string>());
+            Assert.That((await control.CreateAsync(request)).IsSuccess, Is.True);
+            Assert.That((await control.StartAsync(id)).IsSuccess, Is.True);
+            var status = control.Snapshot().Single();
+            Assert.That(status.Players, Has.Count.EqualTo(255));
+            var presence = status.Players[254];
+            Assert.That(presence.WorldId, Is.EqualTo(id));
+            using var bus = new SandboxPipeTransport(root.FullName, SandboxBackendLaunchOptions.Parse([]), control,
+                new PluginClusterRegistry(), logger);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var stale = presence with { SessionId = PlayerSessionId.New() };
+            Assert.That((await bus.MovePlayerAsync(stale, WorldId.Primary, deadline.Token)).ErrorCode,
+                Is.EqualTo("sandbox.transfer.player_not_found"));
+            var moved = bus.MovePlayerAsync(presence, WorldId.Primary, deadline.Token).AsTask();
+            Assert.That((await moved).Applied, Is.True);
+            Assert.That(control.Snapshot().Single().State, Is.EqualTo(SandboxLifecycleState.Ready));
+            Assert.That(control.Snapshot().Single().LastHeartbeatAt, Is.GreaterThan(status.LastHeartbeatAt!.Value));
+            string runtime = Path.Combine(root.FullName, "data", "sandboxes", "instances", id.Value, "runtime");
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(runtime, "backend-move.txt")),
+                Is.EqualTo($"254:{presence.SessionId}:{WorldId.Primary}"));
+            Assert.That((await control.StopAsync(id)).IsSuccess, Is.True);
+            Assert.That(control.Snapshot().Single().Players, Is.Empty);
+        }
+        finally { root.Delete(true); }
     }
 
     [Test]
@@ -875,6 +914,34 @@ public sealed class SandboxControlTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
+    }
+
+    [Test]
+    public void DisabledPrimaryDoesNotCreateSscLeaseJustBecauseSharedStoreExists()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-routing-client-character-");
+        try
+        {
+            var directory = new FakeControl(Status(online: 0, capacity: 8));
+            var tickets = new SandboxTransferTicketService(Path.Combine(root.FullName, "routing.key"));
+            var store = new SandboxSscStore(Path.Combine(root.FullName, "characters.json"));
+            var arena = new WorldId("arena");
+            var routing = new SandboxRoutingService(directory, tickets,
+                () => new SandboxEndpoint("127.0.0.1", 7777), store, SandboxSscMode.Disabled);
+            var enter = routing.PrepareEnter("42", new HashSet<string>(), WorldId.Primary, arena);
+            var leave = routing.PrepareLeave("42", arena);
+            Assert.Multiple(() =>
+            {
+                Assert.That(enter.Accepted, Is.True);
+                Assert.That(enter.Ticket!.SscLeaseId, Is.Null);
+                Assert.That(leave.Accepted, Is.True);
+                Assert.That(leave.Ticket!.SscLeaseId, Is.Null);
+            });
+            var managed = new SandboxRoutingService(directory, tickets,
+                () => new SandboxEndpoint("127.0.0.1", 7777), store, SandboxSscMode.Inherit);
+            Assert.That(managed.PrepareLeave("42", arena).Ticket!.SscLeaseId, Is.Not.Null);
+        }
+        finally { root.Delete(true); }
     }
 
     private static string FindTestBackend()

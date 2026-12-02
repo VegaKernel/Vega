@@ -11,5 +11,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Vega.Contracts\Vega.Contracts.csproj" />
+    <InternalsVisibleTo Include="Vega.Sandbox.TestBackend" />
   </ItemGroup>
 </Project>

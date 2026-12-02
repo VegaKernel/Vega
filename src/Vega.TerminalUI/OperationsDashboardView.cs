@@ -28,7 +28,7 @@ internal sealed partial class OperationsDashboardView
     private readonly HashSet<WorldId> collapsedWorlds = [];
     private readonly Button addSandbox;
     private PlayerListRow[] rows = [];
-    private PlayerSnapshot? pressed;
+    private SandboxPlayerPresence? pressed;
     private bool activateOnRelease;
     private OperationsSnapshot? latest;
     private OperationsLogRecord? lastLog, lastChat;
@@ -96,7 +96,7 @@ internal sealed partial class OperationsDashboardView
     internal event Action<string>? CommandRequested;
     internal event Action<PlayerSnapshot, bool>? ModerationRequested;
     internal event Action<PlayerSnapshot>? PlayerDetailsRequested;
-    internal event Action<PlayerSnapshot, WorldId>? PlayerMoveRequested;
+    internal event Action<SandboxPlayerPresence, WorldId>? PlayerMoveRequested;
     internal void EnableSandboxCreation(bool enabled) => addSandbox.IsEnabled = enabled;
 
     internal void ShowCommandResult(string result)
@@ -140,13 +140,14 @@ internal sealed partial class OperationsDashboardView
     private void PlayerPressed(PointerEventArgs e)
     {
         if (e.RoutingPhase != RoutingPhase.Preview) return;
+        if (e.Button == TerminalMouseButton.Left) { pressed = null; activateOnRelease = false; }
         int index = IndexAt(players, e);
         if ((uint)index >= (uint)rows.Length) return;
         var row = rows[index];
         players.SelectedIndex = index;
         if (e.Button == TerminalMouseButton.Left)
         {
-            pressed = row.Player;
+            pressed = row.Source;
             activateOnRelease = e.ClickCount == 2;
             if (activateOnRelease && row.Context is not null) { activateOnRelease = false; e.Handled = true; Activate(index); }
             return;
@@ -179,17 +180,30 @@ internal sealed partial class OperationsDashboardView
         bool activate = activateOnRelease;
         activateOnRelease = false;
         int index = IndexAt(players, e);
-        if (source is null || latest is null || (uint)index >= (uint)rows.Length ||
-            PlayerDetailsWindow.FindSession(source, latest.Players) is null) return;
-        if (activate && rows[index].Player?.SessionId == source.SessionId)
+        if (source is null || latest is null || (uint)index >= (uint)rows.Length) return;
+        if (!IsPresent(source, latest))
+        {
+            Feedback.Text = FormatError("sandbox.transfer.player_not_found");
+            return;
+        }
+        if (activate && SameSession(rows[index].Source, source))
         { e.Handled = true; Activate(index); return; }
-        WorldId? target = rows[index].Context?.Id ?? rows[index].Player?.WorldId;
+        WorldId? target = rows[index].Context?.Id ?? rows[index].Source?.WorldId;
         if (target is null || target == source.WorldId) return;
         e.Handled = true;
-        if (!latest.CanMovePlayersBetweenWorlds || latest.WorldContexts.FirstOrDefault(w => w.Id == target)?.SimulationState == WorldContextSimulationState.Stopped)
+        var destination = latest.WorldContexts.FirstOrDefault(w => w.Id == target);
+        if (!latest.CanMovePlayersBetweenWorlds || destination is null || destination.SimulationState == WorldContextSimulationState.Stopped ||
+            destination.Sandbox is { State: not SandboxLifecycleState.Ready })
             Feedback.Text = GetText($"Start sandbox '{target}' before transferring a player.");
         else PlayerMoveRequested?.Invoke(source, target.Value);
     }
+
+    private static bool SameSession(SandboxPlayerPresence? a, SandboxPlayerPresence? b) =>
+        a is not null && b is not null && a.WorldId == b.WorldId && a.Id == b.Id && a.SessionId == b.SessionId;
+
+    private static bool IsPresent(SandboxPlayerPresence source, OperationsSnapshot snapshot) =>
+        snapshot.Players.Any(source.Matches) || snapshot.WorldContexts.Any(w => w.Id == source.WorldId &&
+            w.Sandbox is { State: SandboxLifecycleState.Ready } sandbox && sandbox.Players.Any(p => SameSession(p, source)));
 
     private void Activate(int index)
     {
@@ -245,7 +259,7 @@ internal sealed partial class OperationsDashboardView
         if (previous != null)
         {
             int index = Array.FindIndex(rows, r => previous.Context is { } w ? r.Context?.Id == w.Id :
-                previous.Player is { SessionId: not null } p && r.Player?.SessionId == p.SessionId);
+                SameSession(previous.Source, r.Source));
             if (index >= 0 && players.SelectedIndex != index) players.SelectedIndex = index;
         }
     }

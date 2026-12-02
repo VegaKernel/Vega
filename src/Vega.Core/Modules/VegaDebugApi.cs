@@ -87,8 +87,8 @@ public sealed class VegaDebugRegistry
     {
         var options = VegaDebugOptionsStore.Load(Path.Combine(AppContext.BaseDirectory, "config", "debug-api.json"), logger);
         logger.Log(OperationsLogLevel.Information, "debug-api",
-            ServerText($"DEBUG API is {(options.Enabled ? "enabled" : "disabled")}; ") +
-            ServerText($"trusted plugins: {(options.AllowedPlugins.Length == 0 ? "none" : string.Join(", ", options.AllowedPlugins))}."));
+            (options.Enabled ? ServerText("DEBUG API is enabled. ") : ServerText("DEBUG API is disabled. ")) +
+            ServerText($"trusted plugins: {(options.AllowedPlugins.Length == 0 ? ServerText("none") : string.Join(", ", options.AllowedPlugins))}."));
         return new(options);
     }
 

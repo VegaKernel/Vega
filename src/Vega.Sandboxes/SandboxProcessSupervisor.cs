@@ -300,6 +300,7 @@ internal sealed class SandboxProcessSupervisor(
         state.LastHeartbeatAt = heartbeat.Timestamp;
         state.StartedAt = heartbeat.StartedAt;
         state.OnlinePlayers = heartbeat.OnlinePlayers;
+        state.Players = heartbeat.Players;
         state.TicksPerSecond = heartbeat.TicksPerSecond;
         state.WorkingSetBytes = heartbeat.WorkingSetBytes;
         state.ReadyAt ??= heartbeat.State == SandboxLifecycleState.Ready ? heartbeat.Timestamp : null;

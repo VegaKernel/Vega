@@ -23,6 +23,9 @@ public static class VegaText
     public static IDisposable? UseDisplayLanguage(string? name) => current.Value is { } scope
         ? Use(scope.Service, scope.Server, name is null ? scope.Server : new PlayerCulture(name)) : null;
 
+    public static string FormatError(string code) => current.Value is { } scope
+        ? scope.Service.FormatError(code, scope.Recipient) : code;
+
     public static string GetText(string source) => Template(source, server: false);
     public static string ServerText(string source) => Template(source, server: true);
 

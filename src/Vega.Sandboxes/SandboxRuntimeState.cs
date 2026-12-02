@@ -17,6 +17,7 @@ internal sealed class SandboxRuntimeState(SandboxDescriptor descriptor)
     public DateTimeOffset? LastHeartbeatAt { get; set; }
     public DateTimeOffset? ReadyAt { get; set; }
     public int OnlinePlayers { get; set; }
+    public IReadOnlyList<SandboxPlayerPresence> Players { get; set; } = [];
     public double TicksPerSecond { get; set; }
     public long WorkingSetBytes { get; set; }
     public double CpuPercent { get; set; }
@@ -56,7 +57,7 @@ internal sealed class SandboxRuntimeState(SandboxDescriptor descriptor)
             new SandboxResourceSnapshot(CpuPercent, WorkingSetBytes, worldFile.Exists ? worldFile.Length : 0),
             RestartCount,
             Failure,
-            DesiredRunning) { InstanceId = Process is null ? null : InstanceId };
+            DesiredRunning) { InstanceId = Process is null ? null : InstanceId, Players = State == SandboxLifecycleState.Ready ? Players : [] };
     }
 
     public SandboxOperationResult Applied(string message) =>
@@ -68,5 +69,5 @@ internal sealed class SandboxRuntimeState(SandboxDescriptor descriptor)
     public void Log(IOperationsLogger logger, string transition) => logger.Log(
         OperationsLogLevel.Information,
         "sandboxes",
-        ServerText($"Sandbox '{Descriptor.WorldId}' transition: {transition}; state={State}; revision={Descriptor.Revision}."));
+        ServerText($"Sandbox '{Descriptor.WorldId}' transition: {ServerText(transition)}; state={ServerText(State.ToString())}; revision={Descriptor.Revision}."));
 }

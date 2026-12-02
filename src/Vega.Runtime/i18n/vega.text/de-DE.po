@@ -5681,3 +5681,54 @@ msgstr "Schemadatei"
 
 msgid "Restored saved character state of {0}."
 msgstr "Gespeicherter Charakterzustand von {0} wiederhergestellt."
+
+msgid "DEBUG API is enabled. "
+msgstr "DEBUG-API aktiviert. "
+
+msgid "DEBUG API is disabled. "
+msgstr "DEBUG-API deaktiviert. "
+
+msgid "Server plugin hot reload is enabled. "
+msgstr "Hot-Reload für Plugins aktiviert. "
+
+msgid "Server plugin hot reload is disabled. "
+msgstr "Hot-Reload für Plugins deaktiviert. "
+
+msgid "Defined"
+msgstr "Definiert"
+
+msgid "Materializing"
+msgstr "Welt wird vorbereitet"
+
+msgid "Ready"
+msgstr "Bereit"
+
+msgid "Resetting"
+msgstr "Zurücksetzen"
+
+msgid "Destroying"
+msgstr "Löschen"
+
+msgid "Degraded"
+msgstr "Beeinträchtigt"
+
+msgid "Player {0} transferred to {1}."
+msgstr "Spieler {0} wurde in die Welt {1} versetzt."
+
+msgid "created"
+msgstr "erstellt"
+
+msgid "starting"
+msgstr "Start"
+
+msgid "ready"
+msgstr "bereit"
+
+msgid "stopping"
+msgstr "wird angehalten"
+
+msgid "stopped"
+msgstr "angehalten"
+
+msgid "reset"
+msgstr "zurückgesetzt"

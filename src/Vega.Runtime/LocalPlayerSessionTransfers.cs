@@ -19,13 +19,14 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
     private readonly WorldId world;
     private readonly SandboxTransferAdmissionService admissions;
     private readonly SandboxSscSessionCoordinator ssc;
+    private readonly bool authoritative;
     private readonly Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<PacketProcessingDecision>> admission;
     private readonly LocalSessionHandoffTransport transport;
     internal NativeLocalSessionHandoff Native { get; }
 
     internal LocalPlayerSessionTransfers(string baseDirectory, SandboxBackendLaunchOptions launch, ISandboxDirectory directory,
         IGameThreadDispatcher dispatcher, NativeLocalSessionHandoff native, SandboxTransferAdmissionService admissions,
-        SandboxSscSessionCoordinator ssc,
+        SandboxSscSessionCoordinator ssc, bool authoritative,
         Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<PacketProcessingDecision>> admission,
         IOperationsLogger logger)
     {
@@ -34,27 +35,31 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
         Native = native;
         this.admissions = admissions;
         this.ssc = ssc;
+        this.authoritative = authoritative;
         this.admission = admission;
         transport = new(baseDirectory, launch, directory, PrepareAsync, logger);
     }
 
     internal ValueTask<bool> CanTransferAsync(PlayerSnapshot player, CancellationToken token) =>
-        OnGameThreadAsync(() => ssc.IsCharacterReady(player) && Native.CanTransfer(player), token);
+        OnGameThreadAsync(() => (!authoritative || ssc.IsCharacterReady(player)) && Native.CanTransfer(player), token);
 
     internal async ValueTask<SandboxPlayerTransferResult> TransferAsync(PlayerSnapshot player, SandboxTransferTicket ticket, CancellationToken token)
     {
-        // Experimental slice only between SSC-authoritative worlds. No client
-        // inventory may become authoritative merely because a server changed.
-        if (ticket.SscLeaseId is not Guid lease || ticket.OriginWorldId != world || ticket.TargetWorldId == world)
-            return new(false, "sandbox.transfer.direct_ssc_required");
+        // Only hand off between worlds using the same character ownership.
+        // A client-owned character must never become authoritative by handoff.
+        if (ticket.SscLeaseId.HasValue != authoritative || ticket.OriginWorldId != world || ticket.TargetWorldId == world)
+            return new(false, "sandbox.transfer.direct_character_mode");
         NativeLocalSessionHandoff.Source? source = null;
         bool retired = false;
         bool accepted = false;
         SandboxSscSessionCoordinator.DirectHandoff? frozen = null;
         try
         {
-            frozen = await OnGameThreadAsync(() => ssc.TryBeginDirectHandoff(player), token).ConfigureAwait(false);
-            if (frozen is null) return new(false, "sandbox.transfer.direct_ssc_busy");
+            if (authoritative)
+            {
+                frozen = await OnGameThreadAsync(() => ssc.TryBeginDirectHandoff(player), token).ConfigureAwait(false);
+                if (frozen is null) return new(false, "sandbox.transfer.direct_ssc_busy");
+            }
             source = await OnGameThreadAsync(() => Native.Pause(player, ticket), token).ConfigureAwait(false);
             if (source is null) return new(false, "sandbox.transfer.direct_not_ready");
             Socket? descriptor = null;
@@ -69,21 +74,25 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
 
             accepted = await transport.TransferAsync(offer, descriptor, async digest =>
             {
-                if (!frozen.IsCurrent) return false;
-                string? capture = await OnGameThreadAsync(() => Native.Capture(source), digest).ConfigureAwait(false);
-                if (capture is null || !await Task.Run(() => frozen.StageCheckpoint(lease, capture), digest).ConfigureAwait(false))
-                    return false;
+                if (frozen is not null && !frozen.IsCurrent) return false;
+                string? capture = null;
+                if (frozen is not null)
+                {
+                    capture = await OnGameThreadAsync(() => Native.Capture(source), digest).ConfigureAwait(false);
+                    if (capture is null || !await Task.Run(() => frozen.StageCheckpoint(ticket.SscLeaseId!.Value, capture), digest).ConfigureAwait(false))
+                        return false;
+                }
                 NativeLocalSessionHandoff.Released? released = null;
                 for (int attempt = 0; attempt < 50 && released is null; attempt++)
                 {
-                    if (!frozen.IsCurrent) return false;
+                    if (frozen is not null && !frozen.IsCurrent) return false;
                     // The source checkpoint is already durable. If a later
                     // simulation action changed it, abort rather than transfer a
                     // stale snapshot. The original session retains its new revision.
-                    released = await OnGameThreadAsync(() => Native.Release(source, capture, frozen.MarkRetired), digest).ConfigureAwait(false);
+                    released = await OnGameThreadAsync(() => Native.Release(source, capture, () => frozen?.MarkRetired()), digest).ConfigureAwait(false);
                     if (released is null)
                     {
-                        if (!string.Equals(await OnGameThreadAsync(() => Native.Capture(source), digest).ConfigureAwait(false),
+                        if (frozen is not null && !string.Equals(await OnGameThreadAsync(() => Native.Capture(source), digest).ConfigureAwait(false),
                             capture, StringComparison.Ordinal)) return false;
                         await Task.Delay(20, digest).ConfigureAwait(false);
                     }
@@ -148,7 +157,7 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
 
     private async ValueTask<ILocalSessionReservation?> PrepareAsync(LocalSessionOffer offer, Socket socket, CancellationToken token)
     {
-        if (offer.Ticket.TargetWorldId != world || offer.Ticket.SscLeaseId is null ||
+        if (offer.Ticket.TargetWorldId != world || offer.Ticket.SscLeaseId.HasValue != authoritative ||
             !ClientUuidToken.IsValid(offer.ClientUuid) || offer.Slot >= byte.MaxValue ||
             !int.TryParse(offer.Ticket.AccountId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int accountId) ||
             accountId <= 0 || !admissions.ValidateDirect(offer.Ticket, world, DateTimeOffset.UtcNow)) return null;
@@ -176,7 +185,7 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
             for (int attempt = 0; attempt < 120 && !target.Connection.IsClosed; attempt++)
             {
                 committed = await owner.OnGameThreadAsync(() => owner.Native.JoinedPlayer(target) is { } joined &&
-                    owner.ssc.IsCharacterReady(joined), token).ConfigureAwait(false);
+                    (!owner.authoritative || owner.ssc.IsCharacterReady(joined)), token).ConfigureAwait(false);
                 if (committed) return true;
                 await Task.Delay(50, token).ConfigureAwait(false);
             }

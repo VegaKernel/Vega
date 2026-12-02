@@ -366,6 +366,48 @@ public sealed class TerminalUiInteractionTests
     }
 
     [Test, NonParallelizable]
+    public void DragRemotePlayerToOtherSandboxAndPrimaryUsesExactWorldSession()
+    {
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        var primary = new WorldContextSnapshot(WorldId.Primary, "Main", WorldContextKind.Primary,
+            WorldContextSimulationState.Running, [], 0, "", default);
+        var id = new WorldId("arena");
+        var alice = new SandboxPlayerPresence(id, new(8), PlayerSessionId.New(), "RemoteAlice");
+        var local = new PlayerSnapshot(new(8), "LocalAlice", false, 100, 100, 20, 20, new(0, 0), false, 0)
+            { SessionId = PlayerSessionId.New() };
+        WorldContextSnapshot Context(WorldId world, string name, SandboxPlayerPresence[] roster) =>
+            primary with { Id = world, DisplayName = name, Kind = WorldContextKind.Sandbox,
+                Sandbox = new(new(world, name, "template.wld", "arena.wld", SandboxPersistenceMode.Persistent,
+                    8, new(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string>(), 7778, 1, default, ""),
+                    SandboxLifecycleState.Ready, null, 123, null, null, null, roster.Length, 60, new(0, 0, 0), 0, null, true)
+                { Players = roster } };
+        var arena = Context(id, "Arena", [alice]);
+        var second = Context(new("second"), "Second", []);
+        var state = new SequencedSnapshotProvider().Capture() with
+            { Players = [local], WorldContexts = [primary, arena, second], CanMovePlayersBetweenWorlds = true };
+        var requests = new List<(SandboxPlayerPresence, WorldId)>();
+        dashboard.PlayerMoveRequested += (p, w) => requests.Add((p, w));
+        dashboard.PlayerDetailsRequested += _ => Assert.Fail("Remote player must not open local details.");
+        dashboard.ModerationRequested += (_, _) => Assert.Fail("Remote player must not use local moderation.");
+        dashboard.Update(state, new());
+        session.Driver.Tick();
+        var (x, y) = session.Find("RemoteAlice");
+        var (tx, ty) = session.Find("Second");
+        session.Mouse(x, y, TerminalMouseKind.Down);
+        session.Mouse(tx, ty, TerminalMouseKind.Up);
+        var (px, py) = session.Find("Main");
+        session.Mouse(x, y, TerminalMouseKind.Down);
+        session.Mouse(px, py, TerminalMouseKind.Up);
+        Assert.That(requests, Is.EqualTo(new[] { (alice, second.Id), (alice, WorldId.Primary) }));
+        session.Mouse(x, y, TerminalMouseKind.Down);
+        dashboard.Update(state with { WorldContexts = [primary, Context(id, "Arena", [alice with { SessionId = PlayerSessionId.New() }]), second] }, new());
+        session.Driver.Tick();
+        session.Mouse(px, py, TerminalMouseKind.Up);
+        Assert.That(requests, Has.Count.EqualTo(2));
+    }
+
+    [Test, NonParallelizable]
     public void DragKeepsThePressedSessionUntilReleaseEvenWhenRowsChange()
     {
         var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
@@ -379,7 +421,7 @@ public sealed class TerminalUiInteractionTests
         var target = primary with { Id = arena, DisplayName = "Arena", Kind = WorldContextKind.Sandbox };
         var state = new SequencedSnapshotProvider().Capture() with
             { Players = [alice, bob], WorldContexts = [primary, target], CanMovePlayersBetweenWorlds = true };
-        var moves = new List<(PlayerSnapshot, WorldId)>();
+        var moves = new List<(SandboxPlayerPresence, WorldId)>();
         dashboard.PlayerMoveRequested += (player, world) => moves.Add((player, world));
         dashboard.Update(state, new());
         session.Driver.Tick();
@@ -389,7 +431,7 @@ public sealed class TerminalUiInteractionTests
         dashboard.Update(state with { Players = [bob, alice with { Name = "Zed" }] }, new());
         session.Driver.Tick();
         session.Mouse(x, y + 2, TerminalMouseKind.Up);
-        Assert.That(moves, Is.EqualTo(new[] { (alice, arena) }));
+        Assert.That(moves, Is.EqualTo(new[] { (new SandboxPlayerPresence(alice.WorldId, alice.Id, alice.SessionId!.Value, alice.Name), arena) }));
 
         session.Mouse(x, y + 1, TerminalMouseKind.Down);
         dashboard.Update(state with { Players = [bob, alice with { SessionId = PlayerSessionId.New() }] }, new());

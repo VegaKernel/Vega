@@ -6,6 +6,10 @@ using Vega.Cluster.Transport;
 using Vega.Cluster.Dispatching;
 using Vega.Cluster.Scenarios.Presence;
 using Vega.Contracts.Cluster;
+using Vega.Contracts.Commands;
+using Vega.Contracts.Players;
+using Vega.Contracts.Sandboxes;
+using Vega.Contracts.Worlds;
 using Vega.Contracts.Operations;
 using Vega.Core.Commands.System;
 using Vega.Core.Modules;
@@ -119,7 +123,8 @@ internal static partial class RuntimeHost
             : null);
         var sandboxTransport = resources.Own(new SandboxPipeTransport(AppContext.BaseDirectory, launch.BackendLaunch,
             admission.SandboxDirectory, sandboxMessages, logger,
-            backendReporter is null ? null : backendReporter.Snapshot, world.ServerControl));
+            backendReporter is null ? null : backendReporter.Snapshot, world.ServerControl,
+            (source, target, token) => MoveLocalPlayerAsync(playerBoundary, playerTransfer, source, target, token)));
         resources.Own(clusterTransport is null ? null : new ClusterPresenceHeartbeat(clusterTransport, () =>
         {
             var state = foundation.OperationsState.Read();
@@ -174,7 +179,7 @@ internal static partial class RuntimeHost
         var modules = new CompositeModuleOperationsCatalog(
             staticModules,
             new HotReloadableModuleOperationsCatalog(serverPlugins));
-        return new(clusterTransport, serverPlugins, modules, windows);
+        return new(clusterTransport, serverPlugins, modules, windows, sandboxTransport);
     }
 
     private static void StartDashboard(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Operations operations, Plugins plugins, SandboxPlayerTransferCommand playerTransfer)
@@ -226,7 +231,10 @@ internal static partial class RuntimeHost
             startupProgress,
             commandCatalog: foundation.CommandDispatcher,
             pages: plugins.Windows,
-            operators: new(playerBoundary, admission.SandboxControl, playerTransfer.TransferAsync, operationsCommands.ModerateAsync,
+            operators: new(playerBoundary, admission.SandboxControl, (source, target, token) =>
+                source.WorldId == foundation.RuntimeWorldId
+                    ? MoveLocalPlayerAsync(playerBoundary, playerTransfer, source, target, token)
+                    : plugins.SandboxTransport.MovePlayerAsync(source, target, token), operationsCommands.ModerateAsync,
                 launch.BackendLaunch.IsBackend ? null : launch.ServerConfiguration.SaveListenerDefaults,
                 admission.SandboxControl is { } supervisor ? port => supervisor.ChangePrimaryPort(port, TerrariaServerHost.ChangeListenerPort) : null,
                 static () => global::Terraria.Main.WorldPath)));
@@ -275,9 +283,19 @@ internal static partial class RuntimeHost
         PluginRestRegistry PluginRest,
         TerrariaWorldImageService WorldImages,
         DeploymentBackupService? Backups);
+    private static async ValueTask<SandboxPlayerTransferResult> MoveLocalPlayerAsync(IPlayerDirectory players,
+        SandboxPlayerTransferCommand transfer, SandboxPlayerPresence source, WorldId target, CancellationToken token)
+    {
+        if (!players.TryGet(source.Id, out var player) || player is null || !source.Matches(player))
+            return new(false, "sandbox.transfer.player_not_found");
+        var result = await transfer.TransferAsync(player, target, token).ConfigureAwait(false);
+        return new(result.Status == CommandExecutionStatus.Success, result.ErrorCode);
+    }
+
     private sealed record Plugins(
         AuthenticatedClusterTransport? ClusterTransport,
         ServerPluginHotReloadHost ServerPlugins,
         CompositeModuleOperationsCatalog Modules,
-        PluginWindowRegistry Windows);
+        PluginWindowRegistry Windows,
+        SandboxPipeTransport SandboxTransport);
 }

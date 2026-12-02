@@ -136,7 +136,7 @@ public sealed class ServerPluginHotReloadHost :
         logger.Log(
             OperationsLogLevel.Information,
             "plugin-loader",
-            ServerText($"Server plugin hot reload is {(options.Enabled ? "enabled" : "disabled")}; ") +
+            (options.Enabled ? ServerText("Server plugin hot reload is enabled. ") : ServerText("Server plugin hot reload is disabled. ")) +
             ServerText($"configuration: config/modules.json."));
     }
 
