@@ -18,7 +18,11 @@ public enum SandboxIsolationLevel
 }
 
 /// <summary>Native world generation settings; size 1–3, difficulty 0–3, evil -1 (random), 0 (corruption), 1 (crimson).</summary>
-public sealed record SandboxWorldGeneration(int Size = 1, int Difficulty = 0, int Evil = -1, string Seed = "");
+public sealed record SandboxWorldGeneration(int Size = 1, int Difficulty = 0, int Evil = -1, string Seed = "")
+{
+    public bool IsValid() => Size is >= 1 and <= 3 && Difficulty is >= 0 and <= 3 && Evil is >= -1 and <= 1 &&
+        Seed is not null && Seed.Length <= 256 && !Seed.Any(char.IsControl);
+}
 
 public enum SandboxAccessMode
 {
@@ -73,6 +77,8 @@ public sealed record SandboxDescriptor(
     public BuildProtectionState InitialBuildProtection { get; init; } = new();
     public SandboxIsolationLevel IsolationLevel { get; init; } = SandboxIsolationLevel.Process;
     public bool OwnsSourceTemplate { get; init; }
+    /// <summary>Optional native generation plan, retained for the first start and reset. A generated world has an empty SourceWorldPath.</summary>
+    public SandboxWorldGeneration? Generation { get; init; }
 }
 
 public sealed record SandboxCreateRequest(

@@ -24,6 +24,8 @@ public sealed record SandboxBackendLaunchOptions(
     IReadOnlyList<string> ServerArguments)
 {
     public int PrimaryPort { get; init; } = 7777;
+    public SandboxWorldGeneration? Generation { get; init; }
+    public string? GeneratedWorldName { get; init; }
 
     public static SandboxBackendLaunchOptions Parse(
         IEnumerable<string> arguments,
@@ -38,6 +40,8 @@ public sealed record SandboxBackendLaunchOptions(
         string? modules = null;
         string? sscMode = null;
         string? sscStore = null;
+        string? generation = null;
+        string? generatedWorldName = null;
         foreach (string argument in arguments)
         {
             const string prefix = "--vega-backend-";
@@ -57,11 +61,13 @@ public sealed record SandboxBackendLaunchOptions(
                 case "ssc-mode": sscMode = value; break;
                 case "ssc-store": sscStore = value; break;
                 case "primary-port": primaryPort = ParsePrimaryPort(value); break;
+                case "generation": generation = value; break;
+                case "world-name": generatedWorldName = value; break;
                 default: remaining.Add(argument); break;
             }
         }
 
-        bool requested = worldId is not null || instance is not null || status is not null;
+        bool requested = worldId is not null || instance is not null || status is not null || generation is not null || generatedWorldName is not null;
         if (!requested)
         {
             return new SandboxBackendLaunchOptions(
@@ -82,6 +88,15 @@ public sealed record SandboxBackendLaunchOptions(
             throw new ArgumentException(GetText("Incomplete authenticated Vega sandbox backend launch context."));
         }
 
+        SandboxWorldGeneration? nativeGeneration = null;
+        if (generation is not null || generatedWorldName is not null)
+        {
+            try { nativeGeneration = generation is null ? null : JsonSerializer.Deserialize<SandboxWorldGeneration>(generation); }
+            catch (JsonException ex) { throw new ArgumentException(GetText("Invalid native world generation settings."), ex); }
+            if (nativeGeneration is null || !nativeGeneration.IsValid() || string.IsNullOrWhiteSpace(generatedWorldName) ||
+                generatedWorldName.Length > 128 || generatedWorldName.Any(char.IsControl))
+                throw new ArgumentException(GetText("Invalid native world generation settings."));
+        }
         var id = new WorldId(worldId);
         SandboxMaterializer.ValidateWorldId(id);
         byte[] key = DecodeAuthenticationKey(token);
@@ -97,7 +112,7 @@ public sealed record SandboxBackendLaunchOptions(
                 StringComparer.OrdinalIgnoreCase),
             parsedSscMode,
             string.IsNullOrWhiteSpace(sscStore) ? string.Empty : Path.GetFullPath(sscStore),
-            Array.AsReadOnly(remaining.ToArray())) { PrimaryPort = primaryPort };
+            Array.AsReadOnly(remaining.ToArray())) { PrimaryPort = primaryPort, Generation = nativeGeneration, GeneratedWorldName = generatedWorldName };
     }
 
     private static int ParsePrimaryPort(string value) =>
@@ -126,6 +141,8 @@ public sealed class SandboxBackendReporter : IDisposable
     private readonly IRuntimeLifecycle lifecycle;
     private readonly IServerRuntimeStateReader server;
     private readonly IPlayerDirectory players;
+    private readonly IOperationsLogStore? logs;
+    private readonly IReadOnlyList<OperatorPage> pages;
     private readonly CancellationTokenSource stopping = new();
     private readonly Task worker;
     private readonly DateTimeOffset startedAt = DateTimeOffset.UtcNow;
@@ -134,7 +151,9 @@ public sealed class SandboxBackendReporter : IDisposable
         SandboxBackendLaunchOptions launch,
         IRuntimeLifecycle lifecycle,
         IServerRuntimeStateReader server,
-        IPlayerDirectory players)
+        IPlayerDirectory players,
+        IOperationsLogStore? logs = null,
+        IReadOnlyList<OperatorPage>? inspectionPages = null)
     {
         if (!launch.IsBackend)
         {
@@ -145,6 +164,8 @@ public sealed class SandboxBackendReporter : IDisposable
         this.lifecycle = lifecycle;
         this.server = server;
         this.players = players;
+        this.logs = logs;
+        pages = inspectionPages ?? [];
         Write(CurrentState());
         worker = RunAsync(stopping.Token);
     }
@@ -181,6 +202,52 @@ public sealed class SandboxBackendReporter : IDisposable
     };
 
     public SandboxBackendHeartbeat Snapshot() => Snapshot(CurrentState());
+
+    public SandboxInspectionSnapshot? Inspect(SandboxInspectionRequest request)
+    {
+        if (!request.IsValid) return null;
+        if (request.Kind == WorldInspectionKind.Console)
+            return logs is null ? null : new(launch.WorldId, launch.InstanceId, request.Kind,
+                Logs: BoundedLogs(logs.Query(request.Filter ?? new OperationsLogFilter(Limit: 2_000))));
+        if (CurrentState() != SandboxLifecycleState.Ready) return null;
+        var page = pages.FirstOrDefault(p => p.InspectionKind == request.Kind);
+        return page is null ? null : new(launch.WorldId, launch.InstanceId, request.Kind,
+            Text: Limit(page.ReadText(), 28_000));
+    }
+
+    private static IReadOnlyList<OperationsLogRecord> BoundedLogs(IReadOnlyList<OperationsLogRecord> records)
+    {
+        // A JSON character may occupy six bytes when escaped. Bounding total
+        // characters (including per-record metadata allowance) keeps the signed
+        // response well within the inspection frame cap even for Unicode logs.
+        int remaining = 28_000;
+        var result = new List<OperationsLogRecord>(Math.Min(256, records.Count));
+        for (int i = records.Count - 1; i >= 0 && result.Count < 256; i--)
+        {
+            var record = records[i] with
+            {
+                Source = Limit(records[i].Source, 128)!,
+                Text = Limit(records[i].Text, 2_048)!,
+                Exception = Limit(records[i].Exception, 4_096),
+                CorrelationId = Limit(records[i].CorrelationId, 128)
+            };
+            int size = 128 + record.Source.Length + record.Text.Length +
+                (record.Exception?.Length ?? 0) + (record.CorrelationId?.Length ?? 0);
+            if (size > remaining) break;
+            remaining -= size;
+            result.Add(record);
+        }
+        result.Reverse();
+        return result.AsReadOnly();
+    }
+
+    private static string? Limit(string? text, int limit)
+    {
+        if (text is null || text.Length <= limit) return text;
+        int end = limit - 1;
+        if (char.IsHighSurrogate(text[end - 1])) end--;
+        return text[..end] + "…";
+    }
 
     private SandboxBackendHeartbeat Snapshot(SandboxLifecycleState state)
     {

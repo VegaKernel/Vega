@@ -106,7 +106,8 @@ internal static partial class RuntimeHost
             sandboxDirectory,
             transferTickets,
             () => new SandboxEndpoint("127.0.0.1", SandboxControlService.ReadPrimaryPort(sandboxDataRoot, primaryPort)),
-            sandboxSscStore, primaryCharacterOptions.Enabled ? SandboxSscMode.Inherit : SandboxSscMode.Disabled);
+            sandboxSscStore, primaryCharacterOptions.Enabled ? SandboxSscMode.Inherit : SandboxSscMode.Disabled,
+            primaryCharacterOptions.RequireLogin);
         return new(whitelist, restrictions, restrictionPolicy, sandboxDataRoot, sandboxSscStore, sandboxCharacterAdapter, primaryCharacterOptions, sandboxControl, sandboxDirectory, sandboxAdmissions, sandboxRouting);
     }
 

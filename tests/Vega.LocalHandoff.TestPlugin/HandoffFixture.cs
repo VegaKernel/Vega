@@ -1,4 +1,5 @@
 using Vega.Contracts.Modules;
+using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
@@ -30,25 +31,79 @@ public sealed class HandoffFixture : VegaPlugin
                 var request = new SandboxCreateRequest("generated", "Generated fixture", null,
                     SandboxPersistenceMode.Persistent, 4, new(SandboxAccessMode.Public), null,
                     SandboxSscMode.Disabled, new HashSet<string>()) { Generation = new(1, 0, 1, "vega-generation-fixture") };
+                var id = new WorldId(request.WorldId);
+                if (cmd.Arguments.Count == 1)
+                {
+                    var applied = cmd.Arguments[0] switch
+                    {
+                        "create" => await Sandboxes.CreateAsync(request, token),
+                        "start" => await Sandboxes.StartAsync(id, token),
+                        "restart" => await Sandboxes.RestartAsync(id, token),
+                        "reset" => await Sandboxes.ResetAsync(id, cancellationToken: token),
+                        "destroy" => await Sandboxes.DestroyAsync(id, token),
+                        _ => new SandboxOperationResult(SandboxOperationStatus.Rejected)
+                    };
+                    return applied.IsSuccess ? PluginReply.Success($"Fixture generation {cmd.Arguments[0]} complete.")
+                        : PluginReply.Error("fixture.generation", applied.ToString());
+                }
                 var created = await Sandboxes.CreateAsync(request, token);
-                if (!created.IsSuccess || created.Sandbox is not { State: SandboxLifecycleState.Stopped, ProcessId: null } status)
+                if (!created.IsSuccess || created.Sandbox is not { State: SandboxLifecycleState.Stopped, ProcessId: null } status ||
+                    File.Exists(status.Descriptor.InstanceWorldPath) || status.Descriptor.Generation != request.Generation)
                     return PluginReply.Error("fixture.create", created.ToString());
-                var started = await Sandboxes.StartAsync(status.Descriptor.WorldId, token);
-                if (!started.IsSuccess) return PluginReply.Error("fixture.start", started.ToString());
-                var removed = await Sandboxes.DestroyAsync(status.Descriptor.WorldId, token);
+                var started = await Sandboxes.StartAsync(id, token);
+                if (!started.IsSuccess || !File.Exists(status.Descriptor.InstanceWorldPath)) return PluginReply.Error("fixture.start", started.ToString());
+                var removed = await Sandboxes.DestroyAsync(id, token);
                 return removed.IsSuccess && !File.Exists(status.Descriptor.InstanceWorldPath) && !File.Exists(status.Descriptor.SourceWorldPath)
                     ? PluginReply.Success("Fixture generated, started and deleted sandbox.") : PluginReply.Error("fixture.destroy", removed.ToString());
             });
         }
+
+        Commands.Register("fixture-account-only", "fixture.account-only", (_, _) =>
+            ValueTask.FromResult(PluginReply.Success("Account-only command executed.")));
 
         Commands.Register("fixture-inventory", "fixture.transfer", async (cmd, token) =>
         {
             if (cmd.Player is not { } player) return PluginReply.Error("fixture.player", "Player required.");
             var inventory = await player.CaptureInventoryAsync(token);
             if (inventory is null) return PluginReply.Error("fixture.inventory", "Inventory unavailable.");
-            if (cmd.Arguments.Count == 1 && cmd.Arguments[0] == "client")
-                return player.Account is not null
-                    ? PluginReply.Success("Authenticated client inventory available.") : PluginReply.Error("fixture.inventory", "Client character unavailable.");
+            // The non-SSC fixture uses the ordinary administrative inventory
+            // API exactly once, before any handoff. The bot receives the
+            // native slot sync and must later publish its own current inventory.
+            if (cmd.Arguments.Count == 1 && cmd.Arguments[0] == "seed-client")
+            {
+                var replacements = new InventorySlotReplacement[]
+                {
+                    new(4, 3507, 1, 5, Favorited: true), // Sharp Copper Shortsword
+                    new(10, 9, 17),                    // Wood
+                    new(22, 23, 34)                     // Gel
+                };
+                foreach (var replacement in replacements)
+                {
+                    var changed = await player.ReplaceInventorySlotAsync(inventory, replacement, token);
+                    if (!changed.IsSuccess || changed.Snapshot is not { } updated)
+                        return PluginReply.Error("fixture.inventory", changed.Status.ToString());
+                    inventory = updated;
+                }
+                return PluginReply.Success("Fixture client inventory initialized.");
+            }
+            if (cmd.Arguments.Count > 0 && cmd.Arguments[0] is "guest" or "client")
+            {
+                bool guest = cmd.Arguments[0] == "guest";
+                if (guest ? player.Account is not null || player.HasPermission("fixture.account-only") : player.Account is null)
+                    return PluginReply.Error("fixture.identity", "Unexpected account identity.");
+                // The stock tbot smoke intentionally verifies identity only; the
+                // stronger mode requires a client that retains its own inventory.
+                if (cmd.Arguments.Count != 2 || cmd.Arguments[1] != "verify")
+                    return PluginReply.Success("Client identity preserved.");
+                var items = inventory.Items.Where(item => item.ItemType > 0 && item.Stack > 0).OrderBy(item => item.Slot).ToArray();
+                if (!items.Any(item => item is { Slot: 4, ItemType: 3507, Stack: 1, Prefix: 5, Favorited: true }) ||
+                    !items.Any(item => item is { Slot: 10, ItemType: 9, Stack: 17, Prefix: 0, Favorited: false }) ||
+                    !items.Any(item => item is { Slot: 22, ItemType: 23, Stack: 34, Prefix: 0, Favorited: false }))
+                    return PluginReply.Error("fixture.inventory", "Fixture client inventory was not preserved.");
+                string canonical = string.Join(';', items.Select(item => $"{item.Slot}:{item.ItemType}:{item.Stack}:{item.Prefix}:{item.Favorited}"));
+                string fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)));
+                return PluginReply.Success($"CLIENT-INVENTORY {items.Length} {fingerprint}");
+            }
             if (cmd.Arguments.Count == 1 && cmd.Arguments[0] == "set")
             {
                 var changed = await player.ReplaceInventorySlotAsync(inventory, new(10, 9, 17), token);

@@ -24,6 +24,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
     private readonly Func<SandboxBackendHeartbeat>? status;
     private readonly IServerControl? control;
     private readonly Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? movePlayer;
+    private readonly Func<SandboxInspectionRequest, SandboxInspectionSnapshot?>? inspect;
     private readonly CancellationTokenSource stopping = new();
     private readonly CancellationToken lifetime;
     private readonly SemaphoreSlim outbound = new(8, 8);
@@ -33,7 +34,8 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
     public SandboxPipeTransport(string baseDirectory, SandboxBackendLaunchOptions launch, ISandboxDirectory directory,
         IClusterEventHandler<PluginClusterNotification> handler, IOperationsLogger logger,
         Func<SandboxBackendHeartbeat>? status = null, IServerControl? control = null,
-        Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? movePlayer = null)
+        Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? movePlayer = null,
+        Func<SandboxInspectionRequest, SandboxInspectionSnapshot?>? inspect = null)
     {
         world = launch.IsBackend ? launch.WorldId : WorldId.Primary;
         instance = launch.IsBackend ? launch.InstanceId : Guid.Empty;
@@ -44,11 +46,13 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         this.status = status;
         this.control = launch.IsBackend ? control : null;
         this.movePlayer = launch.IsBackend ? movePlayer : null;
+        this.inspect = launch.IsBackend ? inspect : null;
         lifetime = stopping.Token;
         // Long-running handoffs must not delay status probes or server shutdown.
         listeners = [ListenAsync(SandboxPipeOperation.Status, lifetime),
             .. Enumerable.Range(0, 4).Select(_ => ListenAsync(SandboxPipeOperation.Notification, lifetime)),
-            .. (this.movePlayer is null ? Array.Empty<Task>() : [ListenAsync(SandboxPipeOperation.MovePlayer, lifetime)])];
+            .. (this.movePlayer is null ? Array.Empty<Task>() : [ListenAsync(SandboxPipeOperation.MovePlayer, lifetime)]),
+            .. (this.inspect is null ? Array.Empty<Task>() : [ListenAsync(SandboxPipeOperation.Inspect, lifetime)])];
     }
 
     public bool IsAvailable => !lifetime.IsCancellationRequested;
@@ -122,6 +126,31 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         finally { outbound.Release(); }
     }
 
+    /// <summary>Read one operator view from the exact backend generation, without executing commands.</summary>
+    public async ValueTask<SandboxInspectionSnapshot?> ReadInspectionAsync(WorldId target, Guid generation,
+        SandboxInspectionRequest request, CancellationToken token)
+    {
+        if (world != WorldId.Primary || target == WorldId.Primary || generation == Guid.Empty ||
+            !ValidWorld(target.Value) || !request.IsValid || !IsAvailable || !outbound.Wait(0)) return null;
+        try
+        {
+            var backend = directory.Snapshot().FirstOrDefault(s => s.Descriptor.WorldId == target &&
+                s.InstanceId == generation && s.ProcessId.HasValue);
+            if (backend is null || request.Kind != WorldInspectionKind.Console && backend.State != SandboxLifecycleState.Ready)
+                return null;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            var response = await SandboxPipeProtocol.ExchangeAsync(world, instance, target, generation, key,
+                SandboxPipeOperation.Inspect, null, deadline.Token, inspection: request).ConfigureAwait(false);
+            return response.Status == ClusterDeliveryStatus.Delivered && response.Inspection is { } result &&
+                result.WorldId == target && result.InstanceId == generation && result.Kind == request.Kind ? result : null;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        { return null; }
+        finally { outbound.Release(); }
+    }
+
     private async Task ListenAsync(SandboxPipeOperation lane, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -166,7 +195,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         var response = new PipeResponse(ClusterDeliveryStatus.Rejected);
         var operation = (SandboxPipeOperation)frame.Header.MessageType;
         if (lane == SandboxPipeOperation.Status && request.Source == WorldId.Primary.Value && request.SourceInstance == Guid.Empty &&
-            world != WorldId.Primary && request.Notification is null && request.Move is null)
+            world != WorldId.Primary && request.Notification is null && request.Move is null && request.Inspection is null)
         {
             if (operation == SandboxPipeOperation.Status && status is not null)
                 response = new(ClusterDeliveryStatus.Delivered, status());
@@ -178,14 +207,29 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         }
         else if (lane == SandboxPipeOperation.MovePlayer && operation == SandboxPipeOperation.MovePlayer &&
             request.Source == WorldId.Primary.Value && request.SourceInstance == Guid.Empty && world != WorldId.Primary &&
-            request.Notification is null && request.Move is { } move && movePlayer is not null &&
+            request.Notification is null && request.Inspection is null && request.Move is { } move && movePlayer is not null &&
             move.Player.Slot is >= 0 and < 255 && move.Session.Value != Guid.Empty && ValidWorld(move.Target.Value) && move.Target != world)
         {
             // Slot and session are checked against the authoritative local directory by the runtime.
             var result = await movePlayer(new(world, move.Player, move.Session, string.Empty), move.Target, token).ConfigureAwait(false);
             response = new(ClusterDeliveryStatus.Delivered, Transfer: result);
         }
-        else if (lane == SandboxPipeOperation.Notification && operation == SandboxPipeOperation.Notification && request.Move is null && request.Notification is { IsValid: true } message &&
+        else if (lane == SandboxPipeOperation.Inspect && operation == SandboxPipeOperation.Inspect &&
+            request.Source == WorldId.Primary.Value && request.SourceInstance == Guid.Empty && world != WorldId.Primary &&
+            request.Notification is null && request.Move is null && request.Inspection is { IsValid: true } inspection && inspect is not null)
+        {
+            try
+            {
+                if (inspect(inspection) is { } snapshot)
+                    response = new(ClusterDeliveryStatus.Delivered, Inspection: snapshot);
+            }
+            catch (Exception ex)
+            {
+                // An inspection failure must not retire the read-only lane or expose request data.
+                logger.Log(OperationsLogLevel.Debug, "sandbox-transport", $"TRPC exchange ended ({ex.GetType().Name}).");
+            }
+        }
+        else if (lane == SandboxPipeOperation.Notification && operation == SandboxPipeOperation.Notification && request.Move is null && request.Inspection is null && request.Notification is { IsValid: true } message &&
             IsCurrentSender(request))
         {
             try

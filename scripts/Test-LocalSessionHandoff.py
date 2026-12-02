@@ -2,11 +2,13 @@
 No external server or Dimensions is used. A local test plugin starts the sandbox.
 """
 import argparse
+import re
 import json
 import os
 import pathlib
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -19,13 +21,22 @@ parser.add_argument('--world-b', type=pathlib.Path, required=True)
 parser.add_argument('--bot', type=pathlib.Path, required=True)
 parser.add_argument('--work-root', type=pathlib.Path, default=None)
 parser.add_argument('--operator-moves', action='store_true', help='Use authenticated TUI operator IPC for remote-source moves.')
+parser.add_argument('--guest', action='store_true', help='Keep the bot unauthenticated, with no account and client-owned characters.')
 parser.add_argument('--client-characters', action='store_true', help='Verify handoff with SSC disabled.')
+parser.add_argument('--verify-client-inventory', action='store_true', help='Require exact nonempty client-owned items across three worlds. Requires tbot with -client-character support; ordinary identity smoke works without it.')
 parser.add_argument('--three-worlds', action='store_true', help='Verify sandbox-to-sandbox transfer on one TCP connection.')
 parser.add_argument('--expect-reject', action='store_true',
                     help='Use incompatible world dimensions to verify pre-commit rollback.')
 args = parser.parse_args()
+if args.guest:
+    args.client_characters = True
+    if not (args.three_worlds and args.operator_moves):
+        parser.error('--guest requires --three-worlds --operator-moves')
 if args.operator_moves and not args.three_worlds:
     parser.error('--operator-moves requires --three-worlds')
+if args.verify_client_inventory and not (args.client_characters and args.three_worlds):
+    parser.error('--verify-client-inventory requires --client-characters (or --guest) and --three-worlds')
+client_check = '/fixture-inventory ' + ('guest' if args.guest else 'client') + (' verify' if args.verify_client_inventory else '')
 root = pathlib.Path(tempfile.mkdtemp(prefix='vega-local-handoff-', dir=args.work_root))
 server = root / 'server'
 print('Fixture directory:', root, flush=True)
@@ -99,17 +110,37 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
   print('COMMAND',cmd,flush=True);p.stdin.write((cmd+'\n').encode('utf-16-le' if os.name=='nt' else 'utf-8'));p.stdin.flush()
  def chat(bot,cmd):
   bot.stdin.write((cmd+'\n').encode());bot.stdin.flush()
+ def verify_guest_permissions(bot):
+  if not args.guest:return
+  transcript=root/'HandoffOne.txt'
+  denied='You do not have permission to use this command.'
+  previous=transcript.read_text(errors='replace').count(denied)
+  chat(bot,'/fixture-account-only')
+  end=time.monotonic()+20
+  while time.monotonic()<end:
+   content=transcript.read_text(errors='replace')
+   assert 'Account-only command executed.' not in content
+   if content.count(denied)>previous:
+    print('GUEST COMMAND AUTHORIZATION: denied',flush=True)
+    return
+   time.sleep(.1)
+  raise RuntimeError('Guest permission denial not observed')
  def connect(name,sub):
   n=len(records(primary))
-  send('account create '+name+' plugin-smoke default');time.sleep(.7)
+  if not args.guest:
+   send('account create '+name+' plugin-smoke default');time.sleep(.7)
   f=(root/(name+'.txt')).open('wb');files.append(f)
-  bot=subprocess.Popen([str(args.bot.resolve()),'-s',f'127.0.0.1:{port}','-n',name,'-pass','plugin-smoke','-h'],cwd=root/sub,env=env,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+  bot=subprocess.Popen([str(args.bot.resolve()),'-s',f'127.0.0.1:{port}','-n',name,'-pass','plugin-smoke','-h']+(['-manual-login'] if args.guest else [])+(['-client-character'] if args.verify_client_inventory else []),cwd=root/sub,env=env,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
   bots.append(bot)
   if args.client_characters:
    wait(primary,contains(name+' has joined'),n,20)
-   wait(primary,contains('/login: Success'),n,20)
-   a=len(records(primary));chat(bot,'/fixture-inventory client')
+   if not args.guest: wait(primary,contains('/login: Success'),n,20)
+   if args.verify_client_inventory:
+    a=len(records(primary));chat(bot,'/fixture-inventory seed-client')
+    wait(primary,contains('/fixture-inventory: Success'),a,20)
+   a=len(records(primary));chat(bot,client_check)
    wait(primary,contains('/fixture-inventory: Success'),a,20)
+   verify_guest_permissions(bot)
   else:
    wait(primary,contains('Authenticated primary character restored.'),n,20)
   return bot
@@ -121,14 +152,17 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
    wait(primary,contains('/fixture-start: Success'),a,timeout=90)
   send('group grant default vega.sandboxes.transfer');time.sleep(.5)
   send('group grant default fixture.transfer');time.sleep(.5)
+  if args.guest:
+   send('group grant guest fixture.transfer');time.sleep(.5)
+   send('group grant default fixture.account-only');time.sleep(.5)
   one=connect('HandoffOne','client')
-  a=len(records(primary));chat(one,'/fixture-inventory client' if args.client_characters else '/fixture-inventory set')
+  a=len(records(primary));chat(one,client_check if args.client_characters else '/fixture-inventory set')
   wait(primary,contains('/fixture-inventory: Success'),a)
   a,b=len(records(primary)),len(records(backend))
   send('worldtransfer HandoffOne handoff')
   if args.expect_reject:
    wait(primary,contains('/worldtransfer: Failed'),a)
-   a=len(records(primary));chat(one,'/fixture-inventory client' if args.client_characters else '/fixture-inventory check')
+   a=len(records(primary));chat(one,client_check if args.client_characters else '/fixture-inventory check')
    wait(primary,contains('/fixture-inventory: Success'),a)
    assert one.poll() is None
    text=(root/'HandoffOne.txt').read_text(errors='replace')
@@ -137,8 +171,9 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
    raise SystemExit(0)
   wait(primary,contains('/worldtransfer: Success'),a)
   wait(backend,contains("Accepted transferred player slot 0"),b)
-  b=len(records(backend));chat(one,'/fixture-inventory client' if args.client_characters else '/fixture-inventory check')
+  b=len(records(backend));chat(one,client_check if args.client_characters else '/fixture-inventory check')
   wait(backend,contains('/fixture-inventory: Success'),b)
+  verify_guest_permissions(one)
   if args.three_worlds:
    a,b=len(records(backend)),len(records(backend2))
    if args.operator_moves:
@@ -147,8 +182,9 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
     chat(one,'/worldtransfer HandoffOne handoff2')
     wait(backend,contains('/worldtransfer: Success'),a)
    wait(backend2,contains('Accepted transferred player slot'),b)
-   b=len(records(backend2));chat(one,'/fixture-inventory client' if args.client_characters else '/fixture-inventory check')
+   b=len(records(backend2));chat(one,client_check if args.client_characters else '/fixture-inventory check')
    wait(backend2,contains('/fixture-inventory: Success'),b)
+   verify_guest_permissions(one)
    a,b=len(records(primary)),len(records(backend2))
    if args.operator_moves:
     move_remote('handoff2','primary')
@@ -156,11 +192,23 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
     chat(one,'/fixture-transfer')
     wait(backend2,contains('/fixture-transfer: Success'),b)
    wait(primary,contains('HandoffOne has joined'),a)
-   a=len(records(primary));chat(one,'/fixture-inventory client' if args.client_characters else '/fixture-inventory check')
+   a=len(records(primary));chat(one,client_check if args.client_characters else '/fixture-inventory check')
    wait(primary,contains('/fixture-inventory: Success'),a)
+   verify_guest_permissions(one)
    text=(root/'HandoffOne.txt').read_text(errors='replace')
    assert one.poll() is None and text.count('connecting to')==1 and text.count('server restarted handshake')==3, text
-   print('PRIMARY -> SANDBOX -> SANDBOX -> PRIMARY: same TCP and character state PASS',flush=True)
+   if args.guest:
+    with sqlite3.connect(server/'data'/'vega.db') as db:
+     assert db.execute('SELECT COUNT(*) FROM vega_accounts WHERE name = ?', ('HandoffOne',)).fetchone()[0] == 0
+    assert all('/login:' not in row.get('Text','') and '/register:' not in row.get('Text','') for directory in [primary,backend,backend2] for row in records(directory))
+   if args.verify_client_inventory:
+    inventories=re.findall(r'CLIENT-INVENTORY (\d+) ([0-9A-F]{64})',text)
+    assert len(inventories)>=5 and int(inventories[0][0])>0 and len(set(inventories))==1, inventories
+    print('CLIENT INVENTORY: identical non-empty item slots, types, stacks, prefixes and favorites on all worlds; slots='+inventories[0][0]+' fingerprint='+inventories[0][1],flush=True)
+    local=re.findall(r'^CLIENT-LOCAL-INVENTORY(.*)$',text,re.M)
+    assert len(local)==4 and not local[0].strip() and len(set(l.strip() for l in local[1:]))==1 and len(local[1].split())==3, local
+    print('CLIENT LOCAL INVENTORY: identical actual slots after each handoff: '+local[1].strip(),flush=True)
+   print('PRIMARY -> SANDBOX -> SANDBOX -> PRIMARY: same TCP and '+('guest identity' if args.guest else 'character state')+' PASS',flush=True)
    raise SystemExit(0)
   two=connect('HandoffTwo','client2')
   a,b=len(records(primary)),len(records(backend))
@@ -172,7 +220,7 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
   chat(one,'/fixture-transfer')
   wait(backend,contains('/fixture-transfer: Success'),b)
   wait(primary,contains('HandoffOne has joined'),a)
-  a=len(records(primary));chat(one,'/fixture-inventory client' if args.client_characters else '/fixture-inventory check')
+  a=len(records(primary));chat(one,client_check if args.client_characters else '/fixture-inventory check')
   wait(primary,contains('/fixture-inventory: Success'),a)
   a,b=len(records(primary)),len(records(backend))
   chat(two,'/worldtransfer HandoffTwo primary')

@@ -34,20 +34,6 @@ internal sealed class SandboxTemplateBuilder(string baseDirectory, string execut
             TimeSpan.FromSeconds(options.StartTimeoutSeconds + options.GracefulStopTimeoutSeconds), cancellationToken).ConfigureAwait(false);
     }
 
-    public ValueTask<string> GenerateAsync(WorldId worldId, string displayName, SandboxWorldGeneration generation,
-        CancellationToken cancellationToken)
-    {
-        Directory.CreateDirectory(templatesRoot);
-        string directory = Path.Combine(templatesRoot, $"{worldId.Value}-{Guid.NewGuid():N}");
-        string output = Path.Combine(directory, "world.wld");
-        long maximumBytes = checked((long)options.MaximumInstanceMegabytes * 1024 * 1024);
-        Directory.CreateDirectory(directory);
-        return BuildCoreAsync(worldId, directory, output, output + ".ready", ["--vega-generate-wipe", output,
-            generation.Size.ToString(CultureInfo.InvariantCulture), generation.Difficulty.ToString(CultureInfo.InvariantCulture),
-            generation.Evil.ToString(CultureInfo.InvariantCulture), generation.Seed, displayName], maximumBytes,
-            TimeSpan.FromMinutes(15), cancellationToken);
-    }
-
     private async ValueTask<string> BuildCoreAsync(WorldId worldId, string directory, string output, string completionMarker,
         string[] arguments, long maximumBytes, TimeSpan buildTimeout, CancellationToken cancellationToken)
     {

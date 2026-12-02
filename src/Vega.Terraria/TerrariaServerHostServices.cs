@@ -11,6 +11,7 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Runtime;
 using Vega.Contracts.Scenes;
+using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Operations;
@@ -46,7 +47,11 @@ public sealed record TerrariaServerHostServices(
         IWorldGameplayEvents? Events = null,
         WorldSpawnDefaults? SpawnDefaults = null,
         bool DisableHardmode = false,
-        WorldGameplayRules? GameplayRules = null, Action<string>? BeforeLocalWorldLoad = null);
+        WorldGameplayRules? GameplayRules = null, Action<string>? BeforeLocalWorldLoad = null)
+    {
+        public SandboxWorldGeneration? Generation { get; init; }
+        public string? GeneratedWorldName { get; init; }
+    }
 
     public sealed record NetworkServices(
         TerrariaConnectionMetadataRegistry Connections,

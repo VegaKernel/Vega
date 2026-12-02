@@ -20,6 +20,7 @@ internal sealed partial class OperationsDashboardView
     private readonly TextBlock moduleNotice = new(GetText("Server plugin hot reload is disabled in config/modules.json."));
     private readonly ListBox<string> players = new(), modules = new(), regions = new(), moderation = new();
     private readonly LogControl logs = new() { MaxCapacity = OperationsDashboardViewModel.ConsoleHistory }, chat = new() { MaxCapacity = 200 };
+    private readonly WorldConsoleTabs consoleTabs;
     private readonly NetworkTrafficChartView traffic = new();
     private readonly CyclingSelect<string> logMode = new([GetText("Logs OFF"), GetText("Logs ALL"), GetText("Logs TRACE+"), GetText("Logs DEBUG+"), GetText("Logs INFO+"), GetText("Logs WARN+"), GetText("Logs ERROR+"), GetText("Logs CRITICAL+")], 1);
     private readonly CyclingSelect<string> chatMode = new([GetText("Chat ON"), GetText("Chat OFF")], 0);
@@ -54,10 +55,18 @@ internal sealed partial class OperationsDashboardView
         Desktop.Add("regions", GetText("Regions"), new ScrollViewer(regions));
         Desktop.Add("moderation", GetText("Moderation"), new ScrollViewer(moderation));
         Desktop.Add("chat", GetText("Chat"), chat);
-        Desktop.Add("logs", GetText("Console"), new DockLayout(new HStack(logMode, chatMode), logs,
+        consoleTabs = new(logs);
+        consoleTabs.Changed += () =>
+        {
+            CommandLine.IsEnabled = consoleTabs.IsPrimary;
+            if (!consoleTabs.IsPrimary) Feedback.Text = GetText("Remote console is read-only.");
+            else if (Feedback.Text == GetText("Remote console is read-only.")) Feedback.Text = GetText("Ready. F1 shows keyboard help.");
+        };
+        Desktop.Add("logs", GetText("Console"), new DockLayout(new HStack(logMode, chatMode), consoleTabs.View,
             new VStack(Feedback, CommandLine)));
         CommandLine.Accepted((_, e) =>
         {
+            if (!consoleTabs.IsPrimary) return;
             CommandLine.Text = "";
             CommandRequested?.Invoke(e.Text);
         });
@@ -241,14 +250,61 @@ internal sealed partial class OperationsDashboardView
         applyingFilter = true;
         if (logMode.SelectedIndex > 0) logMode.SelectedIndex = filter.MinimumLevel is { } level ? (int)level + 2 : 1;
         applyingFilter = false;
-        if (Desktop.Visible("logs") && !logs.HasSelection)
+        if (Desktop.Visible("logs"))
+        {
+            consoleTabs.Synchronize(snapshot.WorldContexts);
+            if (consoleTabs.Active is { } console && !console.Logs.HasSelection)
+                PrepareRemoteConsole(console, filter);
+        }
+        if (Desktop.Visible("logs") && consoleTabs.IsPrimary && !logs.HasSelection)
         {
             var mode = (filter, Chat: chatMode.SelectedIndex == 0, Logs: logMode.SelectedIndex != 0);
             if (displayedFilter != mode) { logs.Clear(); lastLog = null; displayedFilter = mode; }
-            UpdateFeed(logs, snapshot.Logs, ref lastLog, mode.Chat, mode.Logs);
+            UpdateFeed(logs, snapshot.Logs, ref lastLog, mode.Chat, mode.Logs, excludeBackendOutput: true);
         }
         if (Desktop.Visible("chat") && !chat.HasSelection)
             UpdateFeed(chat, snapshot.Chat, ref lastChat, true, false, chatOnly: true);
+    }
+
+    internal void SelectConsole(WorldId world, IReadOnlyList<WorldContextSnapshot> contexts)
+    {
+        consoleTabs.Synchronize(contexts);
+        consoleTabs.Select(world);
+    }
+
+    internal WorldInspectionTarget? RequestedConsole(OperationsLogFilter filter, bool following)
+    {
+        if (!Desktop.Visible("logs") || !following || consoleTabs.Active is not { } console || console.Logs.HasSelection ||
+            logMode.SelectedIndex == 0 && chatMode.SelectedIndex != 0) return null;
+        return new(console.WorldId, console.InstanceId, new(WorldInspectionKind.Console, filter));
+    }
+
+    internal void UpdateRemoteConsole(WorldInspectionTarget? target, SandboxInspectionSnapshot? snapshot, bool completed)
+    {
+        if (target?.Request.Kind != WorldInspectionKind.Console || consoleTabs.Active is not { } console ||
+            target.WorldId != console.WorldId || target.InstanceId != console.InstanceId || console.Logs.HasSelection) return;
+        var mode = PrepareRemoteConsole(console, target.Request.Filter ?? new OperationsLogFilter());
+        if (snapshot is not { Logs: { } records } || !target.Matches(snapshot))
+        {
+            console.Status.Text = completed ? GetText("Remote inspection unavailable.") : GetText("Waiting for the sandbox…");
+            console.Status.IsVisible = true;
+            return;
+        }
+        console.Status.IsVisible = false;
+        UpdateFeed(console.Logs, records, ref console.Last, mode.Chat, mode.Logs, bySequence: true);
+    }
+
+    private (OperationsLogFilter Filter, bool Chat, bool Logs) PrepareRemoteConsole(
+        WorldConsoleTabs.RemoteConsole console, OperationsLogFilter filter)
+    {
+        var mode = (filter, Chat: chatMode.SelectedIndex == 0, Logs: logMode.SelectedIndex != 0);
+        if (console.Filter != mode)
+        {
+            console.Logs.Clear();
+            console.Last = null;
+            console.Filter = mode;
+        }
+        return mode;
     }
 
     private void UpdatePlayers(OperationsSnapshot snapshot)
@@ -277,14 +333,19 @@ internal sealed partial class OperationsDashboardView
     }
 
     private static void UpdateFeed(LogControl control, IReadOnlyList<OperationsLogRecord> records,
-        ref OperationsLogRecord? previous, bool showChat, bool showLogs, bool chatOnly = false)
+        ref OperationsLogRecord? previous, bool showChat, bool showLogs, bool chatOnly = false, bool bySequence = false,
+        bool excludeBackendOutput = false)
     {
         int start = records.Count;
-        while (start > 0 && !ReferenceEquals(records[start - 1], previous)) start--;
-        if (start == 0 && previous is not null) control.Clear();
+        while (start > 0 && !(bySequence ? records[start - 1].Sequence == previous?.Sequence :
+            ReferenceEquals(records[start - 1], previous))) start--;
+        // Remote snapshots cover a smaller bounded wire window; if the previous
+        // record has fallen out of that window, retain the console's own history.
+        if (start == 0 && previous is not null && !bySequence) control.Clear();
         for (int i = start; i < records.Count; i++)
         {
             var record = records[i];
+            if (excludeBackendOutput && record.Source.StartsWith("sandbox:", StringComparison.Ordinal)) continue;
             if (record.Source.Equals("chat", StringComparison.OrdinalIgnoreCase) ? !showChat : !showLogs) continue;
             string text = chatOnly ? $"{record.Timestamp:HH:mm:ss} {record.Text}" :
                 $"{record.Timestamp:HH:mm:ss} {LevelGlyph(record.Level)} {record.Source,-14} {record.Text}";

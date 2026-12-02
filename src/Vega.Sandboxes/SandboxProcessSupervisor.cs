@@ -22,10 +22,16 @@ internal sealed class SandboxProcessSupervisor(
         SandboxRuntimeState state, string worldPath, int primaryPort, CancellationToken cancellationToken)
     {
         WorldId worldId = state.Descriptor.WorldId;
+        bool generating = state.Descriptor.Generation is not null && !File.Exists(worldPath);
         Guid instanceId = Guid.NewGuid();
         string statusPath = StatusPath(worldId);
         if (File.Exists(statusPath)) File.Delete(statusPath);
-        Process process = Launch(state.Descriptor, worldPath, instanceId, statusPath, primaryPort);
+        var parentLease = SandboxParentLifetime.CreateLease(worldId, instanceId, authenticationKey);
+        state.ParentLease = parentLease;
+        state.ResetStartupError();
+        Process process;
+        try { process = Launch(state, worldPath, instanceId, statusPath, primaryPort); }
+        catch { state.ReleaseProcess(); throw; }
         state.Process = process;
         state.InstanceId = instanceId;
         state.StartedAt = DateTimeOffset.UtcNow;
@@ -34,18 +40,23 @@ internal sealed class SandboxProcessSupervisor(
         state.Log(logger, "starting");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(options.StartTimeoutSeconds));
+        timeout.CancelAfter(generating ? TimeSpan.FromMinutes(15) : TimeSpan.FromSeconds(options.StartTimeoutSeconds));
+        Task parentConnected = parentLease.WaitForConnectionAsync(timeout.Token);
         try
         {
             while (true)
             {
                 if (process.HasExited)
                 {
-                    throw new InvalidOperationException(GetText($"Backend exited with code {process.ExitCode} before readiness."));
+                    throw new InvalidOperationException(WithStartupError(state, GetText($"Backend exited with code {process.ExitCode} before readiness.")));
                 }
 
-                if (await ProbeAsync(state, timeout.Token).ConfigureAwait(false) is { } heartbeat)
-                    ApplyHeartbeat(state, heartbeat);
+                if (parentConnected.IsCompleted)
+                {
+                    await parentConnected.ConfigureAwait(false);
+                    if (await ProbeAsync(state, timeout.Token).ConfigureAwait(false) is { } heartbeat)
+                        ApplyHeartbeat(state, heartbeat);
+                }
                 if (state.State == SandboxLifecycleState.Ready)
                 {
                     state.Log(logger, "ready");
@@ -58,10 +69,11 @@ internal sealed class SandboxProcessSupervisor(
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             state.State = SandboxLifecycleState.Failed;
-            state.Failure = GetText("Readiness handshake timed out.");
+            state.Failure = WithStartupError(state, GetText("Readiness handshake timed out."));
             state.DesiredRunning = false;
             TryTerminate(process);
             if (process.HasExited) state.ReleaseProcess();
+            else parentLease.Dispose();
             return new SandboxOperationResult(
                 SandboxOperationStatus.TimedOut,
                 state.Snapshot(),
@@ -72,7 +84,19 @@ internal sealed class SandboxProcessSupervisor(
         {
             TryTerminate(process);
             if (process.HasExited) state.ReleaseProcess();
+            else parentLease.Dispose();
             throw;
+        }
+        finally
+        {
+            // Failed launches can exit before connecting. Retire the pending
+            // accept without leaving an unobserved pipe operation behind.
+            if (!parentConnected.IsCompleted) timeout.Cancel();
+            if (!parentConnected.IsCompletedSuccessfully)
+            {
+                try { await parentConnected.ConfigureAwait(false); }
+                catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
+            }
         }
     }
 
@@ -138,12 +162,13 @@ internal sealed class SandboxProcessSupervisor(
     }
 
     private Process Launch(
-        SandboxDescriptor descriptor,
+        SandboxRuntimeState state,
         string worldPath,
         Guid instanceId,
         string statusPath,
         int primaryPort)
     {
+        SandboxDescriptor descriptor = state.Descriptor;
         bool managedDll = string.Equals(Path.GetExtension(executablePath), ".dll", StringComparison.OrdinalIgnoreCase);
         string worldRuntime = Path.Combine(instancesRoot, descriptor.WorldId.Value, "runtime");
         string saveDirectory = Path.Combine(worldRuntime, "saves");
@@ -166,6 +191,11 @@ internal sealed class SandboxProcessSupervisor(
         start.ArgumentList.Add($"--vega-backend-ssc-mode={descriptor.SscMode}");
         start.ArgumentList.Add($"--vega-backend-ssc-store={Path.Combine(dataRoot, "ssc.json")}");
         start.ArgumentList.Add($"--vega-backend-primary-port={primaryPort}");
+        if (descriptor.Generation is { } generation && !File.Exists(worldPath))
+        {
+            start.ArgumentList.Add($"--vega-backend-generation={System.Text.Json.JsonSerializer.Serialize(generation)}");
+            start.ArgumentList.Add($"--vega-backend-world-name={descriptor.DisplayName}");
+        }
         start.ArgumentList.Add("--vega-ui=headless");
         start.ArgumentList.Add("-world");
         start.ArgumentList.Add(worldPath);
@@ -181,8 +211,9 @@ internal sealed class SandboxProcessSupervisor(
         start.ArgumentList.Add("-noupnp");
         start.Environment["VEGA_BACKEND_TOKEN"] = Convert.ToBase64String(authenticationKey);
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };
-        process.OutputDataReceived += (_, args) => LogBackend(descriptor.WorldId, args.Data, false);
-        process.ErrorDataReceived += (_, args) => LogBackend(descriptor.WorldId, args.Data, true);
+        // Drain both redirected pipes, but let each backend own its own log store and journal.
+        // Only retain one bounded pre-readiness stderr diagnostic for failed launches.
+        process.ErrorDataReceived += (_, args) => state.RecordStartupError(args.Data);
         try
         {
             if (!process.Start()) throw new InvalidOperationException(GetText("Sandbox backend process did not start."));
@@ -337,13 +368,8 @@ internal sealed class SandboxProcessSupervisor(
     private static string RuntimeVersion =>
         typeof(SandboxProcessSupervisor).Assembly.GetName().Version?.ToString() ?? GetText("unknown");
 
-    private void LogBackend(WorldId worldId, string? text, bool error)
-    {
-        if (!string.IsNullOrWhiteSpace(text))
-        {
-            logger.Log(error ? OperationsLogLevel.Warning : OperationsLogLevel.Debug, $"sandbox:{worldId}", text);
-        }
-    }
+    private static string WithStartupError(SandboxRuntimeState state, string message) =>
+        state.StartupError is { } diagnostic ? $"{message} {diagnostic}" : message;
 
     private static void TryTerminate(Process process)
     {

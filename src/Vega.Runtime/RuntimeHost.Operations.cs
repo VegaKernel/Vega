@@ -118,13 +118,16 @@ internal static partial class RuntimeHost
         }
         var clusterTransport = resources.Own(configuredCluster);
         var sandboxMessages = new PluginClusterRegistry();
+        var inspectionPages = TerrariaInspectionPages.Create(foundation.GameThreadDispatcher, playerBoundary);
         var backendReporter = resources.Own(launch.BackendLaunch.IsBackend
-            ? new SandboxBackendReporter(launch.BackendLaunch, foundation.Lifecycle, foundation.OperationsState, playerBoundary)
+            ? new SandboxBackendReporter(launch.BackendLaunch, foundation.Lifecycle, foundation.OperationsState, playerBoundary,
+                foundation.LogStore, inspectionPages)
             : null);
         var sandboxTransport = resources.Own(new SandboxPipeTransport(AppContext.BaseDirectory, launch.BackendLaunch,
             admission.SandboxDirectory, sandboxMessages, logger,
             backendReporter is null ? null : backendReporter.Snapshot, world.ServerControl,
-            (source, target, token) => MoveLocalPlayerAsync(playerBoundary, playerTransfer, source, target, token)));
+            (source, target, token) => MoveLocalPlayerAsync(playerBoundary, playerTransfer, source, target, token),
+            backendReporter is null ? null : backendReporter.Inspect));
         resources.Own(clusterTransport is null ? null : new ClusterPresenceHeartbeat(clusterTransport, () =>
         {
             var state = foundation.OperationsState.Read();
@@ -144,7 +147,7 @@ internal static partial class RuntimeHost
             world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions,
             BossDamage: new TerrariaBossDamageHistory(foundation.GameThreadDispatcher, runtimeWorldId),
             Map: new TerrariaWorldMapColors(foundation.GameThreadDispatcher, runtimeWorldId, foundation.Lifecycle));
-        var windows = new PluginWindowRegistry(TerrariaInspectionPages.Create(foundation.GameThreadDispatcher));
+        var windows = new PluginWindowRegistry(inspectionPages);
         var pluginServices = new ServerPluginHostServices(commandDispatcher, logger)
         {
             NativeWorld = nativeWorld,
@@ -237,7 +240,10 @@ internal static partial class RuntimeHost
                     : plugins.SandboxTransport.MovePlayerAsync(source, target, token), operationsCommands.ModerateAsync,
                 launch.BackendLaunch.IsBackend ? null : launch.ServerConfiguration.SaveListenerDefaults,
                 admission.SandboxControl is { } supervisor ? port => supervisor.ChangePrimaryPort(port, TerrariaServerHost.ChangeListenerPort) : null,
-                static () => global::Terraria.Main.WorldPath)));
+                static () => global::Terraria.Main.WorldPath)
+            {
+                InspectSandbox = plugins.SandboxTransport.ReadInspectionAsync
+            }));
         startupProgress.Attach(() => terminalUi.IsRunning);
         terminalUi.Started += startupProgress.AcquireConsoleOwnership;
         terminalUi.Stopped += startupProgress.ResumeConsole;

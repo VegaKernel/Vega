@@ -270,8 +270,8 @@ msgstr "Debes iniciar sesión primero."
 msgid "An exact player session is required."
 msgstr "Se requiere una sesión de jugador concreta y activa."
 
-msgid "An existing instance directory must be recovered before schematic creation."
-msgstr "Antes de crear la plantilla a partir del esquema, recupera el directorio existente de la instancia."
+msgid "An existing instance directory must be recovered before creating a sandbox."
+msgstr "Debe recuperarse el directorio de datos existente antes de crear la instancia del mundo."
 
 msgid "An explicit MySQL database name is required."
 msgstr "Se requiere un nombre explícito de la base de datos MySQL."
@@ -5732,3 +5732,15 @@ msgstr "detenido"
 
 msgid "reset"
 msgstr "restablecido"
+
+msgid "Primary server disconnected; stopping sandbox."
+msgstr "Se perdió la conexión con el servidor principal. Se detendrá la instancia."
+
+msgid "Remote console is read-only."
+msgstr "La consola de la instancia aislada es de solo lectura."
+
+msgid "Remote inspection unavailable."
+msgstr "No se pudieron obtener los datos de la instancia aislada."
+
+msgid "Waiting for the sandbox…"
+msgstr "Esperando los datos de la instancia aislada…"

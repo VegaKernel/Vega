@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NUnit.Framework;
 using Vega.Core.Commands;
 using Vega.Core.Modules;
@@ -48,6 +49,45 @@ public sealed class SandboxControlTests
     }
 
     [Test]
+    public async Task AbruptPrimaryExitTriggersBackendGracefulShutdown()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-sandbox-parent-exit-");
+        Process? child = null;
+        using var parent = new Process { StartInfo = new("dotnet")
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+        } };
+        parent.StartInfo.ArgumentList.Add(FindTestBackend());
+        parent.StartInfo.ArgumentList.Add("--fixture-orphan-parent");
+        parent.StartInfo.ArgumentList.Add(root.FullName);
+        try
+        {
+            Assert.That(parent.Start(), Is.True);
+            using var startup = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            string? line = await parent.StandardOutput.ReadLineAsync(startup.Token);
+            Assert.That(line, Does.StartWith("CHILD:"));
+            child = Process.GetProcessById(int.Parse(line![6..], System.Globalization.CultureInfo.InvariantCulture));
+            Assert.That(child.HasExited, Is.False);
+            parent.Kill(entireProcessTree: false);
+            await parent.WaitForExitAsync(startup.Token);
+            using var shutdown = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await child.WaitForExitAsync(shutdown.Token);
+            string marker = Path.Combine(root.FullName, "data", "sandboxes", "instances", "orphan", "runtime", "backend-graceful-stop.txt");
+            Assert.That(await File.ReadAllTextAsync(marker), Does.Contain("Primary server disconnected"));
+        }
+        finally
+        {
+            if (!parent.HasExited) { parent.Kill(entireProcessTree: true); await parent.WaitForExitAsync(); }
+            if (child is not null)
+            {
+                if (!child.HasExited) { child.Kill(entireProcessTree: true); await child.WaitForExitAsync(); }
+                child.Dispose();
+            }
+            root.Delete(true);
+        }
+    }
+
+    [Test]
     public async Task OperatorMoveUsesRemoteRosterAndKeepsBackendResponsive()
     {
         var root = Directory.CreateTempSubdirectory("vega-sandbox-operator-move-");
@@ -81,6 +121,8 @@ public sealed class SandboxControlTests
                 Is.EqualTo($"254:{presence.SessionId}:{WorldId.Primary}"));
             Assert.That((await control.StopAsync(id)).IsSuccess, Is.True);
             Assert.That(control.Snapshot().Single().Players, Is.Empty);
+            Assert.That(logger.Entries.Any(entry => entry.Source.StartsWith("sandbox:", StringComparison.Ordinal) ||
+                entry.Text.Contains("Fixture child stdout", StringComparison.Ordinal) || entry.Text.Contains("Fixture child stderr", StringComparison.Ordinal)), Is.False);
         }
         finally { root.Delete(true); }
     }
@@ -233,17 +275,52 @@ public sealed class SandboxControlTests
             Assert.That(status.State, Is.EqualTo(SandboxLifecycleState.Stopped));
             Assert.That(status.ProcessId, Is.Null);
             Assert.That(status.Descriptor.ListenerPort, Is.GreaterThan(busyPort));
-            Assert.That(File.ReadAllText(status.Descriptor.SourceWorldPath), Is.EqualTo("1:2:1:seed fixture:Generated"));
+            string world = status.Descriptor.InstanceWorldPath;
+            WorldId id = status.Descriptor.WorldId;
+            Assert.That(status.Descriptor.SourceWorldPath, Is.Empty);
+            Assert.That(status.Descriptor.Generation, Is.EqualTo(request.Generation));
+            Assert.That(status.Descriptor.OwnsSourceTemplate, Is.False);
+            Assert.That(File.Exists(world), Is.False);
+            Assert.That(Directory.Exists(Path.GetDirectoryName(world)), Is.False);
+            Assert.That(Directory.Exists(Path.Combine(root.FullName, "data", "sandboxes", "templates")), Is.False);
+            Assert.That((await control.ResetAsync(id)).IsSuccess, Is.True, "Reset before generation stays offline.");
+            Assert.That(File.Exists(world), Is.False);
             control.Dispose();
             using var reopened = new SandboxControlService(root.FullName, SandboxOptions.Default, new RecordingLogger(), FindTestBackend());
             var restored = reopened.Snapshot().Single();
             Assert.That(restored.State, Is.EqualTo(SandboxLifecycleState.Stopped));
-            Assert.That(restored.Descriptor.OwnsSourceTemplate, Is.True);
-            Assert.That((await reopened.StartAsync(status.Descriptor.WorldId)).IsSuccess, Is.True);
-            Assert.That((await reopened.DestroyConfirmedAsync(status.Descriptor.WorldId, status.Descriptor.Revision, status.Descriptor.CreatedAt)).IsSuccess, Is.True);
+            Assert.That(restored.Descriptor.Generation, Is.EqualTo(request.Generation));
+            Assert.That(restored.Descriptor.OwnsSourceTemplate, Is.False);
+            var started = await reopened.StartAsync(id);
+            Assert.That(started.IsSuccess, Is.True, started.Message);
+            Assert.That(File.ReadAllText(world), Is.EqualTo("1:2:1:seed fixture:Generated"));
+            string generatorPid = Path.Combine(Path.GetDirectoryName(world)!, "runtime", "generation-process.txt");
+            Assert.That(File.ReadAllText(generatorPid), Is.EqualTo(started.Sandbox!.ProcessId!.Value.ToString()));
+            await reopened.StopAsync(id);
+            await File.AppendAllTextAsync(world, ":player-edit");
+            var restarted = await reopened.StartAsync(id);
+            Assert.That(restarted.IsSuccess, Is.True, restarted.Message);
+            Assert.That(File.ReadAllText(world), Does.EndWith(":player-edit"));
+            Assert.That(File.ReadAllText(generatorPid), Is.EqualTo(started.Sandbox.ProcessId!.Value.ToString()));
+            var reset = await reopened.ResetAsync(id);
+            Assert.That(reset.IsSuccess, Is.True, reset.Message);
+            Assert.That(reset.Sandbox!.State, Is.EqualTo(SandboxLifecycleState.Stopped));
+            Assert.That(File.Exists(world), Is.False);
+            Assert.That(File.ReadAllText(world + ".previous"), Does.EndWith(":player-edit"));
+            var regenerated = await reopened.StartAsync(id);
+            Assert.That(regenerated.IsSuccess, Is.True, regenerated.Message);
+            Assert.That(File.ReadAllText(world), Is.EqualTo("1:2:1:seed fixture:Generated"));
+            Assert.That(File.ReadAllText(generatorPid), Is.EqualTo(regenerated.Sandbox!.ProcessId!.Value.ToString()));
+            string replacement = Path.Combine(root.FullName, "source.wld");
+            await File.WriteAllTextAsync(replacement, "replacement");
+            var replaced = await reopened.ResetAsync(id, replacement);
+            Assert.That(replaced.IsSuccess, Is.True, replaced.Message);
+            Assert.That(replaced.Sandbox!.Descriptor.Generation, Is.Null);
+            Assert.That(File.ReadAllText(world), Is.EqualTo("replacement"));
+            Assert.That((await reopened.DestroyConfirmedAsync(id, replaced.Sandbox.Descriptor.Revision, replaced.Sandbox.Descriptor.CreatedAt)).IsSuccess, Is.True);
             Assert.That(reopened.Snapshot(), Is.Empty);
-            Assert.That(File.Exists(status.Descriptor.InstanceWorldPath), Is.False);
-            Assert.That(File.Exists(status.Descriptor.SourceWorldPath), Is.False);
+            Assert.That(File.Exists(world), Is.False);
+            Assert.That(File.Exists(replacement), Is.True);
         }
         finally { root.Delete(recursive: true); }
     }
@@ -319,6 +396,8 @@ public sealed class SandboxControlTests
                 "--vega-backend-status=arena=status.json",
                 "--vega-backend-modules=WorldEdit,RegionVision",
                 "--vega-backend-primary-port=47131", "-port", "47137",
+                "--vega-backend-generation={\"Size\":2,\"Difficulty\":3,\"Evil\":0,\"Seed\":\"a seed with spaces\"}",
+                "--vega-backend-world-name=Generated World",
                 "--vega-backend-ssc-mode=Isolated",
                 $"--vega-backend-ssc-store={Path.Combine(Path.GetTempPath(), "ssc.json")}",
                 "--vega-backend-future=x=y", "--vega-backend-instance", "-world",
@@ -335,9 +414,23 @@ public sealed class SandboxControlTests
             Assert.That(launch.SscMode, Is.EqualTo(SandboxSscMode.Isolated));
             Assert.That(launch.SscStorePath, Is.Not.Empty);
             Assert.That(launch.PrimaryPort, Is.EqualTo(47131));
+            Assert.That(launch.Generation, Is.EqualTo(new SandboxWorldGeneration(2, 3, 0, "a seed with spaces")));
+            Assert.That(launch.GeneratedWorldName, Is.EqualTo("Generated World"));
             Assert.That(launch.ServerArguments, Is.EqualTo(new[] { "-port", "47137", "--vega-backend-future=x=y",
                 "--vega-backend-instance", "-world", "arena.wld" }));
         });
+    }
+
+    [Test]
+    public void BackendGenerationArgumentsRequireAuthenticatedValidPlan()
+    {
+        string[] identity = ["--vega-backend-world-id=arena", $"--vega-backend-instance={Guid.NewGuid():D}",
+            "--vega-backend-status=status.json", "--vega-backend-world-name=Generated"];
+        string Key(string _) => Convert.ToBase64String(new byte[32]);
+        Assert.Throws<ArgumentException>(() => SandboxBackendLaunchOptions.Parse(["--vega-backend-generation={}"], Key));
+        Assert.Throws<ArgumentException>(() => SandboxBackendLaunchOptions.Parse([.. identity, "--vega-backend-generation=not-json"], Key));
+        Assert.Throws<ArgumentException>(() => SandboxBackendLaunchOptions.Parse([.. identity, "--vega-backend-generation={\"Size\":4}"], Key));
+        Assert.Throws<ArgumentException>(() => SandboxBackendLaunchOptions.Parse([.. identity, "--vega-backend-generation={}"], _ => null));
     }
 
     [Test]
@@ -944,6 +1037,47 @@ public sealed class SandboxControlTests
         finally { root.Delete(true); }
     }
 
+    [Test]
+    public void GuestRouteRequiresLoginWhenPrimaryDemandsIt()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-routing-guest-character-");
+        try
+        {
+            var directory = new FakeControl(Status(online: 0, capacity: 8));
+            var tickets = new SandboxTransferTicketService(Path.Combine(root.FullName, "routing.key"));
+            var store = new SandboxSscStore(Path.Combine(root.FullName, "characters.json"));
+            var arena = new WorldId("arena");
+            var route = new SandboxRoutingService(directory, tickets,
+                () => new SandboxEndpoint("127.0.0.1", 7777), store);
+            var entered = route.PrepareTransfer("guest:Alice", new HashSet<string>(), WorldId.Primary, arena);
+            Assert.That(entered.Accepted, Is.True);
+            Assert.That(entered.Ticket!.AccountId, Is.EqualTo("guest:Alice"));
+            Assert.That(entered.Ticket.SscLeaseId, Is.Null);
+            Assert.That(route.PrepareLeave("guest:Alice", arena).Ticket!.SscLeaseId, Is.Null);
+
+            var required = new SandboxRoutingService(directory, tickets,
+                () => new SandboxEndpoint("127.0.0.1", 7777), store, primaryRequiresLogin: true);
+            Assert.That(required.PrepareTransfer("guest:Alice", new HashSet<string>(), WorldId.Primary, arena).ErrorCode,
+                Is.EqualTo("sandbox.transfer.account_required"));
+            Assert.That(required.PrepareLeave("guest:Alice", arena).ErrorCode, Is.EqualTo("sandbox.transfer.account_required"));
+            Assert.That(required.PrepareLeave("42", arena).Accepted, Is.True);
+
+            // Guest handoff does not confer any account-based world access.
+            var status = Status(online: 0, capacity: 8);
+            directory.Statuses = [status with { Descriptor = status.Descriptor with
+                { Access = new(SandboxAccessMode.AllowList, AllowedAccounts: new HashSet<string> { "42" }) } }];
+            Assert.That(route.PrepareTransfer("guest:Alice", new HashSet<string>(), WorldId.Primary, arena).ErrorCode,
+                Is.EqualTo("sandbox.transfer.forbidden"));
+            Assert.That(route.PrepareTransfer("42", new HashSet<string>(), WorldId.Primary, arena).Accepted, Is.True);
+            directory.Statuses = [status with { Descriptor = status.Descriptor with
+                { Access = new(SandboxAccessMode.Permission, "fixture.access") } }];
+            Assert.That(route.PrepareTransfer("guest:Alice", new HashSet<string>(), WorldId.Primary, arena).ErrorCode,
+                Is.EqualTo("sandbox.transfer.forbidden"));
+            Assert.That(route.PrepareTransfer("guest:Alice", new HashSet<string> { "fixture.access" }, WorldId.Primary, arena).Accepted, Is.True);
+        }
+        finally { root.Delete(true); }
+    }
+
     private static string FindTestBackend()
     {
         DirectoryInfo? current = new(TestContext.CurrentContext.TestDirectory);
@@ -1033,13 +1167,12 @@ public sealed class SandboxControlTests
 
     private sealed class RecordingLogger : IOperationsLogger
     {
+        public System.Collections.Concurrent.ConcurrentQueue<(string Source, string Text)> Entries { get; } = new();
         public void Log(
             OperationsLogLevel level,
             string source,
             string text,
             Exception? exception = null,
-            string? correlationId = null)
-        {
-        }
+            string? correlationId = null) => Entries.Enqueue((source, text));
     }
 }

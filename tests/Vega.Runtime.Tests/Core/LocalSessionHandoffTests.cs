@@ -117,6 +117,29 @@ public sealed class LocalSessionHandoffTests
         finally { root.Delete(recursive: true); }
     }
 
+    [Test]
+    public void GuestDirectTicketRequiresNoCharacterLeaseAndIsSingleUse()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-direct-guest-ticket-");
+        try
+        {
+            var origin = WorldId.Primary;
+            var target = new WorldId("target");
+            var now = DateTimeOffset.UtcNow;
+            var key = Path.Combine(root.FullName, "control.key");
+            var path = Path.Combine(root.FullName, "admissions.json");
+            var tickets = new SandboxTransferTicketService(key);
+            var first = new SandboxTransferAdmissionService(path, tickets);
+            var ticket = tickets.Issue("guest:Alice", origin, target);
+            Assert.That(first.ValidateDirect(ticket, target, now), Is.True);
+            Assert.That(first.ConsumeDirect(ticket, target, now).Ticket?.AccountId, Is.EqualTo("guest:Alice"));
+            var restarted = new SandboxTransferAdmissionService(path, new SandboxTransferTicketService(key));
+            Assert.That(restarted.ValidateDirect(ticket, target, now), Is.False);
+            Assert.That(restarted.ConsumeDirect(ticket, target, now).Accepted, Is.False);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     private static SandboxStatus Status(WorldId world, Guid instance) => new(new(world, world.Value, "", "",
         SandboxPersistenceMode.Temporary, 4, new(SandboxAccessMode.Public), null, SandboxSscMode.Inherit, new HashSet<string>(),
         4000, 1, DateTimeOffset.UtcNow, "fixture"), SandboxLifecycleState.Ready, new("127.0.0.1", 4000),

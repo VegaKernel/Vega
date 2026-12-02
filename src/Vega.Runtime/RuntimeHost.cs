@@ -20,6 +20,7 @@ using Vega.Operations;
 using Vega.Operations.Logging;
 using Vega.Operations.Metrics;
 using Vega.Sandboxes;
+using Vega.Sandboxes.Transport;
 using Vega.TerminalUI;
 using Vega.Terraria;
 using Vega.Terraria.Networking;
@@ -53,6 +54,13 @@ internal static partial class RuntimeHost
         if (OfflineMigrationCommands.TryRun(args, AppContext.BaseDirectory) is { } migrationExitCode) return migrationExitCode;
         if (OfflineSchematicTemplateCommand.TryRun(args) is { } schematicExitCode) return schematicExitCode;
         if (ReadLaunch(args) is not { } launch) return 2;
+        SandboxParentLifetime? parentLifetime = null;
+        if (launch.BackendLaunch.IsBackend)
+        {
+            try { parentLifetime = resources.Own(SandboxParentLifetime.Connect(launch.BackendLaunch)); }
+            catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException)
+            { Console.Error.WriteLine(ex.Message); return 2; }
+        }
 
         string[] serverArgs = launch.WorldImageOptions.ServerArguments.ToArray();
         TerrariaServerHost.PrepareSavePath(serverArgs);
@@ -64,6 +72,7 @@ internal static partial class RuntimeHost
         if (CreateDatabase(foundation) is not { } database) return 1;
         if (CreateAdmission(resources, launch, foundation, database) is not { } admission) return 2;
         if (CreateWorld(resources, launch, foundation, admission) is not { } world) return 2;
+        parentLifetime?.Bind(world.ServerControl);
         if (StartModules(resources, launch, foundation, world) is not { } softRestart) return 1;
         if (CreateIdentity(resources, launch, foundation, world, database) is not { } identity) return 1;
         if (CreateCharacters(resources, launch, foundation, admission, world, identity) is not { } characters) return 2;
@@ -76,6 +85,7 @@ internal static partial class RuntimeHost
                 foundation.GameThreadDispatcher, new NativeLocalSessionHandoff(foundation.GameThreadDispatcher, foundation.PlayerBoundary,
                     foundation.ConnectionMetadata, identity.AccountSessions, admission.SandboxCharacterAdapter),
                 admission.SandboxAdmissions, characters.SandboxSscSessions, characters.AuthoritativeCharacters,
+                !launch.BackendLaunch.IsBackend && characters.PrimaryCharacterOptions.RequireLogin, foundation.Lifecycle,
                 worldAdmission.EvaluateAsync, foundation.Logger)) : null;
         var nativeNetwork = new TerrariaServerHostServices.NetworkServices(
             foundation.ConnectionMetadata, packetPolicies.PlayerPacketPolicies, foundation.NetworkMetrics,
@@ -257,7 +267,8 @@ internal static partial class RuntimeHost
                 [identity.Database, identity.AccountSessions], foundation.Logger),
             World: new(foundation.RuntimeWorldId, foundation.HardmodeStarting, operations.WorldImages,
                 world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults,
-                launch.ServerConfiguration.Current.DisableHardmode, launch.GameplayRules, path => FileWorldResetBackend.ApplyPending(path)),
+                launch.ServerConfiguration.Current.DisableHardmode, launch.GameplayRules, path => FileWorldResetBackend.ApplyPending(path))
+            { Generation = launch.BackendLaunch.Generation, GeneratedWorldName = launch.BackendLaunch.GeneratedWorldName },
             Network: nativeNetwork,
             Players: new(foundation.PlayerBoundary, foundation.PlayerAuthorization, identity.AccountSessions),
             Commands: new(foundation.CommandDispatcher, identity.Chat, foundation.Localization, foundation.Localization),

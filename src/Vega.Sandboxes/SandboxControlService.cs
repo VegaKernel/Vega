@@ -104,11 +104,13 @@ public sealed class SandboxControlService : ISandboxControlService
                 return Conflict("sandbox.port_in_use", GetText($"Sandbox port {port} is already assigned."));
             }
 
-            if (request.Generation is { } generation)
+            if (request.Generation is not null)
             {
-                if (CheckTemplateCreation(request, instance) is { } rejection) return rejection;
-                generatedTemplate = await templateBuilder.GenerateAsync(worldId, request.DisplayName.Trim(), generation, cancellationToken).ConfigureAwait(false);
-                source = generatedTemplate;
+                if (Directory.Exists(Path.GetDirectoryName(instance)))
+                    return Conflict("sandbox.instance_exists", GetText("An existing instance directory must be recovered before creating a sandbox."));
+                // A generated sandbox has a plan, not a source template. The native backend will
+                // generate its instance world on the first explicit start.
+                source = string.Empty;
             }
             else if (request.Schematic is { } schematic)
             {
@@ -128,7 +130,7 @@ public sealed class SandboxControlService : ISandboxControlService
             lock (sync) states.Add(worldId, state);
             try
             {
-                if (descriptor.Persistence != SandboxPersistenceMode.External)
+                if (descriptor.Persistence != SandboxPersistenceMode.External && descriptor.Generation is null)
                 {
                     await materializer.MaterializeAsync(worldId, source, cancellationToken).ConfigureAwait(false);
                 }
@@ -167,12 +169,14 @@ public sealed class SandboxControlService : ISandboxControlService
 
     private SandboxOperationResult DescribeExistingCreation(WorldId worldId, SandboxCreateRequest request, SandboxRuntimeState existing)
     {
-        if (request.Schematic is not null || request.Generation is not null)
+        if (request.Schematic is not null)
             return Conflict("sandbox.exists", GetText($"Schematic creation requires an unused sandbox ID; '{worldId}' already exists."));
-        if (request.SourceWorldPath is null) return Rejected("sandbox.missing_source", GetText("A source world is required."));
-        string requestedSource = Path.GetFullPath(request.SourceWorldPath);
+        ValidateCreate(request);
+        if (request.Generation is null && request.SourceWorldPath is null) return Rejected("sandbox.missing_source", GetText("A source world is required."));
+        string requestedSource = request.Generation is null ? Path.GetFullPath(request.SourceWorldPath!) : string.Empty;
         return string.Equals(existing.Descriptor.DisplayName, request.DisplayName.Trim(), StringComparison.Ordinal) &&
                string.Equals(existing.Descriptor.SourceWorldPath, requestedSource, StringComparison.OrdinalIgnoreCase) &&
+               existing.Descriptor.Generation == request.Generation &&
                existing.Descriptor.Persistence == request.Persistence &&
                existing.Descriptor.PlayerCapacity == request.PlayerCapacity &&
                existing.Descriptor.SscMode == request.SscMode &&
@@ -193,7 +197,7 @@ public sealed class SandboxControlService : ISandboxControlService
         if (request.Persistence is not (SandboxPersistenceMode.Temporary or SandboxPersistenceMode.Persistent))
             return Rejected("sandbox.schematic_external", GetText("Schematic creation requires a newly managed sandbox, not an external world."));
         if (Directory.Exists(Path.GetDirectoryName(instance)))
-            return Conflict("sandbox.instance_exists", GetText("An existing instance directory must be recovered before schematic creation."));
+            return Conflict("sandbox.instance_exists", GetText("An existing instance directory must be recovered before creating a sandbox."));
         int active;
         lock (sync) active = states.Values.Count(static state => state.Process is { HasExited: false });
         if (active >= options.MaximumActiveWorlds)
@@ -224,8 +228,9 @@ public sealed class SandboxControlService : ISandboxControlService
             port,
             1,
             DateTimeOffset.UtcNow,
-            SandboxMaterializer.ComputeRevision(source)) { InitialBuildProtection = request.BuildProtection, IsolationLevel = request.IsolationLevel,
-                OwnsSourceTemplate = request.Schematic is not null || request.Generation is not null };
+            request.Generation is { } generation ? SandboxMaterializer.ComputeGenerationRevision(generation) : SandboxMaterializer.ComputeRevision(source))
+            { InitialBuildProtection = request.BuildProtection, IsolationLevel = request.IsolationLevel,
+                OwnsSourceTemplate = request.Schematic is not null, Generation = request.Generation };
     }
 
     public async ValueTask<SandboxOperationResult> StartAsync(
@@ -293,6 +298,7 @@ public sealed class SandboxControlService : ISandboxControlService
         (long Revision, DateTimeOffset CreatedAt)? expected, CancellationToken cancellationToken)
     {
         await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
+        SandboxRuntimeState? resetting = null;
         try
         {
             if (!TryGet(worldId, out SandboxRuntimeState? state)) return NotFound(worldId);
@@ -306,25 +312,43 @@ public sealed class SandboxControlService : ISandboxControlService
             SandboxOperationResult stopped = await StopCoreAsync(worldId, cancellationToken).ConfigureAwait(false);
             if (!stopped.IsSuccess) return stopped;
             state.State = SandboxLifecycleState.Resetting;
+            resetting = state;
             string source = replacementSource is null
                 ? state.Descriptor.SourceWorldPath
                 : Path.GetFullPath(replacementSource);
-            await materializer.ResetAsync(state.Descriptor, source, cancellationToken).ConfigureAwait(false);
+            SandboxWorldGeneration? generation = replacementSource is null ? state.Descriptor.Generation : null;
+            if (generation is null)
+                await materializer.ResetAsync(state.Descriptor, source, cancellationToken).ConfigureAwait(false);
+            else
+                materializer.ResetGenerated(state.Descriptor, cancellationToken);
             sscStore.DeleteWorldState(worldId);
-            state.Descriptor = state.Descriptor with
+            var replacement = state.Descriptor with
             {
                 SourceWorldPath = source,
                 OwnsSourceTemplate = replacementSource is null && state.Descriptor.OwnsSourceTemplate,
-                TemplateRevision = SandboxMaterializer.ComputeRevision(source),
+                TemplateRevision = generation is null ? SandboxMaterializer.ComputeRevision(source) : SandboxMaterializer.ComputeGenerationRevision(generation),
+                Generation = generation,
                 Revision = checked(state.Descriptor.Revision + 1)
             };
-            catalog.Replace(state.Descriptor);
+            catalog.Replace(replacement);
+            state.Descriptor = replacement;
             state.State = SandboxLifecycleState.Stopped;
+            state.Failure = null;
             state.Log(logger, "reset");
             return state.Applied(GetText($"Sandbox '{worldId}' reset."));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (OperationCanceledException)
         {
+            if (resetting is not null) resetting.State = SandboxLifecycleState.Stopped;
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            if (resetting is not null)
+            {
+                resetting.State = SandboxLifecycleState.Failed;
+                resetting.Failure = ex.Message;
+            }
             logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText($"Sandbox reset '{worldId}' failed."), ex);
             return Failed("sandbox.reset_failed", ex.Message);
         }
@@ -436,10 +460,23 @@ public sealed class SandboxControlService : ISandboxControlService
         state.ReleaseProcess();
         try
         {
-            string worldPath = state.Descriptor.Persistence == SandboxPersistenceMode.External
-                ? state.Descriptor.SourceWorldPath
-                : await materializer.MaterializeAsync(worldId, state.Descriptor.SourceWorldPath, cancellationToken).ConfigureAwait(false);
-            return await processes.StartAsync(state, worldPath, primaryPort, cancellationToken).ConfigureAwait(false);
+            bool generated = state.Descriptor.Generation is not null;
+            string worldPath = generated ? materializer.PrepareGeneratedWorldPath(state.Descriptor)
+                : state.Descriptor.Persistence == SandboxPersistenceMode.External
+                    ? state.Descriptor.SourceWorldPath
+                    : await materializer.MaterializeAsync(worldId, state.Descriptor.SourceWorldPath, cancellationToken).ConfigureAwait(false);
+            bool firstGeneration = generated && !File.Exists(worldPath);
+            SandboxOperationResult started = await processes.StartAsync(state, worldPath, primaryPort, cancellationToken).ConfigureAwait(false);
+            if (firstGeneration && started.IsSuccess)
+            {
+                try { materializer.ValidateGeneratedWorldFile(worldPath); }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    await processes.StopAsync(state, CancellationToken.None).ConfigureAwait(false);
+                    throw;
+                }
+            }
+            return started;
         }
         catch (OperationCanceledException)
         {
@@ -581,8 +618,8 @@ public sealed class SandboxControlService : ISandboxControlService
     private static void ValidateCreate(SandboxCreateRequest request)
     {
         if (request.Generation is { } generation && (request.SourceWorldPath is not null || request.Schematic is not null ||
-            generation.Size is < 1 or > 3 || generation.Difficulty is < 0 or > 3 || generation.Evil is < -1 or > 1 ||
-            generation.Seed is null || generation.Seed.Length > 256 || generation.Seed.Any(char.IsControl) || request.DisplayName.Any(char.IsControl)))
+            request.Persistence is not (SandboxPersistenceMode.Temporary or SandboxPersistenceMode.Persistent) ||
+            !generation.IsValid() || request.DisplayName.Any(char.IsControl)))
             throw new ArgumentException(GetText("Invalid native world generation settings."));
         if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 128 ||
             request.PlayerCapacity is < 1 or > 255 ||

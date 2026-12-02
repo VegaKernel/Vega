@@ -270,8 +270,8 @@ msgstr "Vous devez être connecté à un compte autorisé."
 msgid "An exact player session is required."
 msgstr "La session exacte du joueur est requise."
 
-msgid "An existing instance directory must be recovered before schematic creation."
-msgstr "Un répertoire d'instance existant doit être récupéré avant la création du schéma."
+msgid "An existing instance directory must be recovered before creating a sandbox."
+msgstr "Le répertoire de données existant doit être récupéré avant la création du bac à sable."
 
 msgid "An explicit MySQL database name is required."
 msgstr "Un nom de base de données MySQL explicite est requis."
@@ -5732,3 +5732,15 @@ msgstr "arrêté"
 
 msgid "reset"
 msgstr "réinitialisé"
+
+msgid "Primary server disconnected; stopping sandbox."
+msgstr "La connexion au serveur principal a été interrompue. Arrêt du monde isolé."
+
+msgid "Remote console is read-only."
+msgstr "La console du bac à sable est en lecture seule."
+
+msgid "Remote inspection unavailable."
+msgstr "Les données du bac à sable sont indisponibles."
+
+msgid "Waiting for the sandbox…"
+msgstr "En attente des données du bac à sable…"

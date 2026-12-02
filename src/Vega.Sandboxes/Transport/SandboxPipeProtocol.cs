@@ -13,13 +13,14 @@ namespace Vega.Sandboxes.Transport;
 
 // TRPC framing is reused from TerraRuntime.Transport. The Vega message families
 // intentionally own their own schemas (not a general remote command interpreter).
-internal enum SandboxPipeOperation : uint { Status = 1, Stop = 2, Notification = 3, MovePlayer = 4 }
+internal enum SandboxPipeOperation : uint { Status = 1, Stop = 2, Notification = 3, MovePlayer = 4, Inspect = 5 }
 
 internal sealed record PipeHello(string World, Guid Instance, byte[] Nonce);
 internal sealed record SandboxMoveRequest(PlayerId Player, PlayerSessionId Session, WorldId Target);
 internal sealed record PipeRequest(string Source, Guid SourceInstance, Guid TargetInstance, DateTimeOffset SentAt,
-    PluginClusterNotification? Notification = null, SandboxMoveRequest? Move = null);
-internal sealed record PipeResponse(ClusterDeliveryStatus Status, SandboxBackendHeartbeat? Heartbeat = null, SandboxPlayerTransferResult? Transfer = null);
+    PluginClusterNotification? Notification = null, SandboxMoveRequest? Move = null, SandboxInspectionRequest? Inspection = null);
+internal sealed record PipeResponse(ClusterDeliveryStatus Status, SandboxBackendHeartbeat? Heartbeat = null, SandboxPlayerTransferResult? Transfer = null,
+    SandboxInspectionSnapshot? Inspection = null);
 
 [JsonSerializable(typeof(PipeHello))]
 [JsonSerializable(typeof(PipeRequest))]
@@ -31,6 +32,7 @@ internal static class SandboxPipeProtocol
     internal const int MaximumFrameBytes = 32 * 1024;
     private const int SignatureBytes = 32;
     private const int MaximumStatusBytes = 256 * 1024; // Bounded roster of up to 255 Unicode character names.
+    private const int MaximumInspectionBytes = 256 * 1024;
 
     internal static string PipeName(WorldId world, Guid instance, byte[] key, bool control)
     {
@@ -41,10 +43,11 @@ internal static class SandboxPipeProtocol
 
     internal static string PipeName(WorldId world, Guid instance, byte[] key, SandboxPipeOperation operation) =>
         PipeName(world, instance, key, operation != SandboxPipeOperation.Notification) +
-        (operation == SandboxPipeOperation.MovePlayer ? "-move" : "");
+        (operation == SandboxPipeOperation.MovePlayer ? "-move" : operation == SandboxPipeOperation.Inspect ? "-inspect" : "");
 
     internal static async ValueTask<PipeResponse> ExchangeAsync(WorldId source, Guid sourceInstance, WorldId target, Guid expectedInstance,
-        byte[] key, SandboxPipeOperation operation, PluginClusterNotification? notification, CancellationToken token, SandboxMoveRequest? move = null)
+        byte[] key, SandboxPipeOperation operation, PluginClusterNotification? notification, CancellationToken token, SandboxMoveRequest? move = null,
+        SandboxInspectionRequest? inspection = null)
     {
         using var pipe = new NamedPipeClientStream(".", PipeName(target, expectedInstance, key, operation),
             PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -61,10 +64,10 @@ internal static class SandboxPipeProtocol
             hello.Instance != expectedInstance)
             throw new InvalidDataException("Sandbox transport instance changed.");
         Guid correlation = Guid.NewGuid();
-        byte[] request = JsonSerializer.SerializeToUtf8Bytes(new PipeRequest(source.Value, sourceInstance, hello.Instance, DateTimeOffset.UtcNow, notification, move),
+        byte[] request = JsonSerializer.SerializeToUtf8Bytes(new PipeRequest(source.Value, sourceInstance, hello.Instance, DateTimeOffset.UtcNow, notification, move, inspection),
             SandboxPipeJson.Default.PipeRequest);
         await WriteSignedAsync(pipe, key, hello.Nonce, MessageKind.Request, (uint)operation, correlation, request, token).ConfigureAwait(false);
-        var response = await ReadSignedAsync(pipe, key, hello.Nonce, token, operation == SandboxPipeOperation.Status ? MaximumStatusBytes : MaximumFrameBytes).ConfigureAwait(false);
+        var response = await ReadSignedAsync(pipe, key, hello.Nonce, token, ResponseLimit(operation)).ConfigureAwait(false);
         if (response.Header.Kind != MessageKind.Response || response.Header.MessageType != (uint)operation ||
             response.Header.CorrelationId != correlation)
             throw new InvalidDataException("Invalid sandbox transport response.");
@@ -75,13 +78,20 @@ internal static class SandboxPipeProtocol
     internal static async ValueTask WriteSignedAsync(Stream stream, byte[] key, ReadOnlyMemory<byte> nonce,
         MessageKind kind, uint type, Guid correlation, byte[] payload, CancellationToken token)
     {
-        int maximum = kind == MessageKind.Response && type == (uint)SandboxPipeOperation.Status ? MaximumStatusBytes : MaximumFrameBytes;
+        int maximum = kind == MessageKind.Response ? ResponseLimit((SandboxPipeOperation)type) : MaximumFrameBytes;
         if (payload.Length > maximum - SignatureBytes) throw new InvalidDataException("Sandbox transport payload too large.");
         byte[] signed = new byte[SignatureBytes + payload.Length];
         Sign(key, nonce.Span, kind, type, correlation, payload).CopyTo(signed, 0);
         payload.CopyTo(signed, SignatureBytes);
         await BoundedControlFrame.WriteAsync(stream, kind, type, correlation, signed, maximum, token).ConfigureAwait(false);
     }
+
+    private static int ResponseLimit(SandboxPipeOperation operation) => operation switch
+    {
+        SandboxPipeOperation.Status => MaximumStatusBytes,
+        SandboxPipeOperation.Inspect => MaximumInspectionBytes,
+        _ => MaximumFrameBytes
+    };
 
     internal static async ValueTask<BoundedControlFrame> ReadSignedAsync(Stream stream, byte[] key,
         ReadOnlyMemory<byte> nonce, CancellationToken token, int maximum = MaximumFrameBytes)

@@ -1198,7 +1198,7 @@ msgid "sandbox.transfer.backend_lost"
 msgstr "The destination sandbox is no longer available."
 
 msgid "sandbox.transfer.not_eligible"
-msgstr "The player is not ready to move. Direct handoff requires a signed-in player with a ready character and a compatible connection."
+msgstr "The player is not ready to move. An active game session, a loaded character and a compatible connection are required."
 
 msgid "sandbox.transfer.expired"
 msgstr "The transfer ticket has expired."
@@ -1697,3 +1697,6 @@ msgstr "The game thread is unavailable for transfer."
 
 msgid "sandbox.transfer.io_failed"
 msgstr "Could not communicate with the sandbox process."
+
+msgid "sandbox.transfer.account_required"
+msgstr "Sign in to an account before moving between these worlds: account login or SSC is required."

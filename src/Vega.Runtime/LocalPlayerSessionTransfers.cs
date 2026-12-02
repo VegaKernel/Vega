@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
+using Vega.Contracts.Runtime;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
@@ -20,13 +21,15 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
     private readonly SandboxTransferAdmissionService admissions;
     private readonly SandboxSscSessionCoordinator ssc;
     private readonly bool authoritative;
+    private readonly bool requiresLogin;
+    private readonly IRuntimeLifecycle lifecycle;
     private readonly Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<PacketProcessingDecision>> admission;
     private readonly LocalSessionHandoffTransport transport;
     internal NativeLocalSessionHandoff Native { get; }
 
     internal LocalPlayerSessionTransfers(string baseDirectory, SandboxBackendLaunchOptions launch, ISandboxDirectory directory,
         IGameThreadDispatcher dispatcher, NativeLocalSessionHandoff native, SandboxTransferAdmissionService admissions,
-        SandboxSscSessionCoordinator ssc, bool authoritative,
+        SandboxSscSessionCoordinator ssc, bool authoritative, bool requiresLogin, IRuntimeLifecycle lifecycle,
         Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<PacketProcessingDecision>> admission,
         IOperationsLogger logger)
     {
@@ -36,15 +39,23 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
         this.admissions = admissions;
         this.ssc = ssc;
         this.authoritative = authoritative;
+        this.requiresLogin = requiresLogin;
+        this.lifecycle = lifecycle;
         this.admission = admission;
         transport = new(baseDirectory, launch, directory, PrepareAsync, logger);
     }
 
+    private bool Ready => lifecycle.CurrentStage is >= RuntimeLifecycleStage.NetworkReady and < RuntimeLifecycleStage.Stopping;
+
     internal ValueTask<bool> CanTransferAsync(PlayerSnapshot player, CancellationToken token) =>
-        OnGameThreadAsync(() => (!authoritative || ssc.IsCharacterReady(player)) && Native.CanTransfer(player), token);
+        OnGameThreadAsync(() => Ready && Native.CanTransfer(player), token);
 
     internal async ValueTask<SandboxPlayerTransferResult> TransferAsync(PlayerSnapshot player, SandboxTransferTicket ticket, CancellationToken token)
     {
+        if (!Ready) return new(false, "sandbox.transfer.direct_not_ready");
+        bool guest = string.Equals(ticket.AccountId, $"guest:{player.Name}", StringComparison.Ordinal);
+        if (guest && (requiresLogin || authoritative || ticket.SscLeaseId.HasValue))
+            return new(false, "sandbox.transfer.account_required");
         // Only hand off between worlds using the same character ownership.
         // A client-owned character must never become authoritative by handoff.
         if (ticket.SscLeaseId.HasValue != authoritative || ticket.OriginWorldId != world || ticket.TargetWorldId == world)
@@ -57,6 +68,8 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
         {
             if (authoritative)
             {
+                if (!await OnGameThreadAsync(() => ssc.IsCharacterReady(player), token).ConfigureAwait(false))
+                    return new(false, "sandbox.transfer.direct_not_ready");
                 frozen = await OnGameThreadAsync(() => ssc.TryBeginDirectHandoff(player), token).ConfigureAwait(false);
                 if (frozen is null) return new(false, "sandbox.transfer.direct_ssc_busy");
             }
@@ -157,17 +170,21 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
 
     private async ValueTask<ILocalSessionReservation?> PrepareAsync(LocalSessionOffer offer, Socket socket, CancellationToken token)
     {
-        if (offer.Ticket.TargetWorldId != world || offer.Ticket.SscLeaseId.HasValue != authoritative ||
+        bool guest = !string.IsNullOrWhiteSpace(offer.PlayerName) &&
+            string.Equals(offer.Ticket.AccountId, $"guest:{offer.PlayerName}", StringComparison.Ordinal);
+        bool account = int.TryParse(offer.Ticket.AccountId, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out int accountId) && accountId > 0;
+        if (!Ready || offer.Ticket.TargetWorldId != world || offer.Ticket.SscLeaseId.HasValue != authoritative ||
             !ClientUuidToken.IsValid(offer.ClientUuid) || offer.Slot >= byte.MaxValue ||
-            !int.TryParse(offer.Ticket.AccountId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int accountId) ||
-            accountId <= 0 || !admissions.ValidateDirect(offer.Ticket, world, DateTimeOffset.UtcNow)) return null;
+            !(account || guest && !authoritative && !requiresLogin) ||
+            !admissions.ValidateDirect(offer.Ticket, world, DateTimeOffset.UtcNow)) return null;
 
         string endpoint = socket.RemoteEndPoint!.ToString()!;
         var identity = new ConnectionMetadataSnapshot(new(offer.Slot), endpoint, endpoint, ConnectionForwardingProvenance.Direct,
             offer.Platform, offer.ClientUuid, ConnectionLoginPhase.ProtocolAccepted) { TrustedTransferAccountId = offer.Ticket.AccountId };
         if ((await admission(offer.PlayerName, identity, token).ConfigureAwait(false)).Kind != PacketDecisionKind.Allow) return null;
-        var reservation = await OnGameThreadAsync(() => Native.Reserve(socket, offer.Slot, offer.PlayerName, offer.ClientUuid,
-            offer.Ticket.AccountId, offer.WorldWidth, offer.WorldHeight), token).ConfigureAwait(false);
+        var reservation = await OnGameThreadAsync(() => Ready ? Native.Reserve(socket, offer.Slot, offer.PlayerName, offer.ClientUuid,
+            offer.Ticket.AccountId, offer.WorldWidth, offer.WorldHeight) : null, token).ConfigureAwait(false);
         return reservation is null ? null : new Reservation(this, offer, reservation);
     }
 
@@ -177,11 +194,12 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
         private bool committed;
         public async ValueTask<bool> CommitAsync(CancellationToken token)
         {
+            if (!owner.Ready) return false;
             var consumed = await Task.Run(() => owner.admissions.ConsumeDirect(offer.Ticket, owner.world, DateTimeOffset.UtcNow), token).ConfigureAwait(false);
             if (!consumed.Accepted) return false;
-            if (!await owner.OnGameThreadAsync(() => owner.Native.Activate(target, offer.Platform), token).ConfigureAwait(false)) return false;
-            // A successful result means native join, exact account binding and SSC
-            // restore, not just adoption of the underlying TCP socket.
+            if (!await owner.OnGameThreadAsync(() => owner.Ready && owner.Native.Activate(target, offer.Platform), token).ConfigureAwait(false)) return false;
+            // A successful result means native join with the exact guest identity (or
+            // restored account binding and SSC), not just adoption of the TCP socket.
             for (int attempt = 0; attempt < 120 && !target.Connection.IsClosed; attempt++)
             {
                 committed = await owner.OnGameThreadAsync(() => owner.Native.JoinedPlayer(target) is { } joined &&

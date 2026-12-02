@@ -23,7 +23,7 @@ internal sealed class NativeLocalSessionHandoff(IGameThreadDispatcher dispatcher
     private readonly Native.MessageBuffer replay = new();
     private bool attached;
 
-    internal sealed record Source(PlayerSnapshot Player, NativeTcpConnection Connection, string AccountId,
+    internal sealed record Source(PlayerSnapshot Player, NativeTcpConnection Connection, PlayerAccountBinding? Binding,
         string Uuid, ClientPlatformInfo Platform, int Width, int Height);
     internal sealed record Released(Socket Socket, byte[] WorldReset);
     internal sealed class Target(int slot, NativeTcpConnection connection, string name, string uuid, string accountId)
@@ -51,32 +51,45 @@ internal sealed class NativeLocalSessionHandoff(IGameThreadDispatcher dispatcher
     internal bool CanTransfer(PlayerSnapshot player)
     {
         dispatcher.AssertGameThread();
-        return host is not null && players.TryGetSessionPlayer(player, out _) &&
+        return host is not null && players.TryGetSessionPlayer(player, out var live) &&
+            string.Equals(live.name, player.Name, StringComparison.Ordinal) &&
             Native.Netplay.Clients[player.Id.Slot] is { State: 10, Socket: NativeTcpConnection connection } &&
-            connection.CanStartReceive && accounts.TryGetBinding(player, out _) &&
+            connection.CanStartReceive &&
             metadata.Snapshot(player.Id.Slot, player.RemoteEndpoint, TerrariaConnectionState.FullyConnected) is
             { ForwardingProvenance: ConnectionForwardingProvenance.Direct, ClientUuid: { } uuid } && ClientUuidToken.IsValid(uuid);
     }
 
     internal Source? Pause(PlayerSnapshot player, SandboxTransferTicket ticket)
     {
-        if (!CanTransfer(player) || !accounts.TryGetBinding(player, out var binding) ||
-            binding.AccountId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) != ticket.AccountId ||
-            player.WorldId != ticket.OriginWorldId || Native.Main.player[player.Id.Slot] is not { dead: false, chest: < 0 })
+        if (!CanTransfer(player) || player.WorldId != ticket.OriginWorldId ||
+            Native.Main.player[player.Id.Slot] is not { dead: false, chest: < 0 })
+            return null;
+        PlayerAccountBinding? binding = CurrentBinding(player);
+        if (!MatchesIdentity(player.Name, binding, ticket.AccountId))
             return null;
         int slot = player.Id.Slot;
         var connection = (NativeTcpConnection)Native.Netplay.Clients[slot].Socket;
         var identity = metadata.Snapshot(slot, player.RemoteEndpoint, TerrariaConnectionState.FullyConnected);
         return connection.TryPauseForHandoff()
-            ? new(player, connection, ticket.AccountId, identity.ClientUuid!, identity.Platform, Native.Main.maxTilesX, Native.Main.maxTilesY)
+            ? new(player, connection, binding, identity.ClientUuid!, identity.Platform, Native.Main.maxTilesX, Native.Main.maxTilesY)
             : null;
     }
 
     private bool Current(Source source) => players.TryGetSessionPlayer(source.Player, out var live) &&
         live is { dead: false, chest: < 0 } &&
         Native.Netplay.Clients[source.Player.Id.Slot] is { State: 10 } client && ReferenceEquals(client.Socket, source.Connection) &&
-        accounts.TryGetBinding(source.Player, out var binding) &&
-        binding.AccountId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) == source.AccountId;
+        string.Equals(live.name, source.Player.Name, StringComparison.Ordinal) &&
+        CurrentBinding(source.Player) == source.Binding &&
+        metadata.Snapshot(source.Player.Id.Slot, source.Player.RemoteEndpoint, TerrariaConnectionState.FullyConnected) is
+        { ForwardingProvenance: ConnectionForwardingProvenance.Direct, ClientUuid: { } uuid } &&
+        string.Equals(uuid, source.Uuid, StringComparison.Ordinal);
+
+    private PlayerAccountBinding? CurrentBinding(PlayerSnapshot player) =>
+        accounts.TryGetBinding(player, out var binding) ? binding : null;
+
+    private static bool MatchesIdentity(string name, PlayerAccountBinding? binding, string identity) =>
+        string.Equals(binding?.AccountId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? $"guest:{name}",
+            identity, StringComparison.Ordinal);
 
     internal Socket? ReadySocket(Source source)
     {
@@ -146,7 +159,7 @@ internal sealed class NativeLocalSessionHandoff(IGameThreadDispatcher dispatcher
         if (slot < 0)
             for (int i = 0; i < capacity; i++)
                 if (Native.Netplay.Clients[i].Status == Native.RemoteClient.ConnStatus.Free) { slot = i; break; }
-        if (slot < 0 || targets.Values.Any(t => t.AccountId == accountId)) return null;
+        if (slot < 0 || targets.Values.Any(t => t.AccountId == accountId || string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase))) return null;
         foreach (var live in players.SnapshotOnlinePlayers())
         {
             if (string.Equals(live.Name, name, StringComparison.OrdinalIgnoreCase) ||
@@ -188,8 +201,10 @@ internal sealed class NativeLocalSessionHandoff(IGameThreadDispatcher dispatcher
         dispatcher.AssertGameThread();
         if (Native.Netplay.Clients[target.Slot] is not { State: 10 } native ||
             !ReferenceEquals(native.Socket, target.Connection) || !players.TryGet(new PlayerId(target.Slot), out var player) ||
-            player is null || !accounts.TryGetBinding(player, out var binding) ||
-            binding.AccountId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) != target.AccountId) return null;
+            player is null || !players.TryGetSessionPlayer(player, out var live) ||
+            !string.Equals(live.name, target.Name, StringComparison.Ordinal) ||
+            !metadata.DirectIdentityConfirmed(target.Slot) ||
+            !MatchesIdentity(target.Name, CurrentBinding(player), target.AccountId)) return null;
         return player;
     }
     internal void Abort(Target target)

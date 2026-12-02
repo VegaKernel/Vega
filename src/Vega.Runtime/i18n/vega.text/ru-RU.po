@@ -270,8 +270,8 @@ msgstr "Сначала войдите в аккаунт."
 msgid "An exact player session is required."
 msgstr "Необходима актуальная игровая сессия игрока."
 
-msgid "An existing instance directory must be recovered before schematic creation."
-msgstr "Существующий каталог экземпляров должен быть восстановлен до создания схемы."
+msgid "An existing instance directory must be recovered before creating a sandbox."
+msgstr "Перед созданием песочницы нужно восстановить уже существующий каталог экземпляра."
 
 msgid "An explicit MySQL database name is required."
 msgstr "Необходимо указать имя базы данных MySQL."
@@ -5732,3 +5732,15 @@ msgstr "остановлена"
 
 msgid "reset"
 msgstr "сброшена"
+
+msgid "Primary server disconnected; stopping sandbox."
+msgstr "Связь с основным сервером потеряна. Песочница останавливается."
+
+msgid "Remote console is read-only."
+msgstr "Консоль песочницы доступна только для чтения."
+
+msgid "Remote inspection unavailable."
+msgstr "Не удалось получить данные песочницы."
+
+msgid "Waiting for the sandbox…"
+msgstr "Ожидание данных песочницы…"

@@ -1198,7 +1198,7 @@ msgid "sandbox.transfer.backend_lost"
 msgstr "El proceso de destino ya no está disponible."
 
 msgid "sandbox.transfer.not_eligible"
-msgstr "El jugador no está listo para el traslado. La transferencia directa requiere una cuenta autenticada, un personaje cargado y una conexión compatible."
+msgstr "El jugador no está listo para el traslado. Se necesita una sesión de juego activa, un personaje cargado y una conexión compatible."
 
 msgid "sandbox.transfer.expired"
 msgstr "La solicitud de traslado ha caducado."
@@ -1697,3 +1697,6 @@ msgstr "El hilo del juego no está disponible para el traslado."
 
 msgid "sandbox.transfer.io_failed"
 msgstr "No se pudo contactar con el proceso del mundo."
+
+msgid "sandbox.transfer.account_required"
+msgstr "Inicia sesión antes de trasladarte entre estos mundos: se requiere una cuenta o SSC."

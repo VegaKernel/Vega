@@ -106,7 +106,7 @@ internal sealed class SandboxCatalog
         long Revision,
         DateTimeOffset CreatedAt,
         string TemplateRevision, BuildProtectionState? InitialBuildProtection = null, BuildProtectionState? CurrentBuildProtection = null,
-        SandboxIsolationLevel IsolationLevel = SandboxIsolationLevel.Process, bool OwnsSourceTemplate = false)
+        SandboxIsolationLevel IsolationLevel = SandboxIsolationLevel.Process, bool OwnsSourceTemplate = false, SandboxWorldGeneration? Generation = null)
     {
         public static CatalogEntry From(SandboxDescriptor descriptor) => new(
             descriptor.WorldId.Value,
@@ -124,7 +124,7 @@ internal sealed class SandboxCatalog
             descriptor.ListenerPort,
             descriptor.Revision,
             descriptor.CreatedAt,
-            descriptor.TemplateRevision, descriptor.InitialBuildProtection, IsolationLevel: descriptor.IsolationLevel, OwnsSourceTemplate: descriptor.OwnsSourceTemplate);
+            descriptor.TemplateRevision, descriptor.InitialBuildProtection, IsolationLevel: descriptor.IsolationLevel, OwnsSourceTemplate: descriptor.OwnsSourceTemplate, Generation: descriptor.Generation);
 
         public SandboxDescriptor ToDescriptor() => new(
             new WorldId(WorldId),
@@ -144,7 +144,7 @@ internal sealed class SandboxCatalog
             Revision,
             CreatedAt,
             TemplateRevision) { InitialBuildProtection = (InitialBuildProtection ?? new()).Validate(), IsolationLevel = IsolationLevel,
-                OwnsSourceTemplate = OwnsSourceTemplate };
+                OwnsSourceTemplate = OwnsSourceTemplate, Generation = Generation };
     }
 }
 
@@ -158,6 +158,45 @@ internal sealed class SandboxMaterializer(
 
     public string InstancePath(WorldId worldId) =>
         Path.Combine(root, worldId.Value, "world.wld");
+
+    public string PrepareGeneratedWorldPath(SandboxDescriptor descriptor)
+    {
+        string target = ValidateTarget(descriptor.InstanceWorldPath);
+        if (File.Exists(target))
+        {
+            ValidateGeneratedWorldFile(target);
+            return target;
+        }
+        string targetRoot = Path.GetPathRoot(target)!;
+        const long required = 64L * 1024 * 1024;
+        if ((availableFreeSpace?.Invoke(targetRoot) ?? new DriveInfo(targetRoot).AvailableFreeSpace) < required)
+            throw new IOException(GetText($"Insufficient free space to stage sandbox world; {required} bytes are required."));
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        return target;
+    }
+
+    public void ValidateGeneratedWorldFile(string target)
+    {
+        var info = new FileInfo(ValidateTarget(target));
+        if (!info.Exists || info.Length <= 0) throw new InvalidDataException(GetText("Sandbox did not reach readiness."));
+        if (info.Length > maximumBytes)
+            throw new InvalidDataException(GetText($"World image is {info.Length} bytes and exceeds the {maximumBytes}-byte sandbox limit."));
+    }
+
+    public void ResetGenerated(SandboxDescriptor descriptor, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        string target = ValidateTarget(descriptor.InstanceWorldPath);
+        if (!Directory.Exists(Path.GetDirectoryName(target))) return;
+        // Preserve the previous save, but remove stale generated caches and pending replacements.
+        File.Delete(Path.ChangeExtension(target, ".vworld"));
+        File.Delete(target + ".pending-reset");
+        File.Delete(target + ".bak");
+        if (File.Exists(target)) File.Move(target, target + ".previous", overwrite: true);
+    }
+
+    public static string ComputeGenerationRevision(SandboxWorldGeneration generation) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(generation))).ToLowerInvariant();
 
     public async ValueTask<string> MaterializeAsync(
         WorldId worldId,

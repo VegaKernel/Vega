@@ -704,7 +704,10 @@ source-generated metadata as before.
 defines a temporary sandbox with inherited SSC and the configured default modules.
 Access is intentionally explicit; creation does not start the sandbox. Use the
 full request when a display name, custom modules, schematic or other settings
-are necessary.
+are necessary. For native generation, set `SandboxCreateRequest.Generation` and leave
+`SourceWorldPath` null. `CreateAsync` only persists the plan; `StartAsync` generates
+in the sandbox's own persistent backend process. A normal restart loads its saved
+`.wld`; reset without a replacement file prepares a new generation from the same plan.
 
 The operator's terminal page API remains `Windows.Register` and `SetText`;
 diagnostics remain explicitly privileged and separate from ordinary plugin APIs.

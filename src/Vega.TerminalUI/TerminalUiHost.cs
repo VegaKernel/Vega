@@ -10,7 +10,10 @@ namespace Vega.TerminalUI;
 public sealed record TerminalUiOperatorServices(IPlayerGodModeOperations Players, ISandboxControlService? Sandboxes,
     Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>> MovePlayer,
     Func<PlayerSnapshot, bool, CancellationToken, ValueTask<OperationsActionResult>> ModeratePlayer,
-    Func<int, int, string>? SaveListenerDefaults, Func<int, string>? ChangeListenerPort, Func<string> GetWorldDirectory);
+    Func<int, int, string>? SaveListenerDefaults, Func<int, string>? ChangeListenerPort, Func<string> GetWorldDirectory)
+{
+    public Func<WorldId, Guid, SandboxInspectionRequest, CancellationToken, ValueTask<SandboxInspectionSnapshot?>>? InspectSandbox { get; init; }
+}
 
 public sealed partial class TerminalUiHost : IDisposable
 {

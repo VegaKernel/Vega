@@ -1198,7 +1198,7 @@ msgid "sandbox.transfer.backend_lost"
 msgstr "Le bac à sable de destination n'est plus disponible."
 
 msgid "sandbox.transfer.not_eligible"
-msgstr "Le joueur n’est pas prêt au transfert. Le transfert direct nécessite un compte connecté, un personnage chargé et une connexion compatible."
+msgstr "Le joueur n’est pas prêt au transfert. Une session de jeu active, un personnage chargé et une connexion compatible sont nécessaires."
 
 msgid "sandbox.transfer.expired"
 msgstr "Le ticket de transfert a expiré."
@@ -1697,3 +1697,6 @@ msgstr "Le thread de jeu est indisponible pour le transfert."
 
 msgid "sandbox.transfer.io_failed"
 msgstr "Impossible de joindre le processus du bac à sable."
+
+msgid "sandbox.transfer.account_required"
+msgstr "Connectez-vous à un compte pour passer d’un de ces mondes à l’autre : l’authentification ou le SSC est obligatoire."

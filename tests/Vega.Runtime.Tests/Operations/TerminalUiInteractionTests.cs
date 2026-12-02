@@ -217,6 +217,120 @@ public sealed class TerminalUiInteractionTests
         Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Arena / History"));
     }
 
+    [Test, NonParallelizable]
+    public void ConsoleTabsIsolateLogsAndRetireThePreviousProcessGeneration()
+    {
+        var primary = InspectionPrimary();
+        var arena = InspectionSandbox("arena", "Arena", Guid.NewGuid());
+        var dungeon = InspectionSandbox("dungeon", "Dungeon", Guid.NewGuid());
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        dashboard.Desktop.SetVisible("logs", true);
+        dashboard.Desktop.SetVisible("players", false);
+        OperationsLogRecord Record(long sequence, string source, string text) =>
+            new(sequence, DateTimeOffset.UtcNow, OperationsLogLevel.Information, source, text);
+        var state = new SequencedSnapshotProvider().Capture() with
+        {
+            WorldContexts = [primary, arena, dungeon],
+            Logs = [Record(1, "fixture", "primary-only"), Record(2, "sandbox:arena", "forwarded-copy")]
+        };
+        var filter = new OperationsLogFilter(Limit: 2_000);
+        dashboard.Update(state, filter);
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("primary-only").And.Not.Contain("forwarded-copy"));
+        session.Click("Arena [arena]");
+        Assert.That(dashboard.CommandLine.IsEnabled, Is.False);
+        var arenaTarget = dashboard.RequestedConsole(filter, true)!;
+        Assert.That(arenaTarget.WorldId, Is.EqualTo(arena.Id));
+        Assert.That(dashboard.RequestedConsole(filter, false), Is.Null);
+        var arenaLogs = new SandboxInspectionSnapshot(arena.Id, arena.Sandbox!.InstanceId!.Value, WorldInspectionKind.Console,
+            Logs: [Record(1, "fixture", "arena-only")]);
+        dashboard.UpdateRemoteConsole(arenaTarget, arenaLogs, true);
+        dashboard.UpdateRemoteConsole(arenaTarget, arenaLogs with { Logs = arenaLogs.Logs!.Select(r => r with { }).ToArray() }, true);
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("arena-only").And.Not.Contain("primary-only"));
+        Assert.That(session.Driver.Screen.ToString().Split("arena-only").Length, Is.EqualTo(2));
+
+        dashboard.UpdateRemoteConsole(arenaTarget, arenaLogs with { Logs = [Record(999, "fixture", "arena-new")] }, true);
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("arena-only").And.Contain("arena-new"));
+
+        session.Click("Dungeon [dungeon]");
+        var dungeonTarget = dashboard.RequestedConsole(filter, true)!;
+        dashboard.UpdateRemoteConsole(arenaTarget, arenaLogs, true);
+        dashboard.UpdateRemoteConsole(dungeonTarget, new(dungeon.Id, dungeon.Sandbox!.InstanceId!.Value, WorldInspectionKind.Console,
+            Logs: [Record(1, "fixture", "dungeon-only")]), true);
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("dungeon-only").And.Not.Contain("arena-only"));
+
+        session.Click("Primary world");
+        session.Driver.Tick();
+        Assert.That(dashboard.CommandLine.IsEnabled, Is.True);
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("primary-only").And.Not.Contain("dungeon-only"));
+        session.Click("Arena [arena]");
+        var restarted = InspectionSandbox("arena", "Arena", Guid.NewGuid());
+        dashboard.Update(state with { WorldContexts = [primary, restarted, dungeon] }, filter);
+        dashboard.UpdateRemoteConsole(arenaTarget, arenaLogs, true);
+        session.Driver.Tick();
+        Assert.That(dashboard.RequestedConsole(filter, true)?.InstanceId, Is.EqualTo(restarted.Sandbox!.InstanceId));
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("arena-only"));
+        dashboard.Update(state with { WorldContexts = [primary, dungeon] }, filter);
+        session.Driver.Tick();
+        Assert.That(dashboard.CommandLine.IsEnabled, Is.True);
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Arena [arena]"));
+    }
+
+    [Test, NonParallelizable]
+    public void DetailsWorldSubmenuReadsRemotePageWithoutReadingLocalNativePage()
+    {
+        int localReads = 0;
+        var pages = new TestPages { Pages = [
+            new("Projectiles", () => { localReads++; return "PrimaryArrow"; }, []) { InspectionKind = WorldInspectionKind.Projectiles }
+        ] };
+        WorldId? logs = null;
+        var primary = InspectionPrimary();
+        var arena = InspectionSandbox("arena", "Arena", Guid.NewGuid());
+        var state = new SequencedSnapshotProvider().Capture() with { WorldContexts = [primary, arena] };
+        var workspace = new OperatorPageWorkspace(pages, _ => { }, (_, _) => Assert.Fail("Remote command"), w => logs = w);
+        var menu = new MenuBar();
+        menu.Items.Add(workspace.Menu);
+        var home = new TextBlock("Dashboard");
+        var root = new DockLayout(menu, home, null);
+        workspace.Changed += () => root.Content = workspace.View ?? home;
+        workspace.Refresh(state);
+        using var session = new ScreenSession(root);
+        session.Click("Details");
+        session.Click("Arena [arena]");
+        session.Click("Projectiles");
+        Assert.That(workspace.RemoteTarget?.WorldId, Is.EqualTo(arena.Id));
+        Assert.That(localReads, Is.Zero);
+        workspace.Refresh(state, new(arena.Id, arena.Sandbox!.InstanceId!.Value, WorldInspectionKind.Projectiles,
+            Text: "RemoteArrow"), true);
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("RemoteArrow").And.Not.Contain("PrimaryArrow"));
+        workspace.Refresh(state with { WorldContexts = [primary] });
+        session.Driver.Tick();
+        Assert.That(workspace.RemoteTarget, Is.Null);
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("Dashboard"));
+        Assert.That(logs, Is.Null);
+    }
+
+    private static WorldContextSnapshot InspectionPrimary() => new(WorldId.Primary, "Main", WorldContextKind.Primary,
+        WorldContextSimulationState.Running, [], 0, "", default);
+
+    private static WorldContextSnapshot InspectionSandbox(string id, string label, Guid generation)
+    {
+        var world = new WorldId(id);
+        var descriptor = new SandboxDescriptor(world, label, "template.wld", "arena.wld",
+            SandboxPersistenceMode.Persistent, 8, new(SandboxAccessMode.Public), null,
+            SandboxSscMode.Disabled, new HashSet<string>(), 7778, 1, default, "");
+        return new(world, label, WorldContextKind.Sandbox, WorldContextSimulationState.Running, [], 0, "", default)
+        {
+            Sandbox = new(descriptor, SandboxLifecycleState.Ready, null, 123, null, null, null, 0, 0,
+                new(0, 0, 0), 0, null, true) { InstanceId = generation }
+        };
+    }
+
     [Test]
     public void MenuAcceptsKeyboardAndMouseWhileCommandLineHasFocus()
     {

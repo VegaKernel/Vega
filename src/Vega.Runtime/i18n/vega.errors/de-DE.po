@@ -1198,7 +1198,7 @@ msgid "sandbox.transfer.backend_lost"
 msgstr "Der Zielprozess ist nicht mehr verfügbar."
 
 msgid "sandbox.transfer.not_eligible"
-msgstr "Der Spieler ist nicht bereit für den Wechsel. Die direkte Übergabe erfordert eine Anmeldung, einen geladenen Charakter und eine geeignete Verbindung."
+msgstr "Der Spieler ist nicht bereit für den Wechsel. Eine aktive Spielsitzung, ein geladener Charakter und eine geeignete Verbindung sind erforderlich."
 
 msgid "sandbox.transfer.expired"
 msgstr "Das Übertragungsticket ist abgelaufen."
@@ -1697,3 +1697,6 @@ msgstr "Der Spielthread ist für den Wechsel nicht verfügbar."
 
 msgid "sandbox.transfer.io_failed"
 msgstr "Der Sandbox-Prozess ist nicht erreichbar."
+
+msgid "sandbox.transfer.account_required"
+msgstr "Melde dich vor dem Wechsel zwischen diesen Welten an: Die Anmeldung oder SSC ist erforderlich."

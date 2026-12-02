@@ -7,6 +7,7 @@ using XenoAtom.Terminal.UI.Hosting;
 using XenoAtom.Terminal.UI.Input;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Operations;
+using Vega.Contracts.Worlds;
 
 namespace Vega.TerminalUI;
 
@@ -23,6 +24,7 @@ public sealed partial class TerminalUiHost
         private readonly CancellationToken serverStopping;
         private readonly OperationsDashboardView dashboard;
         private readonly OperatorPageWorkspace workspace;
+        private readonly WorldInspectionSampler inspection;
         private readonly TextBlock startup = new(GetText("VEGA\nLoading Terraria world"));
         private readonly TextBlock status = new();
         private readonly TextBlock warning = new(GetText("Terminal too small for dashboard. Resize to at least 72x22."));
@@ -49,8 +51,10 @@ public sealed partial class TerminalUiHost
             root = new DockLayout(menu, new VStack(startup, progressBar), new HStack(shortcuts, status));
             menu.IsVisible = shortcuts.IsVisible = status.IsVisible = false;
             workspace = new OperatorPageWorkspace(host.pages, name => dashboard.Desktop.SetVisible(name, true),
-                (input, output) => RunAction(() => host.viewModel.ExecutePaletteAsync(input, serverStopping).AsTask(), output));
+                (input, output) => RunAction(() => host.viewModel.ExecutePaletteAsync(input, serverStopping).AsTask(), output),
+                ShowWorldLogs);
             App = new TerminalApp(root, options: new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen });
+            inspection = new(host.operators?.InspectSandbox, action => App.Post(action), screenLifetime.Token);
         }
 
         internal void BindControls()
@@ -149,6 +153,12 @@ public sealed partial class TerminalUiHost
 
         private void ShowLogs() { workspace.Close(); dashboard.Desktop.SetVisible("logs", true); }
 
+        private void ShowWorldLogs(WorldId world)
+        {
+            ShowLogs();
+            if (latest is not null) dashboard.SelectConsole(world, latest.WorldContexts);
+        }
+
         private void OpenDialog(OperatorWindow dialog)
         {
             Volatile.Write(ref nextIdleCapture, 0);
@@ -159,7 +169,7 @@ public sealed partial class TerminalUiHost
 
         private void FocusCommandLine()
         {
-            ShowLogs();
+            ShowWorldLogs(WorldId.Primary);
             App.Focus(dashboard.CommandLine);
         }
 
@@ -238,6 +248,7 @@ public sealed partial class TerminalUiHost
             latest = host.viewModel.Apply(captured);
             if (!latest.Server.IsNetworkReady)
             {
+                inspection.Poll(null);
                 var progress = host.startupProgress.Read();
                 progressBar.IsVisible = progress.Fraction.HasValue;
                 progressBar.Value = Math.Clamp(progress.Fraction ?? 0, 0, 1);
@@ -246,14 +257,26 @@ public sealed partial class TerminalUiHost
             }
             menu.IsVisible = shortcuts.IsVisible = status.IsVisible = true;
             bool usable = IsTerminalSizeUsable(App.Root.Bounds.Width, App.Root.Bounds.Height);
-            if (usable) workspace.Refresh();
-            root.Content = usable ? workspace.View ?? dashboard.Desktop : warning;
-            status.Text = BuildStatus(latest, host.viewModel.IsFollowing, host.viewModel.LogFilter);
-            if (usable && workspace.View is null)
+            if (usable)
             {
-                dashboard.Update(latest, host.viewModel.LogFilter);
-                if (focusPending) { App.Focus(dashboard.CommandLine); focusPending = false; }
+                bool onDashboard = workspace.View is null;
+                if (onDashboard) dashboard.Update(latest, host.viewModel.LogFilter);
+                var target = onDashboard ? dashboard.RequestedConsole(host.viewModel.LogFilter, host.viewModel.IsFollowing)
+                    : workspace.RemoteTarget;
+                if (target is not null && !latest.WorldContexts.Any(w => w.Id == target.WorldId &&
+                    w.Sandbox?.InstanceId == target.InstanceId && WorldConsoleTabs.IsLive(w))) target = null;
+                var remote = inspection.Poll(target);
+                workspace.Refresh(latest, remote, inspection.Completed);
+                root.Content = workspace.View ?? dashboard.Desktop;
+                if (workspace.View is null)
+                {
+                    if (!onDashboard) dashboard.Update(latest, host.viewModel.LogFilter);
+                    dashboard.UpdateRemoteConsole(target, remote, inspection.Completed);
+                    if (focusPending) { App.Focus(dashboard.CommandLine); focusPending = false; }
+                }
             }
+            else { inspection.Poll(null); root.Content = warning; }
+            status.Text = BuildStatus(latest, host.viewModel.IsFollowing, host.viewModel.LogFilter);
             if (currentDialog?.IsOpen == true) currentDialog.Update(latest);
             else currentDialog = null;
             // Only the empty primary dashboard can sample telemetry at 1 Hz. Input is event-driven.

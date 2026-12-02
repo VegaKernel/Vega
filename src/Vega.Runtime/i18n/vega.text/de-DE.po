@@ -270,8 +270,8 @@ msgstr "Eine angemeldete Kontositzung ist erforderlich."
 msgid "An exact player session is required."
 msgstr "Eine eindeutig zugeordnete Spielersitzung ist erforderlich."
 
-msgid "An existing instance directory must be recovered before schematic creation."
-msgstr "Das vorhandene Sandbox-Verzeichnis muss vor der Erstellung aus einer Schemadatei wiederhergestellt werden."
+msgid "An existing instance directory must be recovered before creating a sandbox."
+msgstr "Ein vorhandenes Datenverzeichnis muss vor dem Anlegen der Sandbox wiederhergestellt werden."
 
 msgid "An explicit MySQL database name is required."
 msgstr "Der Name der MySQL-Datenbank muss ausdrücklich angegeben werden."
@@ -5732,3 +5732,15 @@ msgstr "angehalten"
 
 msgid "reset"
 msgstr "zurückgesetzt"
+
+msgid "Primary server disconnected; stopping sandbox."
+msgstr "Die Verbindung zum Hauptserver wurde getrennt. Die Sandbox wird angehalten."
+
+msgid "Remote console is read-only."
+msgstr "Die Sandbox-Konsole ist schreibgeschützt."
+
+msgid "Remote inspection unavailable."
+msgstr "Die Sandbox-Daten sind nicht verfügbar."
+
+msgid "Waiting for the sandbox…"
+msgstr "Warte auf Sandbox-Daten…"

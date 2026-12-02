@@ -9,7 +9,8 @@ public sealed class SandboxRoutingService(
     ISandboxTransferTicketService tickets,
     Func<SandboxEndpoint> primaryEndpoint,
     ISandboxSscStore? sscStore = null,
-    SandboxSscMode primaryMode = SandboxSscMode.Disabled) : ISandboxRoutingService
+    SandboxSscMode primaryMode = SandboxSscMode.Disabled,
+    bool primaryRequiresLogin = false) : ISandboxRoutingService
 {
     public SandboxTransferResult PrepareEnter(
         string accountId,
@@ -20,6 +21,8 @@ public sealed class SandboxRoutingService(
 
     public SandboxTransferResult PrepareLeave(string accountId, WorldId originWorldId)
     {
+        if (primaryRequiresLogin && accountId.StartsWith("guest:", StringComparison.Ordinal))
+            return Reject(originWorldId, "sandbox.transfer.account_required", GetText("An authorized account session is required."));
         SandboxEndpoint endpoint = primaryEndpoint();
         SandboxSscMode originMode = ModeFor(originWorldId);
         SandboxSscMode targetMode = primaryMode;
@@ -42,6 +45,8 @@ public sealed class SandboxRoutingService(
         WorldId originWorldId,
         WorldId targetWorldId)
     {
+        if (originWorldId == WorldId.Primary && primaryRequiresLogin && accountId.StartsWith("guest:", StringComparison.Ordinal))
+            return Reject(originWorldId, "sandbox.transfer.account_required", GetText("An authorized account session is required."));
         if (targetWorldId == WorldId.Primary)
         {
             return PrepareLeave(accountId, originWorldId);

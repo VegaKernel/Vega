@@ -115,6 +115,8 @@ dropped world items, so `create-schematic` refuses such input; they can be
 materialized separately into a ready idle sandbox. See [schematics](schematics.md)
 for supported object types and placement constraints.
 
+For a generated sandbox (`SandboxCreateRequest.Generation`, or **Generate world** in the TUI), creation saves only its descriptor and native generation plan. No template or world file is created until the first explicit `StartAsync`. The ordinary sandbox backend generates and saves the `.wld` in its own process, then keeps running the world. Subsequent starts/restarts load the existing instance unchanged. Reset without a replacement file stops the instance, preserves the previous world as `world.wld.previous`, and leaves it offline; its next start generates again using the original plan (a blank seed and random evil are selected anew). A replacement `.wld` instead switches the sandbox to the file-based workflow. First generation has a 15-minute startup deadline; normal loads retain `startTimeoutSeconds`.
+
 Temporary backends stop after their idle TTL. Persistent instance files are retained;
 controller shutdown stops processes and retains world data. Start or restart a world from its TUI context menu or through the Plugin SDK. Loading the catalog, creating a sandbox and resetting one leave the world offline. The supervisor can reattach to an existing authenticated process. A crashed backend awaits an explicit start.
 
@@ -163,8 +165,9 @@ and measure the destination's sequential end-to-end claims, including the durabl
 
 Operations/TUI shows every descriptor and lifecycle state together with endpoint, PID,
 players, uptime timestamps, TPS, CPU, working set, instance bytes, restart count,
-template revision and TTL. Backend stdout/stderr is copied into bounded parent logs and
-each backend writes a separate JSONL diagnostic under `logs/sandboxes/<WorldId>/`.
+template revision and TTL. Each backend owns a separate JSONL journal under `logs/sandboxes/<WorldId>/` and a separate live TUI console tab. The supervisor drains redirected streams without copying ordinary backend output into the primary journal, retaining only a bounded pre-readiness stderr diagnostic on startup failure. The selected backend provides read-only player, world, NPC, projectile and dropped-item inspection.
+
+Every backend generation connects to a primary-owned lifetime pipe before loading the world. Abrupt primary exit (including closing the terminal) closes the lease; the backend invokes its normal world-saving shutdown and terminates itself after 30 seconds if shutdown is stuck. No PID-reuse-sensitive polling is required. Normal stop and restart retain their existing behavior.
 
 Each backend launches in `data/sandboxes/instances/<WorldId>/runtime/` with a private `saves/` directory. Mutable plugin configuration/data, chest templates, warps and restrictions live in that runtime's `data/` directory. The executable and read-only deployment config remain shared; account/ban database and authenticated transfer state are intentionally shared control-plane services. Native socket activation/close owns connection metadata lifetime and the dedicated stopping hook withdraws readiness. The native console input encoding is set explicitly for graceful Windows/Linux backend shutdown. Sandbox TCP listeners bind to `127.0.0.1` by default (`backendBindAddress`); change the address only when the trusted proxy deployment requires it.
 

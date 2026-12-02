@@ -60,7 +60,7 @@ public sealed class SandboxPlayerTransferCommand(
             ? CommandExecutionResult.WithMessages(
                 MessageDescriptor.Success("command.sandbox.transfer", player.Name, targetId.Value)
                     .WithDefaultText("Transferring {0} to {1}."))
-            : Failure(applied.ErrorCode ?? "sandbox.transfer.failed", GetText("The client could not be transferred."));
+            : CommandExecutionResult.Failed(applied.ErrorCode ?? "sandbox.transfer.failed");
     }
 
     private SandboxTransferResult Prepare(PlayerSnapshot player, WorldId targetId)

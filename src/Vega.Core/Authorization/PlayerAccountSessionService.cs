@@ -497,6 +497,10 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         if (player.SessionId is null || player.Connection is not { } connection ||
             connection.ForwardingProvenance == Vega.Contracts.Networking.ConnectionForwardingProvenance.UntrustedForwardingMetadata ||
             !Vega.Contracts.Networking.ClientUuidToken.IsValid(connection.ClientUuid)) return;
+        // The trusted transfer already states whether the player is a guest or
+        // an authenticated account. Re-running ordinary UUID login here could
+        // silently authenticate a guest who deliberately logged out.
+        if (connection.TrustedTransferAccountId is not null) return;
         SessionStamp stamp;
         lock (sync)
         {

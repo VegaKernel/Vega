@@ -1,4 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Globalization;
+using System.Security.Cryptography;
 using ReLogic.OS;
 using Terraria.ID;
 using Vega.Contracts.Operations;
@@ -135,8 +137,25 @@ public static class TerrariaServerHost
 
         try
         {
+            // The first start of a generated sandbox is a normal dedicated-server launch in
+            // its own process, using Terraria's native autogeneration and save path.
+            string? generatedSeed = null;
+            if (world.Generation is { } generation)
+            {
+                generatedSeed = string.IsNullOrWhiteSpace(generation.Seed)
+                    ? RandomNumberGenerator.GetInt32(int.MaxValue).ToString(CultureInfo.InvariantCulture) : generation.Seed;
+                string config = Path.GetFullPath("generation.cfg");
+                File.WriteAllLines(config, [$"difficulty={generation.Difficulty}", $"seed={generatedSeed}",
+                    $"worldname={world.GeneratedWorldName}"]);
+                args = [.. args, "-autocreate", generation.Size.ToString(CultureInfo.InvariantCulture), "-config", config];
+            }
             PrepareSavePath(args);
             InitialiseTerrariaInternals();
+            if (world.Generation is { } initialGeneration)
+            {
+                global::Terraria.Main.AutogenSeedName = generatedSeed!;
+                global::Terraria.WorldGen.WorldGenParam_Evil = initialGeneration.Evil;
+            }
             global::Terraria.Main.ServerSideCharacter = characters.Authoritative;
             if (characters.Authoritative) logger.Log(OperationsLogLevel.Information, "ssc", ServerText("Native server-side character mode enabled."));
 

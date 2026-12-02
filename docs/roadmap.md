@@ -387,6 +387,7 @@ Deliver the first production sandbox implementation as supervised Terraria/Vega 
 - [x] Define persistent sandbox descriptors with stable `WorldId`, display name, template/source world, persistence mode, player capacity, access policy, expiry/TTL and enabled module set.
 - [x] Implement create, start, stop, restart, reset and destroy operations with explicit state transitions, cancellation, timeouts and idempotent retries.
 - [x] Materialize writable sandbox instances from immutable templates without modifying the source; use atomic promotion and recovery so failed creation/reset preserves the previous valid instance.
+- [x] Native generated Level 2 sandboxes persist only the generation plan at Create. The first Start generates in the continuing backend process; restart loads the saved WLD, and reset prepares regeneration by preserving the prior world. Windows native smoke verifies file version 329 identity, seed, dimensions, difficulty and Crimson across create/start/restart/reset/start/destroy (`scripts/Test-SandboxGeneration.py`).
 - [x] Distinguish temporary, persistent and externally managed worlds and make retention/cleanup policy explicit for each kind.
 - [x] Ensure module stop, process exit and control-plane shutdown release leases and resources deterministically without deleting persistent world data.
 
@@ -397,6 +398,7 @@ Deliver the first production sandbox implementation as supervised Terraria/Vega 
 - [x] Experimental local interprocess game-session handoff without Dimensions for authoritative SSC worlds of equal size. Signed generation-bound offer, read/write quiescence, durable origin checkpoint, single-use target commit, native rejoin, slot remapping and SDK transfer. Windows two real Vega processes/two bots round-trip including inventory and SDK. [Implementation/test scope](ru/direct-session-handoff.md).
 - [x] Level 2 TUI roster and drag-and-drop from any ready backend to another ready world or primary. Signed session roster, dedicated bounded operator IPC, source-world session checks; Windows/tbot actual operator IPC handoff with and without SSC, 255-name roster and concurrent heartbeat tests.
 - [x] Direct TCP handoff with SSC disabled in all participating worlds; authenticated Windows/tbot primary → sandbox → sandbox → primary verified on one TCP session without Dimensions. The primary SSC mode no longer depends on whether the shared store exists.
+- [x] Guest direct handoff with SSC disabled and login not required: exact live guest identity, single-use transfer ticket, ordinary world admission and unchanged guest permissions. Real Windows/tbot three-world round trip via operator IPC verified without creating an account.
 - [ ] Production qualification of local handoff: Linux execution, stock graphical clients, different world sizes, all SSC modes, database failures and 255-peer workload. Ordered TCP and Dimensions defaults unchanged.
 - [x] Initial source-first TerrariaRuntime setup and independent tModLoader architecture improvements; see [modernization status](ru/tmodloader-modernization-status-2026-12-02.md). Source-only .NET 11 candidate boots and serves ordinary TCP clients; not yet production TerrariaRuntime ABI-equivalent.
 - [x] Add the ordered source candidate build profile and port the first listener/connection, packet receive/send, entity/NPC, console and save boundaries. Verify real TCP lifecycle, owned/borrowed delivery, world save/reload and source resource/API retention.
@@ -416,6 +418,7 @@ Deliver the first production sandbox implementation as supervised Terraria/Vega 
 - [x] Define per-world CPU, memory, disk and concurrent-start limits plus a global admission budget so sandbox creation cannot starve the primary server.
 - [x] Contain backend crashes and unhealthy worlds, preserve diagnostic logs and expose a typed degraded/failed state instead of silently rerouting players.
 - [x] Make control-plane restart reconciliation discover already-running backends and orphaned instance directories without duplicating or corrupting worlds.
+- [x] Bind each backend generation to a primary-owned lifetime pipe; abrupt termination of the primary requests a world-saving backend shutdown with a bounded 30-second hard-exit fallback. Windows real native generated-world smoke (`scripts/Test-SandboxGeneration.py --inspect --parent-exit`) queried all six live child pages, verified no forwarded backend logs in the primary journal, terminated only the primary and confirmed the backend stopped with a valid retained world; process regression fixture covers primary death independent of stdin EOF.
 
 ### Connection routing and player state
 

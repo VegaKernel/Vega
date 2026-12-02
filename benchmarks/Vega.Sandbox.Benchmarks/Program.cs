@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Vega.Contracts.Operations;
+using Vega.Contracts.Cluster;
 using Vega.Contracts.Players;
 using Vega.Contracts.Runtime;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using Vega.Sandboxes;
+using Vega.Sandboxes.Transport;
 
 if (args.FirstOrDefault() is "--ssc-checkpoints" or "--ssc-admissions")
 {
@@ -16,13 +18,20 @@ if (args.FirstOrDefault() is "--ssc-checkpoints" or "--ssc-admissions")
 if (args.Any(static argument => argument.StartsWith("--vega-backend-", StringComparison.OrdinalIgnoreCase)))
 {
     SandboxBackendLaunchOptions launch = SandboxBackendLaunchOptions.Parse(args);
+    using var lifetime = SandboxParentLifetime.Connect(launch);
     Console.InputEncoding = OperatingSystem.IsWindows() ? System.Text.Encoding.Unicode : System.Text.Encoding.UTF8;
     using var reporter = new SandboxBackendReporter(launch, new ReadyLifecycle(), new ReadyServer(), new EmptyPlayers());
-    while (await Console.In.ReadLineAsync() is { } line &&
-           !line.StartsWith("off", StringComparison.OrdinalIgnoreCase))
+    var stop = new BenchmarkControl();
+    lifetime.Bind(stop);
+    string baseDirectory = Directory.GetParent(launch.StatusPath)!.Parent!.Parent!.Parent!.Parent!.FullName;
+    using var transport = new SandboxPipeTransport(baseDirectory, launch, new SandboxSharedDirectory(baseDirectory),
+        new NoNotifications(), new NullLogger(), reporter.Snapshot, stop);
+    while (!stop.Stopped.Task.IsCompleted)
     {
+        var input = Task.Run(() => Console.In.ReadLine());
+        if (await Task.WhenAny(input, stop.Stopped.Task) != input ||
+            await input is not { } line || line.StartsWith("off", StringComparison.OrdinalIgnoreCase)) break;
     }
-
     return;
 }
 
@@ -138,4 +147,17 @@ internal sealed class EmptyPlayers : IPlayerDirectory
 internal sealed class NullLogger : IOperationsLogger
 {
     public void Log(OperationsLogLevel level, string source, string text, Exception? exception = null, string? correlationId = null) { }
+}
+
+internal sealed class BenchmarkControl : IServerControl
+{
+    public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public ValueTask SaveAsync(CancellationToken token = default) => ValueTask.CompletedTask;
+    public ValueTask ShutdownAsync(string reason, CancellationToken token = default)
+    { Stopped.TrySetResult(); return ValueTask.CompletedTask; }
+}
+
+internal sealed class NoNotifications : IClusterEventHandler<PluginClusterNotification>
+{
+    public ValueTask HandleAsync(ClusterEnvelope<PluginClusterNotification> envelope, CancellationToken token) => ValueTask.CompletedTask;
 }

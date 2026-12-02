@@ -497,6 +497,12 @@ public sealed class PlayerAccountSessionServiceTests
         var account = (await database.Accounts.FindByNameAsync("alice"))!;
         Assert.That((await admission.EvaluateAsync("other", connection with { TrustedTransferAccountId = account.Id.Value.ToString() }, default)).DisconnectMessage,
             Does.Contain("test ban"));
+        // A previously recorded exact UUID/IP is still a known account identity
+        // for the ordinary admission checks, even during an unauthenticated transfer.
+        await database.Accounts.RecordLoginWithConnectionAsync(account.Name, DateTimeOffset.UtcNow,
+            account.Revision, account.Name, "192.0.2.12", "test-uuid");
+        Assert.That((await admission.EvaluateAsync("alice", connection with { TrustedTransferAccountId = "guest:alice" }, default)).DisconnectMessage,
+            Does.Contain("test ban"));
         await bans.CreateAsync(new(GlobalBanId.New(), new(GlobalBanSubjectKind.IpAddress, "192.0.2.12"),
             "shared ban", "Server", DateTimeOffset.UtcNow, null, 1));
         Assert.That((await admission.EvaluateAsync("other", connection, default)).DisconnectMessage, Does.Contain("shared ban"));
@@ -764,6 +770,34 @@ public sealed class PlayerAccountSessionServiceTests
         var reset = await database.Accounts.ChangePasswordAsync("alice", "different password", current.Revision, "server");
         Assert.That(reset.Succeeded, Is.True);
         Assert.That(await database.Accounts.IsKnownConnectionAsync(reset.After!, "192.0.2.1", token), Is.False);
+    }
+
+    [Test]
+    public async Task TransferredGuestDoesNotAutomaticallyAuthenticateKnownAccount()
+    {
+        var database = await OpenAsync();
+        const string uuid = "Known-UUID", ip = "192.0.2.1";
+        var account = (await database.Accounts.CreateAsync("Alice", "fixture password", "default", "server")).After!;
+        await database.Accounts.RecordLoginWithConnectionAsync(account.Name, DateTimeOffset.UtcNow,
+            account.Revision, account.Name, ip, uuid);
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(database.Accounts, database.Authorization, permissions,
+            new LocalizationService("en-US"), lifecycle);
+        var guest = new PlayerSnapshot(new(2), "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
+        {
+            SessionId = lifecycle.Open(new(2)), Connection = new(new(2), ip, ip,
+                Vega.Contracts.Networking.ConnectionForwardingProvenance.Direct,
+                Vega.Contracts.Networking.ClientPlatformInfo.Unknown, uuid,
+                Vega.Contracts.Networking.ConnectionLoginPhase.FullyConnected) { TrustedTransferAccountId = "guest:Alice" }
+        };
+        lifecycle.Enter(guest);
+        var ordinary = guest with { Id = new(3), SessionId = lifecycle.Open(new(3)),
+            Connection = guest.Connection! with { ConnectionId = new(3), TrustedTransferAccountId = null } };
+        lifecycle.Enter(ordinary);
+        Assert.That(() => sessions.TryGetBinding(ordinary, out _), Is.True.After(5000, 20));
+        Assert.That(sessions.TryGetBinding(guest, out _), Is.False,
+            "An admitted transfer of a logged-out character must remain unauthenticated.");
     }
 
     [Test]
