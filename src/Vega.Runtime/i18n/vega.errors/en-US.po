@@ -4,25 +4,25 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "account.already-authenticated"
-msgstr "Already authenticated."
+msgstr "You are already signed in."
 
 msgid "account.authentication-changed"
-msgstr "Authentication changed."
+msgstr "Your authentication state changed. Please try again."
 
 msgid "account.authentication-denied"
 msgstr "Authentication was denied by server policy."
 
 msgid "account.banned"
-msgstr "Banned."
+msgstr "This account is banned."
 
 msgid "account.in-use"
-msgstr "In use."
+msgstr "This account is already in use."
 
 msgid "account.login-throttled"
 msgstr "Login attempts are temporarily limited. Try again later."
 
 msgid "account.invalid-credentials"
-msgstr "Invalid credentials."
+msgstr "Incorrect account name or password."
 
 msgid "account.invalid-name"
 msgstr "Invalid name."
@@ -34,34 +34,34 @@ msgid "account.invalid-transfer-identity"
 msgstr "Invalid transfer identity."
 
 msgid "account.not-authenticated"
-msgstr "Not authenticated."
+msgstr "You must sign in first."
 
 msgid "account.not-found"
-msgstr "No matching entry was found."
+msgstr "Account not found."
 
 msgid "account.session-changed"
 msgstr "Session changed."
 
 msgid "account.transfer-consumed"
-msgstr "Transfer consumed."
+msgstr "This account transfer has already been used."
 
 msgid "admission.whitelist"
-msgstr "Whitelist."
+msgstr "Your connection is not on the server whitelist."
 
 msgid "admission.whitelist_unavailable"
-msgstr "Whitelist unavailable."
+msgstr "The server whitelist is unavailable."
 
 msgid "annoy.already_active"
 msgstr "Already active."
 
 msgid "annoy.duration"
-msgstr "Duration."
+msgstr "Invalid effect duration."
 
 msgid "annoy.failed"
 msgstr "Operation failed."
 
 msgid "annoy.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "annoy.usage"
 msgstr "Invalid command syntax."
@@ -73,13 +73,13 @@ msgid "auto_world_cleaner.dispatch_queue_full"
 msgstr "Dispatch queue full."
 
 msgid "auto_world_cleaner.dispatcher_unavailable"
-msgstr "Dispatcher unavailable."
+msgstr "The game thread is unavailable."
 
 msgid "auto_world_cleaner.failed"
 msgstr "Operation failed."
 
 msgid "auto_world_cleaner.wrong_world"
-msgstr "Wrong world."
+msgstr "This operation is not available in the current world."
 
 msgid "bossdamage.page_unavailable"
 msgstr "Page unavailable."
@@ -106,7 +106,7 @@ msgid "buff.not_unique"
 msgstr "Not unique."
 
 msgid "buff.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "buff.usage"
 msgstr "Invalid command syntax."
@@ -118,10 +118,10 @@ msgid "build.usage"
 msgstr "Invalid command syntax."
 
 msgid "build.wrong_world"
-msgstr "Wrong world."
+msgstr "This operation is not available in the current world."
 
 msgid "butcher.boss_permission"
-msgstr "Boss permission."
+msgstr "You do not have permission to remove bosses."
 
 msgid "butcher.completed"
 msgstr "Completed."
@@ -154,13 +154,13 @@ msgid "chat.usage"
 msgstr "Invalid command syntax."
 
 msgid "chat.whisper_blocked"
-msgstr "Whisper blocked."
+msgstr "This player has blocked private messages."
 
 msgid "chat.whisper_not_found"
-msgstr "Whisper not found."
+msgstr "No matching private-message recipient was found."
 
 msgid "chat.whisper_offline"
-msgstr "Server"
+msgstr "The private-message recipient is offline."
 
 msgid "chat.whisper_self"
 msgstr "You cannot whisper to yourself."
@@ -175,7 +175,7 @@ msgid "chest.capture_failed"
 msgstr "Chest template could not be captured."
 
 msgid "chest.dispatcher_unavailable"
-msgstr "Dispatcher unavailable."
+msgstr "The game thread is unavailable."
 
 msgid "chest.invalid_items"
 msgstr "Invalid items."
@@ -202,13 +202,13 @@ msgid "chest.unavailable"
 msgstr "This operation is unavailable."
 
 msgid "chest.wrong_world"
-msgstr "Wrong world."
+msgstr "This operation is not available in the current world."
 
 msgid "clear.not_ready"
-msgstr "Not ready."
+msgstr "The world is not ready for cleanup."
 
 msgid "clear.queue_full"
-msgstr "Queue full."
+msgstr "The cleanup queue is full. Please try again."
 
 msgid "clear.usage"
 msgstr "Invalid command syntax."
@@ -217,16 +217,16 @@ msgid "command.account-session.usage"
 msgstr "Invalid command syntax."
 
 msgid "command.account.delegation-denied"
-msgstr "Delegation denied."
+msgstr "You do not have permission to manage this account or group."
 
 msgid "command.account.details"
-msgstr "never"
+msgstr "Account details."
 
 msgid "command.account.not-found"
 msgstr "No matching entry was found."
 
 msgid "command.account.temp-failed"
-msgstr "Temp failed."
+msgstr "Could not update the temporary group."
 
 msgid "command.account.temp-granted"
 msgstr "A new temporary group has been added."
@@ -268,7 +268,7 @@ msgid "command.ban.not-found"
 msgstr "No matching entry was found."
 
 msgid "command.ban.persist-failed"
-msgstr "Persist failed."
+msgstr "Could not save the ban."
 
 msgid "command.ban.player-not-found"
 msgstr "Player not found."
@@ -298,13 +298,13 @@ msgid "command.config.invalid"
 msgstr "Server configuration is invalid; no policy was reloaded."
 
 msgid "command.console_only"
-msgstr "Console only."
+msgstr "This command can only be run from the server console."
 
 msgid "command.empty"
-msgstr "Empty."
+msgstr "No command was entered."
 
 msgid "command.group.mutation-failed"
-msgstr "Mutation failed."
+msgstr "Could not update the group."
 
 msgid "command.group.usage"
 msgstr "Invalid command syntax."
@@ -355,7 +355,7 @@ msgid "command.mute.applied"
 msgstr "Applied."
 
 msgid "command.mute.authority"
-msgstr "Authority."
+msgstr "You do not have permission to mute this player."
 
 msgid "command.mute.invalid"
 msgstr "Invalid."
@@ -364,7 +364,7 @@ msgid "command.mute.multiple-matches"
 msgstr "Multiple players matched."
 
 msgid "command.mute.persist-failed"
-msgstr "Persist failed."
+msgstr "Could not save the mute."
 
 msgid "command.mute.player-not-found"
 msgstr "Player not found."
@@ -421,13 +421,13 @@ msgid "command.scene.usage"
 msgstr "Invalid command syntax."
 
 msgid "command.server_not_allowed"
-msgstr "Server not allowed."
+msgstr "This command cannot be run from the server console."
 
 msgid "command.serverpassword.usage"
 msgstr "Invalid command syntax."
 
 msgid "command.softrestart.busy"
-msgstr "Busy."
+msgstr "A soft restart is already in progress."
 
 msgid "command.softrestart.completed"
 msgstr "Completed."
@@ -460,7 +460,7 @@ msgid "command.unban.applied"
 msgstr "Applied."
 
 msgid "command.unban.persist-failed"
-msgstr "Persist failed."
+msgstr "Could not save the changes."
 
 msgid "command.unban.usage"
 msgstr "Invalid command syntax."
@@ -502,7 +502,7 @@ msgid "command.worldclean.usage"
 msgstr "Invalid command syntax."
 
 msgid "config.invalid"
-msgstr "Invalid."
+msgstr "The configuration is invalid."
 
 msgid "config.port.failed"
 msgstr "Operation failed."
@@ -511,19 +511,19 @@ msgid "config.reload.busy"
 msgstr "Reload already in progress."
 
 msgid "config.reload.partial"
-msgstr "Partial."
+msgstr "Some configuration changes could not be reloaded."
 
 msgid "config.wrong_world"
-msgstr "Wrong world."
+msgstr "This operation is not available in the current world."
 
 msgid "connection_metadata.dimensions_invalid_address"
-msgstr "Dimensions invalid address."
+msgstr "Dimensions provided an invalid client address."
 
 msgid "connection_metadata.dimensions_malformed"
-msgstr "Dimensions malformed."
+msgstr "Invalid Dimensions connection metadata."
 
 msgid "connection_metadata.dimensions_untrusted_peer"
-msgstr "Dimensions untrusted peer."
+msgstr "Dimensions metadata was received from an untrusted proxy."
 
 msgid "connection_metadata.parse_failed"
 msgstr "Parse failed."
@@ -535,10 +535,10 @@ msgid "connection_metadata.platform_invalid"
 msgstr "Platform invalid."
 
 msgid "connection_metadata.uuid_invalid"
-msgstr "Uuid invalid."
+msgstr "Invalid client UUID."
 
 msgid "connection_metadata.uuid_wrong_phase"
-msgstr "Uuid wrong phase."
+msgstr "The client UUID was received at an unexpected login stage."
 
 msgid "custom_item.recipe_not_found"
 msgstr "Recipe not found."
@@ -574,7 +574,7 @@ msgid "firework.no_free_slot"
 msgstr "No free slot."
 
 msgid "firework.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "firework.usage"
 msgstr "Invalid command syntax."
@@ -583,13 +583,13 @@ msgid "godmode.failed"
 msgstr "Operation failed."
 
 msgid "godmode.ghost"
-msgstr "Ghost."
+msgstr "God mode cannot be enabled for a ghost."
 
 msgid "godmode.others_permission"
-msgstr "Others permission."
+msgstr "You do not have permission to change god mode for other players."
 
 msgid "godmode.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "grow.admin_required"
 msgstr "Admin required."
@@ -619,7 +619,7 @@ msgid "heal.invalid_amount"
 msgstr "Invalid amount."
 
 msgid "heal.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "heal.usage"
 msgstr "Invalid command syntax."
@@ -637,7 +637,7 @@ msgid "homes.set"
 msgstr "Set."
 
 msgid "homes.storage"
-msgstr "Storage."
+msgstr "Home storage is unavailable."
 
 msgid "homes.teleport"
 msgstr "Teleport."
@@ -655,7 +655,7 @@ msgid "inventory.cancelled"
 msgstr "Cancelled."
 
 msgid "inventory.dispatcher_unavailable"
-msgstr "Dispatcher unavailable."
+msgstr "The game thread is unavailable."
 
 msgid "inventory.failed"
 msgstr "Operation failed."
@@ -688,13 +688,13 @@ msgid "item.invalid_type"
 msgstr "Invalid type."
 
 msgid "item.inventory_full"
-msgstr "Inventory full."
+msgstr "The player has no room in their inventory."
 
 msgid "item.no_free_slot"
-msgstr "No free slot."
+msgstr "There is no free item slot in this world."
 
 msgid "item.not_unique"
-msgstr "Not unique."
+msgstr "No unique item matches that name."
 
 msgid "item.pickups_disabled"
 msgstr "Pickups disabled."
@@ -703,13 +703,13 @@ msgid "item.player_unavailable"
 msgstr "The player is unavailable."
 
 msgid "item.prefix_not_unique"
-msgstr "Prefix not unique."
+msgstr "No unique item prefix matches that name."
 
 msgid "item.spawn_changed"
 msgstr "Spawn changed."
 
 msgid "item.spawn_failed"
-msgstr "Spawn failed."
+msgstr "Could not spawn the item."
 
 msgid "item.unsupported_world_stats"
 msgstr "Unsupported world stats."
@@ -724,7 +724,7 @@ msgid "kill.failed"
 msgstr "Operation failed."
 
 msgid "kill.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "kill.usage"
 msgstr "Invalid command syntax."
@@ -763,19 +763,19 @@ msgid "navigation.world_unavailable"
 msgstr "The world has no persistent identity yet."
 
 msgid "npc.actor_invalid_definition"
-msgstr "Actor invalid definition."
+msgstr "Invalid custom NPC definition."
 
 msgid "npc.actor_shop_requires_town_npc"
 msgstr "Actor shop requires town npc."
 
 msgid "npc.actor_spawn_failed"
-msgstr "Actor spawn failed."
+msgstr "Could not spawn the custom NPC."
 
 msgid "npc.actor_spawn_type_changed"
 msgstr "Actor spawn type changed."
 
 msgid "npc.actors_unavailable"
-msgstr "Actors unavailable."
+msgstr "Custom NPCs are unavailable in this world."
 
 msgid "npc.boss_spawn_declined"
 msgstr "Boss spawn declined."
@@ -784,7 +784,7 @@ msgid "npc.cancelled"
 msgstr "Cancelled."
 
 msgid "npc.dispatcher_unavailable"
-msgstr "Dispatcher unavailable."
+msgstr "The game thread is unavailable."
 
 msgid "npc.invalid_rename"
 msgstr "Invalid rename."
@@ -808,49 +808,49 @@ msgid "npc.unsupported"
 msgstr "Unsupported."
 
 msgid "npc.wrong_world"
-msgstr "Wrong world."
+msgstr "This operation is not available in the current world."
 
 msgid "packet.build.disabled"
-msgstr "Disabled."
+msgstr "Building is disabled in this world."
 
 msgid "packet.build.permission"
-msgstr "Permission."
+msgstr "You do not have permission to build."
 
 msgid "packet.build.spawn_protected"
-msgstr "Spawn protected."
+msgstr "The spawn area is protected."
 
 msgid "packet.build.spawn_unavailable"
 msgstr "Spawn unavailable."
 
 msgid "packet.build.wrong_world"
-msgstr "Wrong world."
+msgstr "This operation is not available in the current world."
 
 msgid "packet.chest.capacity_unavailable"
-msgstr "Capacity unavailable."
+msgstr "The server could not determine the chest capacity."
 
 msgid "packet.chest.position_mismatch"
-msgstr "Position mismatch."
+msgstr "The chest position does not match the server state."
 
 msgid "packet.chest.session_mismatch"
-msgstr "Session mismatch."
+msgstr "The player is not using this chest."
 
 msgid "packet.chest.size_not_authoritative"
-msgstr "Size not authoritative."
+msgstr "The reported chest size does not match the server state."
 
 msgid "packet.chest.slot_out_of_range"
 msgstr "Slot out of range."
 
 msgid "packet.gameplay.interaction_too_far"
-msgstr "Interaction too far."
+msgstr "You are too far away to interact with this object."
 
 msgid "packet.gameplay.living_ghost"
-msgstr "Living ghost."
+msgstr "A living player cannot become a ghost."
 
 msgid "packet.gameplay.repeated_death"
-msgstr "Repeated death."
+msgstr "The player is already dead."
 
 msgid "packet.gameplay.spectate_while_alive"
-msgstr "Spectate while alive."
+msgstr "A living player cannot enter spectator mode."
 
 msgid "packet.invalid_payload"
 msgstr "Invalid payload."
@@ -859,16 +859,16 @@ msgid "packet.inventory.validation_failed"
 msgstr "Validation failed."
 
 msgid "packet.item_policy.session_unavailable"
-msgstr "Session unavailable."
+msgstr "The player session is unavailable."
 
 msgid "packet.pvp_policy.session_unavailable"
-msgstr "Session unavailable."
+msgstr "The player session is unavailable."
 
 msgid "packet.quick_stack.direction"
-msgstr "Direction."
+msgstr "Invalid quick-stack direction."
 
 msgid "packet.region.build_denied"
-msgstr "Build denied."
+msgstr "Building is not allowed in this region."
 
 msgid "packet.region.invalid_tile_rectangle"
 msgstr "Invalid tile rectangle."
@@ -877,7 +877,7 @@ msgid "packet.region.player_unavailable"
 msgstr "The player is unavailable."
 
 msgid "packet.region.use_denied"
-msgstr "Use denied."
+msgstr "Interaction is not allowed in this region."
 
 msgid "packet.sign.position_mismatch"
 msgstr "Position mismatch."
@@ -886,7 +886,7 @@ msgid "packet.tile_entity.not_found"
 msgstr "No matching entry was found."
 
 msgid "packet.tile_policy.session_unavailable"
-msgstr "Session unavailable."
+msgstr "The player session is unavailable."
 
 msgid "packet.world.validation_failed"
 msgstr "Validation failed."
@@ -970,7 +970,7 @@ msgid "playtime.not-authenticated-in-world"
 msgstr "Not authenticated in world."
 
 msgid "playtime.session-unavailable"
-msgstr "Session unavailable."
+msgstr "The player session is unavailable."
 
 msgid "plugin.callback_failed"
 msgstr "Callback failed."
@@ -997,7 +997,7 @@ msgid "pvp.death_player_mismatch"
 msgstr "Death player mismatch."
 
 msgid "pvp.health_server_authoritative"
-msgstr "Health server authoritative."
+msgstr "Player health is controlled by the server."
 
 msgid "pvp.player_not_found"
 msgstr "Player not found."
@@ -1021,7 +1021,7 @@ msgid "reference.usage"
 msgstr "Invalid command syntax."
 
 msgid "reference.write_failed"
-msgstr "Write failed."
+msgstr "Could not write the data."
 
 msgid "renamenpc.completed"
 msgstr "Completed."
@@ -1036,22 +1036,22 @@ msgid "respawn.failed"
 msgstr "Operation failed."
 
 msgid "respawn.ghost"
-msgstr "Ghost."
+msgstr "Ghost players cannot be respawned."
 
 msgid "respawn.not_dead"
-msgstr "Not dead."
+msgstr "The player is not dead."
 
 msgid "respawn.others_permission"
-msgstr "Others permission."
+msgstr "You do not have permission to respawn other players."
 
 msgid "respawn.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "rest.usage"
 msgstr "Invalid command syntax."
 
 msgid "rest.wrong_world"
-msgstr "Wrong world."
+msgstr "This operation is not available in the current world."
 
 msgid "restriction.group_delegation_denied"
 msgstr "Group delegation denied."
@@ -1066,22 +1066,22 @@ msgid "restriction.group_updated"
 msgstr "Group updated."
 
 msgid "restriction.item_give"
-msgstr "Item give."
+msgstr "This item cannot be given to the player."
 
 msgid "restriction.item_projectile"
-msgstr "Item projectile."
+msgstr "Projectiles from this item are restricted."
 
 msgid "restriction.item_use"
-msgstr "Item use."
+msgstr "You are not allowed to use this item."
 
 msgid "restriction.projectile"
-msgstr "Projectile."
+msgstr "This projectile is restricted."
 
 msgid "restriction.storage"
 msgstr "Restriction storage unavailable."
 
 msgid "restriction.tile"
-msgstr "Tile."
+msgstr "This tile is restricted."
 
 msgid "restriction.usage"
 msgstr "Invalid command syntax."
@@ -1096,7 +1096,7 @@ msgid "rocket.failed"
 msgstr "Operation failed."
 
 msgid "rocket.native_ssc_required"
-msgstr "Native ssc required."
+msgstr "This operation requires server-side characters."
 
 msgid "rocket.player_unavailable"
 msgstr "The player is unavailable."
@@ -1114,115 +1114,115 @@ msgid "sandbox.confirmed_mutation_unsupported"
 msgstr "Confirmed mutation unsupported."
 
 msgid "sandbox.control_unavailable"
-msgstr "Control unavailable."
+msgstr "Sandbox management is unavailable on this server."
 
 msgid "sandbox.create_failed"
-msgstr "Create failed."
+msgstr "Could not create the sandbox."
 
 msgid "sandbox.destroy_failed"
-msgstr "Destroy failed."
+msgstr "Could not delete the sandbox."
 
 msgid "sandbox.not_found"
-msgstr "No matching entry was found."
+msgstr "Sandbox not found."
 
 msgid "sandbox.operation_failed"
 msgstr "Operation failed."
 
 msgid "sandbox.reset_failed"
-msgstr "Reset failed."
+msgstr "Could not reset the sandbox."
 
 msgid "sandbox.ssc.apply_failed"
-msgstr "Apply failed."
+msgstr "Could not apply the saved character state."
 
 msgid "sandbox.ssc.cancelled"
 msgstr "Cancelled."
 
 msgid "sandbox.ssc.capture_failed"
-msgstr "Capture failed."
+msgstr "Could not capture the character state."
 
 msgid "sandbox.ssc.capture_invalid"
-msgstr "Capture invalid."
+msgstr "The captured character state is invalid."
 
 msgid "sandbox.ssc.commit_failed"
-msgstr "Commit failed."
+msgstr "Could not commit the character transfer."
 
 msgid "sandbox.ssc.disabled"
-msgstr "Disabled."
+msgstr "SSC is disabled in this world."
 
 msgid "sandbox.ssc.dispatcher_unavailable"
-msgstr "Dispatcher unavailable."
+msgstr "The game thread is unavailable."
 
 msgid "sandbox.ssc.lease_mismatch"
-msgstr "Lease mismatch."
+msgstr "The character transfer lease does not match this session."
 
 msgid "sandbox.ssc.lease_missing"
-msgstr "Lease missing."
+msgstr "The character transfer lease is missing or expired."
 
 msgid "sandbox.ssc.payload_too_large"
-msgstr "Payload too large."
+msgstr "The character state exceeds the allowed size."
 
 msgid "sandbox.ssc.primary_baseline_missing"
-msgstr "Primary baseline missing."
+msgstr "No saved character baseline exists in the primary world."
 
 msgid "sandbox.ssc.rejected"
 msgstr "Rejected."
 
 msgid "sandbox.ssc.revision_conflict"
-msgstr "Revision conflict."
+msgstr "The saved character changed during the operation."
 
 msgid "sandbox.ssc.session_changed"
-msgstr "Session changed."
+msgstr "The player session changed during the SSC operation."
 
 msgid "sandbox.ssc.source_state_missing"
-msgstr "Source state missing."
+msgstr "The source character state is missing."
 
 msgid "sandbox.ssc.store_unavailable"
-msgstr "Store unavailable."
+msgstr "The SSC store is unavailable."
 
 msgid "sandbox.ssc.unsupported"
-msgstr "Unsupported."
+msgstr "This SSC mode is not supported."
 
 msgid "sandbox.start_failed"
-msgstr "Start failed."
+msgstr "Could not start the sandbox."
 
 msgid "sandbox.start_timeout"
-msgstr "Start timeout."
+msgstr "The sandbox did not become ready in time."
 
 msgid "sandbox.transfer.admission_rejected"
-msgstr "Admission rejected."
+msgstr "The destination rejected the player connection."
 
 msgid "sandbox.transfer.admission_required"
-msgstr "Admission required."
+msgstr "The destination requires transfer admission."
 
 msgid "sandbox.transfer.backend_lost"
-msgstr "Backend lost."
+msgstr "The destination sandbox is no longer available."
 
 msgid "sandbox.transfer.not_eligible"
 msgstr "The player is not ready to move. Direct handoff requires a signed-in player with a ready character and a compatible connection."
 
 msgid "sandbox.transfer.expired"
-msgstr "Expired."
+msgstr "The transfer ticket has expired."
 
 msgid "sandbox.transfer.failed"
-msgstr "Operation failed."
+msgstr "Could not transfer the player."
 
 msgid "sandbox.transfer.forbidden"
 msgstr "Permission denied."
 
 msgid "sandbox.transfer.full"
-msgstr "Full."
+msgstr "The destination world is full."
 
 msgid "sandbox.transfer.identity_invalid"
-msgstr "Identity invalid."
+msgstr "Could not verify the identity of the transferred player."
 
 msgid "sandbox.transfer.not_found"
-msgstr "No matching entry was found."
+msgstr "Destination world not found."
 
 msgid "sandbox.transfer.not_ready"
-msgstr "Not ready."
+msgstr "The destination world is not ready."
 
 msgid "sandbox.transfer.player_not_found"
-msgstr "Player not found."
+msgstr "The player session is no longer available."
 
 msgid "sandbox.transfer.rejected"
 msgstr "Rejected."
@@ -1261,7 +1261,7 @@ msgid "slap.invalid_damage"
 msgstr "Invalid damage."
 
 msgid "slap.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "slap.usage"
 msgstr "Invalid command syntax."
@@ -1282,46 +1282,46 @@ msgid "spawnmob.usage"
 msgstr "Invalid command syntax."
 
 msgid "ssc.apply_failed"
-msgstr "Apply failed."
+msgstr "Could not restore the saved character."
 
 msgid "ssc.authenticated_capture_unavailable"
-msgstr "Authenticated capture unavailable."
+msgstr "The authenticated character state is unavailable."
 
 msgid "ssc.authenticated_session_not_ready"
-msgstr "Authenticated session not ready."
+msgstr "The authenticated player session is not ready."
 
 msgid "ssc.capture_failed"
-msgstr "Capture failed."
+msgstr "Could not capture the character state."
 
 msgid "ssc.command_identity_changed"
-msgstr "Command identity changed."
+msgstr "The account changed during the command."
 
 msgid "ssc.import_failed"
-msgstr "Import failed."
+msgstr "Could not import the character."
 
 msgid "ssc.import_saved_apply_failed"
 msgstr "The import was saved, but could not be applied to the live character."
 
 msgid "ssc.initial_failed"
-msgstr "Initial failed."
+msgstr "Could not initialize the server-side character."
 
 msgid "ssc.initial_save_failed"
-msgstr "Initial save failed."
+msgstr "Could not save the initial character state."
 
 msgid "ssc.initial_unavailable"
-msgstr "Initial unavailable."
+msgstr "The initial character state is unavailable."
 
 msgid "ssc.join.capture"
 msgstr "Capture."
 
 msgid "ssc.join_snapshot_too_large"
-msgstr "Join snapshot too large."
+msgstr "The incoming character state exceeds the allowed size."
 
 msgid "ssc.join_snapshot_unavailable"
-msgstr "Join snapshot unavailable."
+msgstr "The incoming character state is unavailable."
 
 msgid "ssc.operation_busy"
-msgstr "Operation busy."
+msgstr "Another SSC operation is in progress."
 
 msgid "ssc.override_current"
 msgstr "Override current."
@@ -1333,13 +1333,13 @@ msgid "ssc.partial_save"
 msgstr "Partial save."
 
 msgid "ssc.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "ssc.primary_session_not_ready"
-msgstr "Primary session not ready."
+msgstr "The primary-world character session is not ready."
 
 msgid "ssc.save_failed"
-msgstr "Save failed."
+msgstr "Could not save the server-side character."
 
 msgid "ssc.save_usage"
 msgstr "Save usage."
@@ -1348,7 +1348,7 @@ msgid "ssc.saved_all"
 msgstr "Saved all."
 
 msgid "ssc.upload_permission"
-msgstr "Upload permission."
+msgstr "You do not have permission to import another player's character."
 
 msgid "ssc.upload_usage"
 msgstr "Usage: /uploadssc [player]"
@@ -1369,16 +1369,16 @@ msgid "sudo.usage"
 msgstr "Invalid command syntax."
 
 msgid "sync.others_permission"
-msgstr "Others permission."
+msgstr "You do not have permission to synchronize other players."
 
 msgid "sync.player_not_unique"
-msgstr "Player not unique."
+msgstr "No unique online player matches that name."
 
 msgid "sync.usage"
 msgstr "Invalid command syntax."
 
 msgid "text.read_failed"
-msgstr "Read failed."
+msgstr "Could not read the data."
 
 msgid "text.too_long"
 msgstr "Too long."
@@ -1429,7 +1429,7 @@ msgid "world.environment.cancelled"
 msgstr "Cancelled."
 
 msgid "world.environment.dispatcher_unavailable"
-msgstr "Dispatcher unavailable."
+msgstr "The game thread is unavailable."
 
 msgid "world.environment.patch"
 msgstr "Patch."
@@ -1450,13 +1450,13 @@ msgid "world.event.meteor_declined"
 msgstr "Meteor declined."
 
 msgid "world.event.meteor_no_players"
-msgstr "Meteor no players."
+msgstr "A meteor cannot be triggered without active players."
 
 msgid "world.event.native_not_applied"
-msgstr "Native not applied."
+msgstr "The game did not apply the requested event."
 
 msgid "world.event.no_invasion"
-msgstr "No invasion."
+msgstr "No invasion is active."
 
 msgid "world.event.slime_rain_conflict"
 msgstr "Slime rain conflict."
@@ -1492,7 +1492,7 @@ msgid "world.npcs.rename"
 msgstr "Rename."
 
 msgid "world.objects.apply_failed"
-msgstr "Apply failed."
+msgstr "Could not apply the changes."
 
 msgid "world.objects.replay"
 msgstr "Replay."
@@ -1519,16 +1519,16 @@ msgid "world.season_usage"
 msgstr "Season usage."
 
 msgid "world.sections.apply_failed"
-msgstr "Apply failed."
+msgstr "Could not apply the changes."
 
 msgid "world.sections.build_denied"
-msgstr "Build denied."
+msgstr "You do not have permission to modify this world area."
 
 msgid "world.sections.busy"
 msgstr "Busy."
 
 msgid "world.sections.conflict"
-msgstr "Conflict."
+msgstr "The world area changed during the operation."
 
 msgid "world.sections.in_use"
 msgstr "In use."
@@ -1546,7 +1546,7 @@ msgid "world.sections.unavailable"
 msgstr "This operation is unavailable."
 
 msgid "world.sections.wrong_world"
-msgstr "Wrong world."
+msgstr "This operation is not available in the current world."
 
 msgid "world.settle"
 msgstr "Settle."
@@ -1564,25 +1564,25 @@ msgid "world.spawn_settings_usage"
 msgstr "Spawn settings usage."
 
 msgid "world.tiles.apply_failed"
-msgstr "Apply failed."
+msgstr "Could not apply the changes."
 
 msgid "world.tiles.cancelled"
 msgstr "Cancelled."
 
 msgid "world.tiles.dimension_mismatch"
-msgstr "Dimension mismatch."
+msgstr "The world dimensions do not match."
 
 msgid "world.tiles.dispatcher_unavailable"
-msgstr "Dispatcher unavailable."
+msgstr "The game thread is unavailable."
 
 msgid "world.tiles.duplicate_cell"
 msgstr "Duplicate cell."
 
 msgid "world.tiles.invalid_journal"
-msgstr "Invalid journal."
+msgstr "Invalid world-edit journal."
 
 msgid "world.tiles.invalid_journal_cell"
-msgstr "Invalid journal cell."
+msgstr "Invalid tile entry in the world-edit journal."
 
 msgid "world.tiles.invalid_placement"
 msgstr "Invalid placement."
@@ -1615,7 +1615,7 @@ msgid "world.tiles.replay"
 msgstr "Replay."
 
 msgid "world.tiles.revision_conflict"
-msgstr "Revision conflict."
+msgstr "The tile data changed during the operation."
 
 msgid "world.tiles.unavailable"
 msgstr "This operation is unavailable."
@@ -1627,7 +1627,7 @@ msgid "world.tiles.world_not_active"
 msgstr "World not active."
 
 msgid "world.tiles.wrong_world"
-msgstr "Wrong world."
+msgstr "This operation is not available in the current world."
 
 msgid "worldevent.failed"
 msgstr "Operation failed."

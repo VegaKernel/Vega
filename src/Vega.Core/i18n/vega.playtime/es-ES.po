@@ -4,16 +4,16 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "playtime.current"
-msgstr "actual sesión mundial autenticada: {0}"
+msgstr "Tiempo de la sesión actual en este mundo: {0}"
 
 msgid "playtime.not-authenticated-in-world"
-msgstr "Entra en el mundo y accede a la hora de jugar."
+msgstr "Entra en el mundo e inicia sesión para consultar tu tiempo de juego."
 
 msgid "playtime.session-unavailable"
-msgstr "La sesión actual del juego es indisponible."
+msgstr "La sesión de juego actual no está disponible."
 
 msgid "playtime.total"
-msgstr "Tiempo ahorrado a través de mundos: {0} (sesiones {1}; incluye el último puesto de control guardado de este período de sesiones)"
+msgstr "Tiempo de juego registrado en todos los mundos: {0} ({1} sesiones; incluye el último guardado de la sesión actual)"
 
 msgid "playtime.world"
-msgstr "Tiempo ahorrado en este mundo: {0} (sesiones {1})"
+msgstr "Tiempo de juego registrado en este mundo: {0} ({1} sesiones)"

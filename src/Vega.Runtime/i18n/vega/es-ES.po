@@ -4,73 +4,73 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "chat.no_reply"
-msgstr "No has recibido ningún susurro."
+msgstr "Aún no has recibido mensajes privados."
 
 msgid "chat.no_team"
-msgstr "¡No estás en una fiesta!"
+msgstr "¡No perteneces a ningún equipo!"
 
 msgid "chat.reply_hint"
-msgstr "Puedes usar /w para susurrar a otros jugadores."
+msgstr "Usa /w para enviar mensajes privados a otros jugadores."
 
 msgid "chat.whisper_blocked"
-msgstr "{0} no acepta susurros."
+msgstr "{0} no acepta mensajes privados."
 
 msgid "chat.whisper_not_found"
-msgstr "No podía encontrar ningún jugador llamado \"{0}\""
+msgstr "No se ha encontrado ningún jugador llamado «{0}»."
 
 msgid "chat.whisper_offline"
-msgstr "{0} está fuera de línea y no puede recibir su respuesta."
+msgstr "{0} no está conectado y no puede recibir tu respuesta."
 
 msgid "chat.whisper_self"
-msgstr "No puedes susurrarte a ti mismo."
+msgstr "No puedes enviarte mensajes privados a ti mismo."
 
 msgid "chat.whisper_usage"
 msgstr "Mensaje privado: /whisper <player> <message>"
 
 msgid "chat.whispers_hint"
-msgstr "Puede utilizar /wa para cambiar este ajuste."
+msgstr "Puedes usar /wa para cambiar este ajuste."
 
 msgid "chat.whispers_off"
-msgstr "Ya no recibirás susurros de otros jugadores."
+msgstr "Ya no recibirás mensajes privados de otros jugadores."
 
 msgid "chat.whispers_on"
-msgstr "Ahora puede recibir susurros de otros jugadores."
+msgstr "Ya puedes recibir mensajes privados de otros jugadores."
 
 msgid "command.group.batch"
-msgstr "Permisos actualizados en grupos {0}."
+msgstr "Se han actualizado los permisos de {0} grupos."
 
 msgid "command.group.created"
-msgstr "Group {0} se ha añadido con éxito."
+msgstr "Grupo «{0}» creado."
 
 msgid "command.group.deleted"
-msgstr "Group {0} ha sido eliminado con éxito."
+msgstr "Grupo «{0}» eliminado."
 
 msgid "command.group.empty"
 msgstr "No hay entradas."
 
 msgid "command.group.help-page"
-msgstr "Group Sub -Commands ( {1} / {2} ):"
+msgstr "Subcomandos de group ({1}/{2}):"
 
 msgid "command.group.line"
 msgstr "{0}"
 
 msgid "command.group.list-page"
-msgstr "Grupos ( {1} / {2} ):"
+msgstr "Grupos ({1}/{2}):"
 
 msgid "command.group.modified"
-msgstr "Group {0} ha sido modificado con éxito."
+msgstr "Grupo «{0}» modificado."
 
 msgid "command.group.more"
-msgstr "Tipo {0} {1} para más."
+msgstr "Escribe {0} {1} para ver más."
 
 msgid "command.group.permission-page"
-msgstr "Permissions for {0} ( {1} / {2} ):"
+msgstr "Permisos de «{0}» ({1}/{2}):"
 
 msgid "command.group.property"
 msgstr "{0} {1}: {2}"
 
 msgid "command.group.renamed"
-msgstr "Group {0} ha sido renombrado a {1}."
+msgstr "El grupo «{0}» ahora se llama «{1}»."
 
 msgid "command.help.empty"
 msgstr "No hay comandos disponibles."
@@ -97,16 +97,16 @@ msgid "command.lang.list"
 msgstr "Idiomas disponibles: {0}."
 
 msgid "command.lang.persistence-failed"
-msgstr "El lenguaje de la cuenta no se puede guardar; por favor intente de nuevo."
+msgstr "No se pudo guardar el idioma de la cuenta. Inténtalo de nuevo."
 
 msgid "command.lang.player-only"
-msgstr "La selección de idiomas está disponible para los jugadores; la consola utiliza la cultura del servidor configurada."
+msgstr "Solo los jugadores pueden elegir el idioma. La consola utiliza el idioma del servidor."
 
 msgid "command.lang.reset"
-msgstr "Reiniciar el idioma al predeterminado del servidor: {0}."
+msgstr "Idioma restablecido al predeterminado del servidor: {0}."
 
 msgid "command.lang.unavailable"
-msgstr "Idioma ' {0} ' no está disponible. Idiomas disponibles: {1}."
+msgstr "El idioma «{0}» no está disponible. Idiomas disponibles: {1}."
 
 msgid "command.lang.usage"
 msgstr "Sintaxis: lang | lang list | lang <culture> | lang reset."
@@ -115,25 +115,25 @@ msgid "command.not_found"
 msgstr "Comando desconocido."
 
 msgid "command.permission_denied"
-msgstr "No tienes permiso para teletransportar a otros jugadores."
+msgstr "No tienes permiso para realizar esta acción."
 
 msgid "command.region.awaiting-name"
-msgstr "Golpear un cable de bloque o lugar para inspeccionar regiones en esa baldosa."
+msgstr "Golpea un bloque o coloca un cable para consultar las regiones de ese punto."
 
 msgid "command.region.awaiting-point"
-msgstr "Golpear un bloque o un cable de lugar para establecer punto de región {0}."
+msgstr "Golpea un bloque o coloca un cable para establecer el punto {0} de la región."
 
 msgid "command.region.box"
 msgstr "X: {0}, Y: {1}, W: {2}, H: {3}, Z: {4}"
 
 msgid "command.region.groups"
-msgstr "Compartido con grupos: {0}."
+msgstr "Compartido con los grupos: {0}."
 
 msgid "command.region.info-page"
-msgstr "Información sobre la región {0} ( {1} / {2} ):"
+msgstr "Información de la región «{0}» ({1}/{2}):"
 
 msgid "command.region.members"
-msgstr "Compartir con usuarios: {0}."
+msgstr "Compartido con los usuarios: {0}."
 
 msgid "command.region.names-at-point"
 msgstr "Regiones en este punto: {0}."
@@ -145,121 +145,121 @@ msgid "command.region.owner"
 msgstr "Propietario de la región: {0}."
 
 msgid "command.region.point-set"
-msgstr "Punto de región {0} fijado a ( {1}, {2} )."
+msgstr "Punto {0} de la región establecido en ({1}, {2})."
 
 msgid "command.region.preview-unavailable"
-msgstr "El límite de la región no se podía mostrar."
+msgstr "No se pudo mostrar el límite de la región."
 
 msgid "command.region.protected"
 msgstr "Protegido: {0}."
 
 msgid "command.time.applied"
-msgstr "Hora mundial fijada en {0}."
+msgstr "Hora del mundo establecida en {0}."
 
 msgid "command.time.current"
-msgstr "Hora mundial: {0}."
+msgstr "Hora del mundo: {0}."
 
 msgid "command.time.unavailable"
-msgstr "Incapaz de acceder al tiempo mundial."
+msgstr "No se pudo consultar la hora del mundo."
 
 msgid "command.time.usage"
 msgstr "Sintaxis: time [day|noon|night|midnight|HH:mm]."
 
 msgid "command.wind.applied"
-msgstr "Velocidad de viento fijada a mph {0}."
+msgstr "Velocidad del viento establecida en {0} mph."
 
 msgid "command.wind.unavailable"
-msgstr "Incapaz de poner el viento mundial."
+msgstr "No se pudo cambiar el viento del mundo."
 
 msgid "command.wind.usage"
 msgstr "Sintaxis: wind <speed between -40 and 40 mph>."
 
 msgid "navigation.ambiguous"
-msgstr "Múltiples jugadores coinciden: {0}."
+msgstr "Se han encontrado varios jugadores: {0}."
 
 msgid "navigation.failed"
-msgstr "La teletransportación falló."
+msgstr "No se pudo realizar el teletransporte."
 
 msgid "navigation.player_not_found"
-msgstr "Jugador no encontrado en este mundo."
+msgstr "No se ha encontrado al jugador en este mundo."
 
 msgid "navigation.position"
-msgstr "{0} está en la baldosa ( {1}, {2} )."
+msgstr "{0} está en las coordenadas ({1}, {2})."
 
 msgid "navigation.same_player"
 msgstr "Los jugadores de origen y destino deben ser diferentes."
 
 msgid "navigation.spawn"
-msgstr "Teletransportado al mundo se despertó."
+msgstr "Te has teletransportado al punto de aparición del mundo."
 
 msgid "navigation.teleport_disabled"
-msgstr "El jugador ha desactivado los teleports entrantes."
+msgstr "El jugador no permite que otros se teletransporten hasta él."
 
 msgid "navigation.teleported"
-msgstr "Teleported {0} to {1}."
+msgstr "Se ha teletransportado a {0} hasta {1}."
 
 msgid "navigation.teleported_all"
-msgstr "Jugadores teletransportados {0} / {1} a {2}."
+msgstr "Se han teletransportado {0}/{1} jugadores hasta {2}."
 
 msgid "navigation.teleported_here"
-msgstr "Teletransportado {0} para ti mismo."
+msgstr "Has teletransportado a {0} hasta tu posición."
 
 msgid "navigation.teleported_position"
-msgstr "Teleportado a la baldosa ( {0}, {1} )."
+msgstr "Te has teletransportado a las coordenadas ({0}, {1})."
 
 msgid "navigation.teleported_to"
-msgstr "Teletransportado a {0}."
+msgstr "Te has teletransportado hasta {0}."
 
 msgid "navigation.teleports_allowed"
-msgstr "Se permite la entrada de teletransportación."
+msgstr "Otros jugadores pueden teletransportarse hasta ti."
 
 msgid "navigation.teleports_blocked"
-msgstr "La teletransportación entrante está bloqueada."
+msgstr "Otros jugadores no pueden teletransportarse hasta ti."
 
 msgid "navigation.usage"
 msgstr "Sintaxis: {0}."
 
 msgid "packet.build.disabled"
-msgstr "El edificio está desactivado en este mundo."
+msgstr "La construcción está desactivada en este mundo."
 
 msgid "packet.build.permission"
 msgstr "No tienes permiso para construir."
 
 msgid "packet.build.spawn_protected"
-msgstr "El escurrido está protegido."
+msgstr "La zona de aparición está protegida."
 
 msgid "packet.region.build_denied"
-msgstr "Esta región está protegida contra la construcción."
+msgstr "No puedes construir en esta región."
 
 msgid "packet.region.use_denied"
-msgstr "Esta región está protegida contra el uso."
+msgstr "No puedes interactuar con los objetos de esta región."
 
 msgid "ssc.import_saved_apply_failed"
-msgstr "El personaje fue salvado. Reconectar para cargar el personaje guardado."
+msgstr "Se ha guardado el personaje. Vuelve a conectarte para cargarlo."
 
 msgid "ssc.override_current"
-msgstr "Estado de caracteres autenticados actuales de {0}."
+msgstr "El estado actual del personaje de {0} se ha guardado."
 
 msgid "ssc.partial_save"
-msgstr "Guardado {0} caracteres autenticados; {1} no se podía guardar."
+msgstr "Se han guardado {0} personajes autenticados; no se pudieron guardar {1}."
 
 msgid "ssc.saved_all"
-msgstr "Guardado {0} caracteres autenticados."
+msgstr "Se han guardado {0} personajes autenticados."
 
 msgid "ssc.upload_applied"
-msgstr "Importado y aplicado datos de caracteres de ensamblaje inicial para {0}."
+msgstr "Se han importado y aplicado los datos iniciales del personaje de {0}."
 
 msgid "ssc.upload_usage"
 msgstr "Sintaxis: /uploadssc [player]"
 
 msgid "world.event.coin_rain_unavailable"
-msgstr "La lluvia de la moneda requiere un mundo con una superficie normal."
+msgstr "La lluvia de monedas requiere un mundo con una superficie normal."
 
 msgid "world.event.slime_rain_conflict"
-msgstr "Para la lluvia primero."
+msgstr "Detén primero la lluvia actual."
 
 msgid "worldevent.invasion_stopped"
-msgstr "Detuvo la invasión actual."
+msgstr "Se ha detenido la invasión actual."
 
 msgid "ssc.restored_saved"
 msgstr "Estado guardado del personaje {0} restaurado."

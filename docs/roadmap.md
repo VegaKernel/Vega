@@ -532,7 +532,7 @@ The Vega 1.0 baseline stores revisioned account/player-name mutes with explicit 
 ### Localization and command completeness
 
 - [x] Implement ADR 0009 localization catalogs, module namespaces, deterministic fallback and explicit per-recipient culture without process-global culture mutation.
-- [x] Editorial Russian localization pass across the interface, logs, commands, errors and all built-in module catalogs; command names, permission identifiers and composite-format parameters remain unchanged. Catalog consistency and presentation coverage are tested.
+- [x] Editorial localization pass across Russian, German, Spanish and French in the interface, logs, commands, errors and built-in module catalogs, plus the English error catalog; command names, permission identifiers and composite-format parameters remain unchanged. Catalog consistency and presentation coverage are tested.
 - [x] Add `/lang`, `/lang list`, `/lang <culture>` and `/lang reset`; persist registered-account preference and keep guest preference session-scoped.
 - [x] Add a generated command catalog and `help`/command-discovery output that shows only commands the caller may use, including aliases, syntax and permission requirements.
 - [x] Keep Vega commands and Terraria native commands reachable from plain console and TUI without competing stdin readers; capture native command output into bounded operations logs/results.

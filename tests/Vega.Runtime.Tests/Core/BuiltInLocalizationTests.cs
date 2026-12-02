@@ -30,7 +30,10 @@ public sealed class BuiltInLocalizationTests
             Dictionary<string, IReadOnlyDictionary<string, string>> catalogs = [];
             EmbeddedMessageCatalogs.Load(assembly, catalogs.Add, $"i18n/{domain}/");
             var reference = catalogs["ru-RU"];
-            foreach (var culture in new[] { "ru-RU", "de-DE", "es-ES", "fr-FR" })
+            string[] cultures = domain == "vega.errors"
+                ? ["en-US", "ru-RU", "de-DE", "es-ES", "fr-FR"]
+                : ["ru-RU", "de-DE", "es-ES", "fr-FR"];
+            foreach (var culture in cultures)
             {
                 var translations = catalogs[culture];
                 Assert.That(translations.Keys, Is.EquivalentTo(reference.Keys), $"{domain}/{culture}");

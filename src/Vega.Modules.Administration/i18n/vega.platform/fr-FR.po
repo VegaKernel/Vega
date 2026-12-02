@@ -4,31 +4,31 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "platform.others_permission"
-msgstr "Vous n'avez pas la permission d'inspecter les plateformes d'autres joueurs."
+msgstr "Vous n'avez pas la permission de consulter les plateformes des autres joueurs."
 
 msgid "platform.player.reported"
-msgstr "{0} : client plate-forme -reported : {1}."
+msgstr "{0} : plateforme déclarée par le client : {1}."
 
 msgid "platform.player.unknown"
-msgstr "{0} : plate-forme client est inconnue."
+msgstr "{0} : plateforme du client inconnue."
 
 msgid "platform.player.unrecognized"
-msgstr "{0} : client a signalé une plateforme non reconnue."
+msgstr "{0} : le client a déclaré une plateforme non reconnue."
 
 msgid "platform.player_not_found"
-msgstr "Aucune session de joueur en cours dans ce monde."
+msgstr "Aucun joueur correspondant n'est connecté dans ce monde."
 
 msgid "platform.summary.reported"
 msgstr "{0}: {1}"
 
 msgid "platform.summary.title"
-msgstr "Les plateformes clientes -reported des joueurs en ligne {0} dans ce monde:"
+msgstr "Plateformes déclarées par les {0} joueurs connectés dans ce monde :"
 
 msgid "platform.summary.unknown"
-msgstr "Inconnu : {0}"
+msgstr "Inconnue : {0}"
 
 msgid "platform.summary.unrecognized"
-msgstr "Non reconnu: {0}"
+msgstr "Non reconnue : {0}"
 
 msgid "platform.usage"
 msgstr "Syntaxe : {0}."

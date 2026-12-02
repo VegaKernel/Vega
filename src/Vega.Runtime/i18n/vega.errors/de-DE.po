@@ -4,25 +4,25 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "account.already-authenticated"
-msgstr "Bereits authentifiziert."
+msgstr "Du bist bereits angemeldet."
 
 msgid "account.authentication-changed"
-msgstr "Die Authentifizierung hat sich geändert."
+msgstr "Der Anmeldestatus hat sich geändert."
 
 msgid "account.authentication-denied"
 msgstr "Die Anmeldung wurde durch eine Serverregel abgelehnt."
 
 msgid "account.banned"
-msgstr "Verboten."
+msgstr "Du bist gesperrt."
 
 msgid "account.in-use"
-msgstr "In Gebrauch."
+msgstr "Das Konto wird bereits verwendet."
 
 msgid "account.login-throttled"
 msgstr "Anmeldeversuche sind vorübergehend begrenzt. Versuche es später erneut."
 
 msgid "account.invalid-credentials"
-msgstr "Ungültige Referenzen."
+msgstr "Ungültige Anmeldedaten."
 
 msgid "account.invalid-name"
 msgstr "Ungültiger Name."
@@ -31,22 +31,22 @@ msgid "account.invalid-password"
 msgstr "Die Passwortlänge muss zwischen 8 und 1024 Zeichen liegen."
 
 msgid "account.invalid-transfer-identity"
-msgstr "Ungültige Übermittlungsidentität."
+msgstr "Ungültige Identität bei der Sitzungsübertragung."
 
 msgid "account.not-authenticated"
-msgstr "Nicht authentifiziert."
+msgstr "Du bist nicht angemeldet."
 
 msgid "account.not-found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Konto nicht gefunden."
 
 msgid "account.session-changed"
 msgstr "Die Sitzung hat sich geändert."
 
 msgid "account.transfer-consumed"
-msgstr "Verzehrte Übertragung."
+msgstr "Das Übertragungsticket wurde bereits verwendet."
 
 msgid "admission.whitelist"
-msgstr "Whitelist."
+msgstr "Du stehst nicht auf der Whitelist."
 
 msgid "admission.whitelist_unavailable"
 msgstr "Whitelist nicht verfügbar."
@@ -61,19 +61,19 @@ msgid "annoy.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "annoy.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "annoy.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "auto-world-cleaner.run"
-msgstr "Laufen."
+msgstr "Bereinigung starten."
 
 msgid "auto_world_cleaner.dispatch_queue_full"
-msgstr "Versandwarteschlange voll."
+msgstr "Die Warteschlange für Bereinigungen ist voll."
 
 msgid "auto_world_cleaner.dispatcher_unavailable"
-msgstr "Dispatcher nicht verfügbar."
+msgstr "Der Spielthread ist nicht verfügbar."
 
 msgid "auto_world_cleaner.failed"
 msgstr "Operation fehlgeschlagen."
@@ -100,13 +100,13 @@ msgid "buff.invalid_duration"
 msgstr "Ungültige Dauer."
 
 msgid "buff.invalid_type"
-msgstr "Invalid-Typ."
+msgstr "Ungültiger Effekttyp."
 
 msgid "buff.not_unique"
-msgstr "Nicht einzigartig."
+msgstr "Kein eindeutiger Effekt gefunden."
 
 msgid "buff.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "buff.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -121,7 +121,7 @@ msgid "build.wrong_world"
 msgstr "Falsche Welt."
 
 msgid "butcher.boss_permission"
-msgstr "Boss Erlaubnis."
+msgstr "Keine Berechtigung, Bosse zu töten."
 
 msgid "butcher.completed"
 msgstr "Abgeschlossen."
@@ -136,67 +136,67 @@ msgid "chat.invalid_text"
 msgstr "Ungültiger Text."
 
 msgid "chat.no_reply"
-msgstr "Du hast vorher kein Flüstern erhalten."
+msgstr "Du hast bisher keine private Nachricht erhalten."
 
 msgid "chat.no_team"
-msgstr "Du bist nicht in einer Party!"
+msgstr "Du bist in keinem Team!"
 
 msgid "chat.rejected"
-msgstr "Chat abgelehnt."
+msgstr "Chatnachricht abgelehnt."
 
 msgid "chat.reply_hint"
-msgstr "Sie können /w verwenden, um anderen Spielern zu flüstern."
+msgstr "Mit /w kannst du anderen Spielern private Nachrichten senden."
 
 msgid "chat.target_not_unique"
-msgstr "Wählen Sie einen anderen Online-Spieler."
+msgstr "Kein eindeutiger Online-Spieler gefunden."
 
 msgid "chat.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "chat.whisper_blocked"
-msgstr "Flüstern blockiert."
+msgstr "Private Nachrichten sind blockiert."
 
 msgid "chat.whisper_not_found"
-msgstr "Flüstern nicht gefunden."
+msgstr "Empfänger nicht gefunden."
 
 msgid "chat.whisper_offline"
 msgstr "Server"
 
 msgid "chat.whisper_self"
-msgstr "Du kannst nicht zu dir selbst flüstern."
+msgstr "Du kannst dir nicht selbst eine private Nachricht senden."
 
 msgid "chat.whisper_usage"
-msgstr "Flüstern: /whisper <player> <message>"
+msgstr "Private Nachricht: /whisper <player> <message>"
 
 msgid "chest.cancelled"
 msgstr "Abgebrochen."
 
 msgid "chest.capture_failed"
-msgstr "Die Brustschablone konnte nicht erfasst werden."
+msgstr "Die Vorlage der Truhe konnte nicht erfasst werden."
 
 msgid "chest.dispatcher_unavailable"
-msgstr "Dispatcher nicht verfügbar."
+msgstr "Der Spielthread ist nicht verfügbar."
 
 msgid "chest.invalid_items"
 msgstr "Ungültige Gegenstände."
 
 msgid "chest.not_found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Truhe nicht gefunden."
 
 msgid "chest.rejected"
-msgstr "abgelehnt."
+msgstr "Vorgang abgelehnt."
 
 msgid "chest.replace"
 msgstr "Ersetzen."
 
 msgid "chest.restore_failed"
-msgstr "Die Brustschablone konnte nicht wiederhergestellt werden."
+msgstr "Die Vorlage der Truhe konnte nicht wiederhergestellt werden."
 
 msgid "chest.revision_conflict"
 msgstr "Revisionskonflikt."
 
 msgid "chest.template_not_found"
-msgstr "Brustschablone nicht gefunden."
+msgstr "Truhenvorlage nicht gefunden."
 
 msgid "chest.unavailable"
 msgstr "Diese Operation ist nicht verfügbar."
@@ -205,7 +205,7 @@ msgid "chest.wrong_world"
 msgstr "Falsche Welt."
 
 msgid "clear.not_ready"
-msgstr "Nicht bereit."
+msgstr "Die Welt ist noch nicht bereit."
 
 msgid "clear.queue_full"
 msgstr "Warteschlange voll."
@@ -217,22 +217,22 @@ msgid "command.account-session.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.account.delegation-denied"
-msgstr "Delegation verweigert."
+msgstr "Du darfst diese Berechtigungen nicht weitergeben."
 
 msgid "command.account.details"
 msgstr "nie"
 
 msgid "command.account.not-found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Konto nicht gefunden."
 
 msgid "command.account.temp-failed"
-msgstr "Temp ist gescheitert."
+msgstr "Die temporäre Gruppe konnte nicht zugewiesen werden."
 
 msgid "command.account.temp-granted"
-msgstr "Eine neue temporäre Gruppe wurde hinzugefügt."
+msgstr "Die temporäre Gruppe wurde zugewiesen."
 
 msgid "command.account.temp-revoked"
-msgstr "Die temporäre Gruppe wurde gelöscht."
+msgstr "Die temporäre Gruppe wurde entzogen."
 
 msgid "command.account.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -253,22 +253,22 @@ msgid "command.backup.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.ban.add-usage"
-msgstr "Syntax: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Duration examples: 30m, 12h, 7d."
+msgstr "Syntax: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Beispiele für die Dauer: 30m, 12h, 7d."
 
 msgid "command.ban.details"
 msgstr "Einzelheiten."
 
 msgid "command.ban.invalid-subject"
-msgstr "Ungültiges Subjekt."
+msgstr "Ungültiges Sperrziel."
 
 msgid "command.ban.multiple-matches"
-msgstr "Mehrere Matches."
+msgstr "Mehrere passende Einträge gefunden."
 
 msgid "command.ban.not-found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Sperre nicht gefunden."
 
 msgid "command.ban.persist-failed"
-msgstr "Persist scheiterte."
+msgstr "Die Sperre konnte nicht gespeichert werden."
 
 msgid "command.ban.player-not-found"
 msgstr "Spieler nicht gefunden."
@@ -280,10 +280,10 @@ msgid "command.ban.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.bt.range.permission"
-msgstr "Genehmigung."
+msgstr "Keine Berechtigung für diesen Bereich des Befehls."
 
 msgid "command.bt.ticket"
-msgstr "Fahrkarte."
+msgstr "Ticket."
 
 msgid "command.bt.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -295,22 +295,22 @@ msgid "command.chestpolicy.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.config.invalid"
-msgstr "Die Serverkonfiguration ist ungültig; es wurde keine Richtlinie neu geladen."
+msgstr "Die Serverkonfiguration enthält Fehler. Die bisherigen Regeln bleiben unverändert."
 
 msgid "command.console_only"
-msgstr "Nur Konsole."
+msgstr "Dieser Befehl ist nur in der Konsole verfügbar."
 
 msgid "command.empty"
-msgstr "Leer."
+msgstr "Leerer Befehl."
 
 msgid "command.group.mutation-failed"
-msgstr "Mutation ist fehlgeschlagen."
+msgstr "Die Gruppe konnte nicht geändert werden."
 
 msgid "command.group.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.help.not_found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Befehl nicht gefunden."
 
 msgid "command.help.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -319,16 +319,16 @@ msgid "command.invalid_usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.invsee.updated"
-msgstr "aktualisiert."
+msgstr "Inventar aktualisiert."
 
 msgid "command.kick.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "command.kick.immune"
-msgstr "Sie können einen Spieler nicht mit Kick-Immunität treten."
+msgstr "Dieser Spieler ist gegen Kicks geschützt."
 
 msgid "command.kick.multiple-matches"
-msgstr "Mehrere Matches."
+msgstr "Mehrere passende Spieler gefunden."
 
 msgid "command.kick.player-not-found"
 msgstr "Spieler nicht gefunden."
@@ -337,7 +337,7 @@ msgid "command.kick.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.lang.player-only"
-msgstr "Die Sprachauswahl steht den Spielern zur Verfügung; die Konsole verwendet die konfigurierte Serverkultur."
+msgstr "Nur Spieler können ihre Sprache ändern. Die Konsole verwendet die eingestellte Serversprache."
 
 msgid "command.lang.unavailable"
 msgstr "Diese Operation ist nicht verfügbar."
@@ -346,25 +346,25 @@ msgid "command.lang.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.logout.success"
-msgstr "Ausgeloggt."
+msgstr "Du hast dich abgemeldet."
 
 msgid "command.module.unavailable"
 msgstr "Diese Operation ist nicht verfügbar."
 
 msgid "command.mute.applied"
-msgstr "Angewandt."
+msgstr "Spieler stummgeschaltet."
 
 msgid "command.mute.authority"
-msgstr "Behörde."
+msgstr "Keine Berechtigung, diesen Spieler stummzuschalten."
 
 msgid "command.mute.invalid"
-msgstr "Invalid."
+msgstr "Ungültige Stummschaltung."
 
 msgid "command.mute.multiple-matches"
-msgstr "Mehrere Spieler aufeinander abgestimmt."
+msgstr "Mehrere passende Spieler gefunden."
 
 msgid "command.mute.persist-failed"
-msgstr "Persist scheiterte."
+msgstr "Die Stummschaltung konnte nicht gespeichert werden."
 
 msgid "command.mute.player-not-found"
 msgstr "Spieler nicht gefunden."
@@ -373,31 +373,31 @@ msgid "command.mute.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.not_found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Unbekannter Befehl."
 
 msgid "command.password.success"
 msgstr "Passwort geändert."
 
 msgid "command.permission_denied"
-msgstr "Erlaubnis verweigert."
+msgstr "Keine Berechtigung."
 
 msgid "command.player.session_ended"
-msgstr "Die ausgewählte Spielersitzung endete."
+msgstr "Die ausgewählte Spielersitzung wurde beendet."
 
 msgid "command.playing.ids-forbidden"
-msgstr "Sie haben keine Berechtigung, Spieler-IDs zu sehen."
+msgstr "Du darfst Spieler-IDs nicht anzeigen."
 
 msgid "command.playing.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.policy_rejected"
-msgstr "Politik abgelehnt."
+msgstr "Der Befehl wurde durch eine Serverregel abgelehnt."
 
 msgid "command.region.teleport-failed"
-msgstr "Teleport ist gescheitert."
+msgstr "Teleportation fehlgeschlagen."
 
 msgid "command.region.teleport-forbidden"
-msgstr "Teleportieren verboten."
+msgstr "Keine Berechtigung, sich in diese Region zu teleportieren."
 
 msgid "command.region.teleported"
 msgstr "Teleportiert."
@@ -409,7 +409,7 @@ msgid "command.reload.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.sandbox.transfer"
-msgstr "Überführung."
+msgstr "Spieler übertragen."
 
 msgid "command.sandbox.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -421,19 +421,19 @@ msgid "command.scene.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.server_not_allowed"
-msgstr "Server nicht erlaubt."
+msgstr "Dieser Befehl steht der Serverkonsole nicht zur Verfügung."
 
 msgid "command.serverpassword.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.softrestart.busy"
-msgstr "Besetzt."
+msgstr "Ein anderer Neustart läuft bereits."
 
 msgid "command.softrestart.completed"
 msgstr "Abgeschlossen."
 
 msgid "command.softrestart.confirmation-required"
-msgstr "Verwenden Sie 'softrestart confirm' für alle Module oder benennen Sie ein oder mehrere Module explizit."
+msgstr "Verwende 'softrestart confirm' für alle Module oder gib die gewünschten Module an."
 
 msgid "command.softrestart.failed"
 msgstr "Operation fehlgeschlagen."
@@ -445,43 +445,43 @@ msgid "command.tempgroup.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.time.applied"
-msgstr "Angewandt."
+msgstr "Weltzeit eingestellt."
 
 msgid "command.time.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.tps.admin"
-msgstr "Admin."
+msgstr "Administratorberechtigung erforderlich."
 
 msgid "command.tps.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.unban.applied"
-msgstr "Angewandt."
+msgstr "Sperre aufgehoben."
 
 msgid "command.unban.persist-failed"
-msgstr "Persist scheiterte."
+msgstr "Die aufgehobene Sperre konnte nicht gespeichert werden."
 
 msgid "command.unban.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.unmute.applied"
-msgstr "Angewandt."
+msgstr "Stummschaltung aufgehoben."
 
 msgid "command.unmute.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "command.userinfo.invalid_player"
-msgstr "Ungültiger Spieler."
+msgstr "Ungültiger Spielername."
 
 msgid "command.userinfo.multiple_matches"
-msgstr "Mehrere Matches."
+msgstr "Mehrere passende Spieler gefunden."
 
 msgid "command.userinfo.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.wind.applied"
-msgstr "Angewandt."
+msgstr "Windgeschwindigkeit eingestellt."
 
 msgid "command.wind.unavailable"
 msgstr "Diese Operation ist nicht verfügbar."
@@ -490,10 +490,10 @@ msgid "command.wind.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.wipe.committed"
-msgstr "Abschaltung des Servers erforderlich; der nächste Start erfolgt atomar."
+msgstr "Server wird heruntergefahren. Beim nächsten Start wird die Welt atomar ersetzt."
 
 msgid "command.wipe.prepared"
-msgstr "vorbereitet."
+msgstr "Zurücksetzen vorbereitet."
 
 msgid "command.wipe.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -502,43 +502,43 @@ msgid "command.worldclean.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "config.invalid"
-msgstr "Invalid."
+msgstr "Ungültige Konfiguration."
 
 msgid "config.port.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "config.reload.busy"
-msgstr "Reload bereits im Gange."
+msgstr "Die Konfiguration wird bereits neu geladen."
 
 msgid "config.reload.partial"
-msgstr "Teilweise."
+msgstr "Die Konfiguration wurde nur teilweise neu geladen."
 
 msgid "config.wrong_world"
 msgstr "Falsche Welt."
 
 msgid "connection_metadata.dimensions_invalid_address"
-msgstr "Dimensions ungültige Adresse."
+msgstr "Ungültige Dimensions-Adresse."
 
 msgid "connection_metadata.dimensions_malformed"
-msgstr "Dimensions fehlgeformt."
+msgstr "Fehlerhaftes Dimensions-Paket."
 
 msgid "connection_metadata.dimensions_untrusted_peer"
-msgstr "Dimensions nicht vertrauenswürdiger Peer."
+msgstr "Nicht vertrauenswürdiger Dimensions-Proxy."
 
 msgid "connection_metadata.parse_failed"
-msgstr "Parse ist gescheitert."
+msgstr "Verbindungsdaten konnten nicht gelesen werden."
 
 msgid "connection_metadata.platform_changed"
-msgstr "Die Plattform hat sich verändert."
+msgstr "Die Plattformangabe hat sich geändert."
 
 msgid "connection_metadata.platform_invalid"
 msgstr "Plattform ungültig."
 
 msgid "connection_metadata.uuid_invalid"
-msgstr "Uuid ungültig."
+msgstr "Ungültige UUID."
 
 msgid "connection_metadata.uuid_wrong_phase"
-msgstr "Uuid falsche Phase."
+msgstr "UUID in einer unzulässigen Verbindungsphase empfangen."
 
 msgid "custom_item.recipe_not_found"
 msgstr "Rezept nicht gefunden."
@@ -556,7 +556,7 @@ msgid "evil.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "evil.updated"
-msgstr "aktualisiert."
+msgstr "Böses Biom geändert."
 
 msgid "evil.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -574,7 +574,7 @@ msgid "firework.no_free_slot"
 msgstr "Kein freier Slot."
 
 msgid "firework.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "firework.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -583,13 +583,13 @@ msgid "godmode.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "godmode.ghost"
-msgstr "Geist."
+msgstr "Aktion im Geisterzustand nicht verfügbar."
 
 msgid "godmode.others_permission"
-msgstr "Andere Erlaubnis."
+msgstr "Keine Berechtigung, Godmode für andere Spieler zu ändern."
 
 msgid "godmode.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "grow.admin_required"
 msgstr "Admin erforderlich."
@@ -598,7 +598,7 @@ msgid "grow.completed"
 msgstr "Abgeschlossen."
 
 msgid "grow.evil_permission"
-msgstr "Böse Erlaubnis."
+msgstr "Keine Berechtigung, ein böses Biom zu beeinflussen."
 
 msgid "grow.failed"
 msgstr "Operation fehlgeschlagen."
@@ -616,55 +616,55 @@ msgid "heal.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "heal.invalid_amount"
-msgstr "Ungültiger Betrag."
+msgstr "Ungültige Heilmenge."
 
 msgid "heal.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "heal.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "homes.invalid_position"
-msgstr "Kann nicht nach Hause an dieser Position."
+msgstr "An dieser Position kann kein Zuhause gespeichert werden."
 
 msgid "homes.limit"
-msgstr "Sie haben Ihr Home Limit erreicht!"
+msgstr "Du hast die maximale Anzahl an Homes erreicht!"
 
 msgid "homes.login"
-msgstr "Du bist nicht eingeloggt."
+msgstr "Du bist nicht angemeldet."
 
 msgid "homes.set"
-msgstr "Set."
+msgstr "Zuhause gespeichert."
 
 msgid "homes.storage"
-msgstr "Lagerung."
+msgstr "Der Speicher für Homes ist nicht verfügbar."
 
 msgid "homes.teleport"
 msgstr "Teleportieren."
 
 msgid "homes.teleported"
-msgstr "Teleportiert."
+msgstr "Teleportation zum Zuhause abgeschlossen."
 
 msgid "homes.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "homes.world"
-msgstr "Die Welt hat noch keine dauerhafte Identität."
+msgstr "Die Welt hat noch keine dauerhafte ID."
 
 msgid "inventory.cancelled"
 msgstr "Abgebrochen."
 
 msgid "inventory.dispatcher_unavailable"
-msgstr "Dispatcher nicht verfügbar."
+msgstr "Der Spielthread ist nicht verfügbar."
 
 msgid "inventory.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "inventory.invalid_item"
-msgstr "Ungültige Position."
+msgstr "Ungültiger Gegenstand."
 
 msgid "inventory.invalid_stack_or_prefix"
-msgstr "Ungültiger Stack oder Präfix."
+msgstr "Ungültige Stapelgröße oder ungültiger Modifikator."
 
 msgid "inventory.replace-slot"
 msgstr "Slot ersetzen."
@@ -673,46 +673,46 @@ msgid "inventory.unavailable"
 msgstr "Diese Operation ist nicht verfügbar."
 
 msgid "item.delivery_failed"
-msgstr "Lieferung fehlgeschlagen."
+msgstr "Der Gegenstand konnte nicht übergeben werden."
 
 msgid "item.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "item.invalid_request"
-msgstr "Ungültiger Antrag."
+msgstr "Ungültige Anfrage."
 
 msgid "item.invalid_stack_or_prefix"
-msgstr "Ungültiger Stack oder Präfix."
+msgstr "Ungültige Stapelgröße oder ungültiger Modifikator."
 
 msgid "item.invalid_type"
-msgstr "Invalid-Typ."
+msgstr "Ungültiger Gegenstandstyp."
 
 msgid "item.inventory_full"
-msgstr "Inventar vollständig."
+msgstr "Das Inventar ist voll."
 
 msgid "item.no_free_slot"
 msgstr "Kein freier Slot."
 
 msgid "item.not_unique"
-msgstr "Nicht einzigartig."
+msgstr "Kein eindeutiger Gegenstand gefunden."
 
 msgid "item.pickups_disabled"
-msgstr "Pickups deaktiviert."
+msgstr "Das Aufheben von Gegenständen ist deaktiviert."
 
 msgid "item.player_unavailable"
 msgstr "Der Spieler ist nicht verfügbar."
 
 msgid "item.prefix_not_unique"
-msgstr "Präfix nicht eindeutig."
+msgstr "Kein eindeutiger Modifikator gefunden."
 
 msgid "item.spawn_changed"
-msgstr "Spawn hat sich verändert."
+msgstr "Der Gegenstand hat sich beim Erzeugen verändert."
 
 msgid "item.spawn_failed"
-msgstr "Spawn ist gescheitert."
+msgstr "Der Gegenstand konnte nicht erzeugt werden."
 
 msgid "item.unsupported_world_stats"
-msgstr "Nicht unterstützte Weltstatistiken."
+msgstr "Diese Eigenschaften von Gegenständen in der Welt werden nicht unterstützt."
 
 msgid "item.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -724,16 +724,16 @@ msgid "kill.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "kill.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "kill.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "mute.not-found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Stummschaltung nicht gefunden."
 
 msgid "navigation.ambiguous"
-msgstr "Mehrdeutig."
+msgstr "Mehrere passende Spieler gefunden."
 
 msgid "navigation.dead"
 msgstr "Tote Spieler können keine Warps erstellen."
@@ -742,10 +742,10 @@ msgid "navigation.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "navigation.npc_not_unique"
-msgstr "NPC nicht gefunden oder mehrdeutig; Verwenden Sie einen eindeutigen Namen oder slot:number."
+msgstr "NPC nicht gefunden oder nicht eindeutig. Verwende einen eindeutigen Namen oder slot:number."
 
 msgid "navigation.teleport_disabled"
-msgstr "Der Spieler hat ankommende Teleports deaktiviert."
+msgstr "Dieser Spieler lässt keine Teleportationen zu sich zu."
 
 msgid "navigation.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -754,52 +754,52 @@ msgid "navigation.warp_not_found"
 msgstr "Warp nicht gefunden."
 
 msgid "navigation.warp_page"
-msgstr "Warp-Seite."
+msgstr "Seite der Warp-Liste."
 
 msgid "navigation.warp_storage"
-msgstr "Warp-Speicherung ist nicht verfügbar; es wurden keine Änderungen vorgenommen."
+msgstr "Das Warp-Verzeichnis ist nicht verfügbar. Es wurde nichts geändert."
 
 msgid "navigation.world_unavailable"
-msgstr "Die Welt hat noch keine dauerhafte Identität."
+msgstr "Die Welt hat noch keine dauerhafte ID."
 
 msgid "npc.actor_invalid_definition"
-msgstr "Actor invalid Definition."
+msgstr "Ungültige Definition des benutzerdefinierten NPCs."
 
 msgid "npc.actor_shop_requires_town_npc"
-msgstr "Schauspieler-shop erfordert stadt npc."
+msgstr "Ein NPC-Shop erfordert einen Stadt-NPC."
 
 msgid "npc.actor_spawn_failed"
-msgstr "Schauspieler Spawn ist gescheitert."
+msgstr "Der benutzerdefinierte NPC konnte nicht erzeugt werden."
 
 msgid "npc.actor_spawn_type_changed"
-msgstr "Actor Spawn Typ geändert."
+msgstr "Der erzeugte NPC hat einen anderen Typ als angefordert."
 
 msgid "npc.actors_unavailable"
-msgstr "Schauspieler nicht verfügbar."
+msgstr "Benutzerdefinierte NPCs sind nicht verfügbar."
 
 msgid "npc.boss_spawn_declined"
-msgstr "Boss Spawn ist zurückgegangen."
+msgstr "Der Boss konnte nicht erzeugt werden."
 
 msgid "npc.cancelled"
 msgstr "Abgebrochen."
 
 msgid "npc.dispatcher_unavailable"
-msgstr "Dispatcher nicht verfügbar."
+msgstr "Der Spielthread ist nicht verfügbar."
 
 msgid "npc.invalid_rename"
-msgstr "Ungültiger Umname."
+msgstr "Ungültiger neuer Name."
 
 msgid "npc.invalid_selection"
 msgstr "Ungültige Auswahl."
 
 msgid "npc.not_found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "NPC nicht gefunden."
 
 msgid "npc.spawn_failed"
-msgstr "Spawn ist gescheitert."
+msgstr "NPC konnte nicht erzeugt werden."
 
 msgid "npc.town_npc_not_found"
-msgstr "Town npc nicht gefunden."
+msgstr "Stadt-NPC nicht gefunden."
 
 msgid "npc.unavailable"
 msgstr "Diese Operation ist nicht verfügbar."
@@ -811,88 +811,88 @@ msgid "npc.wrong_world"
 msgstr "Falsche Welt."
 
 msgid "packet.build.disabled"
-msgstr "Behindert."
+msgstr "Bauen ist in dieser Welt deaktiviert."
 
 msgid "packet.build.permission"
-msgstr "Genehmigung."
+msgstr "Keine Bauberechtigung."
 
 msgid "packet.build.spawn_protected"
-msgstr "Spawn geschützt."
+msgstr "Der Spawn ist geschützt."
 
 msgid "packet.build.spawn_unavailable"
-msgstr "Spawn nicht verfügbar."
+msgstr "Der Spawn ist nicht verfügbar."
 
 msgid "packet.build.wrong_world"
 msgstr "Falsche Welt."
 
 msgid "packet.chest.capacity_unavailable"
-msgstr "Kapazität nicht verfügbar."
+msgstr "Die Truhenkapazität ist nicht verfügbar."
 
 msgid "packet.chest.position_mismatch"
-msgstr "Positionsinkongruenz."
+msgstr "Die Position der Truhe stimmt nicht überein."
 
 msgid "packet.chest.session_mismatch"
-msgstr "Sitzungsungleichgewicht."
+msgstr "Die Truhensitzung stimmt nicht überein."
 
 msgid "packet.chest.size_not_authoritative"
-msgstr "Größe nicht maßgeblich."
+msgstr "Die Truhengröße stimmt nicht mit den Serverdaten überein."
 
 msgid "packet.chest.slot_out_of_range"
-msgstr "Slot außerhalb der Reichweite."
+msgstr "Truhenfach außerhalb des gültigen Bereichs."
 
 msgid "packet.gameplay.interaction_too_far"
-msgstr "Interaktion zu weit."
+msgstr "Der Interaktionspunkt liegt zu weit entfernt."
 
 msgid "packet.gameplay.living_ghost"
-msgstr "Lebender Geist."
+msgstr "Ein lebender Spieler kann kein Geist sein."
 
 msgid "packet.gameplay.repeated_death"
-msgstr "Wiederholter Tod."
+msgstr "Wiederholte Todesmeldung."
 
 msgid "packet.gameplay.spectate_while_alive"
-msgstr "Schau dir an, während du lebst."
+msgstr "Lebende Spieler dürfen nicht in den Zuschauermodus wechseln."
 
 msgid "packet.invalid_payload"
-msgstr "Ungültige Nutzlast."
+msgstr "Ungültige Paketdaten."
 
 msgid "packet.inventory.validation_failed"
-msgstr "Validierung fehlgeschlagen."
+msgstr "Inventarprüfung fehlgeschlagen."
 
 msgid "packet.item_policy.session_unavailable"
-msgstr "Sitzung nicht verfügbar."
+msgstr "Die Spielersitzung ist nicht verfügbar."
 
 msgid "packet.pvp_policy.session_unavailable"
-msgstr "Sitzung nicht verfügbar."
+msgstr "Die Spielersitzung ist nicht verfügbar."
 
 msgid "packet.quick_stack.direction"
-msgstr "Richtung."
+msgstr "Unzulässige Richtung beim Schnellstapeln."
 
 msgid "packet.region.build_denied"
-msgstr "Bauen verweigert."
+msgstr "Bauen in dieser Region ist nicht erlaubt."
 
 msgid "packet.region.invalid_tile_rectangle"
-msgstr "Rechteck der ungültigen Fliese."
+msgstr "Ungültiger Blockbereich."
 
 msgid "packet.region.player_unavailable"
 msgstr "Der Spieler ist nicht verfügbar."
 
 msgid "packet.region.use_denied"
-msgstr "Gebrauch verweigert."
+msgstr "Benutzung in dieser Region ist nicht erlaubt."
 
 msgid "packet.sign.position_mismatch"
-msgstr "Positionsinkongruenz."
+msgstr "Die Position des Schildes stimmt nicht überein."
 
 msgid "packet.tile_entity.not_found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Blockobjekt nicht gefunden."
 
 msgid "packet.tile_policy.session_unavailable"
-msgstr "Sitzung nicht verfügbar."
+msgstr "Die Spielersitzung ist nicht verfügbar."
 
 msgid "packet.world.validation_failed"
-msgstr "Validierung fehlgeschlagen."
+msgstr "Weltprüfung fehlgeschlagen."
 
 msgid "platform.others_permission"
-msgstr "Sie haben keine Erlaubnis, die Plattformen anderer Spieler zu inspizieren."
+msgstr "Du darfst die Plattform anderer Spieler nicht abfragen."
 
 msgid "platform.player_not_found"
 msgstr "Spieler nicht gefunden."
@@ -901,10 +901,10 @@ msgid "platform.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "player.action_failed"
-msgstr "Handeln ist gescheitert."
+msgstr "Die Spieleraktion konnte nicht ausgeführt werden."
 
 msgid "player.annoy"
-msgstr "Verärgert."
+msgstr "Spieler stören."
 
 msgid "player.buff"
 msgstr "Buff."
@@ -913,7 +913,7 @@ msgid "player.firework"
 msgstr "Feuerwerk."
 
 msgid "player.give-item"
-msgstr "Geben Sie Item."
+msgstr "Gegenstand geben."
 
 msgid "player.godmode"
 msgstr "Godmode."
@@ -922,7 +922,7 @@ msgid "player.heal"
 msgstr "Heilen."
 
 msgid "player.kick_not_synchronous"
-msgstr "Kick nicht synchron."
+msgstr "Der Kick kann nicht synchron ausgeführt werden."
 
 msgid "player.kill"
 msgstr "Töten."
@@ -931,13 +931,13 @@ msgid "player.navigation"
 msgstr "Navigation."
 
 msgid "player.not_found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Spieler nicht gefunden."
 
 msgid "player.operation_failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "player.refresh-tile"
-msgstr "Auffrischkacheln."
+msgstr "Blöcke aktualisieren."
 
 msgid "player.respawn"
 msgstr "Respawn."
@@ -946,67 +946,67 @@ msgid "player.rocket"
 msgstr "Rakete."
 
 msgid "player.slap"
-msgstr "Schlag."
+msgstr "Ohrfeige."
 
 msgid "player.sync"
 msgstr "Sync."
 
 msgid "player.sync_failed"
-msgstr "Sync fehlgeschlagen."
+msgstr "Synchronisierung fehlgeschlagen."
 
 msgid "player.sync_position"
-msgstr "Synchronposition."
+msgstr "Position synchronisieren."
 
 msgid "player.sync_radius"
-msgstr "Sync Radius."
+msgstr "Radius synchronisieren."
 
 msgid "player.teleport.invalid_destination"
-msgstr "Ungültiger Bestimmungsort."
+msgstr "Ungültiges Ziel."
 
 msgid "player.teleport_failed"
-msgstr "Teleport ist gescheitert."
+msgstr "Teleportation fehlgeschlagen."
 
 msgid "playtime.not-authenticated-in-world"
-msgstr "Nicht authentifiziert in der Welt."
+msgstr "Betritt die Welt und melde dich an."
 
 msgid "playtime.session-unavailable"
-msgstr "Sitzung nicht verfügbar."
+msgstr "Die Spielsitzung ist nicht verfügbar."
 
 msgid "plugin.callback_failed"
-msgstr "Callback ist fehlgeschlagen."
+msgstr "Plugin-Handler fehlgeschlagen."
 
 msgid "plugin.operation_failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "plugin.quarantined"
-msgstr "Quarantäne."
+msgstr "Das Plugin wurde zum Schutz des Servers deaktiviert."
 
 msgid "plugin.reply.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "pvp.damage_attacker_mismatch"
-msgstr "Schaden an Angreifer-Mismatch."
+msgstr "Der gemeldete Schadensverursacher stimmt nicht überein."
 
 msgid "pvp.damage_participant_unavailable"
-msgstr "Schadensteilnehmer nicht verfügbar."
+msgstr "Ein am PvP-Schaden beteiligter Spieler ist nicht verfügbar."
 
 msgid "pvp.damage_weapon_mismatch"
-msgstr "Schadenswaffenfehlanpassung."
+msgstr "Die gemeldete Waffe stimmt nicht überein."
 
 msgid "pvp.death_player_mismatch"
-msgstr "Dismatch von Death Playern."
+msgstr "Die gemeldete Todesmeldung passt nicht zum Spieler."
 
 msgid "pvp.health_server_authoritative"
-msgstr "Autoritativer Gesundheitsserver."
+msgstr "Der Gesundheitswert wird vom Server verwaltet."
 
 msgid "pvp.player_not_found"
 msgstr "Spieler nicht gefunden."
 
 msgid "pvp.projectile_while_inactive"
-msgstr "Projektil während inaktiv."
+msgstr "Ein inaktiver Spieler darf keine Projektile erzeugen."
 
 msgid "reference.busy"
-msgstr "Besetzt."
+msgstr "Der Export läuft bereits."
 
 msgid "reference.exported"
 msgstr "Exportiert."
@@ -1015,7 +1015,7 @@ msgid "reference.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "reference.invalid_request"
-msgstr "Ungültiger Antrag."
+msgstr "Ungültige Exportanfrage."
 
 msgid "reference.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -1036,16 +1036,16 @@ msgid "respawn.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "respawn.ghost"
-msgstr "Geist."
+msgstr "Ein Geist kann hier nicht wiederbelebt werden."
 
 msgid "respawn.not_dead"
 msgstr "Nicht tot."
 
 msgid "respawn.others_permission"
-msgstr "Andere Erlaubnis."
+msgstr "Keine Berechtigung, andere Spieler wiederzubeleben."
 
 msgid "respawn.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "rest.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -1054,49 +1054,49 @@ msgid "rest.wrong_world"
 msgstr "Falsche Welt."
 
 msgid "restriction.group_delegation_denied"
-msgstr "Fraktionsdelegation abgelehnt."
+msgstr "Du darfst diese Gruppenberechtigung nicht weitergeben."
 
 msgid "restriction.group_or_content_missing"
-msgstr "Gruppe oder Inhalt fehlt."
+msgstr "Gruppe oder Spielinhalt nicht gefunden."
 
 msgid "restriction.group_update_failed"
-msgstr "Gruppen-Update fehlgeschlagen."
+msgstr "Die Gruppenregel konnte nicht aktualisiert werden."
 
 msgid "restriction.group_updated"
 msgstr "Gruppe aktualisiert."
 
 msgid "restriction.item_give"
-msgstr "Item give."
+msgstr "Dieser Gegenstand darf nicht vergeben werden."
 
 msgid "restriction.item_projectile"
-msgstr "Geschoss."
+msgstr "Dieses Projektil darf nicht mit dem Gegenstand erzeugt werden."
 
 msgid "restriction.item_use"
-msgstr "Verwendung von Gegenständen."
+msgstr "Dieser Gegenstand darf nicht benutzt werden."
 
 msgid "restriction.projectile"
-msgstr "Projektil."
+msgstr "Dieses Projektil ist gesperrt."
 
 msgid "restriction.storage"
-msgstr "Restriktionsspeicherung nicht verfügbar."
+msgstr "Das Verzeichnis der Einschränkungen ist nicht verfügbar."
 
 msgid "restriction.tile"
-msgstr "Fliesen."
+msgstr "Dieser Blocktyp ist gesperrt."
 
 msgid "restriction.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "rocket.authentication_changed"
-msgstr "Die Authentifizierung hat sich geändert."
+msgstr "Der Anmeldestatus hat sich geändert."
 
 msgid "rocket.authentication_required"
-msgstr "Authentifizierung erforderlich."
+msgstr "Eine Anmeldung ist erforderlich."
 
 msgid "rocket.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "rocket.native_ssc_required"
-msgstr "Native ssc erforderlich."
+msgstr "SSC des Spielservers ist erforderlich."
 
 msgid "rocket.player_unavailable"
 msgstr "Der Spieler ist nicht verfügbar."
@@ -1105,67 +1105,67 @@ msgid "rocket.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "role-lease.not-found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Temporäre Gruppenzuweisung nicht gefunden."
 
 msgid "sandbox.confirmation_required"
 msgstr "Bestätigung erforderlich."
 
 msgid "sandbox.confirmed_mutation_unsupported"
-msgstr "Bestätigte Mutation wird nicht unterstützt."
+msgstr "Bestätigte Änderung wird nicht unterstützt."
 
 msgid "sandbox.control_unavailable"
-msgstr "Steuerelement nicht verfügbar."
+msgstr "Die Sandbox-Verwaltung ist nicht verfügbar."
 
 msgid "sandbox.create_failed"
-msgstr "Erstellen Sie fehlgeschlagen."
+msgstr "Die Sandbox konnte nicht erstellt werden."
 
 msgid "sandbox.destroy_failed"
-msgstr "Destroy ist gescheitert."
+msgstr "Die Sandbox konnte nicht gelöscht werden."
 
 msgid "sandbox.not_found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Sandbox nicht gefunden."
 
 msgid "sandbox.operation_failed"
-msgstr "Operation fehlgeschlagen."
+msgstr "Die Sandbox-Operation konnte nicht ausgeführt werden."
 
 msgid "sandbox.reset_failed"
-msgstr "Reset fehlgeschlagen."
+msgstr "Die Sandbox konnte nicht zurückgesetzt werden."
 
 msgid "sandbox.ssc.apply_failed"
-msgstr "Anwenden fehlgeschlagen."
+msgstr "Die Charakterdaten konnten nicht übernommen werden."
 
 msgid "sandbox.ssc.cancelled"
 msgstr "Abgebrochen."
 
 msgid "sandbox.ssc.capture_failed"
-msgstr "Capture ist fehlgeschlagen."
+msgstr "Der Charakter konnte nicht erfasst werden."
 
 msgid "sandbox.ssc.capture_invalid"
-msgstr "Erfassung ungültig."
+msgstr "Ungültige Charakterdaten."
 
 msgid "sandbox.ssc.commit_failed"
-msgstr "Commit ist gescheitert."
+msgstr "Die Übertragung konnte nicht abgeschlossen werden."
 
 msgid "sandbox.ssc.disabled"
-msgstr "Behindert."
+msgstr "SSC ist deaktiviert."
 
 msgid "sandbox.ssc.dispatcher_unavailable"
-msgstr "Dispatcher nicht verfügbar."
+msgstr "Der Spielthread ist nicht verfügbar."
 
 msgid "sandbox.ssc.lease_mismatch"
-msgstr "Leasing-Inkongruenz"
+msgstr "Das reservierte SSC-Übertragungsticket passt nicht."
 
 msgid "sandbox.ssc.lease_missing"
-msgstr "Mietvertrag fehlt."
+msgstr "Das reservierte SSC-Übertragungsticket fehlt."
 
 msgid "sandbox.ssc.payload_too_large"
-msgstr "Die Nutzlast ist zu groß."
+msgstr "Die Charakterdaten sind zu groß."
 
 msgid "sandbox.ssc.primary_baseline_missing"
-msgstr "Primäre Baseline fehlt."
+msgstr "Die ursprünglichen Charakterdaten der Hauptwelt fehlen."
 
 msgid "sandbox.ssc.rejected"
-msgstr "abgelehnt."
+msgstr "SSC-Übertragung abgelehnt."
 
 msgid "sandbox.ssc.revision_conflict"
 msgstr "Revisionskonflikt."
@@ -1174,67 +1174,67 @@ msgid "sandbox.ssc.session_changed"
 msgstr "Die Sitzung hat sich geändert."
 
 msgid "sandbox.ssc.source_state_missing"
-msgstr "Source State fehlt."
+msgstr "Die Charakterdaten der Ausgangswelt fehlen."
 
 msgid "sandbox.ssc.store_unavailable"
-msgstr "Store nicht verfügbar."
+msgstr "Das SSC-Verzeichnis ist nicht verfügbar."
 
 msgid "sandbox.ssc.unsupported"
-msgstr "Nicht unterstützt."
+msgstr "Dieser SSC-Modus wird nicht unterstützt."
 
 msgid "sandbox.start_failed"
 msgstr "Start fehlgeschlagen."
 
 msgid "sandbox.start_timeout"
-msgstr "Starten Sie Timeout."
+msgstr "Die Sandbox wurde nicht rechtzeitig bereit."
 
 msgid "sandbox.transfer.admission_rejected"
-msgstr "Zulassung abgelehnt."
+msgstr "Der Zutritt zur Sandbox wurde abgelehnt."
 
 msgid "sandbox.transfer.admission_required"
-msgstr "Zulassung erforderlich."
+msgstr "Für den Zutritt zur Sandbox ist eine Übertragungsgenehmigung erforderlich."
 
 msgid "sandbox.transfer.backend_lost"
-msgstr "Backend verloren."
+msgstr "Der Zielprozess ist nicht mehr verfügbar."
 
 msgid "sandbox.transfer.not_eligible"
 msgstr "Der Spieler ist nicht bereit für den Wechsel. Die direkte Übergabe erfordert eine Anmeldung, einen geladenen Charakter und eine geeignete Verbindung."
 
 msgid "sandbox.transfer.expired"
-msgstr "Läuft ab."
+msgstr "Das Übertragungsticket ist abgelaufen."
 
 msgid "sandbox.transfer.failed"
-msgstr "Operation fehlgeschlagen."
+msgstr "Spielerübertragung fehlgeschlagen."
 
 msgid "sandbox.transfer.forbidden"
-msgstr "Erlaubnis verweigert."
+msgstr "Zutritt zur Zielwelt nicht erlaubt."
 
 msgid "sandbox.transfer.full"
-msgstr "Voll."
+msgstr "Die Zielwelt ist voll."
 
 msgid "sandbox.transfer.identity_invalid"
-msgstr "Kennzeichen ungültig."
+msgstr "Ungültige Identität für die Übertragung."
 
 msgid "sandbox.transfer.not_found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Zielwelt nicht gefunden."
 
 msgid "sandbox.transfer.not_ready"
-msgstr "Nicht bereit."
+msgstr "Die Zielwelt ist noch nicht bereit."
 
 msgid "sandbox.transfer.player_not_found"
 msgstr "Spieler nicht gefunden."
 
 msgid "sandbox.transfer.rejected"
-msgstr "abgelehnt."
+msgstr "Die Übertragung wurde abgelehnt."
 
 msgid "sandbox.transfer_failed"
-msgstr "Übertragung fehlgeschlagen."
+msgstr "Spielerübertragung fehlgeschlagen."
 
 msgid "scene.hidden_entity_interaction"
-msgstr "Interaktion versteckter Entitäten."
+msgstr "Interaktion mit einem ausgeblendeten Objekt."
 
 msgid "scene.phantom_interaction"
-msgstr "Phantom Interaktion."
+msgstr "Interaktion mit einem virtuellen Objekt ist nicht möglich."
 
 msgid "settle.failed"
 msgstr "Operation fehlgeschlagen."
@@ -1243,7 +1243,7 @@ msgid "settle.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "setup.granted"
-msgstr "Gewährt."
+msgstr "Berechtigung erteilt."
 
 msgid "setup.unknown"
 msgstr "Konto nicht gefunden."
@@ -1261,7 +1261,7 @@ msgid "slap.invalid_damage"
 msgstr "Ungültiger Schaden."
 
 msgid "slap.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "slap.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -1270,7 +1270,7 @@ msgid "spawnmob.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "spawnmob.partial"
-msgstr "Teilweise."
+msgstr "Nur ein Teil der NPCs konnte erzeugt werden."
 
 msgid "spawnmob.player_unavailable"
 msgstr "Der Spieler ist nicht verfügbar."
@@ -1282,85 +1282,85 @@ msgid "spawnmob.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "ssc.apply_failed"
-msgstr "Anwenden fehlgeschlagen."
+msgstr "Die Charakterdaten konnten nicht übernommen werden."
 
 msgid "ssc.authenticated_capture_unavailable"
-msgstr "Authentifizierte Erfassung nicht verfügbar."
+msgstr "Der angemeldete Charakter kann nicht erfasst werden."
 
 msgid "ssc.authenticated_session_not_ready"
-msgstr "Authentifizierte Sitzung nicht bereit."
+msgstr "Der angemeldete Charakter ist noch nicht bereit."
 
 msgid "ssc.capture_failed"
-msgstr "Capture ist fehlgeschlagen."
+msgstr "Der Charakter konnte nicht erfasst werden."
 
 msgid "ssc.command_identity_changed"
-msgstr "Die Befehlsidentität wurde geändert."
+msgstr "Der ausführende Spieler ist nicht mehr derselbe."
 
 msgid "ssc.import_failed"
-msgstr "Einfuhren sind fehlgeschlagen."
+msgstr "Charakterimport fehlgeschlagen."
 
 msgid "ssc.import_saved_apply_failed"
 msgstr "Der Import wurde gespeichert, konnte aber nicht auf den aktuellen Charakter angewendet werden."
 
 msgid "ssc.initial_failed"
-msgstr "Anfänglich gescheitert."
+msgstr "Der Startcharakter konnte nicht erstellt werden."
 
 msgid "ssc.initial_save_failed"
-msgstr "Initial Save ist fehlgeschlagen."
+msgstr "Der Startcharakter konnte nicht gespeichert werden."
 
 msgid "ssc.initial_unavailable"
-msgstr "Initial nicht verfügbar."
+msgstr "Der Startcharakter ist nicht verfügbar."
 
 msgid "ssc.join.capture"
-msgstr "Abfangen."
+msgstr "Charakterdaten bei der Anmeldung erfassen."
 
 msgid "ssc.join_snapshot_too_large"
-msgstr "Schnappschuss zu groß."
+msgstr "Die beim Verbindungsaufbau empfangenen Charakterdaten sind zu groß."
 
 msgid "ssc.join_snapshot_unavailable"
-msgstr "Snapshot ist nicht verfügbar."
+msgstr "Die beim Verbindungsaufbau übermittelten Charakterdaten fehlen."
 
 msgid "ssc.operation_busy"
-msgstr "Operation beschäftigt."
+msgstr "Ein anderer SSC-Vorgang läuft bereits."
 
 msgid "ssc.override_current"
-msgstr "Übersteuern des Stroms."
+msgstr "Aktuellen Charakter speichern."
 
 msgid "ssc.override_usage"
-msgstr "Override Nutzung."
+msgstr "Ungültige Syntax für /overridessc."
 
 msgid "ssc.partial_save"
 msgstr "Teilweise Speicherung."
 
 msgid "ssc.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "ssc.primary_session_not_ready"
-msgstr "Primäre Sitzung nicht bereit."
+msgstr "Der Charakter der Hauptwelt ist noch nicht bereit."
 
 msgid "ssc.save_failed"
 msgstr "Speichern fehlgeschlagen."
 
 msgid "ssc.save_usage"
-msgstr "Nutzung sparen."
+msgstr "Ungültige Syntax für /savessc."
 
 msgid "ssc.saved_all"
-msgstr "Alle gerettet."
+msgstr "Alle Charaktere gespeichert."
 
 msgid "ssc.upload_permission"
-msgstr "Upload-Berechtigung."
+msgstr "Keine Berechtigung zum Import von Charakterdaten."
 
 msgid "ssc.upload_usage"
 msgstr "Syntax: /uploadssc [player]"
 
 msgid "su.denied"
-msgstr "Erlaubnis verweigert."
+msgstr "Keine Berechtigung."
 
 msgid "su.disabled"
-msgstr "Ihr vorheriges Berechtigungsset wurde wiederhergestellt."
+msgstr "Deine vorherigen Berechtigungen wurden wiederhergestellt."
 
 msgid "su.enabled"
-msgstr "Ihr Konto wurde für 10 Minuten auf Superadmin erhöht."
+msgstr "Dein Konto hat für 10 Minuten Superadmin-Rechte."
 
 msgid "su.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -1369,10 +1369,10 @@ msgid "sudo.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "sync.others_permission"
-msgstr "Andere Erlaubnis."
+msgstr "Keine Berechtigung, andere Spieler zu synchronisieren."
 
 msgid "sync.player_not_unique"
-msgstr "Spieler nicht einzigartig."
+msgstr "Kein eindeutiger Spieler gefunden."
 
 msgid "sync.usage"
 msgstr "Ungültige Befehlssyntax."
@@ -1387,52 +1387,52 @@ msgid "text.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "tickrate.admin"
-msgstr "Admin."
+msgstr "Administratorberechtigung erforderlich."
 
 msgid "update.check_failed"
-msgstr "Check fehlgeschlagen."
+msgstr "Die Suche nach Updates ist fehlgeschlagen."
 
 msgid "version.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "whitelist.storage"
-msgstr "Geteilte Whitelist konnte nicht gelesen oder aktualisiert werden."
+msgstr "Die gemeinsame Whitelist konnte nicht gelesen oder geändert werden."
 
 msgid "whitelist.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "world-reset.confirmation-invalid"
-msgstr "Die Reset-Bestätigung ist ungültig oder abgelaufen."
+msgstr "Die Bestätigung zum Zurücksetzen ist ungültig oder abgelaufen."
 
 msgid "world-reset.failed"
 msgstr "Operation fehlgeschlagen."
 
 msgid "world-reset.no-active-path"
-msgstr "World Reset erfordert einen expliziten -world/config worldPath."
+msgstr "Das Zurücksetzen der Welt erfordert einen ausdrücklich angegebenen Weltpfad (-world oder worldPath)."
 
 msgid "world.clear"
-msgstr "Klar."
+msgstr "Welt bereinigen."
 
 msgid "world.clearangler"
-msgstr "Die heutige Angler-Vervollständigungsliste wurde gelöscht."
+msgstr "Die Liste der heute abgeschlossenen Angleraufgaben wurde geleert."
 
 msgid "world.clearangler.player"
 msgstr "Spieler."
 
 msgid "world.clearangler_failed"
-msgstr "Clearangler ist gescheitert."
+msgstr "Die Anglerliste konnte nicht geleert werden."
 
 msgid "world.clearangler_usage"
-msgstr "Verwendung von Clearangler."
+msgstr "Ungültige Syntax für /clearangler."
 
 msgid "world.environment.cancelled"
 msgstr "Abgebrochen."
 
 msgid "world.environment.dispatcher_unavailable"
-msgstr "Dispatcher nicht verfügbar."
+msgstr "Der Spielthread ist nicht verfügbar."
 
 msgid "world.environment.patch"
-msgstr "Patch."
+msgstr "Weltumgebung ändern."
 
 msgid "world.environment.unavailable"
 msgstr "Diese Operation ist nicht verfügbar."
@@ -1447,19 +1447,19 @@ msgid "world.event.invasion_unavailable"
 msgstr "Invasion nicht verfügbar."
 
 msgid "world.event.meteor_declined"
-msgstr "Der Meteor ist zurückgegangen."
+msgstr "Der Meteorit konnte nicht ausgelöst werden."
 
 msgid "world.event.meteor_no_players"
-msgstr "Meteor keine Spieler."
+msgstr "Für einen Meteoriteneinschlag muss mindestens ein Spieler verbunden sein."
 
 msgid "world.event.native_not_applied"
-msgstr "Native nicht angewendet."
+msgstr "Das Ereignis wurde vom Spielserver nicht ausgelöst."
 
 msgid "world.event.no_invasion"
 msgstr "Keine Invasion."
 
 msgid "world.event.slime_rain_conflict"
-msgstr "Schleimregenkonflikt."
+msgstr "Ein Konflikt mit dem Schleimregen verhindert das Ereignis."
 
 msgid "world.hardmode.declined"
 msgstr "Abgelehnt."
@@ -1468,13 +1468,13 @@ msgid "world.hardmode_failed"
 msgstr "Hardmode ist fehlgeschlagen."
 
 msgid "world.hardmode_started"
-msgstr "Hardmode begann; Vanille-Welttransformation läuft im Hintergrund."
+msgstr "Hardmode aktiviert. Terraria wandelt die Welt im Hintergrund um."
 
 msgid "world.hardmode_unavailable"
 msgstr "Hardmode nicht verfügbar."
 
 msgid "world.hardmode_usage"
-msgstr "Nutzung im Hardmode."
+msgstr "Ungültige Syntax für /hardmode."
 
 msgid "world.mode_failed"
 msgstr "Modus fehlgeschlagen."
@@ -1483,19 +1483,19 @@ msgid "world.mode_unavailable"
 msgstr "Modus nicht verfügbar."
 
 msgid "world.mode_usage"
-msgstr "Nutzungsart."
+msgstr "Ungültige Syntax zur Änderung des Weltmodus."
 
 msgid "world.npcs.butcher"
-msgstr "Metzger."
+msgstr "NPCs töten."
 
 msgid "world.npcs.rename"
-msgstr "Umbenennung"
+msgstr "NPC umbenennen."
 
 msgid "world.objects.apply_failed"
-msgstr "Anwenden fehlgeschlagen."
+msgstr "Die Weltobjekte konnten nicht übernommen werden."
 
 msgid "world.objects.replay"
-msgstr "Wiedergabe."
+msgstr "Weltobjekte wiederherstellen."
 
 msgid "world.objects.unavailable"
 msgstr "Diese Operation ist nicht verfügbar."
@@ -1504,37 +1504,37 @@ msgid "world.point"
 msgstr "Punkt."
 
 msgid "world.point_failed"
-msgstr "Point scheiterte."
+msgstr "Der Weltpunkt konnte nicht gesetzt werden."
 
 msgid "world.point_usage"
-msgstr "Punktnutzung."
+msgstr "Ungültige Syntax für den Weltpunkt."
 
 msgid "world.season_failed"
-msgstr "Saison gescheitert."
+msgstr "Die Jahreszeit konnte nicht geändert werden."
 
 msgid "world.season_unavailable"
 msgstr "Saison nicht verfügbar."
 
 msgid "world.season_usage"
-msgstr "Saisonnutzung."
+msgstr "Ungültige Syntax zur Änderung der Jahreszeit."
 
 msgid "world.sections.apply_failed"
-msgstr "Anwenden fehlgeschlagen."
+msgstr "Die Weltsektionen konnten nicht übernommen werden."
 
 msgid "world.sections.build_denied"
-msgstr "Bauen verweigert."
+msgstr "Keine Bauberechtigung."
 
 msgid "world.sections.busy"
-msgstr "Besetzt."
+msgstr "Die Weltsektion wird bereits bearbeitet."
 
 msgid "world.sections.conflict"
 msgstr "Konflikt."
 
 msgid "world.sections.in_use"
-msgstr "In Gebrauch."
+msgstr "Die Weltsektion wird verwendet."
 
 msgid "world.sections.invalid_area"
-msgstr "Invalidengebiet."
+msgstr "Ungültiger Weltbereich."
 
 msgid "world.sections.invalid_object"
 msgstr "Ungültiges Objekt."
@@ -1549,10 +1549,10 @@ msgid "world.sections.wrong_world"
 msgstr "Falsche Welt."
 
 msgid "world.settle"
-msgstr "Settle."
+msgstr "Flüssigkeiten stabilisieren."
 
 msgid "world.settle_failed"
-msgstr "Settle ist gescheitert."
+msgstr "Flüssigkeiten konnten nicht stabilisiert werden."
 
 msgid "world.spawn_settings_failed"
 msgstr "Spawn-Einstellungen fehlgeschlagen."
@@ -1561,58 +1561,58 @@ msgid "world.spawn_settings_unavailable"
 msgstr "Spawn-Einstellungen nicht verfügbar."
 
 msgid "world.spawn_settings_usage"
-msgstr "Verwendung der Spawn-Einstellungen."
+msgstr "Ungültige Syntax für Spawn-Einstellungen."
 
 msgid "world.tiles.apply_failed"
-msgstr "Anwenden fehlgeschlagen."
+msgstr "Die Blockdaten konnten nicht übernommen werden."
 
 msgid "world.tiles.cancelled"
 msgstr "Abgebrochen."
 
 msgid "world.tiles.dimension_mismatch"
-msgstr "Dimensionsinkongruenz"
+msgstr "Die Weltabmessungen stimmen nicht überein."
 
 msgid "world.tiles.dispatcher_unavailable"
-msgstr "Dispatcher nicht verfügbar."
+msgstr "Der Spielthread ist nicht verfügbar."
 
 msgid "world.tiles.duplicate_cell"
-msgstr "Doppeltes Feld."
+msgstr "Doppelter Blockeintrag."
 
 msgid "world.tiles.invalid_journal"
-msgstr "Invalid Journal."
+msgstr "Ungültiges Änderungsprotokoll."
 
 msgid "world.tiles.invalid_journal_cell"
-msgstr "Invalid Journal Zelle."
+msgstr "Ungültiger Blockeintrag im Änderungsprotokoll."
 
 msgid "world.tiles.invalid_placement"
 msgstr "Ungültige Platzierung."
 
 msgid "world.tiles.invalid_receipt"
-msgstr "Ungültige Quittung."
+msgstr "Ungültige Bestätigung der Änderung."
 
 msgid "world.tiles.invalid_tile"
-msgstr "Ungültige Fliese."
+msgstr "Ungültiger Block."
 
 msgid "world.tiles.not_found"
-msgstr "Es wurde kein passender Eintrag gefunden."
+msgstr "Block nicht gefunden."
 
 msgid "world.tiles.object_requires_replay"
-msgstr "Objekt erfordert Wiederholung."
+msgstr "Das Objekt muss bei der Wiederherstellung berücksichtigt werden."
 
 msgid "world.tiles.occupied_or_special_neighbors"
-msgstr "Besetzte oder besondere Nachbarn."
+msgstr "Nachbarblöcke sind belegt oder enthalten besondere Objekte."
 
 msgid "world.tiles.place-style"
-msgstr "Place Style."
+msgstr "Block mit Stil platzieren."
 
 msgid "world.tiles.placement_declined"
-msgstr "Die Platzierung ging zurück."
+msgstr "Die Platzierung wurde abgelehnt."
 
 msgid "world.tiles.replace"
 msgstr "Ersetzen."
 
 msgid "world.tiles.replay"
-msgstr "Wiedergabe."
+msgstr "Blockänderungen wiederherstellen."
 
 msgid "world.tiles.revision_conflict"
 msgstr "Revisionskonflikt."
@@ -1624,7 +1624,7 @@ msgid "world.tiles.world_file_changed"
 msgstr "Die Weltdatei wurde geändert."
 
 msgid "world.tiles.world_not_active"
-msgstr "Welt nicht aktiv."
+msgstr "Die Welt ist nicht aktiv."
 
 msgid "world.tiles.wrong_world"
 msgstr "Falsche Welt."
@@ -1645,7 +1645,7 @@ msgid "grow.incompatible_ground"
 msgstr "Diese Pflanze benötigt passenden Boden oder einen vorhandenen Kräutersetzling."
 
 msgid "grow.invalid_target"
-msgstr "Wähle ein Feld zum Anpflanzen."
+msgstr "Wähle einen Block zum Anpflanzen."
 
 msgid "grow.outside_world"
 msgstr "Wähle ein Feld weiter vom Weltrand entfernt."
@@ -1654,19 +1654,19 @@ msgid "sandbox.transfer.direct_character_mode"
 msgstr "Bei einer direkten Übergabe müssen beide Welten serverseitige oder beide clientseitige Charaktere verwenden."
 
 msgid "sandbox.transfer.direct_ssc_busy"
-msgstr "Der Charakter wird gerade durch eine andere SSC-Operation bearbeitet."
+msgstr "Der Charakter wird gerade in einem anderen SSC-Vorgang bearbeitet."
 
 msgid "sandbox.transfer.direct_not_ready"
-msgstr "Die Sitzung ist nicht für die lokale Übertragung bereit."
+msgstr "Die Spielsitzung ist für die direkte Übergabe noch nicht bereit."
 
 msgid "sandbox.transfer.direct_not_quiescent"
-msgstr "Die Verbindung konnte keinen sicheren Übertragungszeitpunkt erreichen."
+msgstr "Die laufenden Sendungen und Lesevorgänge der Verbindung konnten nicht sicher abgeschlossen werden."
 
 msgid "sandbox.transfer.direct_disconnected"
-msgstr "Die Quellsitzung wurde beendet, das Ziel hat die Übertragung aber nicht bestätigt. Bitte erneut verbinden."
+msgstr "Die Sitzung im Ausgangsprozess wurde beendet, aber der Zielprozess hat den Wechsel nicht bestätigt. Bitte verbinde dich erneut."
 
 msgid "sandbox.transfer.direct_rejected"
-msgstr "Das Ziel hat die lokale Übertragung abgelehnt."
+msgstr "Der Zielprozess hat die direkte Übergabe abgelehnt."
 
 msgid "sandbox.transfer.unavailable"
 msgstr "Spielerübertragung ist nicht verfügbar."
@@ -1675,13 +1675,13 @@ msgid "sandbox.transfer.same_world"
 msgstr "Der Spieler befindet sich bereits in der Zielwelt."
 
 msgid "ssc.native_authority_required"
-msgstr "Aktivieren Sie SSC in config/primary-character-persistence.json (enabled: true) und verbinden Sie sich erneut."
+msgstr "Aktiviere SSC in config/primary-character-persistence.json (enabled: true) und verbinde dich erneut."
 
 msgid "ssc.saved_character_missing"
 msgstr "Kein gespeicherter Servercharakter gefunden."
 
 msgid "ssc.restored_saved"
-msgstr "Gespeicherter Charakterzustand von {0} wiederhergestellt."
+msgstr "Gespeicherte Charakterdaten von {0} wiederhergestellt."
 
 msgid "sandbox.transfer.account_changed"
 msgstr "Das Spielerkonto hat sich während des Wechsels geändert."
@@ -1690,7 +1690,7 @@ msgid "sandbox.transfer.cancelled"
 msgstr "Der Wechsel wurde abgebrochen."
 
 msgid "sandbox.transfer.control_timeout"
-msgstr "Keine Wechselbestätigung vom Sandbox-Prozess. Prüfen Sie vor einem erneuten Versuch die Spielerliste."
+msgstr "Der Sandbox-Prozess hat den Wechsel nicht bestätigt. Prüfe die Spielerliste, bevor du es erneut versuchst."
 
 msgid "sandbox.transfer.dispatcher_unavailable"
 msgstr "Der Spielthread ist für den Wechsel nicht verfügbar."
