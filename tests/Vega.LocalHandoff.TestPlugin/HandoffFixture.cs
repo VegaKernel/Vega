@@ -13,6 +13,7 @@ public sealed class HandoffFixture : VegaPlugin
     protected override void Configure()
     {
         if (Sandboxes.CanControl)
+        {
             Commands.Register("fixture-start", "fixture.start", async (cmd, token) =>
             {
                 var id = new WorldId(cmd.Arguments.Count == 1 ? cmd.Arguments[0] : "handoff");
@@ -22,6 +23,21 @@ public sealed class HandoffFixture : VegaPlugin
                 var started = await Sandboxes.StartAsync(id, token);
                 return started.IsSuccess ? PluginReply.Success("Fixture sandbox ready.") : PluginReply.Error("fixture.start", started.ToString());
             });
+            Commands.Register("fixture-generate", "fixture.start", async (cmd, token) =>
+            {
+                var request = new SandboxCreateRequest("generated", "Generated fixture", null,
+                    SandboxPersistenceMode.Persistent, 4, new(SandboxAccessMode.Public), null,
+                    SandboxSscMode.Disabled, new HashSet<string>()) { Generation = new(1, 0, 1, "vega-generation-fixture") };
+                var created = await Sandboxes.CreateAsync(request, token);
+                if (!created.IsSuccess || created.Sandbox is not { State: SandboxLifecycleState.Stopped, ProcessId: null } status)
+                    return PluginReply.Error("fixture.create", created.ToString());
+                var started = await Sandboxes.StartAsync(status.Descriptor.WorldId, token);
+                if (!started.IsSuccess) return PluginReply.Error("fixture.start", started.ToString());
+                var removed = await Sandboxes.DestroyAsync(status.Descriptor.WorldId, token);
+                return removed.IsSuccess && !File.Exists(status.Descriptor.InstanceWorldPath) && !File.Exists(status.Descriptor.SourceWorldPath)
+                    ? PluginReply.Success("Fixture generated, started and deleted sandbox.") : PluginReply.Error("fixture.destroy", removed.ToString());
+            });
+        }
 
         Commands.Register("fixture-inventory", "fixture.transfer", async (cmd, token) =>
         {

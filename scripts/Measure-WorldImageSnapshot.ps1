@@ -6,6 +6,7 @@ param(
     [switch]$RequireInitialCacheHit
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/Get-VegaSessionLog.ps1"
 $source = (Resolve-Path -LiteralPath $ServerRoot).Path
 $worldSource = (Resolve-Path -LiteralPath $WorldFile).Path
 $deploy = Join-Path ([IO.Path]::GetFullPath($OutputDirectory)) ([Guid]::NewGuid().ToString('N'))
@@ -36,8 +37,8 @@ function Send-Command($command) {
     $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $process.StandardInput.BaseStream.Flush()
 }
 function Read-Ops {
-    $log = Join-Path $deploy 'logs/vega-operations.jsonl'
-    if (-not (Test-Path -LiteralPath $log)) { return @() }
+    $log = Get-VegaSessionLog (Join-Path $deploy 'logs')
+    if (-not $log -or -not (Test-Path -LiteralPath $log)) { return @() }
     @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} })
 }
 try {

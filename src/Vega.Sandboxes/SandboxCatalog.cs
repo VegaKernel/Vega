@@ -105,7 +105,8 @@ internal sealed class SandboxCatalog
         int ListenerPort,
         long Revision,
         DateTimeOffset CreatedAt,
-        string TemplateRevision, BuildProtectionState? InitialBuildProtection = null, BuildProtectionState? CurrentBuildProtection = null)
+        string TemplateRevision, BuildProtectionState? InitialBuildProtection = null, BuildProtectionState? CurrentBuildProtection = null,
+        SandboxIsolationLevel IsolationLevel = SandboxIsolationLevel.Process, bool OwnsSourceTemplate = false)
     {
         public static CatalogEntry From(SandboxDescriptor descriptor) => new(
             descriptor.WorldId.Value,
@@ -123,7 +124,7 @@ internal sealed class SandboxCatalog
             descriptor.ListenerPort,
             descriptor.Revision,
             descriptor.CreatedAt,
-            descriptor.TemplateRevision, descriptor.InitialBuildProtection);
+            descriptor.TemplateRevision, descriptor.InitialBuildProtection, IsolationLevel: descriptor.IsolationLevel, OwnsSourceTemplate: descriptor.OwnsSourceTemplate);
 
         public SandboxDescriptor ToDescriptor() => new(
             new WorldId(WorldId),
@@ -142,7 +143,8 @@ internal sealed class SandboxCatalog
             ListenerPort,
             Revision,
             CreatedAt,
-            TemplateRevision) { InitialBuildProtection = (InitialBuildProtection ?? new()).Validate() };
+            TemplateRevision) { InitialBuildProtection = (InitialBuildProtection ?? new()).Validate(), IsolationLevel = IsolationLevel,
+                OwnsSourceTemplate = OwnsSourceTemplate };
     }
 }
 

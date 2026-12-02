@@ -165,9 +165,48 @@ public sealed class SandboxControlTests
             Assert.That((await control.CreateAsync(Request("catalog-fail", schematic))).IsSuccess, Is.True);
             Assert.That((await control.DestroyAsync(new WorldId("catalog-fail"))).IsSuccess, Is.True);
             Assert.That((await control.DestroyAsync(descriptor.WorldId)).IsSuccess, Is.True);
-            Assert.That(File.Exists(descriptor.SourceWorldPath), Is.True, "Generated immutable reset source is retained like any external template.");
+            Assert.That(File.Exists(descriptor.SourceWorldPath), Is.False, "Vega-owned generated templates are removed with their sandbox.");
+            Assert.That(File.Exists(source), Is.True);
+            Assert.That(File.Exists(schematic), Is.True);
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    [Test]
+    public async Task GeneratedSandboxIsStoppedUntilExplicitStartAndDestroyRemovesItsFiles()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-generated-sandbox-");
+        try
+        {
+            using var occupied = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            occupied.Start();
+            int busyPort = ((System.Net.IPEndPoint)occupied.LocalEndpoint).Port;
+            using var control = new SandboxControlService(root.FullName, SandboxOptions.Default with { BasePort = busyPort }, new RecordingLogger(), FindTestBackend());
+            var request = new SandboxCreateRequest("generated", "Generated", null, SandboxPersistenceMode.Persistent, 4,
+                new(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string>())
+            { Generation = new(1, 2, 1, "seed fixture") };
+            Assert.That((await control.CreateAsync(request with { IsolationLevel = SandboxIsolationLevel.Scene })).Status,
+                Is.EqualTo(SandboxOperationStatus.Rejected));
+            Assert.That((await control.CreateAsync(request with { Generation = new(4) })).IsSuccess, Is.False);
+            var result = await control.CreateAsync(request);
+            Assert.That(result.IsSuccess, Is.True, result.Message);
+            var status = result.Sandbox!;
+            Assert.That(status.State, Is.EqualTo(SandboxLifecycleState.Stopped));
+            Assert.That(status.ProcessId, Is.Null);
+            Assert.That(status.Descriptor.ListenerPort, Is.GreaterThan(busyPort));
+            Assert.That(File.ReadAllText(status.Descriptor.SourceWorldPath), Is.EqualTo("1:2:1:seed fixture:Generated"));
+            control.Dispose();
+            using var reopened = new SandboxControlService(root.FullName, SandboxOptions.Default, new RecordingLogger(), FindTestBackend());
+            var restored = reopened.Snapshot().Single();
+            Assert.That(restored.State, Is.EqualTo(SandboxLifecycleState.Stopped));
+            Assert.That(restored.Descriptor.OwnsSourceTemplate, Is.True);
+            Assert.That((await reopened.StartAsync(status.Descriptor.WorldId)).IsSuccess, Is.True);
+            Assert.That((await reopened.DestroyConfirmedAsync(status.Descriptor.WorldId, status.Descriptor.Revision, status.Descriptor.CreatedAt)).IsSuccess, Is.True);
+            Assert.That(reopened.Snapshot(), Is.Empty);
+            Assert.That(File.Exists(status.Descriptor.InstanceWorldPath), Is.False);
+            Assert.That(File.Exists(status.Descriptor.SourceWorldPath), Is.False);
+        }
+        finally { root.Delete(recursive: true); }
     }
 
     [Test]
@@ -629,7 +668,7 @@ public sealed class SandboxControlTests
     }
 
     [Test]
-    public async Task ControlPlaneRestartReconcilesSignedRunningBackend()
+    public async Task ControlPlaneRestartStopsSignedRemainingBackendWithoutLaunchingAnother()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-sandbox-reconcile", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -657,11 +696,16 @@ public sealed class SandboxControlTests
             SandboxStatus reconciled = second.Snapshot().Single();
             Assert.Multiple(() =>
             {
-                Assert.That(reconciled.State, Is.EqualTo(SandboxLifecycleState.Ready));
+                Assert.That(reconciled.State, Is.EqualTo(SandboxLifecycleState.Stopping));
                 Assert.That(reconciled.ProcessId, Is.EqualTo(processId));
+                Assert.That(reconciled.DesiredRunning, Is.False);
             });
 
-            Assert.That((await second.StopAsync(new WorldId("reconcile"))).IsSuccess, Is.True);
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (second.Snapshot().Single().State != SandboxLifecycleState.Stopped && DateTime.UtcNow < deadline)
+                await Task.Delay(100);
+            Assert.That(second.Snapshot().Single().State, Is.EqualTo(SandboxLifecycleState.Stopped));
+            Assert.That(second.Snapshot().Single().ProcessId, Is.Null);
         }
         finally
         {

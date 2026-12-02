@@ -42,10 +42,10 @@ jobs:
         shell: pwsh
         run: ./scripts/Test-DeployableServer.ps1 -ServerRoot artifacts/server -TestSandboxIsolation -TestParityCommands
 
-      - name: Run opt-in Ordered TCP deployment smoke
+      - name: Run Ordered TCP diagnostics deployment smoke
         shell: pwsh
         run: ./scripts/Test-DeployableServer.ps1 -ServerRoot artifacts/server -TestOrderedTransport
 
-      - name: Run opt-in producer batching deployment smoke
+      - name: Run automatic producer batching deployment smoke
         shell: pwsh
         run: ./scripts/Test-DeployableServer.ps1 -ServerRoot artifacts/server -TestProducerBatching

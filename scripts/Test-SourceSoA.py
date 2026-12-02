@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse, hashlib, json, os, pathlib, secrets, shutil, socket, subprocess, tempfile, time
+from session_logs import read_session_logs
 p=argparse.ArgumentParser()
 p.add_argument('--build',type=pathlib.Path,required=True)
 p.add_argument('--plugin',type=pathlib.Path,required=True)
@@ -21,10 +22,10 @@ configure('modules.json',enabled=True)
 configure('primary-character-persistence.json',enabled=False,requireLogin=False,requireCharacterReady=False,authoritative=False)
 env=os.environ.copy();env['VEGA_DEFAULT_CULTURE']='en-US';env.pop('VEGA_DATABASE_CONNECTION_STRING',None); env.pop('VEGA_PAGED_TILES',None)
 flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
-op=server/'logs'/'vega-operations.jsonl'
+op=server/'logs'
 def read(path):
  if not path.exists():return ''
- data=path.read_bytes()
+ data=read_session_logs(path) if path.is_dir() else path.read_bytes()
  if data.startswith(b'\xff\xfe') or (len(data)>16 and data[:16:2].count(0)==0 and data[1:16:2].count(0)>=6):return data.decode('utf-16-le',errors='replace')
  return data.decode('utf-8-sig',errors='replace')
 def wait_text(path,text,process,timeout=30,start=0):

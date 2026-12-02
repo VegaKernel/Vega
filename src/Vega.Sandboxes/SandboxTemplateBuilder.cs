@@ -8,7 +8,7 @@ using Vega.Contracts.Worlds;
 namespace Vega.Sandboxes;
 
 /// <summary>Builds a new native template in a disposable child before catalog publication.</summary>
-internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, string executablePath, SandboxOptions options,
+internal sealed class SandboxTemplateBuilder(string baseDirectory, string executablePath, SandboxOptions options,
     IOperationsLogger logger)
 {
     private readonly string templatesRoot = Path.GetFullPath(Path.Combine(baseDirectory, "data", "sandboxes", "templates"));
@@ -27,6 +27,30 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
         Directory.CreateDirectory(templatesRoot);
         string directory = Path.Combine(templatesRoot, $"{worldId.Value}-{Guid.NewGuid():N}");
         string output = Path.Combine(directory, "world.wld");
+        return await BuildCoreAsync(worldId, directory, output, Path.Combine(directory, "complete"),
+            ["--vega-build-schematic-template", source ?? string.Empty, input, directory,
+             schematic.X.ToString(CultureInfo.InvariantCulture), schematic.Y.ToString(CultureInfo.InvariantCulture),
+             maximumBytes.ToString(CultureInfo.InvariantCulture)], maximumBytes,
+            TimeSpan.FromSeconds(options.StartTimeoutSeconds + options.GracefulStopTimeoutSeconds), cancellationToken).ConfigureAwait(false);
+    }
+
+    public ValueTask<string> GenerateAsync(WorldId worldId, string displayName, SandboxWorldGeneration generation,
+        CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(templatesRoot);
+        string directory = Path.Combine(templatesRoot, $"{worldId.Value}-{Guid.NewGuid():N}");
+        string output = Path.Combine(directory, "world.wld");
+        long maximumBytes = checked((long)options.MaximumInstanceMegabytes * 1024 * 1024);
+        Directory.CreateDirectory(directory);
+        return BuildCoreAsync(worldId, directory, output, output + ".ready", ["--vega-generate-wipe", output,
+            generation.Size.ToString(CultureInfo.InvariantCulture), generation.Difficulty.ToString(CultureInfo.InvariantCulture),
+            generation.Evil.ToString(CultureInfo.InvariantCulture), generation.Seed, displayName], maximumBytes,
+            TimeSpan.FromMinutes(15), cancellationToken);
+    }
+
+    private async ValueTask<string> BuildCoreAsync(WorldId worldId, string directory, string output, string completionMarker,
+        string[] arguments, long maximumBytes, TimeSpan buildTimeout, CancellationToken cancellationToken)
+    {
         bool managedDll = string.Equals(Path.GetExtension(executablePath), ".dll", StringComparison.OrdinalIgnoreCase);
         var start = new ProcessStartInfo(managedDll ? "dotnet" : executablePath)
         {
@@ -38,13 +62,7 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
             CreateNoWindow = true
         };
         if (managedDll) start.ArgumentList.Add(executablePath);
-        start.ArgumentList.Add("--vega-build-schematic-template");
-        start.ArgumentList.Add(source ?? string.Empty);
-        start.ArgumentList.Add(input);
-        start.ArgumentList.Add(directory);
-        start.ArgumentList.Add(schematic.X.ToString(CultureInfo.InvariantCulture));
-        start.ArgumentList.Add(schematic.Y.ToString(CultureInfo.InvariantCulture));
-        start.ArgumentList.Add(maximumBytes.ToString(CultureInfo.InvariantCulture));
+        foreach (string argument in arguments) start.ArgumentList.Add(argument);
         using var process = new Process { StartInfo = start };
         bool started = false, completed = false;
         try
@@ -56,11 +74,11 @@ internal sealed class SandboxSchematicTemplateBuilder(string baseDirectory, stri
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(options.StartTimeoutSeconds + options.GracefulStopTimeoutSeconds));
+            timeout.CancelAfter(buildTimeout);
             try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             { throw new InvalidDataException(GetText("Native schematic template build timed out.")); }
-            if (process.ExitCode != 0 || !File.Exists(Path.Combine(directory, "complete")) || !File.Exists(output) ||
+            if (process.ExitCode != 0 || !File.Exists(completionMarker) || !File.Exists(output) ||
                 new FileInfo(output).Length is <= 0 || new FileInfo(output).Length > maximumBytes)
                 throw new InvalidDataException(GetText("Native schematic template build or save failed; see schematic builder diagnostics."));
             completed = true;

@@ -5597,3 +5597,84 @@ msgstr "Серия тайлов образа мира Vega обращается 
 
 msgid "Ordered TCP transport with transferable connections enabled."
 msgstr "Включён упорядоченный TCP-транспорт с передачей соединений."
+
+msgid "Level 1 scenes do not support independent world simulation. Select Level 2."
+msgstr "Сцены уровня 1 не поддерживают независимую симуляцию мира. Выберите уровень 2."
+
+msgid "Invalid native world generation settings."
+msgstr "Некорректные параметры генерации мира."
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "World file"
+msgstr "Файл мира"
+
+msgid "Generate world"
+msgstr "Создать мир"
+
+msgid "Small"
+msgstr "Малый"
+
+msgid "Medium"
+msgstr "Средний"
+
+msgid "Large"
+msgstr "Большой"
+
+msgid "Classic"
+msgstr "Классика"
+
+msgid "Expert"
+msgstr "Эксперт"
+
+msgid "Master"
+msgstr "Мастер"
+
+msgid "Journey"
+msgstr "Путешествие"
+
+msgid "Random"
+msgstr "Случайное"
+
+msgid "Corruption"
+msgstr "Искажение"
+
+msgid "Crimson"
+msgstr "Багрянец"
+
+msgid "Isolation level"
+msgstr "Уровень изоляции"
+
+msgid "World source"
+msgstr "Источник мира"
+
+msgid "World size"
+msgstr "Размер мира"
+
+msgid "Difficulty"
+msgstr "Сложность"
+
+msgid "World evil"
+msgstr "Заражение мира"
+
+msgid "Seed"
+msgstr "Сид"
+
+msgid "Enter a world ID, display name and the selected source."
+msgstr "Укажите ID, название и выбранный источник мира."
+
+msgid "Select Persistent or Temporary for generated worlds."
+msgstr "Для генерируемого мира выберите постоянное или временное хранение."
+
+msgid "Delete sandbox"
+msgstr "Удалить песочницу"
+
+msgid "Stop and delete sandbox '{0}' ({1})?"
+msgstr "Остановить и удалить песочницу «{0}» ({1})?"
+
+msgid "Sandbox instance data and character state will be removed. External source world files are preserved."
+msgstr "Данные экземпляра песочницы и персонажей будут удалены. Внешние файлы мира сохранятся."
+
+msgid "Schematic file"
+msgstr "Файл схемы"

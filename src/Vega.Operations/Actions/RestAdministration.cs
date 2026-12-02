@@ -224,7 +224,12 @@ public sealed class RestAdministration(WorldId world, IAccountService accounts, 
             case "sandboxes/destroy":
                 var destroy = Body<DestroySandbox>(payload);
                 if (!destroy.Confirm || destroy.WorldId.Equals("primary", StringComparison.OrdinalIgnoreCase)) return 400;
-                return Status(await sandboxControl.DestroyConfirmedAsync(new(Text(destroy.WorldId)), Revision(destroy.Revision), destroy.CreatedAt, token));
+                var destroyId = new WorldId(Text(destroy.WorldId));
+                // REST deliberately limits destructive administration to managed instances.
+                // Local operator UI may also remove an external registration without deleting its file.
+                if (sandboxControl.Snapshot().Any(status => status.Descriptor.WorldId == destroyId &&
+                    status.Descriptor.Persistence == SandboxPersistenceMode.External)) return 400;
+                return Status(await sandboxControl.DestroyConfirmedAsync(destroyId, Revision(destroy.Revision), destroy.CreatedAt, token));
             default: return 404;
         }
     }

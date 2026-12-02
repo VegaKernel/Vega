@@ -34,11 +34,15 @@ internal class OperatorWindow
     internal void Show() => Dialog.Show();
     internal virtual void Update(OperationsSnapshot snapshot) { }
 
-    protected void Field(string label, Visual field) =>
-        Body.Children.Add(new Grid()
+    protected Grid Field(string label, Visual field)
+    {
+        var row = new Grid()
             .Columns(new ColumnDefinition { Width = GridLength.Fixed(17) }, new ColumnDefinition { Width = GridLength.Star(1) })
             .Cell(new TextBlock(label), 0, 0)
-            .Cell(field.HorizontalAlignment(Align.Stretch), 0, 1));
+            .Cell(field.HorizontalAlignment(Align.Stretch), 0, 1);
+        Body.Children.Add(row);
+        return row;
+    }
 
     protected Button ActionButton(string label, Action action)
     {

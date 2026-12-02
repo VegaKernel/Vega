@@ -330,6 +330,7 @@ public sealed class TerminalUiInteractionTests
 
     [TestCase("Start", false)]
     [TestCase("Restart", true)]
+    [TestCase("Delete", false)]
     [NonParallelizable]
     public void WorldMenuRequestsSandboxLifecycleDirectly(string action, bool restart)
     {
@@ -345,7 +346,9 @@ public sealed class TerminalUiInteractionTests
         };
         var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
         var requests = new List<(WorldId, bool)>();
+        SandboxStatus? deleteRequested = null;
         dashboard.SandboxStartRequested += (worldId, isRestart) => requests.Add((worldId, isRestart));
+        dashboard.SandboxDeleteRequested += status => deleteRequested = status;
         dashboard.CommandRequested += command => Assert.Fail($"Unexpected command: {command}");
         using var session = new ScreenSession(dashboard.Desktop);
         dashboard.Update(new SequencedSnapshotProvider().Capture() with { WorldContexts = [world] }, new());
@@ -354,7 +357,12 @@ public sealed class TerminalUiInteractionTests
         var (x, y) = session.Find("Arena");
         session.Driver.Click(x + 1, y, TerminalMouseButton.Right);
         session.Click(action);
-        Assert.That(requests, Is.EqualTo(new[] { (id, restart) }));
+        if (action == "Delete")
+        {
+            Assert.That(deleteRequested, Is.EqualTo(world.Sandbox));
+            Assert.That(requests, Is.Empty);
+        }
+        else Assert.That(requests, Is.EqualTo(new[] { (id, restart) }));
     }
 
     [Test, NonParallelizable]
@@ -457,16 +465,43 @@ public sealed class TerminalUiInteractionTests
         }
         Fill("World ID", "arena");
         Fill("Display name", "Test Arena");
-        if (fromSchematic) Fill("Schematic", "schematics/my arena.trschem");
+        if (fromSchematic)
+        {
+            session.Click("World file");
+            session.Click("Schematic");
+            Fill("Schematic file", "schematics/my arena.trschem");
+        }
         else Fill("Source .wld", "worlds/my source.wld");
-        Fill("Port (optional)", "7782");
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Port (optional)"));
         Create();
         Assert.That(submitted.Task.Wait(TimeSpan.FromSeconds(3)), Is.True, session.Driver.Screen.ToString());
         var request = submitted.Task.Result;
         Assert.That((request.WorldId, request.DisplayName, request.SourceWorldPath, request.PlayerCapacity, request.ListenerPort),
-            Is.EqualTo(("arena", "Test Arena", fromSchematic ? null : "worlds/my source.wld", 8, 7782)));
+            Is.EqualTo(("arena", "Test Arena", fromSchematic ? null : "worlds/my source.wld", 8, (int?)null)));
         Assert.That(request.Schematic, Is.EqualTo(fromSchematic
             ? new Vega.Contracts.Sandboxes.SandboxSchematicBootstrap("schematics/my arena.trschem", 100, 100) : null));
+    }
+
+    [Test]
+    [NonParallelizable]
+    public void SandboxIsolationSelectionChangesAvailableWorldSources()
+    {
+        var launch = new Button("Open").Click(() => new SandboxCreateWindow((_, _) =>
+            throw new AssertionException("No submission expected"), CancellationToken.None, TestContext.CurrentContext.WorkDirectory).Show());
+        using var session = new ScreenSession(launch);
+        session.Click("Open");
+        session.Click("Level 2");
+        session.Click("Level 1");
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("SSC"));
+        session.Click("World file");
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Generate world"));
+        session.Driver.SendKey(TerminalKey.Escape);
+        session.Click("Level 1");
+        session.Click("Level 2");
+        session.Click("World file");
+        session.Click("Generate world");
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("World size").And.Contain("Difficulty").And.Contain("Seed"));
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Source .wld"));
     }
 
     [Test]

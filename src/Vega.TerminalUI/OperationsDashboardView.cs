@@ -6,6 +6,7 @@ using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Input;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
+using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 
 namespace Vega.TerminalUI;
@@ -90,6 +91,7 @@ internal sealed partial class OperationsDashboardView
 
     internal event Action? SandboxCreateRequested;
     internal event Action<WorldId, bool>? SandboxStartRequested;
+    internal event Action<SandboxStatus>? SandboxDeleteRequested;
     internal event Action<OperationsLogLevel?>? ConsoleLogLevelChanged;
     internal event Action<string>? CommandRequested;
     internal event Action<PlayerSnapshot, bool>? ModerationRequested;
@@ -157,7 +159,8 @@ internal sealed partial class OperationsDashboardView
             items = [new MenuItem(GetText("Status"), () => CommandRequested?.Invoke($"sandbox status {id}")),
                 new MenuItem(GetText("Start"), () => SandboxStartRequested?.Invoke(id, false)),
                 new MenuItem(GetText("Stop"), () => CommandRequested?.Invoke($"sandbox stop {id}")),
-                new MenuItem(GetText("Restart"), () => SandboxStartRequested?.Invoke(id, true))];
+                new MenuItem(GetText("Restart"), () => SandboxStartRequested?.Invoke(id, true)),
+                MenuItem.Separator(), new MenuItem(GetText("Delete"), () => SandboxDeleteRequested?.Invoke(sandbox))];
         }
         else if (row.Player is { } player)
             items = [new MenuItem(GetText("Kick"), () => ModerationRequested?.Invoke(player, false)),

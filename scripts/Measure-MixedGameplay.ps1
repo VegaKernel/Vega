@@ -21,6 +21,7 @@ param(
     [int]$TimeoutSeconds = 300
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/Get-VegaSessionLog.ps1"
 $effectiveTransferableTcp = $TransferableTcp -or $ServerTransportDefaults
 if ($PlayerCount -ne 255 -and (!$FullWorld -or $MeasureMovementStages)) {
     throw 'Variable player count is supported only by the full-world fixture without the fixed 255-slot movement probe.'
@@ -121,9 +122,10 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-        $logs = Join-Path $deploy 'logs/vega-operations.jsonl'
+        $logs = $null
         while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
-            if ((Test-Path -LiteralPath $logs) -and (Get-Content -LiteralPath $logs -Raw -ErrorAction SilentlyContinue) -match 'NetworkReady') { break }
+            $logs = Get-VegaSessionLog (Join-Path $deploy 'logs')
+            if ($logs -and (Test-Path -LiteralPath $logs) -and (Get-Content -LiteralPath $logs -Raw -ErrorAction SilentlyContinue) -match 'NetworkReady') { break }
             Start-Sleep -Milliseconds 200
         }
         if ($process.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw 'Server failed to become ready.' }
@@ -153,7 +155,7 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
             throw 'Benchmark result unexpectedly used transferable TCP.'
         }
         Send-Console $process 'plugin unload Vega.Benchmarks.MixedGameplay'
-        $operations = Join-Path $deploy 'logs/vega-operations.jsonl'
+        $operations = $logs
         $unloaded = $false
         $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
         while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {

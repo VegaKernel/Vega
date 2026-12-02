@@ -59,13 +59,14 @@ configure('primary-character-persistence.json', enabled=True, authoritative=True
 configure('modules.json', enabled=True)
 # The test listens only on localhost and uses an isolated database and account.
 configure('sandboxes.json', backendBindAddress='127.0.0.1')
-primary=server/'logs'/'vega-operations.jsonl'
-backend=server/'logs'/'sandboxes'/'handoff'/'vega-operations.jsonl'
-backend2=server/'logs'/'sandboxes'/'handoff2'/'vega-operations.jsonl'
+from session_logs import read_session_logs
+primary=server/'logs'
+backend=server/'logs'/'sandboxes'/'handoff'
+backend2=server/'logs'/'sandboxes'/'handoff2'
 def records(f):
  if not f.exists():return []
  result=[]
- for l in f.read_text(encoding='utf-8-sig',errors='replace').splitlines():
+ for l in read_session_logs(f).decode('utf-8-sig',errors='replace').splitlines():
   try:result.append(json.loads(l))
   except ValueError:pass
  return result

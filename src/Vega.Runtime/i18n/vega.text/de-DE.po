@@ -5597,3 +5597,84 @@ msgstr "Eine Kachelserie des Vega-Weltabbilds verweist auf nicht initialisierten
 
 msgid "Ordered TCP transport with transferable connections enabled."
 msgstr "Geordneter TCP-Transport mit übertragbaren Verbindungen aktiviert."
+
+msgid "Level 1 scenes do not support independent world simulation. Select Level 2."
+msgstr "Szenen der Stufe 1 unterstützen keine unabhängige Weltsimulation. Wählen Sie Stufe 2."
+
+msgid "Invalid native world generation settings."
+msgstr "Ungültige Weltgenerierungseinstellungen."
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "World file"
+msgstr "Weltdatei"
+
+msgid "Generate world"
+msgstr "Welt erzeugen"
+
+msgid "Small"
+msgstr "Klein"
+
+msgid "Medium"
+msgstr "Mittel"
+
+msgid "Large"
+msgstr "Groß"
+
+msgid "Classic"
+msgstr "Klassisch"
+
+msgid "Expert"
+msgstr "Experte"
+
+msgid "Master"
+msgstr "Meister"
+
+msgid "Journey"
+msgstr "Reise"
+
+msgid "Random"
+msgstr "Zufällig"
+
+msgid "Corruption"
+msgstr "Verderben"
+
+msgid "Crimson"
+msgstr "Purpur"
+
+msgid "Isolation level"
+msgstr "Isolationsstufe"
+
+msgid "World source"
+msgstr "Weltquelle"
+
+msgid "World size"
+msgstr "Weltgröße"
+
+msgid "Difficulty"
+msgstr "Schwierigkeit"
+
+msgid "World evil"
+msgstr "Weltübel"
+
+msgid "Seed"
+msgstr "Seed"
+
+msgid "Enter a world ID, display name and the selected source."
+msgstr "Geben Sie Welt-ID, Anzeigename und Quelle an."
+
+msgid "Select Persistent or Temporary for generated worlds."
+msgstr "Wählen Sie dauerhaft oder temporär für generierte Welten."
+
+msgid "Delete sandbox"
+msgstr "Sandbox löschen"
+
+msgid "Stop and delete sandbox '{0}' ({1})?"
+msgstr "Sandbox '{0}' ({1}) stoppen und löschen?"
+
+msgid "Sandbox instance data and character state will be removed. External source world files are preserved."
+msgstr "Instanzdaten und Charakterzustand werden entfernt. Externe Weltdateien bleiben erhalten."
+
+msgid "Schematic file"
+msgstr "Schemadatei"

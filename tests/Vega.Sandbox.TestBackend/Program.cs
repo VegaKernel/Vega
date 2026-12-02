@@ -11,9 +11,16 @@ if (args is ["--vega-build-schematic-template", var baseWorld, var schematic, va
 {
     Directory.CreateDirectory(destination);
     await File.WriteAllBytesAsync(Path.Combine(destination, "world.wld"),
-        [.. await File.ReadAllBytesAsync(baseWorld), .. await File.ReadAllBytesAsync(schematic)]);
+        [.. (baseWorld.Length == 0 ? Array.Empty<byte>() : await File.ReadAllBytesAsync(baseWorld)), .. await File.ReadAllBytesAsync(schematic)]);
     if (Path.GetFileName(schematic) != "fail.trschem") File.WriteAllText(Path.Combine(destination, "complete"), "1");
     else Environment.ExitCode = 1;
+    return;
+}
+
+if (args is ["--vega-generate-wipe", var generatedWorld, var size, var mode, var evil, var seed, var name])
+{
+    await File.WriteAllTextAsync(generatedWorld, $"{size}:{mode}:{evil}:{seed}:{name}");
+    File.WriteAllText(generatedWorld + ".ready", "1");
     return;
 }
 

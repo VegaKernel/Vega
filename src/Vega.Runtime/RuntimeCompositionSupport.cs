@@ -38,10 +38,10 @@ internal static class RuntimeCompositionSupport
     {
         try
         {
-            string path = backendLaunch.IsBackend
-                ? Path.Combine(AppContext.BaseDirectory, "logs", "sandboxes", backendLaunch.WorldId.Value, "vega-operations.jsonl")
-                : Path.Combine(AppContext.BaseDirectory, "logs", "vega-operations.jsonl");
-            return new JsonFileOperationsLogSink(path);
+            string directory = backendLaunch.IsBackend
+                ? Path.Combine(AppContext.BaseDirectory, "logs", "sandboxes", backendLaunch.WorldId.Value)
+                : Path.Combine(AppContext.BaseDirectory, "logs");
+            return JsonFileOperationsLogSink.CreateSession(directory);
         }
         catch (Exception ex)
         {

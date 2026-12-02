@@ -1,5 +1,8 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
+using System.Text.Encodings.Web;
+using System.Text.Json.Serialization;
+using System.Globalization;
 using System.Threading.Channels;
 using Vega.Contracts.Operations;
 
@@ -10,6 +13,12 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
     private const int QueueCapacity = 16_384;
     private const int BatchSize = 128;
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
+    private static readonly JsonSerializerOptions LogJson = new()
+    {
+        // This is UTF-8 JSONL on disk, not HTML. Keep readable Unicode and ordinary punctuation.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
     private readonly Channel<OperationsLogRecord> queue;
     private readonly Action<string> report;
     private readonly string? criticalPath;
@@ -21,6 +30,25 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
     public JsonFileOperationsLogSink(string path)
         : this(OpenWriter(path), QueueCapacity, Console.Error.WriteLine,
             Path.ChangeExtension(Path.GetFullPath(path), "critical.jsonl")) { }
+
+    /// <summary>Reserve a separate timestamped log atomically, including simultaneous starts.</summary>
+    public static JsonFileOperationsLogSink CreateSession(string directory, DateTimeOffset? timestamp = null)
+    {
+        Directory.CreateDirectory(directory);
+        string name = (timestamp ?? DateTimeOffset.Now).ToString("yyyy-MM-dd_HH-mm-ss.fff", CultureInfo.InvariantCulture);
+        for (int suffix = 0; ; suffix++)
+        {
+            string path = Path.Combine(directory, (suffix == 0 ? name : $"{name}-{suffix}") + ".jsonl");
+            try
+            {
+                var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.ReadWrite, 4096, FileOptions.Asynchronous));
+                return new JsonFileOperationsLogSink(writer, QueueCapacity, Console.Error.WriteLine,
+                    Path.ChangeExtension(Path.GetFullPath(path), "critical.jsonl"));
+            }
+            catch (IOException) when (File.Exists(path)) { }
+        }
+    }
 
     internal JsonFileOperationsLogSink(TextWriter writer, int capacity, Action<string> report, string? criticalPath = null)
     {
@@ -52,7 +80,7 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
     {
         try
         {
-            byte[] data = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(record) + "\n");
+            byte[] data = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(record, LogJson) + "\n");
             lock (criticalSync)
             {
                 using var file = new FileStream(criticalPath!, FileMode.Append, FileAccess.Write, FileShare.Read);
@@ -84,7 +112,7 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
                 while (unflushed < BatchSize && queue.Reader.TryRead(out OperationsLogRecord? record))
                 {
                     unflushed++;
-                    await writer.WriteLineAsync(JsonSerializer.Serialize(record)).ConfigureAwait(false);
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(record, LogJson)).ConfigureAwait(false);
                 }
                 await writer.FlushAsync().ConfigureAwait(false);
                 unflushed = 0;

@@ -1,4 +1,4 @@
-﻿"""Windows live SSC qualification. Run --help for the required local builds."""
+"""Windows live SSC qualification. Run --help for the required local builds."""
 import argparse
 import contextlib
 import json
@@ -208,8 +208,8 @@ def run(options, case, Bot):
         logs = server / "logs"
 
         def world_log(target):
-            file = (logs if target == "primary" else logs / "sandboxes/arena") / "vega-operations.jsonl"
-            return file.read_bytes() if file.exists() else b""
+            from session_logs import read_session_logs
+            return read_session_logs(logs if target == "primary" else logs / "sandboxes/arena")
 
         wait(lambda: b"NetworkReady" in world_log("primary"), 90)
         console(f'sandbox create arena Arena "{world}" persistent 4 inherit {arena}')

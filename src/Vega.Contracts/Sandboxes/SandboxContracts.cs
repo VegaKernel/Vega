@@ -11,6 +11,15 @@ public enum SandboxPersistenceMode
     External
 }
 
+public enum SandboxIsolationLevel
+{
+    Scene = 1,
+    Process = 2
+}
+
+/// <summary>Native world generation settings; size 1–3, difficulty 0–3, evil -1 (random), 0 (corruption), 1 (crimson).</summary>
+public sealed record SandboxWorldGeneration(int Size = 1, int Difficulty = 0, int Evil = -1, string Seed = "");
+
 public enum SandboxAccessMode
 {
     Public,
@@ -62,6 +71,8 @@ public sealed record SandboxDescriptor(
     string TemplateRevision)
 {
     public BuildProtectionState InitialBuildProtection { get; init; } = new();
+    public SandboxIsolationLevel IsolationLevel { get; init; } = SandboxIsolationLevel.Process;
+    public bool OwnsSourceTemplate { get; init; }
 }
 
 public sealed record SandboxCreateRequest(
@@ -78,6 +89,8 @@ public sealed record SandboxCreateRequest(
 {
     /// <summary>Place a portable schematic on a copy of SourceWorldPath, or on newly generated terrain when it is null.</summary>
     public SandboxSchematicBootstrap? Schematic { get; init; }
+    public SandboxWorldGeneration? Generation { get; init; }
+    public SandboxIsolationLevel IsolationLevel { get; init; } = SandboxIsolationLevel.Process;
     public BuildProtectionState BuildProtection { get; init; } = new();
 }
 

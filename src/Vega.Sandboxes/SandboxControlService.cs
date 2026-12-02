@@ -1,5 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
+using System.Net.Sockets;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
@@ -16,7 +18,7 @@ public sealed class SandboxControlService : ISandboxControlService
     private int primaryPort;
     private readonly SandboxCatalog catalog;
     private readonly SandboxMaterializer materializer;
-    private readonly SandboxSchematicTemplateBuilder schematicBuilder;
+    private readonly SandboxTemplateBuilder templateBuilder;
     private readonly IOperationsLogger logger;
     private readonly ISandboxSscStore sscStore;
     private readonly SemaphoreSlim operationGate = new(1, 1);
@@ -47,7 +49,7 @@ public sealed class SandboxControlService : ISandboxControlService
             instancesRoot,
             options.MaximumInstanceMegabytes,
             availableFreeSpace);
-        schematicBuilder = new SandboxSchematicTemplateBuilder(this.baseDirectory, resolvedExecutable, options, logger);
+        templateBuilder = new SandboxTemplateBuilder(this.baseDirectory, resolvedExecutable, options, logger);
         processes = new SandboxProcessSupervisor(dataRoot, resolvedExecutable, options, logger);
         this.sscStore = sscStore ?? new SandboxSscStore(Path.Combine(dataRoot, "ssc.json"));
         states = catalog.Snapshot().ToDictionary(
@@ -88,6 +90,8 @@ public sealed class SandboxControlService : ISandboxControlService
             SandboxMaterializer.ValidateWorldId(worldId);
             ArgumentNullException.ThrowIfNull(request.BuildProtection);
             request.BuildProtection.Validate();
+            if (request.IsolationLevel != SandboxIsolationLevel.Process)
+                return Rejected("sandbox.isolation_unavailable", GetText("Level 1 scenes do not support independent world simulation. Select Level 2."));
             if (states.TryGetValue(worldId, out var existing))
                 return DescribeExistingCreation(worldId, request, existing);
 
@@ -100,10 +104,16 @@ public sealed class SandboxControlService : ISandboxControlService
                 return Conflict("sandbox.port_in_use", GetText($"Sandbox port {port} is already assigned."));
             }
 
-            if (request.Schematic is { } schematic)
+            if (request.Generation is { } generation)
             {
-                if (CheckSchematicCreation(request, instance) is { } rejection) return rejection;
-                generatedTemplate = await schematicBuilder.BuildAsync(worldId, request.SourceWorldPath, schematic, cancellationToken).ConfigureAwait(false);
+                if (CheckTemplateCreation(request, instance) is { } rejection) return rejection;
+                generatedTemplate = await templateBuilder.GenerateAsync(worldId, request.DisplayName.Trim(), generation, cancellationToken).ConfigureAwait(false);
+                source = generatedTemplate;
+            }
+            else if (request.Schematic is { } schematic)
+            {
+                if (CheckTemplateCreation(request, instance) is { } rejection) return rejection;
+                generatedTemplate = await templateBuilder.BuildAsync(worldId, request.SourceWorldPath, schematic, cancellationToken).ConfigureAwait(false);
                 source = generatedTemplate;
             }
             else
@@ -143,21 +153,21 @@ public sealed class SandboxControlService : ISandboxControlService
                 throw;
             }
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidDataException or SocketException or InvalidOperationException)
         {
             logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText("Sandbox creation failed."), ex);
             return Failed("sandbox.create_failed", ex.Message);
         }
         finally
         {
-            try { if (generatedTemplate is not null && !templateCommitted) schematicBuilder.Remove(generatedTemplate); }
+            try { if (generatedTemplate is not null && !templateCommitted) templateBuilder.Remove(generatedTemplate); }
             finally { operationGate.Release(); }
         }
     }
 
     private SandboxOperationResult DescribeExistingCreation(WorldId worldId, SandboxCreateRequest request, SandboxRuntimeState existing)
     {
-        if (request.Schematic is not null)
+        if (request.Schematic is not null || request.Generation is not null)
             return Conflict("sandbox.exists", GetText($"Schematic creation requires an unused sandbox ID; '{worldId}' already exists."));
         if (request.SourceWorldPath is null) return Rejected("sandbox.missing_source", GetText("A source world is required."));
         string requestedSource = Path.GetFullPath(request.SourceWorldPath);
@@ -178,7 +188,7 @@ public sealed class SandboxControlService : ISandboxControlService
             : Conflict("sandbox.exists", GetText($"Sandbox '{worldId}' already exists with a different descriptor."));
     }
 
-    private SandboxOperationResult? CheckSchematicCreation(SandboxCreateRequest request, string instance)
+    private SandboxOperationResult? CheckTemplateCreation(SandboxCreateRequest request, string instance)
     {
         if (request.Persistence is not (SandboxPersistenceMode.Temporary or SandboxPersistenceMode.Persistent))
             return Rejected("sandbox.schematic_external", GetText("Schematic creation requires a newly managed sandbox, not an external world."));
@@ -214,7 +224,8 @@ public sealed class SandboxControlService : ISandboxControlService
             port,
             1,
             DateTimeOffset.UtcNow,
-            SandboxMaterializer.ComputeRevision(source)) { InitialBuildProtection = request.BuildProtection };
+            SandboxMaterializer.ComputeRevision(source)) { InitialBuildProtection = request.BuildProtection, IsolationLevel = request.IsolationLevel,
+                OwnsSourceTemplate = request.Schematic is not null || request.Generation is not null };
     }
 
     public async ValueTask<SandboxOperationResult> StartAsync(
@@ -303,6 +314,7 @@ public sealed class SandboxControlService : ISandboxControlService
             state.Descriptor = state.Descriptor with
             {
                 SourceWorldPath = source,
+                OwnsSourceTemplate = replacementSource is null && state.Descriptor.OwnsSourceTemplate,
                 TemplateRevision = SandboxMaterializer.ComputeRevision(source),
                 Revision = checked(state.Descriptor.Revision + 1)
             };
@@ -340,8 +352,6 @@ public sealed class SandboxControlService : ISandboxControlService
             {
                 if (state.Descriptor.Revision != identity.Revision || state.Descriptor.CreatedAt != identity.CreatedAt)
                     return Conflict("sandbox.revision_conflict", GetText("The observed sandbox descriptor has changed."));
-                if (state.Descriptor.Persistence == SandboxPersistenceMode.External)
-                    return Rejected("sandbox.external_destroy", GetText("Confirmed management only applies to Vega-owned sandbox instances."));
             }
             SandboxOperationResult stopped = await StopCoreAsync(worldId, cancellationToken).ConfigureAwait(false);
             if (!stopped.IsSuccess) return stopped;
@@ -350,6 +360,10 @@ public sealed class SandboxControlService : ISandboxControlService
             sscStore.DeleteWorldState(worldId);
             catalog.Remove(worldId);
             lock (sync) states.Remove(worldId);
+            // Generated templates are owned by Vega; keep any still referenced by another sandbox.
+            if (state.Descriptor.OwnsSourceTemplate && state.Descriptor.Persistence != SandboxPersistenceMode.External &&
+                !states.Values.Any(other => string.Equals(other.Descriptor.SourceWorldPath, state.Descriptor.SourceWorldPath, StringComparison.OrdinalIgnoreCase)))
+                templateBuilder.Remove(state.Descriptor.SourceWorldPath);
             logger.Log(OperationsLogLevel.Warning, "sandboxes", ServerText($"Sandbox '{worldId}' destroyed."));
             return new SandboxOperationResult(SandboxOperationStatus.Applied, Message: GetText($"Sandbox '{worldId}' destroyed."));
         }
@@ -510,7 +524,16 @@ public sealed class SandboxControlService : ISandboxControlService
         HashSet<int> occupied = states.Values.Select(static state => state.Descriptor.ListenerPort).ToHashSet();
         for (int port = options.BasePort; port <= 65535; port++)
         {
-            if (port != primaryPort && !occupied.Contains(port)) return port;
+            if (port == primaryPort || occupied.Contains(port)) continue;
+            var listener = new TcpListener(IPAddress.Parse(options.BackendBindAddress), port);
+            try
+            {
+                listener.ExclusiveAddressUse = true;
+                listener.Start();
+                return port;
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied) { }
+            finally { listener.Stop(); }
         }
 
         throw new InvalidOperationException(GetText("No sandbox listener port remains in the configured range."));
@@ -557,6 +580,10 @@ public sealed class SandboxControlService : ISandboxControlService
 
     private static void ValidateCreate(SandboxCreateRequest request)
     {
+        if (request.Generation is { } generation && (request.SourceWorldPath is not null || request.Schematic is not null ||
+            generation.Size is < 1 or > 3 || generation.Difficulty is < 0 or > 3 || generation.Evil is < -1 or > 1 ||
+            generation.Seed is null || generation.Seed.Length > 256 || generation.Seed.Any(char.IsControl) || request.DisplayName.Any(char.IsControl)))
+            throw new ArgumentException(GetText("Invalid native world generation settings."));
         if (string.IsNullOrWhiteSpace(request.DisplayName) || request.DisplayName.Length > 128 ||
             request.PlayerCapacity is < 1 or > 255 ||
             request.ListenerPort is < 1 or > 65535 ||

@@ -5,12 +5,12 @@ param(
     [ValidateSet('authoritative','disabled')][string]$CharacterMode = 'authoritative',
     [ValidateSet('password','passwordless')][string]$JoinMode = 'password',
     [string]$ClientExecutable,
-    [switch]$OrderedTcp,
     [switch]$SmokeReady,
     [switch]$RunServer,
     [ValidateRange(15,300)][int]$TimeoutSeconds = 90
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/Get-VegaSessionLog.ps1"
 if ($SmokeReady -and $RunServer) { throw 'Choose a readiness smoke or an interactive server, not both.' }
 $source = (Resolve-Path -LiteralPath $ServerRoot).Path
 $worldSource = (Resolve-Path -LiteralPath $WorldFile).Path
@@ -75,7 +75,6 @@ Set-FixtureConfig sandboxes @{backendBindAddress='127.0.0.1'}
 $enabled = $CharacterMode -eq 'authoritative'
 @{enabled=$enabled; requireLogin=$enabled; requireCharacterReady=$enabled; authoritative=$enabled} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $deploy 'config/primary-character-persistence.json') -Encoding UTF8
-Set-FixtureConfig network @{useOrderedTcp=[bool]$OrderedTcp}
 
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
 try { $listener.Start(); $port = $listener.LocalEndpoint.Port } finally { $listener.Stop() }
@@ -90,7 +89,7 @@ $manifest = [ordered]@{
     fixtureWorldSha256=(Get-FileHash -LiteralPath $world -Algorithm SHA256).Hash
     caseRoot=$caseRoot; serverRoot=$deploy; nativeSaveDirectory=$nativeSave; clientSaveDirectory=$clientSave
     host='127.0.0.1'; port=$port; fixturePassword=$password; characterMode=$CharacterMode; joinMode=$JoinMode
-    transport=if ($OrderedTcp) {'ordered'} else {'native'}
+    transport='ordered-transferable'
     serverReadiness='not-run'; actualClientQualification='pending-manual'
     checks=[ordered]@{ join='pending'; firstLogin='pending'; initialCharacter='pending'; inventoryLifeManaLoadout='pending'; logout='pending';
         sameSocketRelog='pending'; disconnectReconnect='pending'; differentAccount='pending'; unauthorizedSandboxJoin='pending' }
@@ -138,10 +137,11 @@ if ($RunServer -or $SmokeReady) {
         else {
             $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
             $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-            $logPath = Join-Path $deploy 'logs/vega-operations.jsonl'
+            $logPath = $null
             $ready = $false
             while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
-                if ((Test-Path -LiteralPath $logPath) -and (Get-Content -LiteralPath $logPath -Raw -ErrorAction SilentlyContinue) -match 'NetworkReady') { $ready = $true; break }
+                $logPath = Get-VegaSessionLog (Join-Path $deploy 'logs')
+                if ($logPath -and (Test-Path -LiteralPath $logPath) -and (Get-Content -LiteralPath $logPath -Raw -ErrorAction SilentlyContinue) -match 'NetworkReady') { $ready = $true; break }
                 Start-Sleep -Milliseconds 200
             }
             if (-not $ready -or $process.HasExited) { throw 'Disposable server did not reach NetworkReady.' }

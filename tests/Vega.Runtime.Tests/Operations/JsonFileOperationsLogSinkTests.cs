@@ -83,6 +83,33 @@ public sealed class JsonFileOperationsLogSinkTests
         finally { directory.Delete(recursive: true); }
     }
 
+    [Test]
+    public void SeparateLaunchesUseUniqueNamesAndKeepUnicodeAndJsonEscaping()
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var timestamp = new DateTimeOffset(2026, 12, 2, 14, 30, 0, TimeSpan.Zero);
+            var entry = Record(1) with { Text = "Привет — 日本語 + 'test'\n\"test\"" };
+            using (var first = JsonFileOperationsLogSink.CreateSession(directory.FullName, timestamp)) first.Emit(entry);
+            using (var second = JsonFileOperationsLogSink.CreateSession(directory.FullName, timestamp)) second.Emit(Record(2));
+            var files = directory.GetFiles("*.jsonl");
+            Assert.That(files, Has.Length.EqualTo(2));
+            string text = File.ReadAllText(Path.Combine(directory.FullName, "2026-12-02_14-30-00.000.jsonl"));
+            Assert.Multiple(() =>
+            {
+                Assert.That(text, Does.Contain("Привет"));
+                Assert.That(text, Does.Contain("日本語"));
+                Assert.That(text, Does.Contain("+ 'test'"));
+                Assert.That(text, Does.Not.Contain("\"Exception\""));
+                Assert.That(text, Does.Not.Contain("\"CorrelationId\""));
+                Assert.That(Parse(text), Is.EqualTo(entry));
+                Assert.That(File.ReadAllLines(Path.Combine(directory.FullName, "2026-12-02_14-30-00.000.jsonl")), Has.Length.EqualTo(1));
+            });
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     private static OperationsLogRecord Record(long sequence) =>
         new(sequence, DateTimeOffset.UnixEpoch, OperationsLogLevel.Information, "test", $"message {sequence}");
 

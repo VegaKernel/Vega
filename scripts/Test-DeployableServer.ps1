@@ -12,6 +12,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/Get-VegaSessionLog.ps1"
 $smokePassed = $false
 if ($TestProducerBatching) { $TestDeferredWake = $true }
 if ($TestDeferredWake) { $TestOrderedTransport = $true }
@@ -63,7 +64,8 @@ function Get-TokenFingerprint([string] $token) {
 function Wait-SmokeText([string] $path, [string] $pattern, [int] $seconds = 60) {
     $until = [DateTime]::UtcNow.AddSeconds($seconds)
     while (-not $process.HasExited -and [DateTime]::UtcNow -lt $until) {
-        if ((Test-Path -LiteralPath $path) -and (Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue) -match $pattern) { return }
+        $file = if ($path.EndsWith('.jsonl')) { $path } elseif (Test-Path -LiteralPath $path -PathType Container) { Get-VegaSessionLog $path } else { $path }
+        if ($file -and (Test-Path -LiteralPath $file -PathType Leaf) -and (Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction SilentlyContinue) -match $pattern) { return }
         Start-Sleep -Milliseconds 200
     }
     throw "Expected '$pattern' was not observed in '$path'."
@@ -87,15 +89,10 @@ try {
         # Change only the disposable deployment copy, never the source package.
         $networkPath = Join-Path $deploy 'config/network.json'
         $network = Get-Content -LiteralPath $networkPath -Raw | ConvertFrom-Json
-        $network.useOrderedTcp = $true
         $network.orderedQueueDiagnostics = $true
         $network.orderedBatchRequests = 16
         if ($TestDeferredWake) {
-            $network.orderedDeferredWake = $true
             $network.orderedDeferredWakeMilliseconds = 2
-        }
-        if ($TestProducerBatching) {
-            $network.orderedProducerBatching = $true
         }
         $network | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $networkPath -Encoding UTF8
     }
@@ -139,16 +136,17 @@ try {
     $standardOutput = $process.StandardOutput.ReadToEndAsync()
     $standardError = $process.StandardError.ReadToEndAsync()
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-    $operationsLog = Join-Path $deploy 'logs/vega-operations.jsonl'
+    $operationsLog = $null
     while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
-        if ((Test-Path -LiteralPath $operationsLog) -and
+        $operationsLog = Get-VegaSessionLog (Join-Path $deploy 'logs')
+        if ($operationsLog -and (Test-Path -LiteralPath $operationsLog) -and
             (Get-Content -LiteralPath $operationsLog -Raw -ErrorAction SilentlyContinue) -match 'NetworkReady') { break }
         Start-Sleep -Milliseconds 200
     }
     if ($process.HasExited) {
         throw "Server exited before NetworkReady with code $($process.ExitCode):`n$($standardOutput.Result)`n$($standardError.Result)"
     }
-    if (-not (Test-Path -LiteralPath $operationsLog) -or
+    if (-not $operationsLog -or -not (Test-Path -LiteralPath $operationsLog) -or
         (Get-Content -LiteralPath $operationsLog -Raw) -notmatch 'NetworkReady') {
         throw "Server did not reach NetworkReady within $TimeoutSeconds seconds."
     }
@@ -231,8 +229,9 @@ try {
         New-Item -ItemType Directory -Path $probeData -Force | Out-Null
         New-Item -ItemType File -Path (Join-Path $probeData 'start-smoke-arena') | Out-Null
         Copy-Item -LiteralPath (Join-Path $fixtureOutput 'Vega.HotReload.HealthyTestPlugin.dll') -Destination (Join-Path $deploy 'ServerPlugins')
-        $backendLog = Join-Path $deploy 'logs/sandboxes/arena/vega-operations.jsonl'
-        Wait-SmokeText $backendLog 'NetworkReady' $TimeoutSeconds
+        $backendDirectory = Join-Path $deploy 'logs/sandboxes/arena'
+        Wait-SmokeText $backendDirectory 'NetworkReady' $TimeoutSeconds
+        $backendLog = Get-VegaSessionLog $backendDirectory
         Wait-SmokeText $operationsLog 'Smoke arena SDK start: Applied'
         Send-SmokeCommand 'ipcfixture arena'
         Wait-SmokeText $operationsLog 'IPC fixture delivered\.'

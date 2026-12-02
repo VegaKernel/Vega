@@ -205,12 +205,19 @@ internal sealed class SandboxProcessSupervisor(
         if (process.HasExited)
         {
             state.ReleaseProcess();
-            state.State = SandboxLifecycleState.Failed;
-            state.Failure = GetText("Sandbox process exited.");
+            state.State = state.DesiredRunning ? SandboxLifecycleState.Failed : SandboxLifecycleState.Stopped;
+            state.Failure = state.DesiredRunning ? GetText("Sandbox process exited.") : null;
             state.DesiredRunning = false;
             return SandboxProcessAction.None;
         }
 
+        if (!state.DesiredRunning)
+        {
+            // A previous primary may have left a live backend behind. Only stop a
+            // reconciled process after a fresh authenticated heartbeat proves its identity.
+            if (heartbeat is not null) return SandboxProcessAction.Stop;
+            return SandboxProcessAction.None;
+        }
         if (heartbeat is not null) ApplyHeartbeat(state, heartbeat);
         SampleCpu(state, process, now);
         if (state.LastHeartbeatAt is DateTimeOffset lastHeartbeat &&
@@ -257,8 +264,9 @@ internal sealed class SandboxProcessSupervisor(
             state.Process = process;
             state.InstanceId = heartbeat.InstanceId;
             state.StatusPath = statusPath;
-            state.DesiredRunning = true;
+            state.DesiredRunning = false;
             ApplyHeartbeat(state, heartbeat);
+            state.State = SandboxLifecycleState.Stopping;
             logger.Log(OperationsLogLevel.Information, "sandboxes", ServerText($"Reconciled running sandbox '{state.Descriptor.WorldId}' (PID {heartbeat.ProcessId})."));
         }
         catch (ArgumentException)

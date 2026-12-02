@@ -47,7 +47,7 @@ Open **Actions → Modules** (Alt+A, M) and right-click a module to reload or un
 
 Open **Configs → Edit configurations** (Alt+C, E) to edit JSON files. The tree groups server files under **Server** and SDK configurations from `config/plugins/<plugin>/` under **Plugins**. Select a file, then edit it in the right pane. **Save** checks JSON syntax and reports the line and byte position of an error. **Cancel edits** reloads the disk version. Saving updates the file. Apply it through the owning module's reload command or restart, according to that setting.
 
-The console keeps up to 2,000 lines. Command replies remain in the local console history. The structured file `logs/vega-operations.jsonl` includes native stdout and stderr during server startup and plain operation, accepted public chat, and the name and result of dispatched commands. Command arguments are omitted from completion records. Sandbox processes write under `logs/sandboxes/<world>/`.
+The console keeps up to 2,000 lines. Command replies remain in the local console history. The structured file `logs/<date-time>.jsonl` includes native stdout and stderr during server startup and plain operation, accepted public chat, and the name and result of dispatched commands. Command arguments are omitted from completion records. Sandbox processes write under `logs/sandboxes/<world>/`.
 
 To move the primary TCP listener to a new port during a session, open **Settings → Runtime settings → Apply port now**.
 Existing player connections continue on their accepted sockets. Vega binds
@@ -112,7 +112,7 @@ Every dynamic plugin must declare `[ApiVersion(1, 0)]`. A rejected API declarati
 
 An unloadable plugin must register commands through `IHotModuleContext.RegisterCommand` and every hook/resource through `Track` or `RegisterCleanup`. Vega closes the guarded callback boundary, cancels and drains SDK lifetime work, removes tracked registrations in reverse order, calls `StopAsync` and `DisposeAsync`, requests unload of the collectible context and verifies that it was collected. The configured unload deadline bounds waiting for callbacks, cancellation and plugin cleanup; a non-cooperative activation stays degraded and blocks a replacement until retired, but another plugin can still be managed. A static reference or failed cleanup produces `restart required`; Vega does not report a false successful unload. Explicit unload can retry a timed-out activation after its outstanding work finishes. Bundled modules created as `IVegaModule` remain restart-only.
 
-Structured operational events are written independently to the bounded in-memory store, stdout outside headless mode, and `logs/vega-operations.jsonl` when the file sink is available.
+Structured operational events are written independently to the bounded in-memory store, stdout outside headless mode, and `logs/<date-time>.jsonl` when the file sink is available.
 
 JSONL serialization and file writes run on a single background worker. It flushes available records in batches of up to 128, without waiting for a full batch. The file queue holds up to 4,096 records; if full, new records of any level are dropped from the file only, without waiting on the producer. A file write failure disables that sink for the rest of the process. The sink reports overflow or failure to stderr and reports the total dropped or unconfirmed records on shutdown. On orderly shutdown it stops accepting records and waits up to five seconds to drain; a forced exit or stalled disk can leave records unwritten. The in-memory history and console output are separate; this does not change console logging or add file rotation.
 
@@ -289,3 +289,7 @@ Use the world row’s context menu in the TUI or an authorized Plugin SDK sandbo
 In `authentication.json`, `allowRegisterAnyUsername` defaults to false and `allowLoginAnyUsername` defaults to true. Each setting enables the two-argument form of its respective command. The one-argument form uses the character name.
 
 In `security.json`, `maxDamage` and `maxProjDamage` default to 20000. NPC strikes at the limit and PvP hits against other players or projectile damage above the limit are dropped. The damage bypass is `vega.ignore.damage`. With `preventDeadModification` enabled (default), dead players’ building, painting and wiring requests are dropped.
+
+## Per-launch file logs
+
+Every launch opens a new UTF-8 JSONL file named `yyyy-MM-dd_HH-mm-ss.fff.jsonl` (a numeric suffix prevents collisions). Sandbox worlds use the same convention in their own log directory. Nullable exception and correlation fields are omitted when absent; quotes, control characters and line breaks are JSON-escaped. A sibling `*.critical.jsonl` is written synchronously for critical events only.
