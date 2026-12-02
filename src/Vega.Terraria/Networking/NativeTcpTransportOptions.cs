@@ -4,6 +4,7 @@ namespace Vega.Terraria.Networking;
 /// <summary>Explicit opt-in candidate limits; production bootstrap sizing still requires live-client measurements.</summary>
 internal sealed record NativeTcpTransportOptions
 {
+    public bool UseTransferableTcp { get; init; }
     // Count ceiling is sized for 255 active peers; the cooperative 2ms time budget still applies.
     public const int DefaultCallbacksPerPass = 8192;
     public int MaxConnections { get; init; } = 512;

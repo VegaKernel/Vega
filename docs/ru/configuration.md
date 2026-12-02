@@ -4,7 +4,7 @@
 
 | Что нужно настроить | Файлы и справочник |
 | --- | --- |
-| Мир при запуске, порт, слоты, чат, язык, спавн NPC и хранение тайлов | `server.json` — таблица ниже |
+| Мир при запуске, порт, слоты, чат, язык, спавн NPC и кэш мира | `server.json` — таблица ниже |
 | Регистрация и вход, модули, лимиты песочниц и терминальный интерфейс | [authentication.json, modules.json, sandboxes.json, tui.json](config-operations.md) |
 | Проверки игровых действий и Dimensions, SSC основного мира, правила мира и строительство, время, сохранения и очистка | [security.json, primary-character-persistence.json, world-rules.json, world-clock.json, world-maintenance.json, auto-world-cleaner.json](config-gameplay.md) |
 | Отправка пакетов, СУБД, резервные копии, отладочный API, мягкий перезапуск и связь серверов | [network.json, database.json, backups.json, debug-api.json, soft-restart.json и необязательный cluster.json](config-infrastructure.md) |
@@ -28,8 +28,7 @@
 | `uuidLoginEnabled` | `true` | Разрешает автоматический вход известного игрока на основном сервере. Проверяются имя аккаунта, клиентский UUID и известный IP. На внутреннем сервере песочницы идентификацию при переносе обслуживает путь трансфера. |
 | `disableHardmode` | `false` | При `true` блокирует запуск перехода мира в Hardmode. Уже выполненные изменения мира сохраняются. |
 | `uiMode` | `"auto"` | `auto` выбирает TUI в интерактивном терминале с обычным вводом и выводом, иначе обычную консоль. `tui` или `terminal` запрашивает терминальный интерфейс, `plain` или `console` — текстовую консоль, `headless` — режим без интерактивного интерфейса. |
-| `worldImageEnabled` | `true` | Включает кэш загрузки мира `.vworld` для поддерживаемых локальных миров. Vega проверяет кэш и при необходимости читает исходный `.wld`. |
-| `pagedTileStorageEnabled` | `true` | Хранит ссылки на нативные тайлы страницами 64 × 64. При выключении используется штатная коллекция TerrariaRuntime. |
+| `worldCacheEnabled` | `true` | Включает дополнительный дисковый кэш `.vworld` для ускорения загрузки локальных миров. Vega создаёт или обновляет кэш при загрузке и сохранении мира. Исходный `.wld` остаётся единственным каноническим сохранением. Отключение кэша не отключает SDK для изображений мира. |
 
 Приоритет для перечисленных ниже настроек: аргумент запуска, затем переменная окружения, затем JSON. Если значение не задано ни одним способом, используется начальное значение Vega или Terraria. Для остальных полей таблицы `server.json` загрузчик читает сам файл.
 
@@ -41,10 +40,9 @@
 | `password` | `-password` | `VEGA_PASSWORD` |
 | `defaultCulture` | — | `VEGA_DEFAULT_CULTURE` |
 | `uiMode` | `--vega-ui` | `VEGA_UI` |
-| `worldImageEnabled` | `--vega-world-image` | `VEGA_WORLD_IMAGE` |
-| `pagedTileStorageEnabled` | `--vega-paged-tiles` | `VEGA_PAGED_TILES` |
+| `worldCacheEnabled` | `--vega-world-image` | `VEGA_WORLD_IMAGE` |
 
-Например, `Vega.Server.exe -world Worlds/main.wld -port 7788 --vega-paged-tiles=on` открывает указанный мир на порту 7788. [Загрузчик конфигурации](../../src/Vega.Core/Configuration/VegaServerConfiguration.cs)
+Например, `Vega.Server.exe -world Worlds/main.wld -port 7788` открывает указанный мир на порту 7788. [Загрузчик конфигурации](../../src/Vega.Core/Configuration/VegaServerConfiguration.cs)
 
 ## Политики и тексты оператора
 

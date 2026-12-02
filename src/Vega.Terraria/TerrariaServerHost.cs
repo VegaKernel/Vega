@@ -59,13 +59,11 @@ public static class TerrariaServerHost
         int distantMovementRate = networkLimits.DistantMovementUpdatesPerSecond;
         using var movementInterest = distantMovementRate > 0
             ? new NativeMovementInterestHooks(distantMovementRate, () => gameThreadDispatcher.IsGameThread) : null;
-        using var orderedTransport = networkLimits.UseOrderedTcp
-            ? new NativeTcpTransportHost(networkLimits.ToTransportOptions(),
+        using var orderedTransport = new NativeTcpTransportHost(networkLimits.ToTransportOptions(),
                 onSendRejected: (generation, reason) => logger.Log(OperationsLogLevel.Warning, "network",
-                    ServerText($"Ordered TCP connection {generation} closed: outbound queue rejected a send ({reason})."))) : null;
-        using var vanillaListener = orderedTransport is null
-            ? new NativeTcpListener(NativeTcpTransportHost.ResolveNativeEndpoint, client => new global::Terraria.Net.Sockets.TcpSocket(client)) : null;
-        using var queueDiagnostics = orderedTransport is not null && networkLimits.OrderedQueueDiagnostics
+                    ServerText($"Ordered TCP connection {generation} closed: outbound queue rejected a send ({reason}).")));
+        using var localHandoff = services.Network.LocalHandoff;
+        using var queueDiagnostics = networkLimits.OrderedQueueDiagnostics
             ? new Timer(_ =>
             {
                 var (slot, send, completion) = orderedTransport.ReadQueueAges();
@@ -151,14 +149,10 @@ public static class TerrariaServerHost
             networkBudgetHooks.Attach();
             connectionLifecycleHooks.Attach();
             sscLifecycleHooks?.Attach();
-            vanillaListener?.Attach();
-            if (orderedTransport is not null)
-            {
-                orderedTransport.Attach();
-                logger.Log(OperationsLogLevel.Information, "network", ServerText("Experimental ordered TCP transport selected; native packet processing remains unchanged."));
-                if (networkLimits.OrderedProducerBatching)
-                    logger.Log(OperationsLogLevel.Information, "network", ServerText("Ordered producer-owned packet batching enabled with deferred wake."));
-            }
+            orderedTransport.Attach();
+            logger.Log(OperationsLogLevel.Information, "network", ServerText("Ordered TCP transport with transferable connections enabled."));
+            if (networkLimits.OrderedBatchRequests > 1)
+                logger.Log(OperationsLogLevel.Information, "network", ServerText("Ordered producer-owned packet batching enabled with deferred wake."));
             world.Images.Attach();
             world.Maintenance.Attach();
             worldClockSynchronizer.Attach();
@@ -166,6 +160,7 @@ public static class TerrariaServerHost
             wiringBudget?.Attach();
             npcCombatAuthority.Attach();
             gameplayReadinessHooks?.Attach();
+            localHandoff?.Attach(orderedTransport);
             playerPacketSecurityHooks.Attach();
             reservedSlots?.Attach();
             gameplayRules?.Attach();
@@ -200,7 +195,6 @@ public static class TerrariaServerHost
         finally
         {
             sscLifecycleHooks?.Dispose();
-            if (orderedTransport is not null)
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                 try { orderedTransport.StopAsync(timeout.Token).GetAwaiter().GetResult(); }
@@ -282,7 +276,10 @@ public static class TerrariaServerHost
             global::Terraria.Main.WorldPath = Path.Combine(AppContext.BaseDirectory, "Worlds");
 
         HookEvents.Terraria.WorldGen.nextCount += NativeCaveTileCount.Visit;
-        try { global::Terraria.WindowsLaunch.Main(args); }
+        try
+        {
+            global::Terraria.Program.LaunchGame(args);
+        }
         finally { HookEvents.Terraria.WorldGen.nextCount -= NativeCaveTileCount.Visit; }
     }
 

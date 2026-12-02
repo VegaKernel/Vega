@@ -50,7 +50,7 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
         for (int y = 0; y < bounds.Height; y++)
         for (int x = 0; x < bounds.Width; x++)
         {
-            if (native[bounds.X + x, bounds.Y + y] is not { } tile)
+            if (!NativeTileAccess.TryGet(native, bounds.X + x, bounds.Y + y, out var tile))
                 return Invalid(GetText("Schematic destination contains an uninitialized native tile."));
             before[y * bounds.Width + x] = PackedTile.From(tile);
         }

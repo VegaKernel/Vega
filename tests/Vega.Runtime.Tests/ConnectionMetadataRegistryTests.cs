@@ -13,6 +13,24 @@ namespace Vega.Runtime.Tests;
 public sealed class ConnectionMetadataRegistryTests
 {
     [Test]
+    public void DirectTransferIdentityRequiresExactUuidAndRetiresWithSlot()
+    {
+        var registry = new TerrariaConnectionMetadataRegistry();
+        registry.BeginDirectHandoff(3, "exact-uuid", "42", ClientPlatformInfo.Unknown);
+        Assert.That(registry.ValidateWorldAdmission(3).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(registry.ObserveInbound((byte)PacketTypes.ClientUUID, EncodeString("other-uuid"), 3,
+            TerrariaConnectionState.ProtocolAccepted).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        registry.Remove(3);
+        registry.BeginDirectHandoff(3, "exact-uuid", "42", ClientPlatformInfo.Unknown);
+        Assert.That(registry.ObserveInbound((byte)PacketTypes.ClientUUID, EncodeString("exact-uuid"), 3,
+            TerrariaConnectionState.ProtocolAccepted).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(registry.ValidateWorldAdmission(3).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(registry.Snapshot(3, "127.0.0.1", TerrariaConnectionState.FullyConnected).TrustedTransferAccountId, Is.EqualTo("42"));
+        registry.Remove(3);
+        Assert.That(registry.Snapshot(3, "127.0.0.1", TerrariaConnectionState.FullyConnected).TrustedTransferAccountId, Is.Null);
+    }
+
+    [Test]
     public void PacketCodecProtocolMatchesPinnedNativeRuntime() =>
         Assert.That(ConnectRequest.CurrentProtocol, Is.EqualTo(global::Terraria.Main.curRelease));
 

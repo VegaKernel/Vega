@@ -77,4 +77,6 @@ public interface IWorldGameplayEvents
     IDisposable SubscribeInboundPolicy(byte packetId, Func<InboundPacketFrame, bool> allow);
     /// <summary>Checks global ingress policies and then the policies for this message ID. Any veto stops evaluation.</summary>
     bool AllowsInbound(InboundPacketRate rate, int payloadLength);
+    /// <summary>Native ingress probe: committed tile sampling or falling-block attribution is requested.</summary>
+    bool HasNativeTileObservers() => HasSubscribers<PlayerTileChangesCommittedEvent>() || HasSubscribers<FallingBlockLandedEvent>();
 }

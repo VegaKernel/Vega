@@ -341,14 +341,14 @@ public sealed class PluginSdkWorldContextTests
         const int side = 132;
         const ushort framedType = global::Terraria.ID.TileID.Chandeliers;
         bool wasFrameImportant = global::Terraria.Main.tileFrameImportant[framedType];
-        var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(side, side);
+        var grid = NativeTileTestGrid.Create(side, side);
         for (int x = 0; x < side; x++)
             for (int y = 0; y < side; y++)
-                grid[x, y] = new global::Terraria.Tile();
+                grid[x, y].ClearEverything();
         try
         {
             global::Terraria.Main.netMode = 2; global::Terraria.Main.myPlayer = 255; global::Terraria.Main.dedServ = true;
-            global::Terraria.Main.tile = grid;
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = side;
             boundary.Attach(); hooks.Attach();
             Assert.That(hooks.TileChangesObservationAvailable, Is.True);
@@ -416,12 +416,38 @@ public sealed class PluginSdkWorldContextTests
             Observe(() => { Accept(intent with { End = new(99, 99) }); grid[5, 5].type = 5; });
             Observe(() => { Accept(intent); Open(); grid[5, 5].type = 6; });
             Assert.That(observed, Has.Count.EqualTo(3), "Oversized, out-of-world or stale-session interactions must not emit an attributed commit.");
+            Assert.That(committed.Changes[0].Before.TileType, Is.EqualTo(2));
+            Assert.That(committed.Changes[0].After.TileType, Is.EqualTo(3), "Retained plugin snapshots must not alias a reused observation buffer.");
+
+            // Exercise exceptional and reentrant native calls with two different
+            // observation regions. Each call owns its before image until completion.
+            Assert.That(boundary.TryGet(new(slot), out var current), Is.True);
+            intent = intent with { SessionId = current!.SessionId!.Value };
+            Assert.Throws<InvalidOperationException>(() => Observe(() =>
+            {
+                Accept(intent);
+                throw new InvalidOperationException("fixture native failure");
+            }));
+            Assert.That(observed, Has.Count.EqualTo(3));
+            var nested = intent with { Start = new(15, 15), End = new(15, 15) };
+            Observe(() =>
+            {
+                Accept(intent);
+                Observe(() => { Accept(nested); grid[15, 15].type = 9; });
+                grid[5, 5].type = 8;
+            });
+            Assert.That(observed, Has.Count.EqualTo(5));
+            Assert.That(observed[3].Changes.Single().Position, Is.EqualTo(new WorldTilePosition(15, 15)));
+            Assert.That(observed[3].Changes.Single().After.TileType, Is.EqualTo(9));
+            Assert.That(observed[4].Changes.Single().Position, Is.EqualTo(new WorldTilePosition(5, 5)));
+            Assert.That(observed[4].Changes.Single().Before.TileType, Is.EqualTo(6));
+            Assert.That(observed[4].Changes.Single().After.TileType, Is.EqualTo(8));
         }
         finally
         {
             hooks.Dispose(); boundary.Dispose();
             global::Terraria.Main.player[slot] = oldPlayer; global::Terraria.Netplay.Clients[slot] = oldClient;
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.tileFrameImportant[framedType] = wasFrameImportant;
             global::Terraria.Main.maxTilesX = oldWidth; global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.netMode = oldMode; global::Terraria.Main.myPlayer = oldMyPlayer; global::Terraria.Main.dedServ = oldDedicated;
@@ -444,9 +470,9 @@ public sealed class PluginSdkWorldContextTests
         int oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY;
         int oldMode = global::Terraria.Main.netMode, oldMyPlayer = global::Terraria.Main.myPlayer;
         bool oldDedicated = global::Terraria.Main.dedServ, oldSolid = global::Terraria.Main.tileSolid[1];
-        var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(side, side);
+        var grid = NativeTileTestGrid.Create(side, side);
         for (int tx = 0; tx < side; tx++)
-            for (int ty = 0; ty < side; ty++) grid[tx, ty] = new global::Terraria.Tile();
+            for (int ty = 0; ty < side; ty++) grid[tx, ty].ClearEverything();
         await using var scope = new HotModuleRegistrationScope(
             WorldEventHost(events),
             new("Fixture.FallingSand", Path.GetTempPath()));
@@ -463,7 +489,7 @@ public sealed class PluginSdkWorldContextTests
         try
         {
             global::Terraria.Main.netMode = 2; global::Terraria.Main.myPlayer = 255; global::Terraria.Main.dedServ = true;
-            global::Terraria.Main.tile = grid;
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = side;
             global::Terraria.Main.tileSolid[1] = true;
             // Native SlopeTile inspects every player's collision box when flattening a half brick.
@@ -531,7 +557,7 @@ public sealed class PluginSdkWorldContextTests
             global::HookEvents.Terraria.NetMessage.SendData -= CaptureTileBroadcast;
             hooks.Dispose(); boundary.Dispose();
             global::Terraria.Main.player = oldPlayers; global::Terraria.Netplay.Clients[slot] = oldClient;
-            global::Terraria.Main.projectile[projectileSlot] = oldProjectile; global::Terraria.Main.tile = oldGrid;
+            global::Terraria.Main.projectile[projectileSlot] = oldProjectile; NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.maxTilesX = oldWidth; global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.netMode = oldMode; global::Terraria.Main.myPlayer = oldMyPlayer; global::Terraria.Main.dedServ = oldDedicated;
             global::Terraria.Main.tileSolid[1] = oldSolid;
@@ -628,8 +654,7 @@ public sealed class PluginSdkWorldContextTests
         {
             SpawnNative = (x, y, type) =>
             {
-                global::Terraria.Main.npc[0] = new global::Terraria.NPC { whoAmI = 0, active = true, type = substitute ? 22 : type,
-                    generation = 1, townNPC = true, life = 100, width = 18, height = 40 };
+                global::Terraria.Main.npc[0] = NativeTestAccess.WithGeneration(new global::Terraria.NPC { whoAmI = 0, active = true, type = substitute ? 22 : type, townNPC = true, life = 100, width = 18, height = 40 }, (byte)(1));
                 return 0;
             }
         };
@@ -670,7 +695,7 @@ public sealed class PluginSdkWorldContextTests
             Assert.That(snapshot.Npc.Position, Is.EqualTo(new PlayerPosition(150, 200)));
 
             // Even byte-generation and type reuse must not let the old lease mutate the new actor.
-            var replacement = new global::Terraria.NPC { whoAmI = 0, active = true, type = 17, generation = 1 };
+            var replacement = NativeTestAccess.WithGeneration(new global::Terraria.NPC { whoAmI = 0, active = true, type = 17}, (byte)(1));
             global::Terraria.Main.npc[0] = replacement;
             Assert.That(await actor.RenameAsync("wrong"), Is.False);
             actor.Dispose();
@@ -710,8 +735,8 @@ public sealed class PluginSdkWorldContextTests
         try
         {
             global::Terraria.Main.netMode = 2; global::Terraria.Main.myPlayer = 255; global::Terraria.Main.dedServ = true;
-            var npc = new global::Terraria.NPC { whoAmI = 7, generation = 4, type = 1, active = true, life = 100, lifeMax = 100,
-                defense = 0, realLife = -1, takenDamageMultiplier = 1, knockBackResist = 0, position = new(100, 200) };
+            var npc = NativeTestAccess.WithGeneration(new global::Terraria.NPC { whoAmI = 7, type = 1, active = true, life = 100, lifeMax = 100,
+                defense = 0, realLife = -1, takenDamageMultiplier = 1, knockBackResist = 0, position = new(100, 200) }, (byte)(4));
             Assert.That(npc.StrikeNPC(10, 0, 0, false, true, 1), Is.EqualTo(10));
             Assert.That(npc.life, Is.EqualTo(90));
             faulty.WorldEvents.OnNpcStrikeCompleted(_ => throw new InvalidOperationException("fixture"));
@@ -779,8 +804,8 @@ public sealed class PluginSdkWorldContextTests
             Assert.That(boundary.TryGet(new PlayerId(slot), out var first), Is.True);
             Assert.That(first!.SessionId, Is.Not.Null);
 
-            var npc = new global::Terraria.NPC { whoAmI = 7, generation = 4, type = 1, active = true, life = 200, lifeMax = 200,
-                defense = 0, realLife = -1, takenDamageMultiplier = 1, knockBackResist = 0 };
+            var npc = NativeTestAccess.WithGeneration(new global::Terraria.NPC { whoAmI = 7, type = 1, active = true, life = 200, lifeMax = 200,
+                defense = 0, realLife = -1, takenDamageMultiplier = 1, knockBackResist = 0 }, (byte)(4));
             var observed = new List<NpcStrikeCompletedWithSourceEvent>();
             var legacy = new List<NpcStrikeCompletedEvent>();
             faulty.WorldEvents.OnNpcStrikeCompletedWithSource(_ => throw new InvalidOperationException("fixture"));
@@ -869,21 +894,21 @@ public sealed class PluginSdkWorldContextTests
         var oldBuffer = global::Terraria.NetMessage.buffer[slot];
         var oldGrid = global::Terraria.Main.tile;
         var oldConnection = global::Terraria.Netplay.Connection;
-        var oldDiagnostics = global::Terraria.Main._activeNetDiagnosticsUI;
+        var oldDiagnostics = NativeTestAccess.Diagnostics;
         int oldMode = global::Terraria.Main.netMode, oldMyPlayer = global::Terraria.Main.myPlayer;
         int oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY;
         bool oldDedicated = global::Terraria.Main.dedServ;
         try
         {
-            var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(side, side);
+            var grid = NativeTileTestGrid.Create(side, side);
             for (int tx = 0; tx < side; tx++)
-                for (int ty = 0; ty < side; ty++) grid[tx, ty] = new global::Terraria.Tile();
-            global::Terraria.Main.tile = grid;
+                for (int ty = 0; ty < side; ty++) grid[tx, ty].ClearEverything();
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = side;
             global::Terraria.Main.netMode = 2;
             global::Terraria.Main.myPlayer = 255;
             global::Terraria.Main.dedServ = true;
-            global::Terraria.Main._activeNetDiagnosticsUI = new global::Terraria.UI.EmptyDiagnosticsUI();
+            NativeTestAccess.Diagnostics = new global::Terraria.UI.EmptyDiagnosticsUI();
             global::Terraria.NetMessage.buffer[slot] = new global::Terraria.MessageBuffer { whoAmI = slot };
             global::Terraria.Main.player[slot] = new global::Terraria.Player { whoAmI = slot, name = "Reader", active = true };
             static void Connect(int index, StrikeFixtureSocket socket)
@@ -942,14 +967,14 @@ public sealed class PluginSdkWorldContextTests
         }
         finally
         {
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.maxTilesX = oldWidth; global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.player[slot] = oldPlayer;
             global::Terraria.Netplay.Clients[slot] = oldClient; global::Terraria.Netplay.Clients[bystander] = oldBystander;
             global::Terraria.NetMessage.buffer[slot] = oldBuffer;
             global::Terraria.Main.netMode = oldMode; global::Terraria.Main.myPlayer = oldMyPlayer;
             global::Terraria.Main.dedServ = oldDedicated;
-            global::Terraria.Netplay.Connection = oldConnection; global::Terraria.Main._activeNetDiagnosticsUI = oldDiagnostics;
+            global::Terraria.Netplay.Connection = oldConnection; NativeTestAccess.Diagnostics = oldDiagnostics;
         }
     }
 
@@ -1109,7 +1134,7 @@ public sealed class PluginSdkWorldContextTests
             var observed = new List<NpcEventSnapshot>();
             faulty.WorldEvents.OnNpcKilled(_ => { failures++; throw new InvalidOperationException("plugin failure"); });
             healthy.WorldEvents.OnNpcKilled(value => observed.Add(value.Npc));
-            var npc = new global::Terraria.NPC { whoAmI = 7, type = 22, generation = 4, life = 0, position = new(100, 200) };
+            var npc = NativeTestAccess.WithGeneration(new global::Terraria.NPC { whoAmI = 7, type = 22, life = 0, position = new(100, 200) }, (byte)(4));
             global::TerrariaRuntime.Hooks.NPC.InvokeKilled(npc);
             npc.position = new(300, 400);
             global::TerrariaRuntime.Hooks.NPC.InvokeKilled(npc);
@@ -1250,7 +1275,7 @@ public sealed class PluginSdkWorldContextTests
         {
             suspect.WorldEvents.AllowNpcTransform(_ => throw new InvalidOperationException("policy fault"));
             policy.WorldEvents.AllowNpcTransform(value => value.RequestedType != 23);
-            var npc = new global::Terraria.NPC { whoAmI = 1, type = 22, generation = 1 };
+            var npc = NativeTestAccess.WithGeneration(new global::Terraria.NPC { whoAmI = 1, type = 22}, (byte)(1));
             bool Invoke(int requested)
             {
                 float a = 0, b = 0, c = 0, d = 0;

@@ -1198,7 +1198,7 @@ msgid "sandbox.transfer.backend_lost"
 msgstr "Бэкенд проиграл."
 
 msgid "sandbox.transfer.dimensions_required"
-msgstr "Трансфер требует подключенного игрока с использованием доверенного экспедитора."
+msgstr "Для переноса нужен игрок, подключённый через доверенный прокси или подходящее локальное соединение."
 
 msgid "sandbox.transfer.expired"
 msgstr "Исчезла."
@@ -1649,3 +1649,27 @@ msgstr "Выберите тайл для роста."
 
 msgid "grow.outside_world"
 msgstr "Выберите тайл дальше от границы мира."
+
+msgid "sandbox.transfer.direct_ssc_required"
+msgstr "Локальный перенос требует серверного SSC в обоих мирах."
+
+msgid "sandbox.transfer.direct_ssc_busy"
+msgstr "Персонаж занят другой операцией SSC."
+
+msgid "sandbox.transfer.direct_not_ready"
+msgstr "Сессия не готова к локальному переносу."
+
+msgid "sandbox.transfer.direct_not_quiescent"
+msgstr "Не удалось дождаться безопасной границы передачи соединения."
+
+msgid "sandbox.transfer.direct_disconnected"
+msgstr "Исходная сессия закрыта, но целевой сервер не подтвердил перенос. Подключитесь повторно."
+
+msgid "sandbox.transfer.direct_rejected"
+msgstr "Целевой сервер отклонил локальный перенос."
+
+msgid "sandbox.transfer.unavailable"
+msgstr "Перенос игрока недоступен."
+
+msgid "sandbox.transfer.same_world"
+msgstr "Игрок уже находится в целевом мире."

@@ -1,10 +1,7 @@
 {
   "pendingConnectionLimit": 128,
   "framesPerSlotPerPass": 32,
-  "useOrderedTcp": true,
   "orderedQueueDiagnostics": false,
-  "orderedDeferredWake": true,
-  "orderedProducerBatching": true,
   "orderedDeferredWakeMilliseconds": 2,
   "distantMovementUpdatesPerSecond": 5,
   "orderedCallbacksPerPass": 8192,

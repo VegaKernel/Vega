@@ -34,11 +34,33 @@ public sealed class SceneEntityInteractionAuthorityPolicy(ISceneVisibilityRuntim
             case PacketTypes.NpcItemStrike:
                 entity = new SceneEntity(SceneEntityKind.Npc, packet.AsNpcItemStrikeView().NpcId);
                 return true;
-            case PacketTypes.ProjectileDestroy:
-                entity = new SceneEntity(
-                    SceneEntityKind.Projectile,
-                    packet.AsProjectileDestroyView().Key.Index);
+            case PacketTypes.NpcTalk:
+                // -1 closes a conversation and does not target an entity.
+                int target = packet.AsNpcTalkView().NpcTalkTarget;
+                entity = new(SceneEntityKind.Npc, target);
+                return target >= 0;
+            case PacketTypes.CatchNPC:
+                entity = new(SceneEntityKind.Npc, packet.AsCatchNPCView().NpcId);
                 return true;
+            case PacketTypes.NpcAddBuff:
+                entity = new(SceneEntityKind.Npc, packet.AsNpcAddBuffView().NpcId);
+                return true;
+            case PacketTypes.RequestNPCBuffRemoval:
+                entity = new(SceneEntityKind.Npc, packet.AsRequestNPCBuffRemovalView().NpcId);
+                return true;
+            case PacketTypes.UpdateNPCName:
+                entity = new(SceneEntityKind.Npc, packet.AsUpdateNPCNameView().NpcId);
+                return true;
+            case PacketTypes.UpdateNPCHome:
+                entity = new(SceneEntityKind.Npc, packet.AsUpdateNPCHomeView().NpcId);
+                return true;
+            case PacketTypes.ProjectileDestroy:
+                // The player's wire key.Index is not a native server slot.
+                // Normal projectile ownership validation is authoritative:
+                // a client must be able to retire its own local projectile,
+                // even if its outgoing presentation is restricted.
+                entity = default;
+                return false;
             default:
                 entity = default;
                 return false;

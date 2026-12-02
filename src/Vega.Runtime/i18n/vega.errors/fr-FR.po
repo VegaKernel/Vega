@@ -1198,7 +1198,7 @@ msgid "sandbox.transfer.backend_lost"
 msgstr "Le moteur est perdu."
 
 msgid "sandbox.transfer.dimensions_required"
-msgstr "Le transfert nécessite un lecteur connecté utilisant un transitaire de confiance."
+msgstr "Le transfert nécessite un joueur connecté via un proxy de confiance ou une connexion locale compatible."
 
 msgid "sandbox.transfer.expired"
 msgstr "Expiré."
@@ -1649,3 +1649,27 @@ msgstr "Choisissez une case de plantation."
 
 msgid "grow.outside_world"
 msgstr "Choisissez une case plus éloignée du bord du monde."
+
+msgid "sandbox.transfer.direct_ssc_required"
+msgstr "Le transfert local exige le SSC côté serveur dans les deux mondes."
+
+msgid "sandbox.transfer.direct_ssc_busy"
+msgstr "Le personnage est occupé par une autre opération SSC."
+
+msgid "sandbox.transfer.direct_not_ready"
+msgstr "La session n’est pas prête pour le transfert local."
+
+msgid "sandbox.transfer.direct_not_quiescent"
+msgstr "La connexion n’a pas atteint un point de transfert sûr."
+
+msgid "sandbox.transfer.direct_disconnected"
+msgstr "La session source a été fermée, mais la destination n’a pas confirmé le transfert. Reconnectez-vous."
+
+msgid "sandbox.transfer.direct_rejected"
+msgstr "La destination a refusé le transfert local."
+
+msgid "sandbox.transfer.unavailable"
+msgstr "Le transfert de joueur est indisponible."
+
+msgid "sandbox.transfer.same_world"
+msgstr "Le joueur est déjà dans le monde de destination."

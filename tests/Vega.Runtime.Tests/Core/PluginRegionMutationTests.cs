@@ -164,19 +164,19 @@ public sealed class PluginRegionMutationTests
             global::Terraria.Main.maxTilesX = 4;
             global::Terraria.Main.maxTilesY = 4;
             global::Terraria.Main.netMode = 0;
-            static global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile> Load()
+            static global::Terraria.TileMap Load()
             {
-                var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(4, 4);
+                var grid = NativeTileTestGrid.Create(4, 4);
                 for (int x = 0; x < 4; x++)
                     for (int y = 0; y < 4; y++)
                     {
-                        var tile = new global::Terraria.Tile { type = 1 };
+                        var tile = grid[x, y];
+                        tile.type = 1;
                         tile.active(true);
-                        grid[x, y] = tile;
                     }
                 return grid;
             }
-            global::Terraria.Main.tile = Load();
+            NativeTileTestGrid.Set(Load());
             var nativeWorld = new VegaPluginRuntimeServices(world, null, service, null, null, null, null);
             await using var scope = new HotModuleRegistrationScope(
                 new(new Registry(), new Logger()) { NativeWorld = nativeWorld },
@@ -192,7 +192,7 @@ public sealed class PluginRegionMutationTests
             var journal = System.Text.Json.JsonSerializer.Deserialize<WorldTileJournalEdit>(
                 System.Text.Json.JsonSerializer.Serialize(record))!;
             var reloaded = Load();
-            global::Terraria.Main.tile = reloaded;
+            NativeTileTestGrid.Set(reloaded);
             reloaded[2, 1].type = 5;
             reloaded[3, 1].type = 3;
             Assert.That((await api.ReplayTilesAsync(journal, undo: false)).Status, Is.EqualTo(WorldTileMutationStatus.RevisionConflict));
@@ -213,7 +213,7 @@ public sealed class PluginRegionMutationTests
         finally
         {
 
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.ActiveWorldFileData = oldFile;
             global::Terraria.Main.maxTilesX = oldW; global::Terraria.Main.maxTilesY = oldH;
             global::Terraria.Main.netMode = oldMode;
@@ -230,10 +230,10 @@ public sealed class PluginRegionMutationTests
         using var tiles = new TerrariaWorldTileService(dispatcher, world);
         try
         {
-            var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(4, 4);
-            for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) grid[x, y] = new global::Terraria.Tile { type = 1 };
+            var grid = NativeTileTestGrid.Create(4, 4);
+            for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) grid[x, y].type = 1;
             grid[1, 1].liquidType(2); // Native zero-amount liquid state must round-trip in a receipt.
-            global::Terraria.Main.tile = grid;
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = 4;
             global::Terraria.Main.netMode = 0;
             var nativeWorld = new VegaPluginRuntimeServices(world, null, tiles, null, null, null, null);
@@ -267,10 +267,10 @@ public sealed class PluginRegionMutationTests
             var latest = (await api.CaptureAsync(bounds))!;
             var secondEdit = await api.ReplaceAsync(latest, filled);
             Assert.That(secondEdit.IsSuccess, Is.True);
-            var replacementGrid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(4, 4);
+            var replacementGrid = NativeTileTestGrid.Create(4, 4);
             // An identical grid image loaded as a new native world invalidates the previous receipt.
-            for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) replacementGrid[x, y] = grid[x, y];
-            global::Terraria.Main.tile = replacementGrid;
+            for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) replacementGrid[x, y].CopyFrom(grid[x, y]);
+            NativeTileTestGrid.Set(replacementGrid);
             Assert.That((await api.UndoAsync(secondEdit)).Status, Is.EqualTo(WorldTileMutationStatus.RevisionConflict));
             Assert.That((await api.CaptureAsync(bounds))!.WorldInstanceId, Is.Not.EqualTo(secondEdit.After!.WorldInstanceId));
             Assert.That((await api.UndoAsync(new(WorldTileMutationStatus.Failed))).Status, Is.EqualTo(WorldTileMutationStatus.Invalid));
@@ -278,7 +278,7 @@ public sealed class PluginRegionMutationTests
         finally
         {
 
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.netMode = oldMode;
@@ -295,9 +295,9 @@ public sealed class PluginRegionMutationTests
         try
         {
             const int width = 65, height = 65;
-            var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(width, height);
-            for (int x = 0; x < width; x++) for (int y = 0; y < height; y++) grid[x, y] = new global::Terraria.Tile();
-            global::Terraria.Main.tile = grid;
+            var grid = NativeTileTestGrid.Create(width, height);
+            for (int x = 0; x < width; x++) for (int y = 0; y < height; y++) grid[x, y].ClearEverything();
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.maxTilesX = width;
             global::Terraria.Main.maxTilesY = height;
             var first = (await service.CaptureAsync(world, new SceneBounds(0, 0, 1, 1)))!;
@@ -310,7 +310,7 @@ public sealed class PluginRegionMutationTests
         }
         finally
         {
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
         }

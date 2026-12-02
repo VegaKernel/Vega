@@ -24,22 +24,22 @@ public sealed class ObjectHistoryTests
         var grid = Main.tile;
         int width = Main.maxTilesX, height = Main.maxTilesY, mode = Main.netMode;
         var chests = Main.chest; var coords = Chest._chestsByCoords;
-        var data = TileObjectData._data;
+        var data = NativeTestAccess.TileData;
         bool solid = Main.tileSolid[TileID.Stone], container = Main.tileContainer[TileID.Containers];
         try
         {
             Main.maxTilesX = Main.maxTilesY = 40;
             Main.netMode = 0;
-            Main.tile = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(40,40);
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(40,40));
             for (int y = 0; y < 40; y++)
-            for (int x = 0; x < 40; x++) Main.tile[x,y] = new global::Terraria.Tile();
+            for (int x = 0; x < 40; x++) Main.tile[x,y].ClearEverything();
             Main.chest = new Chest[chests.Length]; Chest._chestsByCoords = [];
             Main.tileContainer[TileID.Containers] = true;
             Main.tileSolid[TileID.Stone] = true;
-            TileObjectData._data = Enumerable.Repeat<TileObjectData>(null!, TileID.Count).ToList();
+            NativeTestAccess.TileData = Enumerable.Repeat<TileObjectData>(null!, TileID.Count).ToList();
             var template = ObjectTemplate(new(10,10,2,2));
             template.Origin = new Point16(0,1);
-            TileObjectData._data[TileID.Containers] = template;
+            NativeTestAccess.TileData[TileID.Containers] = template;
             for (int x = 10; x < 12; x++)
             {
                 Main.tile[x,12].active(true); Main.tile[x,12].type = TileID.Stone;
@@ -73,8 +73,8 @@ public sealed class ObjectHistoryTests
         }
         finally
         {
-            Main.tile = grid; Main.maxTilesX = width; Main.maxTilesY = height; Main.netMode = mode;
-            Main.chest = chests; Chest._chestsByCoords = coords; TileObjectData._data = data;
+            NativeTileTestGrid.Set(grid); Main.maxTilesX = width; Main.maxTilesY = height; Main.netMode = mode;
+            Main.chest = chests; Chest._chestsByCoords = coords; NativeTestAccess.TileData = data;
             Main.tileSolid[TileID.Stone] = solid; Main.tileContainer[TileID.Containers] = container;
         }
     }
@@ -87,7 +87,7 @@ public sealed class ObjectHistoryTests
         {
             var dummy = new TETrainingDummy { type = 0, npc = 37, ID = 42 };
             var kite = new TEKiteAnchor { type = 1, itemType = ItemID.KiteBunny, ID = 43 };
-            TileEntity.manager = new TileEntitiesManager { _nextEntityID = 2, _types = { [0] = dummy, [1] = kite } };
+            TileEntity.manager = NativeTestAccess.CreateEntityManager(2, new() { [0] = dummy, [1] = kite });
             var bounds = new SceneBounds(4,4,2,3);
             var occupied = new TerrariaObjectRegistration(-1, entity: dummy);
             Assert.That(occupied.IsBusy, Is.True);
@@ -119,19 +119,19 @@ public sealed class ObjectHistoryTests
         int oldNext = TileEntity.TileEntitiesNextID;
         byte frameType = TEItemFrame.EntityTypeID, dollType = TEDisplayDoll.EntityTypeID, rackType = TEWeaponsRack.EntityTypeID;
         var file = Main.ActiveWorldFileData;
-        var data = TileObjectData._data;
+        var data = NativeTestAccess.TileData;
         bool isSign = Main.tileSign[type], isChest = Main.tileContainer[type];
         try
         {
             Main.maxTilesX = Main.maxTilesY = 12;
             Main.netMode = 0;
-            Main.tile = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(12,12);
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(12,12));
             Main.ActiveWorldFileData = new global::Terraria.IO.WorldFileData { UniqueId = Guid.NewGuid() };
             var bounds = new SceneBounds(4,4,type == TileID.WeaponsRack2 ? 3 : 2, type is TileID.DisplayDoll or TileID.WeaponsRack2 ? 3 : 2);
             for (int y = 4; y < bounds.Bottom; y++)
             for (int x = 4; x < bounds.Right; x++)
             {
-                var tile = Main.tile[x,y] = new global::Terraria.Tile();
+                var tile = Main.tile[x,y];
                 tile.active(true); tile.type = type; tile.frameX = (short)((x - 4) * 18); tile.frameY = (short)((y - 4) * 18);
             }
             Main.chest = new Chest[chests.Length]; Chest._chestsByCoords = [];
@@ -141,8 +141,8 @@ public sealed class ObjectHistoryTests
             TileEntity.manager.Register(new TEItemFrame());
             TileEntity.manager.Register(new TEDisplayDoll());
             TileEntity.manager.Register(new TEWeaponsRack());
-            TileObjectData._data = Enumerable.Repeat<TileObjectData>(null!, TileID.Count).ToList();
-            TileObjectData._data[type] = ObjectTemplate(bounds);
+            NativeTestAccess.TileData = Enumerable.Repeat<TileObjectData>(null!, TileID.Count).ToList();
+            NativeTestAccess.TileData[type] = ObjectTemplate(bounds);
             Main.tileSign[type] = type == TileID.Signs;
             Main.tileContainer[type] = type == TileID.Containers;
             if (type == TileID.Containers)
@@ -225,13 +225,13 @@ public sealed class ObjectHistoryTests
         }
         finally
         {
-            Main.tile = grid; Main.maxTilesX = width; Main.maxTilesY = height; Main.netMode = mode;
+            NativeTileTestGrid.Set(grid); Main.maxTilesX = width; Main.maxTilesY = height; Main.netMode = mode;
             Main.chest = chests; Chest._chestsByCoords = coords; Main.sign = signs;
             Main.tileSign[type] = isSign; Main.tileContainer[type] = isChest;
             TileEntity.manager = manager; TileEntity.ByID = byId; TileEntity.ByPosition = byPosition;
             TileEntity.UpdateEntities = updates; TileEntity.TileEntitiesNextID = oldNext;
             TEItemFrame.EntityTypeID = frameType; TEDisplayDoll.EntityTypeID = dollType; TEWeaponsRack.EntityTypeID = rackType;
-            TileObjectData._data = data; Main.ActiveWorldFileData = file;
+            NativeTestAccess.TileData = data; Main.ActiveWorldFileData = file;
         }
     }
     private static async Task VerifyLiveSectionClipboard(TerrariaWorldTileService service, SceneBounds source)
@@ -263,7 +263,7 @@ public sealed class ObjectHistoryTests
             var width = source.Width;
             var destination = new SceneBounds(1, 8, width * 2, source.Height);
             for (int y = destination.Y; y < destination.Bottom; y++)
-            for (int x = destination.X; x < destination.Right; x++) Main.tile[x,y] = new global::Terraria.Tile();
+            for (int x = destination.X; x < destination.Right; x++) Main.tile[x,y].ClearEverything();
             var empty = (await service.CaptureSectionAsync(WorldId.Primary, destination))!;
             var obj = clipboard.Image.Objects.Single();
             var image = new WorldSectionImage(SceneTileArea.Create(destination.Width, destination.Height, clipboard.Image.Tiles,
@@ -347,13 +347,13 @@ public sealed class ObjectHistoryTests
     private static TileObjectData ObjectTemplate(SceneBounds bounds)
     {
         var template = new TileObjectData(null);
-        template.SetupBaseObject();
+        NativeTestAccess.SetupBaseObject(template);
         template.Width = bounds.Width;
         template.Height = bounds.Height;
         template.CoordinateWidth = 16;
         template.CoordinateHeights = Enumerable.Repeat(16, bounds.Height).ToArray();
         template.CoordinatePadding = 2;
-        template.Calculate();
+        NativeTestAccess.Calculate(template);
         return template;
     }
 
@@ -361,15 +361,15 @@ public sealed class ObjectHistoryTests
     {
         var oldSign = Main.sign[0];
         var oldFile = Main.ActiveWorldFileData;
-        var oldData = TileObjectData._data;
+        var oldData = NativeTestAccess.TileData;
         bool oldIsSign = Main.tileSign[TileID.Signs];
         var bounds = new SceneBounds(4,4,2,2);
         var oldTiles = TerrariaWorldTileService.CaptureArea(Main.tile,bounds).Area;
         try
         {
             Main.ActiveWorldFileData = new global::Terraria.IO.WorldFileData { UniqueId = Guid.NewGuid() };
-            TileObjectData._data = Enumerable.Repeat<TileObjectData>(null!, TileID.Count).ToList();
-            TileObjectData._data[TileID.Signs] = ObjectTemplate(bounds);
+            NativeTestAccess.TileData = Enumerable.Repeat<TileObjectData>(null!, TileID.Count).ToList();
+            NativeTestAccess.TileData[TileID.Signs] = ObjectTemplate(bounds);
             Main.tileSign[TileID.Signs] = true;
             for (int y = 0; y < 2; y++)
             for (int x = 0; x < 2; x++)
@@ -382,7 +382,7 @@ public sealed class ObjectHistoryTests
             for (int y = 0; y < 2; y++)
             for (int x = 0; x < 2; x++) TerrariaWorldTileService.Apply(Main.tile[4+x,4+y], oldTiles[x,y]);
             Main.sign[0] = oldSign; Main.ActiveWorldFileData = oldFile;
-            Main.tileSign[TileID.Signs] = oldIsSign; TileObjectData._data = oldData;
+            Main.tileSign[TileID.Signs] = oldIsSign; NativeTestAccess.TileData = oldData;
         }
     }
 }

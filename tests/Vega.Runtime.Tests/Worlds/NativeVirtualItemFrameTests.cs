@@ -33,7 +33,7 @@ public sealed class NativeVirtualItemFrameTests
         int oldMode = global::Terraria.Main.netMode;
         bool oldDedicated = global::Terraria.Main.dedServ;
         var oldConnection = global::Terraria.Netplay.Connection;
-        var oldDiagnostics = global::Terraria.Main._activeNetDiagnosticsUI;
+        var oldDiagnostics = NativeTestAccess.Diagnostics;
         try
         {
             TileEntity.manager = new TileEntitiesManager();
@@ -123,7 +123,7 @@ public sealed class NativeVirtualItemFrameTests
             TileEntity.ByPosition = [];
             global::Terraria.Main.netMode = 1;
             global::Terraria.Netplay.Connection = new global::Terraria.RemoteServer();
-            global::Terraria.Main._activeNetDiagnosticsUI = new global::Terraria.UI.EmptyDiagnosticsUI();
+            NativeTestAccess.Diagnostics = new global::Terraria.UI.EmptyDiagnosticsUI();
             var buffer = new global::Terraria.MessageBuffer { whoAmI = 256 };
             void Decode(byte[] packet)
             {
@@ -179,7 +179,7 @@ public sealed class NativeVirtualItemFrameTests
             global::Terraria.Main.netMode = oldMode;
             global::Terraria.Main.dedServ = oldDedicated;
             global::Terraria.Netplay.Connection = oldConnection;
-            global::Terraria.Main._activeNetDiagnosticsUI = oldDiagnostics;
+            NativeTestAccess.Diagnostics = oldDiagnostics;
         }
     }
 

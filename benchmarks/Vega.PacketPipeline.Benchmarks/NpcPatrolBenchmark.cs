@@ -29,7 +29,8 @@ internal static class NpcPatrolBenchmark
             {
                 int slot = nextSlot++;
                 Main.npc[slot] = new NPC { whoAmI = slot, active = true, type = type, townNPC = true,
-                    generation = 1, width = 18, height = 40, life = 100 };
+                    width = 18, height = 40, life = 100 };
+                typeof(NPC).GetProperty(nameof(NPC.generation))!.SetValue(Main.npc[slot], (byte)1);
                 return slot;
             }
         };

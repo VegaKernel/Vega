@@ -96,7 +96,7 @@ public sealed class VegaServerConfigurationTests
               "password": "file-secret",
               "defaultCulture": "en-US",
               "uiMode": "plain",
-              "worldImageEnabled": false
+              "worldCacheEnabled": false
             }
             """);
         var environment = new Dictionary<string, string>
@@ -119,7 +119,7 @@ public sealed class VegaServerConfigurationTests
             Assert.That(effective.Values["world"].Source, Is.EqualTo("environment:VEGA_WORLD"));
             Assert.That(effective.Values["password"].DisplayValue, Is.EqualTo("<set>"));
             Assert.That(effective.Values["ui"].Source, Is.EqualTo("command-line"));
-            Assert.That(effective.Values["worldImage"].DisplayValue, Is.EqualTo("on"));
+            Assert.That(effective.Values["worldCache"].DisplayValue, Is.EqualTo("on"));
             Assert.That(effective.Arguments, Does.Contain("environment.wld"));
             Assert.That(effective.Arguments.Count(argument => argument == "-port"), Is.EqualTo(1));
         });
@@ -139,23 +139,8 @@ public sealed class VegaServerConfigurationTests
         {
             Assert.That(effective.Arguments, Does.Not.Contain("-world"));
             Assert.That(effective.Values["world"].DisplayValue, Is.EqualTo("<default>"));
-            Assert.That(effective.Values["worldImage"], Is.EqualTo(new EffectiveConfigurationValue("on", "Vega/default")));
-            Assert.That(effective.Values["pagedTileStorage"], Is.EqualTo(new EffectiveConfigurationValue("on", "Vega/default")));
+            Assert.That(effective.Values["worldCache"], Is.EqualTo(new EffectiveConfigurationValue("on", "Vega/default")));
         });
-    }
-
-    [Test]
-    public void PagedTileStorageCanBeEnabledInFileAndOverriddenByEnvironmentOrCommandLine()
-    {
-        string path = Write("""{"pagedTileStorageEnabled":true}""");
-        Assert.That(VegaServerConfigurationStore.Compose(path, [], _ => null).Arguments,
-            Does.Contain("--vega-paged-tiles=on"));
-        var environment = new Dictionary<string, string> { ["VEGA_PAGED_TILES"] = "off" };
-        Assert.That(VegaServerConfigurationStore.Compose(path, [], name => environment.GetValueOrDefault(name)).Arguments,
-            Does.Contain("--vega-paged-tiles=off"));
-        var effective = VegaServerConfigurationStore.Compose(path, ["--vega-paged-tiles=on"], name => environment.GetValueOrDefault(name));
-        Assert.That(effective.Values["pagedTileStorage"], Is.EqualTo(new EffectiveConfigurationValue("on", "command-line")));
-        Assert.That(effective.Arguments.Count(value => value.StartsWith("--vega-paged-tiles", StringComparison.Ordinal)), Is.EqualTo(1));
     }
 
     [TestCase("{ \"port\": 0 }")]

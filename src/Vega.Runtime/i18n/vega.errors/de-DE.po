@@ -1198,7 +1198,7 @@ msgid "sandbox.transfer.backend_lost"
 msgstr "Backend verloren."
 
 msgid "sandbox.transfer.dimensions_required"
-msgstr "Transfer erfordert einen verbundenen Spieler, der einen vertrauenswürdigen Forwarder verwendet."
+msgstr "Die Übertragung erfordert einen verbundenen Spieler mit vertrauenswürdigem Proxy oder geeigneter lokaler Verbindung."
 
 msgid "sandbox.transfer.expired"
 msgstr "Läuft ab."
@@ -1649,3 +1649,27 @@ msgstr "Wähle ein Feld zum Anpflanzen."
 
 msgid "grow.outside_world"
 msgstr "Wähle ein Feld weiter vom Weltrand entfernt."
+
+msgid "sandbox.transfer.direct_ssc_required"
+msgstr "Die lokale Übertragung erfordert serverseitiges SSC in beiden Welten."
+
+msgid "sandbox.transfer.direct_ssc_busy"
+msgstr "Der Charakter wird gerade durch eine andere SSC-Operation bearbeitet."
+
+msgid "sandbox.transfer.direct_not_ready"
+msgstr "Die Sitzung ist nicht für die lokale Übertragung bereit."
+
+msgid "sandbox.transfer.direct_not_quiescent"
+msgstr "Die Verbindung konnte keinen sicheren Übertragungszeitpunkt erreichen."
+
+msgid "sandbox.transfer.direct_disconnected"
+msgstr "Die Quellsitzung wurde beendet, das Ziel hat die Übertragung aber nicht bestätigt. Bitte erneut verbinden."
+
+msgid "sandbox.transfer.direct_rejected"
+msgstr "Das Ziel hat die lokale Übertragung abgelehnt."
+
+msgid "sandbox.transfer.unavailable"
+msgstr "Spielerübertragung ist nicht verfügbar."
+
+msgid "sandbox.transfer.same_world"
+msgstr "Der Spieler befindet sich bereits in der Zielwelt."

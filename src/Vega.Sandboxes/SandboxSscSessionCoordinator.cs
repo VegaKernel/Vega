@@ -502,7 +502,66 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         return session is not null && session.PlayerId == target.Id && session.AccountBinding.HasValue && Ready(session) ? session : null;
     }
 
-    private bool Ready(SessionState session) => !Volatile.Read(ref disposed) && session.Initialized && !session.Failed &&
+    /// <summary>Exclusively freezes checkpoint/admin writes for an exact authenticated session
+    /// while a local handoff is prepared. The normal disconnect checkpoint is suppressed only
+    /// after the source has durably staged its final state and relinquished its socket.</summary>
+    public DirectHandoff? TryBeginDirectHandoff(PlayerSnapshot player)
+    {
+        SessionState? session = ManagementSession(player);
+        if (session is null || !session.OperationGate.Wait(0)) return null;
+        if (!Ready(session) || session.Importing)
+        {
+            session.OperationGate.Release();
+            return null;
+        }
+        session.HandoffPending = true;
+        return new DirectHandoff(this, session);
+    }
+
+    public sealed class DirectHandoff : IDisposable
+    {
+        private readonly SandboxSscSessionCoordinator owner;
+        private readonly SessionState session;
+        private int disposed;
+        internal DirectHandoff(SandboxSscSessionCoordinator owner, SessionState session)
+        {
+            this.owner = owner;
+            this.session = session;
+        }
+
+        public bool IsCurrent => owner.IsCurrent(session) && !session.Failed && !session.HandoffRetired;
+        public void MarkRetired() => session.HandoffRetired = true;
+
+        // Stage the transfer first, then durably checkpoint the exact live
+        // character before relinquishing the source socket. Both mutations are
+        // revision-checked; if either fails, source gameplay can resume.
+        // The existing transfer plan accepts an origin already saved with the
+        // identical staged payload (including shared Inherit scope).
+        public bool StageCheckpoint(Guid leaseId, string payload)
+        {
+            lock (session.WriteSync)
+            {
+                if (!IsCurrent || Volatile.Read(ref disposed) != 0) return false;
+                var store = owner.CharacterStore(session);
+                var now = owner.timeProvider.GetUtcNow();
+                if (!store.StageTransferState(leaseId, session.AccountId, payload, now).Accepted) return false;
+                var saved = store.SaveCheckpoint(session.AccountId, owner.worldId, owner.CharacterMode(session), payload,
+                    session.Revision, now);
+                if (!saved.IsSuccess || saved.State is null) return false;
+                session.Revision = saved.State.Revision;
+                session.LastCheckpoint = now;
+                return true;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+            session.HandoffPending = false;
+            session.OperationGate.Release();
+        }
+    }
+    private bool Ready(SessionState session) => !Volatile.Read(ref disposed) && session.Initialized && !session.Failed && !session.HandoffPending &&
         CharacterMode(session) != SandboxSscMode.Disabled && IsCurrent(session);
 
     /// <summary>Checks the exact live authentication tenure, optionally also requiring its character restore.</summary>
@@ -653,7 +712,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             session.Closing = true;
             // Reserve the account before releasing the session lock. A reconnect during
             // synchronous native capture must wait for this exact disconnect checkpoint.
-            if (session.Initialized && !session.Failed && !session.Importing && CharacterMode(session) != SandboxSscMode.Disabled)
+            if (session.Initialized && !session.Failed && !session.Importing && !session.HandoffRetired && CharacterMode(session) != SandboxSscMode.Disabled)
                 checkpoint = finalWrites.Reserve(session.AccountId);
         }
         Action? persist = null;
@@ -734,7 +793,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             await playerOperations.KickAsync(session.Player, message, cancellationToken).ConfigureAwait(false);
     }
 
-    private sealed class SessionState(
+    internal sealed class SessionState(
         PlayerSessionId sessionId,
         PlayerSnapshot player,
         string accountId,
@@ -755,6 +814,8 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         public volatile bool Failed;
         public volatile bool Closing;
         public volatile bool Importing;
+        public volatile bool HandoffPending;
+        public volatile bool HandoffRetired;
         public CancellationTokenSource RestoreCancellation { get; } = new();
         public object WriteSync { get; } = new();
         public SemaphoreSlim OperationGate { get; } = new(1, 1);

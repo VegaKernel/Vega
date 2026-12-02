@@ -13,6 +13,66 @@ namespace Vega.Runtime.Tests.Persistence;
 [TestFixture]
 public sealed class SscTransferRecoveryTests
 {
+    [TestCase("json")]
+    [TestCase("sqlite")]
+    [TestCase("mysql")]
+    [TestCase("postgresql")]
+    public async Task LocalHandoffCheckpointSurvivesReceiverLossAndCommitsExactlyOnce(string provider)
+    {
+        string environment = $"VEGA_TEST_{provider.ToUpperInvariant()}";
+        if (provider is "mysql" or "postgresql" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable(environment)))
+            Assert.Ignore($"Set {environment} to a disposable database for this test.");
+        var root = Directory.CreateTempSubdirectory("vega-ssc-direct-recovery-");
+        try
+        {
+            async Task<ISandboxSscAdmissionStore> Open()
+            {
+                if (provider == "json") return new SandboxSscStore(Path.Combine(root.FullName, "ssc.json"));
+                var db = VegaDatabaseFactory.Create(VegaDatabaseOptions.Default with
+                {
+                    Provider = provider, ConnectionStringEnvironmentVariable = environment
+                }, root.FullName);
+                await db.InitializeAsync();
+                return (ISandboxSscAdmissionStore)db.SandboxCharacters;
+            }
+
+            string account = root.Name;
+            var world = new WorldId("handoff-arena");
+            var now = DateTimeOffset.UtcNow;
+            var source = await Open();
+            var original = source.Save(account, WorldId.Primary, SandboxSscMode.Inherit, "original", 0, now).State!;
+            var lost = source.PrepareTransfer(account, WorldId.Primary, world, SandboxSscMode.Inherit,
+                SandboxSscMode.CopyOnEnter, now, TimeSpan.FromSeconds(1)).Lease!;
+            Assert.That(source.StageTransferState(lost.LeaseId, account, "checkpoint", now).Accepted, Is.True);
+            var saved = source.SaveCheckpoint(account, WorldId.Primary, SandboxSscMode.Inherit, "checkpoint", original.Revision, now).State!;
+            // The receiver disappears before it can commit; the origin state is
+            // durable even once the abandoned transfer lease has expired.
+            var reopened = await Open();
+            Assert.That(reopened.CommitTransfer(lost.LeaseId, account, world, now.AddSeconds(2), Guid.NewGuid()).Accepted, Is.False);
+            Assert.That(reopened.Read(account, WorldId.Primary, SandboxSscMode.Inherit), Is.EqualTo(saved));
+            Assert.That(reopened.Read(account, world, SandboxSscMode.CopyOnEnter), Is.Null);
+
+            var ready = reopened.PrepareTransfer(account, WorldId.Primary, world, SandboxSscMode.Inherit,
+                SandboxSscMode.CopyOnEnter, now, TimeSpan.FromMinutes(1)).Lease!;
+            Assert.That(reopened.StageTransferState(ready.LeaseId, account, "next", now).Accepted, Is.True);
+            Assert.That(reopened.SaveCheckpoint(account, WorldId.Primary, SandboxSscMode.Inherit, "next", saved.Revision, now).IsSuccess, Is.True);
+            var tickets = new SandboxTransferTicketService(Path.Combine(root.FullName, "key"));
+            var grant = tickets.Issue(account, WorldId.Primary, world, ready.LeaseId);
+            string path = Path.Combine(root.FullName, "admissions.json");
+            var receiver = new SandboxTransferAdmissionService(path, tickets, await Open());
+            Assert.That(receiver.ConsumeDirect(grant, world, DateTimeOffset.UtcNow).Accepted, Is.True);
+            var restarted = new SandboxTransferAdmissionService(path,
+                new SandboxTransferTicketService(Path.Combine(root.FullName, "key")), await Open());
+            Assert.That(restarted.ConsumeDirect(grant, world, DateTimeOffset.UtcNow).Accepted, Is.False);
+            Assert.That(reopened.Read(account, world, SandboxSscMode.CopyOnEnter)?.Payload, Is.EqualTo("next"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            root.Delete(true);
+        }
+    }
+
     [Test]
     public void OriginalTicketAndStoreContractsStillDeliverThroughTheirSingleUseMethods()
     {

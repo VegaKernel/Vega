@@ -128,15 +128,53 @@ public sealed class SceneWorldAuthorityTests
     {
         var visibility = new SceneVisibilityRuntime();
         using var layer = visibility.CreateLayer(Arena, "arena", "test", [Viewer]);
-        layer.Assign(new SceneEntity(SceneEntityKind.Projectile, 7));
-        var allowed = new ProjectileDestroy { Key = new ProjectileKey(4, 7, 1) };
-        Assert.That(Process(new SceneEntityInteractionAuthorityPolicy(visibility, Arena), allowed, PacketTypes.ProjectileDestroy, Viewer),
+        layer.Assign(new SceneEntity(SceneEntityKind.Npc, 7));
+        var strike = new NpcStrike { NpcSlot = 7 };
+        Assert.That(Process(new SceneEntityInteractionAuthorityPolicy(visibility, Arena), strike, PacketTypes.NpcStrike, Viewer),
             Is.EqualTo(PacketProcessingDecision.Allow));
-        var other = new ProjectileDestroy { Key = new ProjectileKey(5, 7, 1) };
-        Assert.That(Process(new SceneEntityInteractionAuthorityPolicy(visibility, Arena), other, PacketTypes.ProjectileDestroy, new PlayerId(5)),
+        Assert.That(Process(new SceneEntityInteractionAuthorityPolicy(visibility, Arena), strike, PacketTypes.NpcStrike, new PlayerId(5)),
             Is.EqualTo(PacketProcessingDecision.Reject("scene.hidden_entity_interaction")));
-        Assert.That(Process(new SceneEntityInteractionAuthorityPolicy(visibility, WorldId.Primary), other, PacketTypes.ProjectileDestroy, new PlayerId(5)),
+        Assert.That(Process(new SceneEntityInteractionAuthorityPolicy(visibility, WorldId.Primary), strike, PacketTypes.NpcStrike, new PlayerId(5)),
             Is.EqualTo(PacketProcessingDecision.Allow));
+    }
+
+    [Test]
+    public void LocalProjectileOwnerMayRetireItsOwnKeyRegardlessOfAnotherNativeSlotAssignment()
+    {
+        var visibility = new SceneVisibilityRuntime();
+        using var layer = visibility.CreateLayer(Arena, "arena", "test", [Viewer]);
+        // A different client can have the same local key.Index. That index
+        // does not identify a server-side native projectile slot.
+        layer.Assign(new SceneEntity(SceneEntityKind.Projectile, 7));
+        var packet = new ProjectileDestroy { Key = new ProjectileKey(5, 7, 1) };
+        Assert.That(Process(new SceneEntityInteractionAuthorityPolicy(visibility, Arena), packet,
+            PacketTypes.ProjectileDestroy, new PlayerId(5)), Is.EqualTo(PacketProcessingDecision.Allow));
+        Assert.That(Process(new ProjectileSpawnSanityPolicy(1000, 2000), packet, PacketTypes.ProjectileDestroy, new PlayerId(5)),
+            Is.EqualTo(PacketProcessingDecision.Allow));
+    }
+
+    [Test]
+    public void HiddenNpcConversationAndOrdinaryInteractionsUseSameScenePolicy()
+    {
+        var visibility = new SceneVisibilityRuntime();
+        using var layer = visibility.CreateLayer(Arena, "arena", "test", [Viewer]);
+        layer.Assign(new(SceneEntityKind.Npc, 7));
+        var policy = new SceneEntityInteractionAuthorityPolicy(visibility, Arena);
+        foreach (var (packet, type) in new (TerrariaPacket, PacketTypes)[]
+        {
+            (new NpcTalk { PlayerId = 5, NpcTalkTarget = 7 }, PacketTypes.NpcTalk),
+            (new CatchNPC { NpcId = 7 }, PacketTypes.CatchNPC),
+            (new NpcAddBuff { NpcId = 7, Buff = 1, Time = 10 }, PacketTypes.NpcAddBuff),
+            (new UpdateNPCHome { NpcId = 7 }, PacketTypes.UpdateNPCHome)
+        })
+        {
+            Assert.That(Process(policy, packet, type, new PlayerId(5)),
+                Is.EqualTo(PacketProcessingDecision.Reject("scene.hidden_entity_interaction")));
+            Assert.That(Process(policy, packet, type, Viewer),
+                Is.EqualTo(PacketProcessingDecision.Allow));
+        }
+        Assert.That(Process(policy, new NpcTalk { PlayerId = 5, NpcTalkTarget = -1 },
+            PacketTypes.NpcTalk, new PlayerId(5)), Is.EqualTo(PacketProcessingDecision.Allow));
     }
 
     private static PacketProcessingDecision Process(IPacketProcessor<PacketView> policy, TerrariaPacket model, PacketTypes type, PlayerId player)

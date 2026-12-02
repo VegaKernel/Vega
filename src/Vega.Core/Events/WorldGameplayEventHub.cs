@@ -9,8 +9,24 @@ namespace Vega.Core.Events;
 public sealed class WorldGameplayEventHub : IWorldGameplayEvents
 {
     private readonly ConcurrentDictionary<Type, object> slots = new();
+    // These fixed event types are consulted by the native packet hooks on every
+    // received frame, including worlds without any plugins. Resolve their slots
+    // directly; all other event types still use the existing world-local table.
+    private readonly EventSlot<InboundPacketRate> inboundRates = new();
+    private readonly EventSlot<PlayerTileChangesCommittedEvent> committedTiles = new();
+    private readonly EventSlot<FallingBlockLandedEvent> fallingBlocks = new();
     private readonly EventSlot<InboundPacketFrame>?[] inboundPolicies = new EventSlot<InboundPacketFrame>[256];
     private Func<WorldId, NpcScalingCount>? npcScaling;
+
+    public WorldGameplayEventHub()
+    {
+        // Generic registration and unregistration operate on the same slots.
+        // The common native probes below can use these references directly,
+        // without introducing special cases into the generic event path.
+        slots[typeof(InboundPacketRate)] = inboundRates;
+        slots[typeof(PlayerTileChangesCommittedEvent)] = committedTiles;
+        slots[typeof(FallingBlockLandedEvent)] = fallingBlocks;
+    }
 
     public IDisposable RegisterNpcScaling(Func<WorldId, NpcScalingCount> provider)
     {
@@ -65,7 +81,9 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
     }
 
     public bool AllowsInbound(InboundPacketRate rate, int payloadLength) =>
-        Allows(rate) && (Volatile.Read(ref inboundPolicies[rate.PacketId])?.Allows(new(rate, payloadLength)) ?? true);
+        inboundRates.Allows(rate) && (Volatile.Read(ref inboundPolicies[rate.PacketId])?.Allows(new(rate, payloadLength)) ?? true);
+
+    public bool HasNativeTileObservers() => committedTiles.HasSubscribers || fallingBlocks.HasSubscribers;
 
     private sealed class EventSlot<T>
     {

@@ -17,9 +17,11 @@
 		<TieredPGO>true</TieredPGO>
 	</PropertyGroup>
 
+
 	<ItemGroup>
 		<InternalsVisibleTo Include="Vega.Runtime.Tests" />
 	</ItemGroup>
+
 
 	<ItemGroup>
 		<ProjectReference Include="..\Vega.Core\Vega.Core.csproj" />

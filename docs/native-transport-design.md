@@ -8,7 +8,7 @@ starts the native listener, accepts a normal local TCP connection, exercises wor
 and console operations, and checks graceful process shutdown. This is not a joined-client
 protocol or gameplay qualification; the source package configuration is not modified.
 
-Status: implemented experimental adapter and local loopback evidence. Vega uses Ordered TCP by default. Set `useOrderedTcp: false` in `config/network.json` to select vanilla TCP at startup. `NativeOutboundQueue`, `NativeTcpConnection`, `NativeTcpListener`, `NativeOutboundBudget` and `NativeTcpTransportHost` own FIFO sends, per-world shared budget, accepted socket lifecycle, receive-close completion and native game-thread send completions. Existing TerrariaRuntime 1.1.2 hooks suffice; no new patch is required. This is not a replacement gameplay or packet engine. The vanilla-client join, kick reason, SSC and representative performance gates are still open.
+Status: RC9 uses Ordered TCP with transferable sockets unconditionally. Older benchmarks retain internal A/B controls; there is no alternative server transport configuration. `NativeOutboundQueue`, `NativeTcpConnection`, `NativeTcpListener`, `NativeOutboundBudget` and `NativeTcpTransportHost` own FIFO sends, per-world shared budget, accepted socket lifecycle, receive-close completion and native game-thread send completions. Existing TerrariaRuntime 1.1.2 hooks suffice; no new patch is required. This is not a replacement gameplay or packet engine. The vanilla-client join, kick reason, SSC and representative performance gates are still open.
 
 The ordered writer now drains already queued work without counting a semaphore operation for every request. A producer signals only an explicitly waiting writer, under the same queue lock; Complete shares that wake rule, abort cancels pending waits. The `--wake` ABBA benchmark retains the counted mode for measurement. Edge wake reduced allocations at 32 receivers in the first ABBA test, but the integrated repeat did not reproduce that allocation win. Both runs validated FIFO and byte/entry caps; the completion-pump cadence remains a separate optimization.
 
@@ -21,10 +21,7 @@ internal benchmark comparison (`--wait-cancellation`, `--legacy-wait-cancellatio
 
 Candidate startup limits (internal, not tuned production sizing): 512 transport connections including pending acceptance; 16,384 outstanding sends and 32 MiB retained send rentals per connection; 131,072 outstanding sends and 256 MiB retained send rentals per world process; 1 MiB single send and 128 KiB receive scratch per read; up to 8,192 callbacks or a cooperative 2 ms per native packet pass. Retained send budgets include in-flight buffers and outstanding completion credits, not OS socket memory, read scratch or short-lived rejected rentals. Receive scratch is bounded independently by connection/read size. The existing native pending admission limit and native per-slot frame budget remain active. When Ordered TCP is selected, adjacent coalescing defaults to 32 requests / 32 KiB. The [255-player comparison](performance-255-2026-11-30.md) measures tick and socket-write latency. `orderedBatchRequests` in `config/network.json` selects 1–32 at process startup (1 disables coalescing), keeping FIFO and completion cardinality unchanged. Batching applies only to Ordered TCP. See [performance results](performance-2026-11-26.md).
 
-For dense native broadcasts, set `useOrderedTcp: true`, `orderedDeferredWake: true`,
-`orderedDeferredWakeMilliseconds: 2`, and `orderedProducerBatching: true`
-with `orderedBatchRequests` greater than 1. Producer batching is on by default and
-normalization disables it without Ordered TCP and deferred wake. The producer copies
+Deferred wake is always active in RC9, with `orderedDeferredWakeMilliseconds: 2` by default. Producer batching activates automatically when `orderedBatchRequests` is greater than 1. The producer copies
 borrowed spans directly into bounded pending blocks (up to 2 KiB speculative rental
 for packets up to 256 bytes); the writer freezes each block before I/O, so there is
 no writer-side merge copy. Larger or capacity-constrained requests retain exact-rental
@@ -172,7 +169,7 @@ aggregate same-process local sender/reader measurements, not server TPS.
 
 ## 6. Optional distant player movement sampling
 
-Set `distantMovementUpdatesPerSecond` in `config/network.json` and restart. The default rate is 5 updates per second for distant movement. Set it to 0 to disable the filter. The setting is independent of `useOrderedTcp`.
+Set `distantMovementUpdatesPerSecond` in `config/network.json` and restart. The default rate is 5 updates per second for distant movement. Set it to 0 to disable the filter.
 
 Only ordinary, fully joined player-control broadcasts (packet 13) are sampled. Pairs enter the distant band beyond 220 tiles and resume normal delivery inside 180 tiles. The first sample, control-state changes, large position jumps and active camera overrides bypass the limiter. Sampling always sends a current packet when due; it never queues an old position for replay. Targeted synchronization, join, teleport, damage, projectiles, NPCs and chat keep their native paths. This is traffic reduction, not visibility enforcement or isolation of gameplay.
 
@@ -187,3 +184,25 @@ In an 8-second full-load loopback comparison with Ordered TCP and four groups of
 3. Measure real joins at representative player caps, ordinary steady state and two world workers. Tune budgets, including completion drain and native bootstrap envelope; review existing direct-send `spamCount` accounting.
 
 No new TerrariaRuntime hook is necessary to start this candidate: 1.1.2 already has the required listener, socket lifecycle and native game-thread boundaries. A small dedicated pre-packet-pass or send-completion callback hook may be justified later **only** if measurements show existing update/idle hooks cannot drain callbacks accurately without changing native scheduling.
+
+## 8. Experimental transferable data plane
+
+Since RC9, Ordered TCP always uses a process-owned readiness reactor for connected sockets. It retains
+the existing ordered queues, budgets and generation-aware callbacks. No OS
+async I/O runs on those connected sockets. Quiescent reactor registrations
+can relinquish their socket without closing it.
+
+The Windows and Linux descriptor preparation/import implementations are in
+Vega.Sandboxes.Transport; the cross-process ownership probe exercises a
+prepare/abort and repeated prepare/commit round trips on the same TCP connection.
+An opt-in authenticated gameplay-transfer service now uses these primitives.
+Source reads/queues are quiesced, SSC is staged and the origin checkpoint is
+durable before relinquishment, and the target acknowledges only after
+native spawn, account binding and SSC readiness. Windows two-process
+two-player live bot qualification passed; Linux execution and stock-client
+qualification remain gates. The existing Dimensions route remains available.
+See [direct handoff constraints and test](ru/direct-session-handoff.md).
+See [research and A/B results](ru/socket-handoff-research-2026-12-02.md).
+The initial transferable reactor cost more CPU and allocations. Its immediate
+nonblocking send fast path reduced allocations toward baseline, but a reliable
+CPU improvement has not been established. Ordinary Ordered TCP remains default.

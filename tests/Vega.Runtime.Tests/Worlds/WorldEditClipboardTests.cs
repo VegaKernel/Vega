@@ -21,8 +21,8 @@ public sealed class WorldEditClipboardTests
         try
         {
             TEDeadCellsDisplayJar.EntityTypeID = 0; TEKiteAnchor._myEntityID = 1; TECritterAnchor._myEntityID = 2;
-            TileEntity.manager = new TileEntitiesManager { _nextEntityID = 3, _types = {
-                [0] = new TEDeadCellsDisplayJar(), [1] = new TEKiteAnchor(), [2] = new TECritterAnchor() } };
+            TileEntity.manager = NativeTestAccess.CreateEntityManager(3, new() {
+                [0] = new TEDeadCellsDisplayJar(), [1] = new TEKiteAnchor(), [2] = new TECritterAnchor() });
             SchematicTile Tile(ushort type, short y = 0) => new(type, 0, 0, y, SchematicTileFlags.Active, 0, 0, 0, 0, 0);
             var doc = new SchematicDocument { ContentVersion = global::Terraria.Main.curRelease, Width = 3, Height = 2,
                 Tiles = [Tile(TileID.DeadCellsDisplayJar), Tile(TileID.KiteAnchor), Tile(TileID.CritterAnchor), Tile(TileID.DeadCellsDisplayJar, 18), default, default],

@@ -14,6 +14,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
 {
     private readonly object gate = new();
     private readonly NativeTcpTransportOptions options;
+    private readonly TransferableSocketReactor? reactor;
     private readonly NativeOutboundBudget budget;
     private readonly Func<int, ISocket?> currentSocket;
     private readonly HashSet<NativeTcpConnection> connections = [];
@@ -43,6 +44,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
     {
         this.options = options ?? throw new ArgumentNullException(nameof(options));
         options.Validate();
+        reactor = options.UseTransferableTcp ? new TransferableSocketReactor() : null;
         completionBatch = options.CompletionDrainBatch > 1 ? new NativeSendCompletion[options.CompletionDrainBatch] : null;
         this.currentSocket = currentSocket ?? ResolveNativeSocket;
         this.activeSlotSnapshot = activeSlotSnapshot;
@@ -98,7 +100,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
         {
             if (stopped || connections.Count >= options.MaxConnections) return null;
             connection = new NativeTcpConnection(socket, ++generation, options, budget,
-                afterEnqueue: afterEnqueue, onSendRejected: onSendRejected, shouldDeferWake: shouldDeferWake);
+                afterEnqueue: afterEnqueue, onSendRejected: onSendRejected, shouldDeferWake: shouldDeferWake, reactor: reactor);
             connections.Add(connection);
         }
         _ = RetireWhenFinishedAsync(connection);
@@ -284,6 +286,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
         }
         listener.Dispose();
         foreach (NativeTcpConnection connection in snapshot) connection.Close();
+        reactor?.Dispose();
     }
 
     public async Task StopAsync(CancellationToken cancellationToken = default)

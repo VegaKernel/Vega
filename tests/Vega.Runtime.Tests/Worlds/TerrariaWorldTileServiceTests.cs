@@ -11,7 +11,6 @@ using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Modules.Scenes;
 using Vega.Terraria.Worlds;
-using ITile = global::Terraria.ITile;
 using Tile = global::Terraria.Tile;
 
 namespace Vega.Runtime.Tests.Worlds;
@@ -24,7 +23,7 @@ public sealed class TerrariaWorldTileServiceTests
     {
         var oldGrid = global::Terraria.Main.tile;
         var oldSize = (global::Terraria.Main.maxTilesX, global::Terraria.Main.maxTilesY, global::Terraria.Main.netMode);
-        var oldData = global::Terraria.ObjectData.TileObjectData._data;
+        var oldData = NativeTestAccess.TileData;
         var oldPlayers = global::Terraria.Main.player;
         var oldNpcs = global::Terraria.Main.npc;
         bool oldDedicated = global::Terraria.Main.dedServ;
@@ -32,16 +31,16 @@ public sealed class TerrariaWorldTileServiceTests
         try
         {
             const int size = 44;
-            var grid = new global::TerrariaRuntime.DefaultCollection<ITile>(size, size);
+            var grid = NativeTileTestGrid.Create(size, size);
             for (int x = 0; x < size; x++)
-            for (int y = 0; y < size; y++) grid[x,y] = new Tile();
-            global::Terraria.Main.tile = grid;
+            for (int y = 0; y < size; y++) grid[x,y].ClearEverything();
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = size;
             global::Terraria.Main.netMode = 0;
             global::Terraria.Main.dedServ = true;
             global::Terraria.Main.player = Enumerable.Repeat(new global::Terraria.Player(), oldPlayers.Length).ToArray();
             global::Terraria.Main.npc = Enumerable.Repeat(new global::Terraria.NPC(), oldNpcs.Length).ToArray();
-            global::Terraria.ObjectData.TileObjectData._data = Enumerable.Repeat<global::Terraria.ObjectData.TileObjectData>(null!, TileID.Count).ToList();
+            NativeTestAccess.TileData = Enumerable.Repeat<global::Terraria.ObjectData.TileObjectData>(null!, TileID.Count).ToList();
             global::Terraria.Main.tileFrameImportant[TileID.Platforms] = true;
             using var service = new TerrariaWorldTileService(new InlineGameThread(), WorldId.Primary);
             var editor = new PlayerSnapshot(new(1), "editor", false, 100, 100, 20, 20, new(352, 352), false, 0)
@@ -64,11 +63,11 @@ public sealed class TerrariaWorldTileServiceTests
         }
         finally
         {
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.player = oldPlayers;
             global::Terraria.Main.npc = oldNpcs;
             global::Terraria.Main.dedServ = oldDedicated;
-            global::Terraria.ObjectData.TileObjectData._data = oldData;
+            NativeTestAccess.TileData = oldData;
             global::Terraria.Main.tileFrameImportant[TileID.Platforms] = oldImportant;
             (global::Terraria.Main.maxTilesX, global::Terraria.Main.maxTilesY, global::Terraria.Main.netMode) = oldSize;
         }
@@ -91,8 +90,7 @@ public sealed class TerrariaWorldTileServiceTests
         var oldNpc1 = global::Terraria.Main.npc[1];
         var oldNpc2 = global::Terraria.Main.npc[2];
         const int loadedSlot = 227, unloadedSlot = 228;
-        var oldLoadedClient = global::Terraria.Netplay.Clients[loadedSlot];
-        var oldUnloadedClient = global::Terraria.Netplay.Clients[unloadedSlot];
+        var oldClients = global::Terraria.Netplay.Clients;
         var oldLoadedPlayer = global::Terraria.Main.player[loadedSlot];
         var oldUnloadedPlayer = global::Terraria.Main.player[unloadedSlot];
         var loadedSocket = new global::Terraria.Net.Sockets.TcpSocket();
@@ -100,12 +98,6 @@ public sealed class TerrariaWorldTileServiceTests
         var packets = new List<(int Type, int Recipient)>();
         var actorSync = new List<(int Type, int Slot)>();
         bool throwOnItemSync = false;
-        void ObserveModule(global::Terraria.Net.NetManager sender, global::HookEvents.Terraria.Net.NetManager.Broadcast_NetPacket_Int32EventArgs args)
-        {
-            // Pylons publish via the native network-module path, not ordinary SendData.
-            args.ContinueExecution = false;
-            args.packet.Recycle();
-        }
         void Observe(object? sender, global::TerrariaRuntime.Hooks.NetMessage.SendDataEventArgs args)
         {
             if (args.Event != global::TerrariaRuntime.HookEvent.Before) return;
@@ -123,7 +115,7 @@ public sealed class TerrariaWorldTileServiceTests
         var oldRandom = global::Terraria.Main.rand;
         bool oldSignType = global::Terraria.Main.tileSign[TileID.Signs];
         bool oldContainerType = global::Terraria.Main.tileContainer[TileID.Containers];
-        int oldWorldVersion = global::Terraria.IO.WorldFile._versionNumber;
+        int oldWorldVersion = NativeTestAccess.WorldVersion;
         var oldManager = TileEntity.manager;
         var oldById = TileEntity.ByID;
         var oldByPosition = TileEntity.ByPosition;
@@ -142,20 +134,25 @@ public sealed class TerrariaWorldTileServiceTests
             global::Terraria.Main.dedServ = true;
             global::Terraria.Main.maxTilesX = 32;
             global::Terraria.Main.maxTilesY = 24;
-            global::Terraria.Main.tile = CreateGrid(32, 24);
+            NativeTileTestGrid.Set(CreateGrid(32, 24));
             global::Terraria.Main.chest = new global::Terraria.Chest[oldChest.Length];
             global::Terraria.Chest._chestsByCoords = [];
             global::Terraria.Main.sign = new global::Terraria.Sign[oldSigns.Length];
             global::Terraria.Main.tileSign[TileID.Signs] = true;
             global::Terraria.Main.tileContainer[TileID.Containers] = true;
-            var displacedNpc = global::Terraria.Main.npc[0] = new global::Terraria.NPC
-            { active = true, type = NPCID.Zombie, generation = 4, width = 18, height = 40, life = 61, position = new(80, 80) };
-            var outsideNpc = global::Terraria.Main.npc[1] = new global::Terraria.NPC
-            { active = true, type = NPCID.Zombie, generation = 3, width = 18, height = 40, position = new(440, 80) };
-            var spareDisplacedNpc = global::Terraria.Main.npc[2] = new global::Terraria.NPC
-            { active = true, type = NPCID.Zombie, generation = 3, width = 18, height = 40, position = new(100, 80) };
+            var displacedNpc = global::Terraria.Main.npc[0] = NativeTestAccess.WithGeneration(new global::Terraria.NPC
+            { active = true, type = NPCID.Zombie, width = 18, height = 40, life = 61, position = new(80, 80) }, (byte)(4));
+            var outsideNpc = global::Terraria.Main.npc[1] = NativeTestAccess.WithGeneration(new global::Terraria.NPC
+            { active = true, type = NPCID.Zombie, width = 18, height = 40, position = new(440, 80) }, (byte)(3));
+            var spareDisplacedNpc = global::Terraria.Main.npc[2] = NativeTestAccess.WithGeneration(new global::Terraria.NPC
+            { active = true, type = NPCID.Zombie, width = 18, height = 40, position = new(100, 80) }, (byte)(3));
             if (online)
             {
+                // Native NetManager.Broadcast iterates the full real server
+                // client table. Use inactive native clients for unused slots,
+                // not an artificial cancellation hook or null entries.
+                global::Terraria.Netplay.Clients = Enumerable.Range(0, oldClients.Length)
+                    .Select(i => new global::Terraria.RemoteClient { Id = i }).ToArray();
                 var loaded = new global::Terraria.RemoteClient { Id = loadedSlot, TileSections = new bool[1, 1] };
                 var unloaded = new global::Terraria.RemoteClient { Id = unloadedSlot, TileSections = new bool[1, 1] };
                 global::Terraria.Netplay.Clients[loadedSlot] = loaded;
@@ -166,7 +163,6 @@ public sealed class TerrariaWorldTileServiceTests
                 global::Terraria.Main.player[loadedSlot] = new global::Terraria.Player { active = true, whoAmI = loadedSlot, chest = -1, sign = -1 };
                 global::Terraria.Main.player[unloadedSlot] = new global::Terraria.Player { active = true, whoAmI = unloadedSlot, chest = -1, sign = -1 };
                 global::TerrariaRuntime.Hooks.NetMessage.SendData += Observe;
-                global::HookEvents.Terraria.Net.NetManager.Broadcast_NetPacket_Int32 += ObserveModule;
             }
             global::Terraria.Main.item = Enumerable.Range(0, oldItems.Length).Select(i => new global::Terraria.WorldItem { whoAmI = i }).ToArray();
             global::Terraria.Main.timeItemSlotCannotBeReusedFor = new int[oldItemCooldowns.Length];
@@ -245,8 +241,8 @@ public sealed class TerrariaWorldTileServiceTests
                 SpawnNpc = (_, _, type) =>
                 {
                     if (failNpc) return global::Terraria.Main.maxNPCs;
-                    global::Terraria.Main.npc[0] = new global::Terraria.NPC
-                    { active = true, type = type, lifeMax = 100, life = 100, generation = 5, width = 18, height = 40 };
+                    global::Terraria.Main.npc[0] = NativeTestAccess.WithGeneration(new global::Terraria.NPC
+                    { active = true, type = type, lifeMax = 100, life = 100, width = 18, height = 40 }, (byte)(5));
                     return 0;
                 }
             };
@@ -364,7 +360,7 @@ public sealed class TerrariaWorldTileServiceTests
             global::Terraria.IO.WorldFile.SaveChests(chestWriter);
             chestWriter.Flush();
             global::Terraria.Chest.RemoveChest(expandedChest);
-            global::Terraria.IO.WorldFile._versionNumber = 326; // native per-chest capacity since 294
+            NativeTestAccess.WorldVersion = 326; // native per-chest capacity since 294
             chestSection.Position = 0;
             using var chestReader = new BinaryReader(chestSection, System.Text.Encoding.UTF8, leaveOpen: true);
             global::Terraria.IO.WorldFile.LoadChests(chestReader);
@@ -381,15 +377,13 @@ public sealed class TerrariaWorldTileServiceTests
         }
         finally
         {
-            global::HookEvents.Terraria.Net.NetManager.Broadcast_NetPacket_Int32 -= ObserveModule;
             global::TerrariaRuntime.Hooks.NetMessage.SendData -= Observe;
-            global::Terraria.Netplay.Clients[loadedSlot] = oldLoadedClient;
-            global::Terraria.Netplay.Clients[unloadedSlot] = oldUnloadedClient;
+            global::Terraria.Netplay.Clients = oldClients;
             global::Terraria.Main.player[loadedSlot] = oldLoadedPlayer;
             global::Terraria.Main.player[unloadedSlot] = oldUnloadedPlayer;
             ((global::Terraria.Net.Sockets.ISocket)loadedSocket).Close();
             ((global::Terraria.Net.Sockets.ISocket)unloadedSocket).Close();
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.netMode = oldMode;
@@ -407,7 +401,7 @@ public sealed class TerrariaWorldTileServiceTests
             global::Terraria.Main.rand = oldRandom;
             global::Terraria.Main.tileSign[TileID.Signs] = oldSignType;
             global::Terraria.Main.tileContainer[TileID.Containers] = oldContainerType;
-            global::Terraria.IO.WorldFile._versionNumber = oldWorldVersion;
+            NativeTestAccess.WorldVersion = oldWorldVersion;
             TileEntity.manager = oldManager;
             TileEntity.ByID = oldById;
             TileEntity.ByPosition = oldByPosition;
@@ -440,7 +434,7 @@ public sealed class TerrariaWorldTileServiceTests
             global::Terraria.Main.gameMenu = false;
             global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = 8;
             var grid = CreateGrid(8, 8);
-            global::Terraria.Main.tile = grid;
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.npc[0] = new global::Terraria.NPC();
             global::Terraria.Main.npc[1] = new global::Terraria.NPC();
             var bounds = new SceneBounds(2, 2, 2, 2);
@@ -450,7 +444,7 @@ public sealed class TerrariaWorldTileServiceTests
             SchematicDocument Document(params SchematicNpc[] npcs) => new() { ContentVersion = 279, Width = 2, Height = 2, Tiles = new SchematicTile[4], Npcs = npcs };
             int Spawn(int x, int y, int type)
             {
-                global::Terraria.Main.npc[0] = new global::Terraria.NPC { active = true, type = type, generation = 5, lifeMax = 100 };
+                global::Terraria.Main.npc[0] = NativeTestAccess.WithGeneration(new global::Terraria.NPC { active = true, type = type, lifeMax = 100 }, (byte)(5));
                 return 0;
             }
             var primary = new TerrariaSchematicPlacement(new InlineGameThread(), WorldId.Primary) { SpawnNpc = Spawn };
@@ -481,7 +475,7 @@ public sealed class TerrariaWorldTileServiceTests
         {
             global::Terraria.Main.npc[0] = previousNpc0;
             global::Terraria.Main.npc[1] = previousNpc1;
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.gameMenu = oldMenu;
@@ -498,7 +492,7 @@ public sealed class TerrariaWorldTileServiceTests
         try
         {
             var grid = CreateGrid(5, 4);
-            global::Terraria.Main.tile = grid;
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.maxTilesX = 5;
             global::Terraria.Main.maxTilesY = 4;
             var npc = new global::Terraria.NPC
@@ -521,7 +515,7 @@ public sealed class TerrariaWorldTileServiceTests
         finally
         {
             global::Terraria.Main.npc[0] = oldNpc;
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
         }
@@ -556,7 +550,7 @@ public sealed class TerrariaWorldTileServiceTests
         for (int y = 0; y < bounds.Height; y++)
             for (int x = 0; x < bounds.Width; x++)
             {
-                ITile original = native[bounds.X + x, bounds.Y + y];
+                Tile original = native[bounds.X + x, bounds.Y + y];
                 SceneTile captured = area[x, y];
                 Assert.That(captured.TileType, Is.EqualTo(original.type));
                 Assert.That(captured.WallType, Is.EqualTo(original.wall));
@@ -583,7 +577,7 @@ public sealed class TerrariaWorldTileServiceTests
         var native = CreateGrid(4, 4);
         try
         {
-            global::Terraria.Main.tile = native;
+            NativeTileTestGrid.Set(native);
             global::Terraria.Main.maxTilesX = 4;
             global::Terraria.Main.maxTilesY = 4;
             global::Terraria.Main.netMode = 0;
@@ -615,21 +609,22 @@ public sealed class TerrariaWorldTileServiceTests
         }
         finally
         {
-            global::Terraria.Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.netMode = oldMode;
         }
     }
 
-    private static global::TerrariaRuntime.DefaultCollection<ITile> CreateGrid(int width, int height)
+    private static global::Terraria.TileMap CreateGrid(int width, int height)
     {
-        var native = new global::TerrariaRuntime.DefaultCollection<ITile>(width, height);
+        var native = NativeTileTestGrid.Create(width, height);
         for (int x = 0; x < width; x++)
             for (int y = 0; y < height; y++)
             {
-                var tile = new Tile { type = (ushort)(2 + x + y * width), wall = 1,
-                    frameX = (short)(18 * x), frameY = (short)(18 * y), liquid = (byte)(x + y) };
+                var tile = native[x, y];
+                tile.type = (ushort)(2 + x + y * width); tile.wall = 1;
+                tile.frameX = (short)(18 * x); tile.frameY = (short)(18 * y); tile.liquid = (byte)(x + y);
                 tile.active((x + y) % 2 == 0);
                 tile.wire(x % 2 == 0);
                 tile.fullbrightBlock(y % 2 == 0);
@@ -637,7 +632,6 @@ public sealed class TerrariaWorldTileServiceTests
                 tile.color((byte)x);
                 tile.wallColor((byte)y);
                 tile.slope((byte)(x % 4));
-                native[x, y] = tile;
             }
         return native;
     }

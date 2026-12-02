@@ -1,3 +1,5 @@
+> Historical RC8 and earlier architecture. RC9 exclusively uses TerrariaRuntime native SoA; the Paged switches below no longer apply.
+
 # Paged native tile storage
 
 Vega uses lazy pages by default for the canonical Terraria tile **reference grid**, while keeping every native `ITile` object and its behavior unchanged.
@@ -6,11 +8,11 @@ The option is applied at startup and enabled by default:
 
 ```json
 {
-  "pagedTileStorageEnabled": true
+  "pagedTileStorageEnabled": null
 }
 ```
 
-Set it in `config/server.json`, or override that deployment default with `VEGA_PAGED_TILES=on` or `--vega-paged-tiles=on` on the worker command line. Use `off` to retain the stock collection. Primary and sandbox processes each own their own canonical collection. Vega installs the factory before native `Main.tile` initialization and rejects startup with paging enabled if the expected collection cannot be selected; it never replaces an already loaded world.
+The distributed `null` lets the runtime select its default (Paged for the ordinary build, native SoA for the explicit source profile). Set an explicit boolean, or override it with `VEGA_PAGED_TILES=on` or `--vega-paged-tiles=on` for the ordinary build. Use `off` to retain the stock collection. Primary and sandbox processes each own their own canonical collection. Vega installs the factory before native `Main.tile` initialization and rejects startup with paging enabled if the expected collection cannot be selected; it never replaces an already loaded world.
 
 ## Why pages instead of replacing tiles
 

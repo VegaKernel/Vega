@@ -27,6 +27,12 @@ if (args.Contains("--npc-patrol", StringComparer.Ordinal))
     return;
 }
 
+if (args.Contains("--tile-observation", StringComparer.Ordinal))
+{
+    TileObservationBenchmark.Run();
+    return;
+}
+
 if (args.Contains("--dispatcher", StringComparer.Ordinal))
 {
     DispatcherBenchmark.Run();

@@ -21,6 +21,7 @@ internal sealed class PacedLoopbackTransport : IDisposable
     private readonly NativeTcpTransportHost? ordered;
 #endif
     private readonly CancellationTokenSource lifetime = new();
+    private readonly bool transferableTcp;
     private long nextTick;
     private int overruns;
     private bool paced;
@@ -57,6 +58,9 @@ internal sealed class PacedLoopbackTransport : IDisposable
 
     public PacedLoopbackTransport(string mode, int count)
     {
+        transferableTcp = Environment.GetEnvironmentVariable("VEGA_BENCH_TRANSFERABLE_TCP") == "1";
+        if (transferableTcp && mode != "ordered")
+            throw new ArgumentException("Transferable TCP measurement requires Ordered TCP.", nameof(mode));
         peers = new Peer[count];
 #if !TSHOCK_COMPARISON
         if (mode == "ordered")
@@ -70,6 +74,7 @@ internal sealed class PacedLoopbackTransport : IDisposable
                     Environment.GetEnvironmentVariable("VEGA_BENCH_PRODUCER_BATCHING") == "1",
                 DeferredWakeFlushInterval = TimeSpan.FromMilliseconds(double.TryParse(Environment.GetEnvironmentVariable("VEGA_BENCH_DEFER_MS"),
                     System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double interval) ? interval : 1) };
+            options = options with { UseTransferableTcp = transferableTcp };
             if (Environment.GetEnvironmentVariable("VEGA_BENCH_WRITE_AGE") == "1")
             {
                 writeAgeBuckets = new long[10001];
@@ -193,7 +198,7 @@ internal sealed class PacedLoopbackTransport : IDisposable
             true, paced ? overruns : null, peakEntries, peakBytes,
             measuresQueueAge ? peakSendAgeMs : null, measuresQueueAge ? peakCompletionAgeMs : null,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds, measuresQueueAge ? ReadSocketWrites() - initialSocketWrites : null,
-            WriteAgeDistribution(peers.Sum(p => p!.MeasuredSends)));
+            WriteAgeDistribution(peers.Sum(p => p!.MeasuredSends)), transferableTcp);
     }
 
     private long ReadSocketWrites()
@@ -256,7 +261,8 @@ internal sealed class PacedLoopbackTransport : IDisposable
 
     public sealed record Result(long ScheduledCallbacks, long SentBytes, long CompletedCallbacks, long ReceivedBytes,
         int ValidatedPeers, bool PayloadHashVerified, int? TickOverruns, int PeakRetainedEntries, long PeakRetainedBytes,
-        double? PeakSendQueueAgeMs, double? PeakCompletionQueueAgeMs, double FinalDrainMs, long? SocketWriteCalls, object? EnqueueToWrite);
+        double? PeakSendQueueAgeMs, double? PeakCompletionQueueAgeMs, double FinalDrainMs, long? SocketWriteCalls, object? EnqueueToWrite,
+        bool TransferableTcp);
 
     internal sealed class Peer
     {

@@ -1198,7 +1198,7 @@ msgid "sandbox.transfer.backend_lost"
 msgstr "Backend lost."
 
 msgid "sandbox.transfer.dimensions_required"
-msgstr "Transfer requires a connected player using a trusted forwarder."
+msgstr "Transfer requires a connected player using a trusted forwarder or an eligible local handoff connection."
 
 msgid "sandbox.transfer.expired"
 msgstr "Expired."
@@ -1649,3 +1649,27 @@ msgstr "Choose a tile to grow on."
 
 msgid "grow.outside_world"
 msgstr "Choose a tile farther from the edge of the world."
+
+msgid "sandbox.transfer.direct_ssc_required"
+msgstr "Local handoff requires server-authoritative SSC in both worlds."
+
+msgid "sandbox.transfer.direct_ssc_busy"
+msgstr "The character is busy with another SSC operation."
+
+msgid "sandbox.transfer.direct_not_ready"
+msgstr "The session is not ready for local handoff."
+
+msgid "sandbox.transfer.direct_not_quiescent"
+msgstr "The connection could not reach a safe transfer boundary."
+
+msgid "sandbox.transfer.direct_disconnected"
+msgstr "The source connection was retired but the target did not confirm the transfer. Please reconnect."
+
+msgid "sandbox.transfer.direct_rejected"
+msgstr "The destination rejected the local handoff."
+
+msgid "sandbox.transfer.unavailable"
+msgstr "Player transfer is unavailable."
+
+msgid "sandbox.transfer.same_world"
+msgstr "The player is already in the target world."

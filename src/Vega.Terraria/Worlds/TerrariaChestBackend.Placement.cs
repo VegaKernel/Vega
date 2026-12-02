@@ -41,12 +41,12 @@ public sealed partial class TerrariaChestBackend
             if (existing.x <= x + 1 && existing.x + 1 >= x && existing.y <= y + 1 && existing.y + 1 >= y)
                 return InvalidPlacement();
         }
-        if (!free || grid[x, y + 2] is null || grid[x + 1, y + 2] is null) return InvalidPlacement();
+        if (!free || !NativeTileAccess.IsPresent(grid[x, y + 2]) || !NativeTileAccess.IsPresent(grid[x + 1, y + 2])) return InvalidPlacement();
         var before = new PackedTile[4];
         for (int dy = 0; dy < 2; dy++)
         for (int dx = 0; dx < 2; dx++)
         {
-            if (grid[x + dx, y + dy] is not { } tile || tile.active())
+            if (!NativeTileAccess.TryGet(grid, x + dx, y + dy, out var tile) || tile.active())
                 return InvalidPlacement();
             before[dy * 2 + dx] = PackedTile.From(tile);
         }
@@ -60,7 +60,7 @@ public sealed partial class TerrariaChestBackend
                 return Rollback();
             for (int dy = 0; dy < 2; dy++)
             for (int dx = 0; dx < 2; dx++)
-                if (grid[x + dx, y + dy] is not { } tile || !tile.active() || tile.type != request.TileType)
+                if (!NativeTileAccess.TryGet(grid, x + dx, y + dy, out var tile) || !tile.active() || tile.type != request.TileType)
                     return Rollback();
             if (!ValidItems(request.Items!, chest.item.Length)) return Rollback();
             ApplyContents(chest, request.Items!, request.Name);

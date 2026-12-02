@@ -4029,8 +4029,8 @@ msgstr "La identidad de transferencia es incompleta o inválida."
 msgid "Transfer rejected."
 msgstr "Transferencia rechazada."
 
-msgid "Transfer requires a connected player using a trusted forwarder."
-msgstr "Transferencia requiere un reproductor conectado usando un reenvío de confianza."
+msgid "Transfer requires a connected player using a trusted forwarder or an eligible local handoff connection."
+msgstr "La transferencia requiere un jugador conectado mediante un proxy de confianza o una conexión local compatible."
 
 msgid "Transfer ticket is already expired."
 msgstr "El billete de transferencia ya está vencido."
@@ -5582,3 +5582,18 @@ msgstr "Trabajo p99/máx. {0:F1}/{1:F1} ms"
 
 msgid " · late {0}/{1}"
 msgstr " · fuera de presupuesto {0}/{1}"
+
+msgid "Durable SSC transfer persistence is unavailable."
+msgstr "No está disponible el almacenamiento persistente de transferencias SSC."
+
+msgid "Vega native SoA tile storage: {0}x{1}."
+msgstr "Almacenamiento nativo de bloques SoA de Vega: {0}x{1}."
+
+msgid "Native SoA tile storage initialization failed: {0}"
+msgstr "Error al inicializar el almacenamiento nativo de bloques SoA: {0}"
+
+msgid "Vega world-image tile run targets uninitialized native storage."
+msgstr "Una serie de bloques de la imagen de mundo de Vega apunta a almacenamiento nativo sin inicializar."
+
+msgid "Ordered TCP transport with transferable connections enabled."
+msgstr "Transporte TCP ordenado con conexiones transferibles activado."

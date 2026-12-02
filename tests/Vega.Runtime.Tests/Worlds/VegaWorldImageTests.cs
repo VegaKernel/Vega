@@ -5,7 +5,7 @@ using NUnit.Framework;
 using Vega.Operations;
 using Vega.Operations.Logging;
 using Vega.Terraria.Worlds;
-using TileGrid = TerrariaRuntime.ICollection<Terraria.ITile>;
+using TileGrid = Terraria.TileMap;
 
 namespace Vega.Runtime.Tests.Worlds;
 
@@ -100,14 +100,17 @@ public sealed class VegaWorldImageTests
         try
         {
             const int width = 3, height = 5;
-            var native = new PagedNativeTileCollection(width, height);
-            global::Terraria.Main.tile = native;
+            var native = NativeTileTestGrid.Create(width, height);
+            NativeTileTestGrid.Set(native);
             global::Terraria.Main.maxTilesX = width;
             global::Terraria.Main.maxTilesY = height;
             global::Terraria.Liquid.numLiquid = global::Terraria.LiquidBuffer.numLiquidBuffer = 0;
             for (int x = 0; x < width; x++)
                 for (int y = 0; y < height; y++)
-                    native[x, y] = new global::Terraria.Tile { type = (ushort)(x + (y < 3 ? 1 : 2)), wall = 4 };
+                {
+                    native[x, y].type = (ushort)(x + (y < 3 ? 1 : 2));
+                    native[x, y].wall = 4;
+                }
             using var expected = new MemoryStream();
             using (var writer = new BinaryWriter(expected, Encoding.UTF8, leaveOpen: true))
             {
@@ -116,7 +119,7 @@ public sealed class VegaWorldImageTests
                 {
                     WriteRun(native[x, 0], 2); WriteRun(native[x, 3], 1);
                 }
-                void WriteRun(global::Terraria.ITile tile, ushort run)
+                void WriteRun(global::Terraria.Tile tile, ushort run)
                 {
                     writer.Write(tile.type); writer.Write(tile.wall); writer.Write(tile.liquid); writer.Write(tile.sTileHeader);
                     writer.Write(tile.bTileHeader); writer.Write(tile.bTileHeader2); writer.Write(tile.bTileHeader3);
@@ -135,7 +138,7 @@ public sealed class VegaWorldImageTests
         }
         finally
         {
-            global::Terraria.Main.tile = oldTiles;
+            NativeTileTestGrid.Set(oldTiles);
             global::Terraria.Main.maxTilesX = oldX;
             global::Terraria.Main.maxTilesY = oldY;
             global::Terraria.Liquid.numLiquid = oldLiquid;
@@ -271,10 +274,9 @@ public sealed class VegaWorldImageTests
         Assert.That(VegaWorldImageReader.Validate(sourcePath, imagePath).IsValid, Is.True);
     }
 
-    [TestCase(true)]
-    [TestCase(false)]
+    [Test]
     [NonParallelizable]
-    public void LoaderReadsLastPartialChunkAtItsFileOffset(bool paged)
+    public void LoaderReadsLastPartialChunkAtItsFileOffset()
     {
         const int width = VegaWorldImageFormat.TileChunkColumns + 1, height = 3;
         using var directory = new TemporaryDirectory();
@@ -287,13 +289,11 @@ public sealed class VegaWorldImageTests
         int oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY;
         try
         {
-            TileGrid tiles = paged
-                ? new PagedNativeTileCollection(width, height)
-                : new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(width, height);
+            TileGrid tiles = NativeTileTestGrid.Create(width, height);
             for (int x = 0; x < width; x++)
                 for (int y = 0; y < height; y++)
-                    tiles[x, y] = new global::Terraria.Tile();
-            global::Terraria.Main.tile = tiles;
+                    tiles[x, y].ClearEverything();
+            NativeTileTestGrid.Set(tiles);
             global::Terraria.Main.maxTilesX = width;
             global::Terraria.Main.maxTilesY = height;
             WorldImageTileLoader.Load(image, manifest);
@@ -304,9 +304,97 @@ public sealed class VegaWorldImageTests
         }
         finally
         {
-            global::Terraria.Main.tile = oldTiles;
+            NativeTileTestGrid.Set(oldTiles);
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public void RuntimeTileCodecPreservesAllFieldsAndRetainedDescriptorsAcrossChunkBoundaries()
+    {
+        const int width = 65, height = 67;
+        using var directory = new TemporaryDirectory();
+        string source = Path.Combine(directory.Path, "world.wld");
+        string image = Path.ChangeExtension(source, ".vworld");
+        File.WriteAllBytes(source, CreateWorld(width, height));
+        var oldTiles = global::Terraria.Main.tile;
+        int oldX = global::Terraria.Main.maxTilesX, oldY = global::Terraria.Main.maxTilesY;
+        try
+        {
+            TileGrid grid = NativeTileTestGrid.Create(width, height);
+            NativeTileTestGrid.Set(grid);
+            global::Terraria.Main.maxTilesX = width;
+            global::Terraria.Main.maxTilesY = height;
+            var expected = new PackedTile[width, height];
+            var identities = new global::Terraria.Tile[width, height];
+            for (int x = 0; x < width; x++)
+            for (int y = 0; y < height; y++)
+            {
+                // A long repeated run crosses a page boundary; the final
+                // column is in the image's last partial chunk.
+                int band = y < 66 ? 1 : 2;
+                var tile = grid[x, y];
+                tile.type = (ushort)(x + band); tile.wall = (ushort)(x + 2);
+                tile.liquid = (byte)(band + 7); tile.sTileHeader = (ushort)(0x20 | band);
+                tile.bTileHeader = 0x81; tile.bTileHeader2 = 0x42; tile.bTileHeader3 = 0x24;
+                tile.frameX = (short)(-33 * band); tile.frameY = (short)(x + 300);
+                expected[x, y] = PackedTile.From(tile);
+            }
+
+            // Construct schema-v2 bytes independently through the original
+            // little-endian scalar codec, including all signed/unsigned fields.
+            using var legacy = new MemoryStream();
+            using (var writer = new BinaryWriter(legacy, Encoding.UTF8, leaveOpen: true))
+            {
+                writer.Write(2);
+                for (int startX = 0; startX < width; startX += 64)
+                {
+                    int columns = Math.Min(64, width - startX);
+                    writer.Write(startX); writer.Write(columns); writer.Write(columns * 2);
+                    for (int x = startX; x < startX + columns; x++)
+                    {
+                        WriteLegacy(expected[x, 0], 65);
+                        WriteLegacy(expected[x, 66], 0);
+                    }
+                }
+                void WriteLegacy(PackedTile value, ushort repeat)
+                {
+                    writer.Write(value.Type); writer.Write(value.Wall); writer.Write(value.Liquid);
+                    writer.Write(value.STileHeader); writer.Write(value.BTileHeader); writer.Write(value.BTileHeader2);
+                    writer.Write(value.BTileHeader3); writer.Write(value.FrameX); writer.Write(value.FrameY);
+                    writer.Write(repeat);
+                }
+            }
+
+            var snapshot = WorldImageRuntimeSnapshot.FromLoadedTiles(VegaWorldImageReader.HashFile(source));
+            using var encoded = new MemoryStream();
+            snapshot.WriteTileRuns(encoded);
+            Assert.That(encoded.ToArray(), Is.EqualTo(legacy.ToArray()));
+            VegaWorldImageCompiler.Build(source, image, snapshot);
+
+            for (int x = 0; x < width; x++)
+            for (int y = 0; y < height; y++)
+            {
+                identities[x, y] = grid[x, y];
+                grid[x, y].ClearEverything();
+            }
+
+            var manifest = VegaWorldImageReader.Validate(source, image).Manifest!;
+            WorldImageTileLoader.Load(image, manifest);
+            for (int x = 0; x < width; x++)
+            for (int y = 0; y < height; y++)
+            {
+                Assert.That(PackedTile.From(grid[x, y]), Is.EqualTo(expected[x, y]));
+                Assert.That(identities[x, y].Snapshot(), Is.EqualTo(grid[x, y].Snapshot()));
+            }
+        }
+        finally
+        {
+            NativeTileTestGrid.Set(oldTiles);
+            global::Terraria.Main.maxTilesX = oldX;
+            global::Terraria.Main.maxTilesY = oldY;
         }
     }
 

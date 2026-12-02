@@ -22,7 +22,7 @@ public sealed class NativeCaveTileCountTests
         {
             const int width = 8200;
             (Main.maxTilesX, Main.maxTilesY) = (width, 7);
-            Main.tile = new PagedNativeTileCollection(width, 7);
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(width, 7));
             Main.tileSolid = (bool[])oldSolid.Clone();
             WG.CountedTiles = new();
             ushort[] types = [TileID.Stone, TileID.MushroomGrass, TileID.SnowBlock, TileID.HardenedSand];
@@ -30,9 +30,9 @@ public sealed class NativeCaveTileCountTests
             for (int x = 1; x < width - 1; x++)
             for (int y = 2; y <= 4; y++)
             {
-                var tile = new Tile { type = types[x % types.Length] };
+                var tile = Main.tile[x, y];
+                tile.type = types[x % types.Length];
                 tile.active(y != 3 || x <= 2 || x >= width - 3);
-                Main.tile[x, y] = tile;
             }
             var lava = Main.tile[20, 3];
             lava.lava(true);
@@ -60,7 +60,7 @@ public sealed class NativeCaveTileCountTests
         }
         finally
         {
-            Main.tile = oldGrid;
+            NativeTileTestGrid.Set(oldGrid);
             (Main.maxTilesX, Main.maxTilesY) = oldSize;
             Main.tileSolid = oldSolid;
             WG.CountedTiles = oldVisited;

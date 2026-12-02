@@ -22,6 +22,8 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
     public ExtensionServices Extensions { get; init; } = new();
     internal Vega.PluginSdk.VegaPluginRuntimeServices? NativeWorld { get; init; }
     public Vega.Contracts.Sandboxes.ISandboxControlService? SandboxControl { get; init; }
+    public Vega.Contracts.Sandboxes.ISandboxDirectory? SandboxDirectory { get; init; }
+    public Func<PlayerSnapshot, WorldId, CancellationToken, ValueTask<CommandExecutionResult>>? SandboxPlayerTransfer { get; init; }
     public IInboundPacketRateReader? PacketRates { get; init; }
     public Vega.Contracts.Localization.ILocalizationService? Localization { get; init; }
     public Vega.Contracts.Runtime.IRuntimeLifecycle? Lifecycle { get; init; }

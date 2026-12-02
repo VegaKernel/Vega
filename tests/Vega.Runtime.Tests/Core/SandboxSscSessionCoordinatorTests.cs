@@ -16,6 +16,43 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class SandboxSscSessionCoordinatorTests
 {
     [Test]
+    public async Task DirectHandoffFreezesCheckpointWritesAndAbortRestoresReadiness()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-ssc-direct-");
+        var player = Player(new PlayerId(7), PlayerSessionId.New(), null, WorldId.Primary);
+        var binding = new PlayerAccountBinding(player.Id, player.SessionId!.Value, new AccountId(42), Guid.NewGuid());
+        try
+        {
+            var store = new SandboxSscStore(Path.Combine(root.FullName, "ssc.json"));
+            var accounts = new FakeAccounts();
+            accounts.SetBinding(binding);
+            var characters = new FakeCharacters();
+            var logger = new RecordingLogger();
+            using var coordinator = new SandboxSscSessionCoordinator(new FakePlayers(player), new FakeLifecycle(), accounts,
+                new FakeOperations(), store, characters, WorldId.Primary, SandboxSscMode.Inherit, logger, primaryCharacterStore: store);
+            await EventuallyAsync(() => coordinator.IsCharacterReady(player));
+            using (var handoff = coordinator.TryBeginDirectHandoff(player))
+            {
+                Assert.That(handoff, Is.Not.Null);
+                Assert.That(coordinator.IsCharacterReady(player), Is.False);
+                Assert.That(coordinator.TryBeginDirectHandoff(player), Is.Null);
+                Assert.That(await coordinator.CheckpointActorTransactionAsync(player, binding), Is.False);
+                var target = new WorldId("arena");
+                var lease = store.PrepareTransfer("42", WorldId.Primary, target, SandboxSscMode.Inherit, SandboxSscMode.Inherit,
+                    DateTimeOffset.UtcNow, TimeSpan.FromSeconds(30)).Lease!;
+                Assert.That(handoff!.StageCheckpoint(lease.LeaseId, "durable-before-release"), Is.True);
+                // A failed or lost target commit cannot erase this source state.
+                Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("durable-before-release"));
+            }
+            Assert.That(coordinator.IsCharacterReady(player), Is.True);
+            characters.CapturePayload = "after-abort";
+            Assert.That(await coordinator.CheckpointActorTransactionAsync(player, binding), Is.True);
+            Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("after-abort"));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Test]
     public async Task ActorTransactionCheckpointPersistsExactAuthenticatedInventoryAndRejectsOldTenure()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-actor-ssc-checkpoint", Guid.NewGuid().ToString("N"));

@@ -262,6 +262,8 @@ public sealed partial class TerrariaPlayerBoundary :
 	internal bool TryGetSessionPlayer(PlayerSnapshot expected, out global::Terraria.Player player) =>
 		directory.TryGetSessionPlayer(expected, out player);
 
+	internal bool IsGameThread => dispatcher.IsGameThread;
+
 	private static PlayerOperationResult ApplyTeleport(global::Terraria.Player player, PlayerPosition destination)
 	{
 		var x = Math.Clamp(destination.X, 640f, global::Terraria.Main.rightWorld - 640f - player.width);
@@ -299,7 +301,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	{
 		RefreshOnGameThread();
 		GodMode.ObserveNpcContacts();
-        if (global::Terraria.Main.GameUpdateCount % 15 == 0 && contentRestrictions is { HasRestrictions: true } restrictions)
+        if (contentRestrictions is { HasRestrictions: true } restrictions)
             EnforceHeldItemRestrictions(restrictions);
 	}
 

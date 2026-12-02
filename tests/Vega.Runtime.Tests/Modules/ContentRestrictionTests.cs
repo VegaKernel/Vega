@@ -71,8 +71,11 @@ public sealed class ContentRestrictionTests
             Assert.That(Process(policy, useItem: false).Kind, Is.EqualTo(PacketDecisionKind.Allow));
             Assert.That(Process(policy, useItem: true).Reason, Is.EqualTo("restriction.item_use"));
             Assert.That(ProjectileDecision(policy).Reason, Is.EqualTo("restriction.item_use"));
+            Assert.That(AttackDecision(policy, new NpcStrike { Damage = 10 }, PacketTypes.NpcStrike).Reason, Is.EqualTo("restriction.item_use"));
+            Assert.That(AttackDecision(policy, new NpcAddBuff { Buff = 24, Time = 30 }, PacketTypes.NpcAddBuff).Reason, Is.EqualTo("restriction.item_use"));
             auth.Bypass = true;
             Assert.That(ProjectileDecision(policy).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+            Assert.That(AttackDecision(policy, new NpcStrike { Damage = 10 }, PacketTypes.NpcStrike).Kind, Is.EqualTo(PacketDecisionKind.Allow));
             Assert.That(Process(policy, useItem: true).Kind, Is.EqualTo(PacketDecisionKind.Allow));
             Assert.That(reopened.List(RestrictedContentKind.Tile), Is.EqualTo(new[] { 0 }));
             Assert.That(await reopened.SetAsync(RestrictedContentKind.Item, 7, false), Is.True);
@@ -89,6 +92,15 @@ public sealed class ContentRestrictionTests
         projectile.ToStream(stream, includeHeader: false);
         var packet = PacketView.FromPayload(PacketTypes.ProjectileNew, stream.ToArray());
         var context = new PacketProcessingContext<PacketView>(packet, PacketDirection.Inbound, new(1), new PlayerId(1), DateTimeOffset.UtcNow);
+        return policy.Process(in context);
+    }
+
+    private static PacketProcessingDecision AttackDecision(ContentRestrictionPolicy policy, TerrariaPacket action, PacketTypes type)
+    {
+        using var stream = new MemoryStream();
+        action.ToStream(stream, includeHeader: false);
+        var view = PacketView.FromPayload(type, stream.ToArray());
+        var context = new PacketProcessingContext<PacketView>(view, PacketDirection.Inbound, new(1), new PlayerId(1), DateTimeOffset.UtcNow);
         return policy.Process(in context);
     }
 

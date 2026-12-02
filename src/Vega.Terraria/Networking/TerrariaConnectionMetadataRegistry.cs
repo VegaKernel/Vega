@@ -49,6 +49,23 @@ public sealed class TerrariaConnectionMetadataRegistry
         }
     }
 
+    // This entry point is reachable only from the authenticated interprocess
+    // transport after the durable transfer is consumed and the exact target slot is reserved.
+    internal void BeginDirectHandoff(int slot, string expectedUuid, string accountId, ClientPlatformInfo platform)
+    {
+        if (!ClientUuidToken.IsValid(expectedUuid) || string.IsNullOrWhiteSpace(accountId))
+            throw new ArgumentException("Invalid direct transfer identity.");
+        lock (sync)
+            connections[slot] = new MutableMetadata
+            {
+                ExpectedDirectUuid = expectedUuid,
+                TrustedTransferAccountId = accountId,
+                Platform = platform
+            };
+    }
+
+    internal bool DirectIdentityConfirmed(int slot) => connections.TryGetValue(slot, out var metadata) &&
+        metadata.ExpectedDirectUuid is { } uuid && string.Equals(metadata.ClientUuid, uuid, StringComparison.Ordinal);
     public PacketProcessingDecision ObserveInbound(
         byte rawPacketId,
         ReadOnlySpan<byte> payload,
@@ -99,7 +116,13 @@ public sealed class TerrariaConnectionMetadataRegistry
             PacketProcessingDecision decision = packet.PacketType == PacketTypes.ClientUUID
                 ? ObserveUuid(packet, connectionState, metadata)
                 : ObservePlatform(packet, senderSlot, connectionState, metadata);
-            policy = admission;
+            if (metadata.ExpectedDirectUuid is { } expectedUuid && packet.PacketType == PacketTypes.ClientUUID)
+            {
+                if (decision.Kind != PacketDecisionKind.Allow || !string.Equals(expectedUuid, metadata.ClientUuid, StringComparison.Ordinal))
+                    return new(Reject("sandbox.transfer.identity_invalid"), false);
+                metadata.Published = null;
+                return new(Allow(), false);
+            }            policy = admission;
             if (decision.Kind != PacketDecisionKind.Allow || packet.PacketType != PacketTypes.ClientUUID || policy.Service is null ||
                 !policy.Required && metadata.ForwardingProvenance != ConnectionForwardingProvenance.TrustedForwarder)
                 return new(decision, false);
@@ -282,7 +305,7 @@ public sealed class TerrariaConnectionMetadataRegistry
         lock (sync)
         {
             connections.TryGetValue(slot, out var metadata);
-            return metadata?.AdmissionBlocked == true || admission.Required && string.IsNullOrWhiteSpace(metadata?.TrustedTransferAccountId)
+            return metadata?.AdmissionBlocked == true || metadata?.ExpectedDirectUuid is { } directUuid && metadata.ClientUuid != directUuid || admission.Required && string.IsNullOrWhiteSpace(metadata?.TrustedTransferAccountId)
                 ? Reject("sandbox.transfer.admission_required") : Allow();
         }
     }
@@ -384,6 +407,7 @@ public sealed class TerrariaConnectionMetadataRegistry
         public string? EffectiveEndpoint { get; set; }
         public ConnectionForwardingProvenance ForwardingProvenance { get; set; } = ConnectionForwardingProvenance.Direct;
         public string? TrustedTransferAccountId { get; set; }
+        public string? ExpectedDirectUuid { get; set; }
         public bool AdmissionBlocked { get; set; }
     }
 }

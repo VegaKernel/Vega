@@ -31,7 +31,7 @@ public sealed class NativeVirtualSignUiTests
         int oldMode = global::Terraria.Main.netMode, oldMyPlayer = global::Terraria.Main.myPlayer;
         bool oldDedicated = global::Terraria.Main.dedServ, oldSignType = global::Terraria.Main.tileSign[TileID.Signs];
         var oldConnection = global::Terraria.Netplay.Connection;
-        var oldDiagnostics = global::Terraria.Main._activeNetDiagnosticsUI;
+        var oldDiagnostics = NativeTestAccess.Diagnostics;
         var world = new WorldId("sign-ui");
         var dispatcher = new InlineDispatcher();
         using var boundary = new TerrariaPlayerBoundary(dispatcher,new TerrariaConnectionMetadataRegistry(),world);
@@ -90,8 +90,8 @@ public sealed class NativeVirtualSignUiTests
 
             // Native client sign metadata decoder; the graphical window and input subsystem
             // are intentionally not constructed. The opening response itself is stock-framed above.
-            var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(20,20);
-            for(int x=0;x<20;x++) for(int y=0;y<20;y++) grid[x,y] = new global::Terraria.Tile();
+            var grid = NativeTileTestGrid.Create(20,20);
+            for(int x=0;x<20;x++) for(int y=0;y<20;y++) grid[x,y].ClearEverything();
             for(int x=10;x<12;x++) for(int y=10;y<12;y++)
             {
                 grid[x,y].type = TileID.Signs;
@@ -99,11 +99,11 @@ public sealed class NativeVirtualSignUiTests
                 grid[x,y].frameX = (short)((x-10)*18);
                 grid[x,y].frameY = (short)((y-10)*18);
             }
-            global::Terraria.Main.tile = grid;
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.netMode = 1;
             global::Terraria.Main.myPlayer = slot;
             global::Terraria.Netplay.Connection = new global::Terraria.RemoteServer();
-            global::Terraria.Main._activeNetDiagnosticsUI = new global::Terraria.UI.EmptyDiagnosticsUI();
+            NativeTestAccess.Diagnostics = new global::Terraria.UI.EmptyDiagnosticsUI();
             var buffer = new global::Terraria.MessageBuffer { whoAmI = 256 };
             refresh.AsSpan(2).CopyTo(buffer.readBuffer);
             buffer.GetData(0,refresh.Length-2,out int kind);
@@ -115,7 +115,7 @@ public sealed class NativeVirtualSignUiTests
             global::Terraria.Main.player[slot] = oldPlayer;
             global::Terraria.Netplay.Clients[slot] = oldClient;
             global::Terraria.Main.sign = oldSigns;
-            global::Terraria.Main.tile = oldTiles;
+            NativeTileTestGrid.Set(oldTiles);
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.netMode = oldMode;
@@ -123,7 +123,7 @@ public sealed class NativeVirtualSignUiTests
             global::Terraria.Main.dedServ = oldDedicated;
             global::Terraria.Main.tileSign[TileID.Signs] = oldSignType;
             global::Terraria.Netplay.Connection = oldConnection;
-            global::Terraria.Main._activeNetDiagnosticsUI = oldDiagnostics;
+            NativeTestAccess.Diagnostics = oldDiagnostics;
         }
     }
 

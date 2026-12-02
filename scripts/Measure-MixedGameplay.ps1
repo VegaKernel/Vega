@@ -4,11 +4,13 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$BenchmarkPlugin,
     [ValidateRange(120,3600)][int]$Ticks = 1800,
+    [ValidateRange(1,255)][int]$PlayerCount = 255,
     [ValidateSet('legacy','optimized')][string[]]$Modes = @('legacy','optimized','optimized','legacy'),
     [ValidateSet('recording','native','ordered')][string[]]$TransportModes = @('recording'),
     [switch]$DeferredWake,
     [switch]$ProducerBatching,
     [switch]$ServerTransportDefaults,
+    [switch]$TransferableTcp,
     [switch]$MeasureWriteAge,
     [ValidateRange(1,32)][int]$BatchRequests,
     [switch]$FullWorld,
@@ -19,10 +21,17 @@ param(
     [int]$TimeoutSeconds = 300
 )
 $ErrorActionPreference = 'Stop'
+$effectiveTransferableTcp = $TransferableTcp -or $ServerTransportDefaults
+if ($PlayerCount -ne 255 -and (!$FullWorld -or $MeasureMovementStages)) {
+    throw 'Variable player count is supported only by the full-world fixture without the fixed 255-slot movement probe.'
+}
 if ($PrivateLayer -and $PrivatePlayerLayer) { throw 'Select one private layer workload.' }
 if (($PrivatePlayerLayer -or $MeasureMovementStages) -and !$FullWorld) { throw 'This measurement requires FullWorld.' }
 if ($ServerTransportDefaults -and ($DeferredWake -or $ProducerBatching -or $TransportModes -contains 'recording' -or $TransportModes -contains 'native')) {
     throw 'ServerTransportDefaults requires ordered transport and uses its own wake and batching settings.'
+}
+if ($TransferableTcp -and @($TransportModes | Where-Object { $_ -ne 'ordered' }).Count -ne 0) {
+    throw 'TransferableTcp requires ordered transport only.'
 }
 if ($FullWorld -and ($Modes -contains 'legacy')) { throw 'Full-world fixture uses the optimized production chat renderer; specify -Modes optimized.' }
 if ($PrivateLayer -and -not $FullWorld) { throw 'PrivateLayer requires the full-world fixture.' }
@@ -50,6 +59,7 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
     $mode = $runs[$i].Mode
     $transport = $runs[$i].Transport
     $label = if ($transport -eq 'recording') { $mode } else { "$mode-$transport" }
+    if ($effectiveTransferableTcp) { $label += '-transferable' }
     $deploy = Join-Path $output ('{0:D2}-{1}-{2}' -f $i,$label,[Guid]::NewGuid().ToString('N').Substring(0,8))
     New-Item -ItemType Directory -Path $deploy | Out-Null
     Copy-Item -Path (Join-Path $source '*') -Destination $deploy -Recurse
@@ -92,14 +102,16 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
     if ($BatchRequests) { $start.EnvironmentVariables['VEGA_BENCH_BATCH_REQUESTS'] = [string]$BatchRequests }
     else { $start.EnvironmentVariables.Remove('VEGA_BENCH_BATCH_REQUESTS') }
     $start.EnvironmentVariables['VEGA_SYNTHETIC_BENCHMARK'] = '1'
+    $start.EnvironmentVariables['VEGA_BENCH_PLAYER_COUNT'] = [string]$PlayerCount
     $start.EnvironmentVariables['VEGA_BENCH_SERVER_DEFAULTS'] = if ($ServerTransportDefaults) { '1' } else { '0' }
+    $start.EnvironmentVariables['VEGA_BENCH_TRANSFERABLE_TCP'] = if ($effectiveTransferableTcp) { '1' } else { '0' }
     $start.EnvironmentVariables['VEGA_BENCH_PRODUCER_BATCHING'] = if ($ProducerBatching) { '1' } else { '0' }
     if ($DeferredWake) {
         $start.EnvironmentVariables['VEGA_BENCH_DEFER_WAKE'] = '1'
         $start.EnvironmentVariables['VEGA_BENCH_DEFER_MS'] = $DeferredWakeMilliseconds.ToString([Globalization.CultureInfo]::InvariantCulture)
     }
     $password = [Guid]::NewGuid().ToString('N')
-    $start.Arguments = "--vega-ui=plain -world `"$world`" -ip 127.0.0.1 -port $port -maxplayers 255 -password $password -noupnp"
+    $start.Arguments = "--vega-ui=plain -world `"$world`" -ip 127.0.0.1 -port $port -maxplayers $PlayerCount -password $password -noupnp"
     $process = [Diagnostics.Process]::new()
     $process.StartInfo = $start
     $stdout = $null
@@ -133,6 +145,13 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
         }
         if ($null -eq $result) { throw "No result from $mode fixture. See $deploy." }
         if ($result.Error) { throw $result.Error }
+        if ($FullWorld -and $result.Players -ne $PlayerCount) { throw 'The fixture did not use the requested player count.' }
+        if ($effectiveTransferableTcp -and $result.Loopback.TransferableTcp -ne $true) {
+            throw 'Benchmark result did not confirm transferable TCP. Build the current benchmark plugin.'
+        }
+        if (!$effectiveTransferableTcp -and $result.Loopback.TransferableTcp -eq $true) {
+            throw 'Benchmark result unexpectedly used transferable TCP.'
+        }
         Send-Console $process 'plugin unload Vega.Benchmarks.MixedGameplay'
         $operations = Join-Path $deploy 'logs/vega-operations.jsonl'
         $unloaded = $false

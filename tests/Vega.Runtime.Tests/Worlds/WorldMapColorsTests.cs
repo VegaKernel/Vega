@@ -29,12 +29,12 @@ public sealed class WorldMapColorsTests
             Main.gameMenu = false; Main.maxTilesX = Main.maxTilesY = 128;
             Main.worldSurface = 30; Main.rockLayer = 60;
             Main.Map = null;
-            Main.tile = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(128,128);
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(128,128));
             Main.ActiveWorldFileData = new global::Terraria.IO.WorldFileData { UniqueId = Guid.NewGuid() };
             for (int y = 0; y < 128; y++)
             for (int x = 0; x < 128; x++)
             {
-                var tile = Main.tile[x,y] = new global::Terraria.Tile();
+                var tile = Main.tile[x,y];
                 if ((x+y)%2 == 0) { tile.active(true); tile.type=TileID.Stone; }
             }
             var dispatcher = new Scheduler();
@@ -69,7 +69,7 @@ public sealed class WorldMapColorsTests
         }
         finally
         {
-            Main.tile = oldGrid; Main.ActiveWorldFileData = oldFile; Main.Map = oldMap;
+            NativeTileTestGrid.Set(oldGrid); Main.ActiveWorldFileData = oldFile; Main.Map = oldMap;
             Main.maxTilesX = oldWidth; Main.maxTilesY = oldHeight; Main.gameMenu = oldMenu;
             Main.worldSurface = oldSurface; Main.rockLayer = oldRock;
             MapHelper.sceneArea = oldArea; MapHelper.sceneSnowiness = oldSnow;

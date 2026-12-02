@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Worlds;
@@ -92,16 +92,16 @@ public sealed class TerrariaWorldEnvironmentMutationTests
         var originalGrid = global::Terraria.Main.tile;
         int originalWidth = global::Terraria.Main.maxTilesX, originalHeight = global::Terraria.Main.maxTilesY;
         bool originalMenu = global::Terraria.Main.gameMenu;
-        var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(100, 100);
-        var ground = new global::Terraria.Tile { type = TileID.Grass };
+        var grid = NativeTileTestGrid.Create(100, 100);
+        var ground = grid[50, 50];
+        ground.type = TileID.Grass;
         ground.active(true);
-        grid[50, 50] = ground;
         var dispatcher = new GameThread();
         using var players = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry(), WorldId.Primary);
         var service = new TerrariaWorldNativeActions(dispatcher, WorldId.Primary, players);
         try
         {
-            global::Terraria.Main.tile = grid;
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.maxTilesX = global::Terraria.Main.maxTilesY = 100;
             global::Terraria.Main.gameMenu = false;
             var result = await service.GrowAsync(new(WorldId.Primary, kind, Coordinates: new(50, 50)));
@@ -112,7 +112,7 @@ public sealed class TerrariaWorldEnvironmentMutationTests
         }
         finally
         {
-            global::Terraria.Main.tile = originalGrid;
+            NativeTileTestGrid.Set(originalGrid);
             global::Terraria.Main.maxTilesX = originalWidth; global::Terraria.Main.maxTilesY = originalHeight;
             global::Terraria.Main.gameMenu = originalMenu;
         }

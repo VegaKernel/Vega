@@ -35,12 +35,19 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             invocation.Arguments[1] is not ("recording" or "ordered" or "native") || Interlocked.Exchange(ref active, 1) != 0)
             return ValueTask.FromResult(CommandExecutionResult.Failed("benchmark.invalid_arguments_or_active"));
         string transport = invocation.Arguments[1];
+        int playerCount = 255;
+        if (Environment.GetEnvironmentVariable("VEGA_BENCH_PLAYER_COUNT") is { } count &&
+            (!int.TryParse(count, out playerCount) || playerCount is < 1 or > 255))
+        {
+            Volatile.Write(ref active, 0);
+            return ValueTask.FromResult(CommandExecutionResult.Failed("benchmark.invalid_player_count"));
+        }
         bool posted = plugin.Tasks.Post(() =>
         {
             Trial? trial = null;
             try
             {
-                trial = new(ticks, transport, plugin, () => Volatile.Write(ref active, 0));
+                trial = new(ticks, transport, playerCount, plugin, () => Volatile.Write(ref active, 0));
                 trial.Start();
             }
             catch (Exception ex)
@@ -75,16 +82,17 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         }
     }
 
-    private sealed class Trial(int ticks, string transport, IVegaPluginContext plugin, Action finished) : IDisposable
+    private sealed class Trial(int ticks, string transport, int playerCount, IVegaPluginContext plugin, Action finished) : IDisposable
     {
-        private const int Players = 255, Warmup = 300;
+        private const int Warmup = 300;
+        private int Players => playerCount;
         private readonly Player[] originalPlayers = (Player[])Main.player.Clone();
         private readonly RemoteClient[] originalClients = (RemoteClient[])Netplay.Clients.Clone();
-        private readonly bool[] originalBroadcast = NetMessage.buffer.Take(Players).Select(b => b.broadcast).ToArray();
+        private readonly bool[] originalBroadcast = NetMessage.buffer.Take(playerCount).Select(b => b.broadcast).ToArray();
         private readonly bool day = Main.dayTime;
         private readonly double time = Main.time;
-        private readonly PlayerSnapshot[] snapshots = new PlayerSnapshot[Players];
-        private readonly PassiveSocket[] sockets = new PassiveSocket[Players];
+        private readonly PlayerSnapshot[] snapshots = new PlayerSnapshot[playerCount];
+        private readonly PassiveSocket[] sockets = new PassiveSocket[playerCount];
         private readonly ChatPipeline chat = new(decorateAccepted: new MentionRenderer((_, _) => true, _ => "default", _ => { }));
         private readonly double[] nativeMs = new double[ticks], injectMs = new double[ticks], busyMs = new double[ticks], wallPeriods = new double[ticks], pumpMs = new double[ticks], flushMs = new double[ticks];
         private readonly double[] movementMs = new double[ticks], combatMs = new double[ticks], chatMs = new double[ticks], syncMs = new double[ticks];
@@ -96,6 +104,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private PacedLoopbackTransport? loopback;
         private int bossSlot = -1, tick = -Warmup, completed;
         private long startedAt, lastInjection, allocated, movements, attacks, damage, messages;
+        private DateTimeOffset measurementStartedUtc;
         private uint lastWorldUpdate;
         private long verifiedWorldUpdates;
         private double previousInject, previousPump, previousFlush;
@@ -180,13 +189,14 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 if (tick == 0)
                 {
                     if (privateLayer is not null && plugin.Players.Online.Count != Players)
-                        throw new InvalidOperationException("Scene broadcast fixture requires all 255 players in the directory.");
+                        throw new InvalidOperationException("Scene broadcast fixture requires all fixture players in the directory.");
                     loopback?.ResetMeasurement();
                     foreach (var socket in sockets) socket.Reset();
                     allocated = GC.GetTotalAllocatedBytes(true); cpu = process.TotalProcessorTime; previousPause = pause = GC.GetTotalPauseDuration();
                     gen0 = GC.CollectionCount(0); gen1 = GC.CollectionCount(1); gen2 = GC.CollectionCount(2);
                     lastWorldUpdate = Main.GameUpdateCount;
                     startedAt = Stopwatch.GetTimestamp();
+                    measurementStartedUtc = DateTimeOffset.UtcNow;
                 }
                 lastInjection = Stopwatch.GetTimestamp();
                 loopback?.Pump();
@@ -267,6 +277,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
 
         private void Finish(long now)
         {
+            DateTimeOffset measurementFinishedUtc = DateTimeOffset.UtcNow;
             var measuredCpu = process.TotalProcessorTime - cpu;
             if (dispatcher.ObservedDrains == 0) throw new InvalidOperationException("Dispatcher instrumentation is unavailable.");
             var result = loopback?.Finish();
@@ -286,12 +297,14 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 NpcSyncMeanMs = Mean(syncMs), PumpMeanMs = Mean(pumpMs), FlushMeanMs = Mean(flushMs),
                 FixtureOtherMeanMs = Mean(injectMs) - Mean(movementMs) - Mean(combatMs) - Mean(chatMs) - Mean(syncMs) - Mean(pumpMs) - Mean(flushMs) };
             object report = new { FullNativeWorldTicks = true, VerifiedWorldUpdates = verifiedWorldUpdates, Transport = transport, Players, WarmupTicks = Warmup, Ticks = ticks,
+                MeasurementStartedUtc = measurementStartedUtc, MeasurementFinishedUtc = measurementFinishedUtc,
                 WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = measuredCpu.TotalMilliseconds,
                 AllocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, GcPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds,
                 Gen0Collections = GC.CollectionCount(0) - gen0, Gen1Collections = GC.CollectionCount(1) - gen1,
                 Gen2Collections = GC.CollectionCount(2) - gen2, ServerGc = System.Runtime.GCSettings.IsServerGC,
                 GcLatency = System.Runtime.GCSettings.LatencyMode.ToString(),
-                PrivateBytes = process.PrivateMemorySize64, MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
+                PrivateBytes = process.PrivateMemorySize64, WorkingSetBytes = process.WorkingSet64,
+                MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
                 PrivateLayer = privateLayer is not null, PrivatePlayers = privatePlayers, MovementStages = probe?.Report(), MovementSend = Stats(movementSendMs),
                 Sends = sends, OutputBytes = bytes, BorrowedSends = sockets.Sum(s => s.Borrowed), Loopback = result,
                 DispatcherSteps = dispatched.Sum(), DispatcherTotalMs = dispatchMs.Sum(), SlowTicks = slowTicks, BusyOverruns = slow.Length, CadenceOverruns = wallPeriods.Count(ms => ms > tickBudgetMs), Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
@@ -328,7 +341,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         long start = Stopwatch.GetTimestamp();
-        global::Terraria.IO.WorldFile.terraria_runtime_hook_SaveWorldTiles(writer);
+        global::Terraria.IO.WorldFile.SaveWorldTiles(writer);
         writer.Flush();
         double saveTileSectionMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         long worldTileBytes = stream.Length;
@@ -340,7 +353,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             int x = i * (Main.maxTilesX - width) / (sections - 1);
             int y = (i * 17 % sections) * (Main.maxTilesY - height) / (sections - 1);
             stream.SetLength(0);
-            NetMessage.terraria_runtime_hook_CompressTileBlock_Inner(writer, x, y, width, height);
+            NetMessage.CompressTileBlock_Inner(writer, x, y, width, height);
             writer.Flush();
             sectionBytes += stream.Length;
         }

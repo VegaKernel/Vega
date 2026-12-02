@@ -81,7 +81,7 @@ internal static partial class RuntimeHost
         return new(pluginRest, worldImages, backups);
     }
 
-    private static Plugins? StartPlugins(RuntimeResourceScope resources, Launch launch, Foundation foundation, World world, Identity identity, Characters characters, Operations operations, Admission admission, SoftRestartCoordinator softRestart)
+    private static Plugins? StartPlugins(RuntimeResourceScope resources, Launch launch, Foundation foundation, World world, Identity identity, Characters characters, Operations operations, Admission admission, SoftRestartCoordinator softRestart, SandboxPlayerTransferCommand playerTransfer)
     {
         var runtimeWorldId = foundation.RuntimeWorldId;
         var playerBoundary = foundation.PlayerBoundary;
@@ -145,6 +145,8 @@ internal static partial class RuntimeHost
             NativeWorld = nativeWorld,
             DebugRegistry = VegaDebugRegistry.Open(logger),
             SandboxControl = admission.SandboxControl,
+            SandboxDirectory = admission.SandboxDirectory,
+            SandboxPlayerTransfer = playerTransfer.TransferAsync,
             PacketRates = world.PacketRates,
             Localization = foundation.Localization,
             Lifecycle = foundation.Lifecycle,
@@ -234,7 +236,7 @@ internal static partial class RuntimeHost
         var uiGate = resources.Own(new TerminalUiReadinessGate(
             lifecycle,
             launch.UiOptions.EffectiveMode,
-            launch.TileStorageOptions.ServerArguments.Contains("-world", StringComparer.OrdinalIgnoreCase),
+            launch.WorldImageOptions.ServerArguments.Contains("-world", StringComparer.OrdinalIgnoreCase),
             terminalUi.TryStart));
         startupProgress.DedicatedInputStarting += uiGate.OnDedicatedInputStarting;
         logger.Log(

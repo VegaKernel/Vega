@@ -14,7 +14,7 @@ internal readonly record struct PackedTile(
     short FrameX,
     short FrameY)
 {
-    public static PackedTile From(global::Terraria.ITile tile) =>
+    public static PackedTile From(NativeTile tile) =>
         new(
             tile.type,
             tile.wall,
@@ -26,7 +26,7 @@ internal readonly record struct PackedTile(
             tile.frameX,
             tile.frameY);
 
-    public void CopyTo(global::Terraria.ITile tile)
+    public void CopyTo(NativeTile tile)
     {
         tile.type = Type;
         tile.wall = Wall;

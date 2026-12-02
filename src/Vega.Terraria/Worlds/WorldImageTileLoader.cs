@@ -1,6 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
 namespace Vega.Terraria.Worlds;
@@ -231,6 +232,13 @@ internal static class WorldImageTileLoader
 
     private static TileRun ReadTileRun(byte[] source, ref int offset)
     {
+        if (BitConverter.IsLittleEndian)
+        {
+            TileRun run = MemoryMarshal.Read<TileRun>(source.AsSpan(offset, TileRunSize));
+            offset += TileRunSize;
+            return run;
+        }
+
         ushort type = ReadUInt16(source, ref offset);
         ushort wall = ReadUInt16(source, ref offset);
         byte liquid = source[offset++];
@@ -275,16 +283,14 @@ internal static class WorldImageTileLoader
 
     private static void ApplyRun(int x, int y, TileRun run, int[] tileCounts)
     {
-        global::Terraria.ITile tile = global::Terraria.Main.tile[x, y];
-        if (run.Type != 0) tile.type = run.Type;
-        if (run.Wall != 0) tile.wall = run.Wall;
-        if (run.Liquid != 0) tile.liquid = run.Liquid;
-        if (run.STileHeader != 0) tile.sTileHeader = run.STileHeader;
-        if (run.BTileHeader != 0) tile.bTileHeader = run.BTileHeader;
-        if (run.BTileHeader2 != 0) tile.bTileHeader2 = run.BTileHeader2;
-        if (run.BTileHeader3 != 0) tile.bTileHeader3 = run.BTileHeader3;
-        if (run.FrameX != 0) tile.frameX = run.FrameX;
-        if (run.FrameY != 0) tile.frameY = run.FrameY;
+        // WorldGen.clearWorld owns the active-column presence reset before
+        // load interception. Fill detached raw data, not descriptor aliases.
+        var grid = global::Terraria.Main.tile;
+        if (!grid[x, y].IsValid || !grid[x, y + run.RunLength].IsValid)
+            throw new InvalidDataException(GetText("Vega world-image tile run targets uninitialized native storage."));
+        var value = new global::Terraria.TileData(run.Type, run.Wall, run.Liquid, run.STileHeader,
+            run.BTileHeader, run.BTileHeader2, run.BTileHeader3, run.FrameX, run.FrameY);
+        grid.Fill(x, y, run.RunLength + 1, value);
 
         if ((run.STileHeader & 0x20) != 0)
         {
@@ -307,10 +313,6 @@ internal static class WorldImageTileLoader
             }
         }
 
-        for (int runOffset = 1; runOffset <= run.RunLength; runOffset++)
-        {
-            global::Terraria.Main.tile[x, y + runOffset].CopyFrom(tile);
-        }
     }
 
     private readonly record struct ChunkDescriptor(
@@ -320,6 +322,7 @@ internal static class WorldImageTileLoader
         long RecordOffset,
         int RecordBytes);
 
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private readonly record struct TileRun(
         ushort Type,
         ushort Wall,

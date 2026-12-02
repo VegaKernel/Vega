@@ -394,6 +394,22 @@ Deliver the first production sandbox implementation as supervised Terraria/Vega 
 
 - [x] Add a backend process supervisor with readiness handshake, heartbeat, graceful shutdown, forced-termination timeout and operator- or plugin-initiated restart. Loading the catalog or observing a crashed process does not start a backend.
 - [x] Reuse TerraRuntime TRPC framing over authenticated current-user local pipes for readiness/status and graceful stop. Expose typed, bounded local plugin notifications through `Sandboxes.Messages`, separated from control requests and external cluster transport. Keep signed status files for discovery/reconciliation, not message delivery. Cross-process fixture tests cover two independent backends and generation-bound routing.
+- [x] Experimental local interprocess game-session handoff without Dimensions for authoritative SSC worlds of equal size. Signed generation-bound offer, read/write quiescence, durable origin checkpoint, single-use target commit, native rejoin, slot remapping and SDK transfer. Windows two real Vega processes/two bots round-trip including inventory and SDK. [Implementation/test scope](ru/direct-session-handoff.md).
+- [ ] Production qualification of local handoff: Linux execution, stock graphical clients, different world sizes, all SSC modes, database failures and 255-peer workload. Ordered TCP and Dimensions defaults unchanged.
+- [x] Initial source-first TerrariaRuntime setup and independent tModLoader architecture improvements; see [modernization status](ru/tmodloader-modernization-status-2026-12-02.md). Source-only .NET 11 candidate boots and serves ordinary TCP clients; not yet production TerrariaRuntime ABI-equivalent.
+- [x] Add the ordered source candidate build profile and port the first listener/connection, packet receive/send, entity/NPC, console and save boundaries. Verify real TCP lifecycle, owned/borrowed delivery, world save/reload and source resource/API retention.
+- [x] Independently qualify opt-in source WLD RLE, tick pacing and FastParallel slices; retain Paged and IL production defaults.
+- [x] Complete the 25 direct generated and 11 direct continuation hook call sites required by current Vega, replace its remaining read-readiness IL detour in the source build, and compile the whole server against the local concrete-Tile provider. Real cache load/save and three-process TCP/SSC handoff passed.
+- [x] Compare same-source Vega legacy/source builds under 255-player medium-world Ordered TCP load; all four native update and payload checks passed. Tail variability still prevents claiming production readiness.
+- [x] Compare three concurrent small-world server processes (85 player slots each) in ABBA, with overlapping measured intervals, native tick and TCP payload verification. Combined CPU and allocations improved; latency outliers remain a qualification gate.
+- [x] Repeat TCP/SSC three-world handoff on the combined source optimization profile; publish a `linux-x64` cross-build. Actual Linux execution remains open.
+- [x] Final source profile vs legacy, 255 active slots on an 8400 × 2400 world, four ABBA trials. All native work and payload checks passed; allocations, GC and working set improved. Rare native tail outliers remain unresolved.
+- [x] Implement an opt-in native SoA source profile, verify all-three-size generation and native WLD cross-save/load, then build actual Vega with world edits, schematic/clipboard, FakeProvider/undo and cache qualification. [Source SoA results](ru/source-soa-integration-2026-12-02.md).
+- [x] Compare complete source Paged and SoA profiles in medium-world 255-slot Ordered TCP ABBA: native tick/payload verification passed; CPU and working set improved, but tail outliers remain.
+- [x] Reproducible `assemble-vega-soa` with strict layout/hook/resource verification; generation, WLD reload and equivalent native wire/actuator/chest/liquid/logic sensor/lighting/section encoding smoke in CI; independent world owner replacement and concurrent absent-coordinate publication tested on Windows.
+- [ ] Complete cross-platform runtime/package qualification, replaceable SoA provider, remaining gameplay/scene and native concurrency coverage and longer tail-latency measurements before switching the production default. Resolve transient generation-memory increase from independent world owners.
+- [x] Level-1 game-thread player/NPC/projectile visibility transitions, native targeted reveal, generation-safe retirement and bounded budget. [Visibility boundary](level1-player-visibility.md).
+- [ ] Level-1 stock-client visual qualification, remaining container/entity interactions and physical simulation boundaries.
 - [x] Keep world-local player, entity, region, scheduler and Terraria state inside the backend process; cross-world operations exchange typed commands and immutable snapshots only.
 - [x] Define per-world CPU, memory, disk and concurrent-start limits plus a global admission budget so sandbox creation cannot starve the primary server.
 - [x] Contain backend crashes and unhealthy worlds, preserve diagnostic logs and expose a typed degraded/failed state instead of silently rerouting players.
@@ -880,7 +896,7 @@ The production direction is the official dedicated server patched by `TerrariaRu
 - [x] Document the native transport ownership/completion design and a queue microbenchmark in `native-transport-design.md`; keep vanilla transport enabled until compatibility and complete adapter tests pass.
 - [x] Add runtime server password management without echoing credentials and a separately authorized no-world-save shutdown.
 - [x] Add native client requests for `kill`, `slap`, `respawn`; validate target session and permission, do not report the client-confirmed outcome before acknowledgment. Match the native TShock `/hardmode` toggle and honor `disableHardmode` on world conversion.
-- [x] Implement and integrate a tested native outbound FIFO and accepted-socket adapter with connection and process-world bounds, pooled ownership, receive close completion and generation-checked native callbacks. Select it explicitly with `useOrderedTcp`; vanilla remains default.
+- [x] Implement and integrate a tested native outbound FIFO and accepted-socket adapter with connection and process-world bounds, pooled ownership, receive close completion and generation-checked native callbacks. RC9 uses it unconditionally with transferable connections.
 - [x] Bind inventory inspection/mutation to the original player session and include session generation in revisions; stop numeric transfer SSC writes on authentication-tenure change.
 - [x] Add read-only `accountinfo`/`ai`, bounded account-lease `tempgroup`, world-scoped online list and local tile `sync` to the target session.
 - [x] Add bounded recent log queries (`displaylogs`) and a world-local native symbolic ID reference export (`dump-reference-data`); persistent player log streaming is not yet implemented.
@@ -927,3 +943,11 @@ These apply across all phases:
 - Do not expose a universal plugin service locator or global replaceable-service model merely to reduce constructor parameters; prefer curated convenience surfaces over hidden runtime magic.
 - `.vworld` is a cache, not a hidden second source of truth or mandatory persistence path.
 - Prefer one working vertical slice over ten unused abstractions.
+
+## RC9 runtime qualification (2 December 2026)
+
+- [x] Consume the published TerrariaRuntime 2.0.0-rc.1 source runtime with native SoA; remove Paged selection and object tile compatibility from the server.
+- [x] Use transferable Ordered TCP by default without redundant user-facing switches; retain bounded tuning and diagnostic controls.
+- [x] Verify Windows primary → sandbox → sandbox → primary on a single TCP session with SSC; see [direct transfer constraints](ru/direct-session-handoff.md).
+- [ ] Qualify direct transfer with stock graphical clients and Linux gameplay, and the external MySQL/PostgreSQL recovery fixtures.
+- [ ] Establish joined-client 255-player tail latency and investigate remaining native tick outliers. See [SoA release evidence](ru/source-soa-integration-2026-12-02.md).

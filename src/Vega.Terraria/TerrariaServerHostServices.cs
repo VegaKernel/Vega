@@ -57,7 +57,10 @@ public sealed record TerrariaServerHostServices(
         ServerNetworkOptions? Options = null,
         Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<PacketProcessingDecision>>? Admission = null,
         Action<int>? PublishPrimaryPort = null,
-        Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<bool>>? VerifyReservedSlot = null);
+        Func<string, ConnectionMetadataSnapshot, CancellationToken, ValueTask<bool>>? VerifyReservedSlot = null)
+    {
+        internal NativeLocalSessionHandoff? LocalHandoff { get; init; }
+    }
 
     public sealed record PlayerServices(
         TerrariaPlayerBoundary Boundary,

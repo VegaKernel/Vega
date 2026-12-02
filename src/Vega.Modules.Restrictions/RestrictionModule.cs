@@ -110,8 +110,17 @@ public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuth
         if (!store.HasRestrictions || context.Direction != PacketDirection.Inbound || context.PlayerId is not { } player)
             return PacketProcessingDecision.Allow;
         var packet = context.Packet;
-        if (packet.PacketType is PacketTypes.ProjectileNew or PacketTypes.NpcStrike or PacketTypes.Tile or PacketTypes.PlaceObject or
-            PacketTypes.PlaceChest or PacketTypes.PaintTile or PacketTypes.PaintWall or PacketTypes.LiquidSet or PacketTypes.PlayerAnimation &&
+        bool usesHeldItem = packet.PacketType is PacketTypes.ProjectileNew or PacketTypes.NpcStrike or PacketTypes.NpcItemStrike or
+            PacketTypes.NpcAddBuff or PacketTypes.Tile or PacketTypes.PlaceObject or PacketTypes.PlaceChest or PacketTypes.PaintTile or
+            PacketTypes.PaintWall or PacketTypes.LiquidSet or PacketTypes.PlayerAnimation;
+        if (packet.PacketType == PacketTypes.PlayerHurtV2)
+        {
+            var hit = packet.AsPlayerHurtV2View();
+            // A receiving player must still be able to report legitimate
+            // environmental/NPC damage while holding a restricted weapon.
+            usesHeldItem = hit.FromPlayerIndex == player.Slot && hit.PlayerId != player.Slot;
+        }
+        if (usesHeldItem &&
             selection.TryGetSelectedItemType(player, out int held) && !IsAllowed(player, RestrictedContentKind.Item, held))
             return PacketProcessingDecision.Reject("restriction.item_use");
         switch (packet.PacketType)

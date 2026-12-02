@@ -44,7 +44,7 @@ internal static class NativeContainerRegistry
     {
         origin = default;
         if ((uint)x >= (uint)Main.maxTilesX || (uint)y >= (uint)Main.maxTilesY || Main.tile is not { } grid ||
-            grid[x, y] is not { } tile || !tile.active() || tile.frameX < 0 || tile.frameY < 0)
+            !NativeTileAccess.TryGet(grid, x, y, out var tile) || !tile.active() || tile.frameX < 0 || tile.frameY < 0)
             return false;
         int width = tile.type switch { TileID.Containers or TileID.Containers2 => 2, TileID.Dressers => 3, _ => 0 };
         if (width == 0) return false;

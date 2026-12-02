@@ -2,7 +2,7 @@ using NUnit.Framework;
 using Terraria;
 using Terraria.Graphics.Light;
 using Vega.Terraria.Worlds;
-using TileGrid = TerrariaRuntime.ICollection<Terraria.ITile>;
+using TileGrid = Terraria.TileMap;
 
 namespace Vega.Runtime.Tests.Worlds;
 
@@ -11,10 +11,11 @@ public sealed class NativeTileMechanicsTests
 {
 
     [Test]
-    public void NativeWiringLiquidSurfaceAndLightMaskMatchAcrossPageEdge()
+    public void NativeSoaWiringLiquidSurfaceAndLightMaskArePreserved()
     {
         const int width = 100, height = 128, x = 63, y = 64;
         var saved = (Main.tile, Main.maxTilesX, Main.maxTilesY, Main.netMode, Main.dedServ, Main.tileSolid[1], Main.tileSolidTop[1]);
+        bool oldBlockLight = Main.tileBlockLight[1];
         try
         {
             Main.maxTilesX = width;
@@ -23,25 +24,23 @@ public sealed class NativeTileMechanicsTests
             Main.dedServ = true;
             Main.tileSolid[1] = true;
             Main.tileSolidTop[1] = false;
-            var paged = new PagedNativeTileCollection(width, height);
-            var reference = new global::TerrariaRuntime.DefaultCollection<ITile>(width, height);
-            for (int i = 0; i < width; i++)
-            for (int j = 0; j < height; j++)
-            {
-                paged[i,j] = new Tile();
-                reference[i,j] = new Tile();
-            }
-            var expected = Exercise(reference);
-            var actual = Exercise(paged);
-            Assert.That(expected.Placed && expected.Actuated && expected.Inactive && expected.Wired, Is.True);
-            Assert.That(expected.WaterFound, Is.True);
-            Assert.That(actual, Is.EqualTo(expected));
+            Main.tileBlockLight[1] = true;
+            var actual = Exercise(NativeTileTestGrid.Create(width, height));
+            Assert.That(actual.Placed && actual.Actuated && actual.Inactive && actual.Wired, Is.True);
+            Assert.That(actual.WaterFound, Is.True);
+            Assert.That(actual.Mask, Is.EqualTo(LightMaskMode.Solid));
         }
-        finally { (Main.tile, Main.maxTilesX, Main.maxTilesY, Main.netMode, Main.dedServ, Main.tileSolid[1], Main.tileSolidTop[1]) = saved; }
+        finally
+        {
+            NativeTileTestGrid.Set(saved.Item1);
+            Main.tileBlockLight[1] = oldBlockLight;
+            (Main.maxTilesX, Main.maxTilesY, Main.netMode, Main.dedServ, Main.tileSolid[1], Main.tileSolidTop[1]) =
+                (saved.Item2, saved.Item3, saved.Item4, saved.Item5, saved.Item6, saved.Item7);
+        }
 
         static (bool Placed, bool Actuated, bool Inactive, bool Wired, bool WaterFound, float WaterLine, LightMaskMode Mask) Exercise(TileGrid grid)
         {
-            Main.tile = grid;
+            NativeTileTestGrid.Set(grid);
             var t = grid[x,y];
             t.type = 1;
             t.active(true);

@@ -1,4 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Buffers;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
@@ -54,6 +55,9 @@ internal sealed partial class NativeGameplayEventHooks
             try { NativeMessageHooks.GetData -= ObserveNativeTileInteraction; }
             catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Unable to detach committed tile observation."), ex); }
         }
+        // Off-thread shutdown must not return storage that the game thread
+        // might still be reading. At worst that rare discarded image is GC-owned.
+        if (dispatcher.IsGameThread) ReturnBeforeImage(tileObservation);
         tileObservation = default;
     }
 
@@ -61,24 +65,40 @@ internal sealed partial class NativeGameplayEventHooks
         int start, int length, out int messageType)
     {
         // No copies, frame objects or tile scans on the ordinary no-subscriber path.
-        if (!Volatile.Read(ref attached) || (!Observed<PlayerTileChangesCommittedEvent>() && !Observed<FallingBlockLandedEvent>()))
+        if (!Volatile.Read(ref attached) || !dispatcher.IsGameThread || !events.HasNativeTileObservers())
         {
             orig(buffer, start, length, out messageType);
             return;
         }
         TileObservation prior = tileObservation;
-        TileObservation frame;
+        TileObservation frame = default;
         tileObservation = new TileObservation(buffer.whoAmI);
         try
         {
-            orig(buffer, start, length, out messageType);
-            frame = tileObservation;
+            try { orig(buffer, start, length, out messageType); }
+            finally
+            {
+                frame = tileObservation;
+                tileObservation = prior;
+            }
+            // The accepted intent was captured by the existing last policy, inside this native call.
+            // A cancelled or ineffective interaction leaves no changed cells and emits no commit event.
+            try { PublishTileChanges(frame); }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Committed tile observation failed."), ex); }
         }
-        finally { tileObservation = prior; }
-        // The accepted intent was captured by the existing last policy, inside this native call.
-        // A cancelled or ineffective interaction leaves no changed cells and emits no commit event.
-        try { PublishTileChanges(frame); }
-        catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Committed tile observation failed."), ex); }
+        finally
+        {
+            // The before image is private scratch. Published cell changes are values,
+            // and object footprints are copied into detached areas. Never rent large
+            // journal selections, which would retain unnecessary memory in each world.
+            ReturnBeforeImage(frame);
+        }
+    }
+
+    private static void ReturnBeforeImage(in TileObservation frame)
+    {
+        if (frame.Before is { } before && frame.Bounds.Width * frame.Bounds.Height <= MaximumObservedTileCells)
+            ArrayPool<SceneTile>.Shared.Return(before);
     }
 
     private void CaptureAcceptedTileInteraction(PlayerTileInteractionAcceptedEvent accepted)
@@ -91,9 +111,13 @@ internal sealed partial class NativeGameplayEventHooks
         frame.Grid = grid;
         frame.WorldFile = global::Terraria.Main.ActiveWorldFileData?.UniqueId;
         if (!Observed<PlayerTileChangesCommittedEvent>() || !TryGetObservedBounds(intent, out var bounds)) return;
+        bool pooled = false;
+        SceneTile[]? cells = null;
         try
         {
-            var cells = new SceneTile[checked(bounds.Width * bounds.Height)];
+            int length = checked(bounds.Width * bounds.Height);
+            pooled = length <= MaximumObservedTileCells;
+            cells = pooled ? ArrayPool<SceneTile>.Shared.Rent(length) : new SceneTile[length];
             int i = 0;
             for (int y = bounds.Y; y < bounds.Bottom; y++)
                 for (int x = bounds.X; x < bounds.Right; x++)
@@ -103,8 +127,13 @@ internal sealed partial class NativeGameplayEventHooks
                 }
             frame.Bounds = bounds;
             frame.Before = cells;
+            cells = null; // Ownership transfers to the native call's observation frame.
         }
         catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Unable to capture bounded tile interaction."), ex); }
+        finally
+        {
+            if (pooled && cells is not null) ArrayPool<SceneTile>.Shared.Return(cells);
+        }
     }
 
     private bool IsExactTileSession(PlayerTileInteractionEvent intent) => players is not null &&
@@ -120,7 +149,7 @@ internal sealed partial class NativeGameplayEventHooks
         long right = Math.Max(intent.Start.X, intent.End.X), bottom = Math.Max(intent.Start.Y, intent.End.Y);
         if (left < 0 || top < 0 || right >= global::Terraria.Main.maxTilesX || bottom >= global::Terraria.Main.maxTilesY) return false;
         if (intent.Kind == TileInteractionKind.Tile &&
-            global::Terraria.Main.tile[intent.Start.X, intent.Start.Y] is { } anchor && anchor.active() &&
+            NativeTileAccess.TryGet(global::Terraria.Main.tile, intent.Start.X, intent.Start.Y, out var anchor) && anchor.active() &&
             (uint)anchor.type < (uint)global::Terraria.Main.tileFrameImportant.Length && global::Terraria.Main.tileFrameImportant[anchor.type])
             padding = 4;
         var requested = new SceneBounds((int)left, (int)top, (int)(right - left + 1), (int)(bottom - top + 1));

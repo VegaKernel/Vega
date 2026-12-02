@@ -87,7 +87,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         Configuration = new PluginConfiguration(this, pluginName, activation.ConfigurationDirectory);
         Storage = new PluginStorage(this, activation.DataDirectory);
         Log = new PluginLog(logger, logSource);
-        Sandboxes = new PluginSandboxFacade(this, host.SandboxControl,
+        Sandboxes = new PluginSandboxFacade(this, host.SandboxControl, host.SandboxDirectory ?? host.SandboxControl, host.SandboxPlayerTransfer,
             new PluginCluster(this, pluginName, extensions.SandboxMessages, extensions.SandboxMessageSender));
         Debug = host.DebugRegistry?.CreateContext(pluginName, stopping) ?? VegaDebug.Disabled;
         if (host.DebugRegistry is { Options.Enabled: true } debug)
@@ -337,12 +337,26 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
     }
 
     private sealed class PluginSandboxFacade(
-        HotModuleRegistrationScope owner, ISandboxControlService? control, IPluginCluster messages) : IPluginSandboxes
+        HotModuleRegistrationScope owner, ISandboxControlService? control, ISandboxDirectory? directory,
+        Func<PlayerSnapshot, WorldId, CancellationToken, ValueTask<CommandExecutionResult>>? transfer,
+        IPluginCluster messages) : IPluginSandboxes
     {
         public IPluginCluster Messages => messages;
         public bool CanControl => control is not null && owner.executionGuard.AcceptsCallbacks;
 
-        public IReadOnlyList<SandboxStatus> Snapshot() => CanControl ? control!.Snapshot() : [];
+        public IReadOnlyList<SandboxStatus> Snapshot() => owner.executionGuard.AcceptsCallbacks ? directory?.Snapshot() ?? [] : [];
+
+        public ValueTask<SandboxPlayerTransferResult> TransferAsync(PluginPlayer player, WorldId target, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(player);
+            if (transfer is null || !owner.executionGuard.AcceptsCallbacks)
+                return ValueTask.FromResult(new SandboxPlayerTransferResult(false, "sandbox.transfer.unavailable"));
+            return owner.work.ReadServiceAsync(async token =>
+            {
+                var result = await transfer(player.Snapshot, target, token).ConfigureAwait(false);
+                return new SandboxPlayerTransferResult(result.Status == CommandExecutionStatus.Success, result.ErrorCode);
+            }, cancellationToken);
+        }
 
         public ValueTask<SandboxOperationResult> CreateAsync(
             SandboxCreateRequest request,

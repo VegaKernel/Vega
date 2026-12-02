@@ -16,14 +16,20 @@ public sealed class TerrariaSandboxPlayerTransfer(
     ISandboxSscStore sscStore,
     ISandboxSscCharacterAdapter characterAdapter,
     TerrariaPlayerBoundary players,
-    IPlayerAccountSessionService accounts) : ISandboxPlayerTransferBoundary
+    IPlayerAccountSessionService accounts,
+    Func<PlayerSnapshot, CancellationToken, ValueTask<bool>>? canDirect = null,
+    Func<PlayerSnapshot, SandboxTransferTicket, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? directTransfer = null) : ISandboxPlayerTransferBoundary
 {
     public async ValueTask<bool> CanTransferAsync(PlayerSnapshot player, CancellationToken cancellationToken)
     {
         if (!dispatcher.IsGameThreadKnown) return false;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
-        try { return await OnGameThreadAsync(() => ReadIdentity(player) is not null, deadline.Token).ConfigureAwait(false); }
+        try
+        {
+            return await OnGameThreadAsync(() => ReadIdentity(player) is not null, deadline.Token).ConfigureAwait(false) ||
+                canDirect is not null && await canDirect(player, deadline.Token).ConfigureAwait(false);
+        }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
         catch (IOException) { return false; }
     }
@@ -49,7 +55,8 @@ public sealed class TerrariaSandboxPlayerTransfer(
         try
         {
             var identity = await OnGameThreadAsync(() => ReadIdentity(player), token).ConfigureAwait(false);
-            if (identity is null) return new(false, "sandbox.transfer.dimensions_required");
+            if (identity is null) return directTransfer is not null
+                ? await directTransfer(player, ticket, token).ConfigureAwait(false) : new(false, "sandbox.transfer.dimensions_required");
             string liveAccount = identity.Value.Binding?.AccountId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? $"guest:{player.Name}";
             if (liveAccount != ticket.AccountId) return new(false, "sandbox.transfer.account_changed");
 

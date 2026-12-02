@@ -36,7 +36,7 @@ public static class WorldEditClipboardReader
         using var body = new MemoryStream(raw, writable: false);
         using var r = new BinaryReader(body, Utf8);
         var tiles = new SchematicTile[width * height];
-        var scratch = new global::Terraria.Tile();
+        var scratch = NativeTileAccess.CreateCodecScratch();
         for (int x = 0; x < width; x++)
         {
             token.ThrowIfCancellationRequested();

@@ -228,6 +228,19 @@ internal sealed class NativeOutboundQueue
     }
 
     /// <summary>Stops admission and lets the writer finish accepted requests; completion metadata remains readable.</summary>
+    // A transfer cannot discard accepted sends or their generation callbacks.
+    // Seal under the same gate as enqueue; after success no producer may append.
+    internal bool TrySealEmpty()
+    {
+        lock (gate)
+        lock (completionGate)
+        {
+            if (state != QueueState.Open || OutstandingEntries != 0 || retainedBytes != 0) return false;
+            state = QueueState.Completing;
+            WakeWriterLocked();
+            return true;
+        }
+    }
     public void Complete()
     {
         lock (gate)

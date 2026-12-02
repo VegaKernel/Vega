@@ -12,8 +12,8 @@ public sealed class NetworkSchedulingTests
     [Test]
     public void OrderedCompletionCeilingIsProductionSizedButBoundedIndependentlyOfTimeBudget()
     {
-        Assert.That(new ServerNetworkOptions().UseOrderedTcp, Is.True);
-        Assert.That(new ServerNetworkOptions().OrderedDeferredWake, Is.True);
+        Assert.That(new ServerNetworkOptions().ToTransportOptions().UseTransferableTcp, Is.True);
+        Assert.That(new ServerNetworkOptions().ToTransportOptions().DeferWriterWake, Is.True);
         Assert.That(ServerNetworkOptions.Normalize(new() { OrderedDeferredWakeMilliseconds = 99 }).OrderedDeferredWakeMilliseconds, Is.EqualTo(2));
         Assert.That(ServerNetworkOptions.Normalize(new() { OrderedDeferredWakeMilliseconds = double.NaN }).OrderedDeferredWakeMilliseconds, Is.EqualTo(2));
         Assert.That(new ServerNetworkOptions().OrderedCallbacksPerPass, Is.EqualTo(8192));
@@ -30,16 +30,13 @@ public sealed class NetworkSchedulingTests
         Assert.That(ServerNetworkOptions.Normalize(new() { OrderedBatchRequests = 4 }).OrderedBatchRequests, Is.EqualTo(4));
     }
     [Test]
-    public void ProducerBatchingRequiresOrderedDeferredWakeAndMoreThanOneRequest()
+    public void ProducerBatchingIsAutomaticForMultiRequestBatches()
     {
         var enabled = new ServerNetworkOptions();
         Assert.That(enabled.DistantMovementUpdatesPerSecond, Is.EqualTo(5));
         Assert.That(enabled.OrderedDeferredWakeMilliseconds, Is.EqualTo(2));
-        Assert.That(ServerNetworkOptions.Normalize(enabled with { OrderedProducerBatching = false }).OrderedProducerBatching, Is.False);
-        Assert.That(ServerNetworkOptions.Normalize(enabled).OrderedProducerBatching, Is.True);
-        Assert.That(ServerNetworkOptions.Normalize(enabled with { UseOrderedTcp = false }).OrderedProducerBatching, Is.False);
-        Assert.That(ServerNetworkOptions.Normalize(enabled with { OrderedDeferredWake = false }).OrderedProducerBatching, Is.False);
-        Assert.That(ServerNetworkOptions.Normalize(enabled with { OrderedBatchRequests = 1 }).OrderedProducerBatching, Is.False);
+        Assert.That(ServerNetworkOptions.Normalize(enabled).ToTransportOptions().ProducerBatching, Is.True);
+        Assert.That(ServerNetworkOptions.Normalize(enabled with { OrderedBatchRequests = 1 }).ToTransportOptions().ProducerBatching, Is.False);
         Assert.That(() => new NativeTcpTransportOptions { ProducerBatching = true, MaxBatchRequests = 16 }.Validate(), Throws.TypeOf<ArgumentOutOfRangeException>());
         Assert.That(() => new NativeTcpTransportOptions { ProducerBatching = true, DeferWriterWake = true }.Validate(), Throws.TypeOf<ArgumentOutOfRangeException>());
         Assert.That(() => new NativeTcpTransportOptions { ProducerBatching = true, DeferWriterWake = true, MaxBatchRequests = 16 }.Validate(), Throws.Nothing);

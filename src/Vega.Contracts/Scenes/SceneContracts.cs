@@ -389,6 +389,13 @@ public interface ISceneVisibilityRuntime
 {
     bool HasAssignments { get; }
 
+    /// <summary>Changes when observer visibility or the associated player session changes.</summary>
+    long Revision { get; }
+
+    /// <summary>Retire an entity assignment when its native slot is recycled.
+    /// The next occupant must be assigned explicitly by its owner.</summary>
+    bool RetireEntity(WorldId worldId, SceneEntity entity);
+
     /// <summary>Returns false when a broadcast for this entity needs no observer filtering.
     /// Providers without an entity index can conservatively request filtering for every assignment.</summary>
     bool MayRestrictObservers(WorldId worldId, SceneEntity entity) => HasAssignments;

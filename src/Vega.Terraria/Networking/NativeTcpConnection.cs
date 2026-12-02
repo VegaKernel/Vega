@@ -16,6 +16,7 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
 {
     private readonly object readGate = new();
     private readonly Socket socket;
+    private readonly TransferableSocketReactor.Registration? transferable;
     private readonly TcpAddress address;
     private readonly NativeOutboundQueue outbound;
     private readonly Action? afterEnqueue;
@@ -27,13 +28,15 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
     private ReadOperation? pendingRead;
     private int readOperations;
     private int closed;
+    private bool receivePaused;
     private int deferredWakeBound;
     private long socketWriteCalls;
     private bool closeCompleted;
 
     public NativeTcpConnection(Socket socket, long generation, NativeTcpTransportOptions options,
         NativeOutboundBudget budget, ArrayPool<byte>? readPool = null, Action? afterEnqueue = null,
-        Action<long, NativeOutboundEnqueueResult>? onSendRejected = null, Func<bool>? shouldDeferWake = null)
+        Action<long, NativeOutboundEnqueueResult>? onSendRejected = null, Func<bool>? shouldDeferWake = null,
+        TransferableSocketReactor? reactor = null)
     {
         this.socket = socket ?? throw new ArgumentNullException(nameof(socket));
         if (socket.RemoteEndPoint is not IPEndPoint remote) throw new ArgumentException(GetText("An accepted TCP socket is required."), nameof(socket));
@@ -43,6 +46,7 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         this.shouldDeferWake = shouldDeferWake;
         this.onSendRejected = onSendRejected;
         socket.NoDelay = true;
+        transferable = reactor?.Register(socket);
         maxReceiveBytes = options.MaxReceiveBytes;
         this.readPool = readPool ?? ArrayPool<byte>.Shared;
         outbound = new(options.MaxOutstandingPerConnection, options.MaxRetainedBytesPerConnection,
@@ -53,7 +57,8 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         // The queue always observes cancellation between writes. In the dispose-only experiment,
         // the owner interrupts an in-flight send via Close/Dispose rather than registering the
         // queue token with every OS operation. Overflow also closes this exact socket.
-        Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<int>> writeSome = options.CancelPendingSocketSend
+        Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask<int>> writeSome = transferable is not null
+            ? transferable.SendAsync : options.CancelPendingSocketSend
             ? (data, token) => socket.SendAsync(data, SocketFlags.None, token)
             : (data, _) => socket.SendAsync(data, SocketFlags.None);
         if (options.MeasureQueueAge)
@@ -76,10 +81,11 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
     internal long SocketWriteCalls => Interlocked.Read(ref socketWriteCalls);
 
     public bool IsConnected() => !IsClosed;
+    internal bool CanStartReceive => !IsClosed && !Volatile.Read(ref receivePaused);
 
     public bool IsDataAvailable()
     {
-        if (IsClosed) return false;
+        if (!CanStartReceive) return false;
         try { return socket.Poll(0, SelectMode.SelectRead); }
         catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
         {
@@ -134,6 +140,13 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         ReadOperation? request = null;
         lock (readGate)
         {
+            if (!IsClosed && receivePaused)
+            {
+                // RemoteClient.Update can have passed its readiness check just
+                // before the pause. Do not report EOF or strand its read flag.
+                ReleaseNativeReadFlag(callback);
+                return;
+            }
             if (!IsClosed && size <= maxReceiveBytes)
             {
                 if (pendingRead is not null) throw new InvalidOperationException(GetText("Only one native read may be pending."));
@@ -159,6 +172,62 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         }
     }
 
+    // Only the game-thread owner may pause/resume a live connection. This
+    // suspends receive without reporting native EOF (which means termination).
+    // The owner must clear native _isReading after ReadQuiescent is true.
+    internal bool TryPauseForHandoff()
+    {
+        lock (readGate)
+        {
+            if (IsClosed || transferable is null || receivePaused) return false;
+            Volatile.Write(ref receivePaused, true);
+            transferable.CancelPendingReceive();
+            return true;
+        }
+    }
+
+    internal bool ReadQuiescent
+    {
+        get { lock (readGate) return receivePaused && !IsClosed && readOperations == 0; }
+    }
+
+    internal Socket? GetPausedSocket()
+    {
+        lock (readGate) return receivePaused && !IsClosed && readOperations == 0 ? socket : null;
+    }
+
+    internal bool ResumeAfterHandoffAbort()
+    {
+        lock (readGate)
+        {
+            if (IsClosed || !receivePaused || readOperations != 0) return false;
+            Volatile.Write(ref receivePaused, false);
+            return true;
+        }
+    }
+
+    /// <summary>Irreversibly retires this wrapper, not the shared TCP connection.
+    /// The caller receives sole ownership of the local descriptor.</summary>
+    internal Socket? TryCommitHandoff()
+    {
+        lock (readGate)
+        {
+            if (IsClosed || transferable is null || !receivePaused || readOperations != 0 || !outbound.TrySealEmpty())
+                return null;
+            Socket? detached = transferable.TryDetach();
+            if (detached is null)
+            {
+                // A sealed empty writer cannot own a pending send. Fail closed if
+                // that invariant is ever violated rather than share ambiguous I/O.
+                Close();
+                return null;
+            }
+            Volatile.Write(ref closed, 1);
+            closeCompleted = true;
+            SignalReadDrain();
+            return detached;
+        }
+    }
     public void Close()
     {
         ReadOperation? read;
@@ -170,7 +239,7 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
             pendingRead = null; // Close claims this request; only the worker owns/returns the scratch.
         }
         outbound.Abort();
-        try { socket.Dispose(); }
+        try { if (transferable is not null) transferable.Dispose(); else socket.Dispose(); }
         catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { }
         try
         {
@@ -194,11 +263,23 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
     {
         int count = 0;
         bool failed = false;
+        bool cancelledForTransfer = false;
         try
         {
-            count = await socket.ReceiveAsync(request.Scratch.AsMemory(0, request.Size), SocketFlags.None).ConfigureAwait(false);
+            Memory<byte> buffer = request.Scratch.AsMemory(0, request.Size);
+            ValueTask<int> receive;
+            if (transferable is null) receive = socket.ReceiveAsync(buffer, SocketFlags.None);
+            else lock (readGate)
+            {
+                // Pause and submission must linearize: otherwise a read can arm after
+                // the transfer has cancelled the previous reactor operation.
+                if (receivePaused) throw new OperationCanceledException();
+                receive = transferable.ReceiveAsync(buffer);
+            }
+            count = await receive.ConfigureAwait(false);
             failed = count == 0;
         }
+        catch (OperationCanceledException) when (Volatile.Read(ref receivePaused)) { cancelledForTransfer = true; }
         catch (Exception) { failed = true; }
 
         try
@@ -220,7 +301,8 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
                     if (claimed) pendingRead = null;
                 }
             }
-            if (claimed) InvokeReceive(request.Callback, request.State, count);
+            if (claimed && cancelledForTransfer) ReleaseNativeReadFlag(request.Callback);
+            else if (claimed) InvokeReceive(request.Callback, request.State, count);
         }
         finally
         {
@@ -233,6 +315,12 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         }
     }
 
+    private void ReleaseNativeReadFlag(SocketReceiveCallback callback)
+    {
+        if (callback.Target is global::Terraria.RemoteClient client && ReferenceEquals(client.Socket, this) &&
+            callback.Method.Name == nameof(global::Terraria.RemoteClient.ServerReadCallBack))
+            client._isReading = false;
+    }
     private void InvokeReceive(SocketReceiveCallback callback, object? state, int count)
     {
         try { callback(state, count); }

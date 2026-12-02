@@ -263,7 +263,7 @@ internal static partial class RuntimeHost
         return new(inventoryPolicy, playerPacketPolicies);
     }
 
-    private static SandboxPlayerTransferCommand RegisterSandboxCommands(RuntimeResourceScope resources, Foundation foundation, Admission admission, Identity identity)
+    private static SandboxPlayerTransferCommand RegisterSandboxCommands(RuntimeResourceScope resources, Foundation foundation, Admission admission, Identity identity, LocalPlayerSessionTransfers? localTransfers)
     {
         resources.Own(admission.SandboxControl is null
             ? null
@@ -278,7 +278,9 @@ internal static partial class RuntimeHost
                 admission.SandboxSscStore,
                 admission.SandboxCharacterAdapter,
                 foundation.PlayerBoundary,
-                identity.AccountSessions),
+                identity.AccountSessions,
+                localTransfers is null ? null : localTransfers.CanTransferAsync,
+                localTransfers is null ? null : localTransfers.TransferAsync),
             foundation.PlayerBoundary,
             foundation.PlayerAuthorization,
             identity.AccountSessions);

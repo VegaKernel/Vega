@@ -4029,8 +4029,8 @@ msgstr "Идентификация передачи неполная или не
 msgid "Transfer rejected."
 msgstr "Перевод отклонен."
 
-msgid "Transfer requires a connected player using a trusted forwarder."
-msgstr "Трансфер требует подключенного игрока с использованием доверенного экспедитора."
+msgid "Transfer requires a connected player using a trusted forwarder or an eligible local handoff connection."
+msgstr "Для переноса нужен игрок, подключённый через доверенный прокси или подходящее локальное соединение."
 
 msgid "Transfer ticket is already expired."
 msgstr "Срок действия трансферного билета уже истек."
@@ -5582,3 +5582,18 @@ msgstr "Работа p99/макс. {0:F1}/{1:F1} мс"
 
 msgid " · late {0}/{1}"
 msgstr " · сверх бюджета {0}/{1}"
+
+msgid "Durable SSC transfer persistence is unavailable."
+msgstr "Надёжное хранилище переноса SSC недоступно."
+
+msgid "Vega native SoA tile storage: {0}x{1}."
+msgstr "Нативное хранилище тайлов Vega SoA: {0}x{1}."
+
+msgid "Native SoA tile storage initialization failed: {0}"
+msgstr "Ошибка инициализации нативного хранилища тайлов SoA: {0}"
+
+msgid "Vega world-image tile run targets uninitialized native storage."
+msgstr "Серия тайлов образа мира Vega обращается к неинициализированному нативному хранилищу."
+
+msgid "Ordered TCP transport with transferable connections enabled."
+msgstr "Включён упорядоченный TCP-транспорт с передачей соединений."

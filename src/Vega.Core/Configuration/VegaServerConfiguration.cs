@@ -15,8 +15,7 @@ public sealed record VegaServerConfiguration(
     string? Password,
     string? DefaultCulture,
     string? UiMode,
-    bool? WorldImageEnabled,
-    bool? PagedTileStorageEnabled = null,
+    bool? WorldCacheEnabled,
     int? DefaultSpawnRate = null,
     int? DefaultMaximumSpawns = null,
     bool MentionsEnabled = true,
@@ -119,8 +118,7 @@ public static class VegaServerConfigurationStore
         ApplyString(arguments, values, "password", "-password", "VEGA_PASSWORD", file.Password, environment, secret: true);
         ApplyCulture(arguments, values, file.DefaultCulture, environment);
         ApplyString(arguments, values, "ui", "--vega-ui", "VEGA_UI", file.UiMode, environment, equalsSyntax: true);
-        ApplyBoolean(arguments, values, "worldImage", "--vega-world-image", "VEGA_WORLD_IMAGE", file.WorldImageEnabled, environment);
-        ApplyBoolean(arguments, values, "pagedTileStorage", "--vega-paged-tiles", "VEGA_PAGED_TILES", file.PagedTileStorageEnabled, environment);
+        ApplyBoolean(arguments, values, "worldCache", "--vega-world-image", "VEGA_WORLD_IMAGE", file.WorldCacheEnabled, environment);
 
         return new EffectiveVegaServerConfiguration(
             Array.AsReadOnly(arguments.ToArray()),

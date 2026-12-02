@@ -1198,7 +1198,7 @@ msgid "sandbox.transfer.backend_lost"
 msgstr "Backend perdido."
 
 msgid "sandbox.transfer.dimensions_required"
-msgstr "Transferencia requiere un reproductor conectado usando un reenvío de confianza."
+msgstr "La transferencia requiere un jugador conectado mediante un proxy de confianza o una conexión local compatible."
 
 msgid "sandbox.transfer.expired"
 msgstr "Expirado."
@@ -1649,3 +1649,27 @@ msgstr "Elige una casilla para plantar."
 
 msgid "grow.outside_world"
 msgstr "Elige una casilla más alejada del borde del mundo."
+
+msgid "sandbox.transfer.direct_ssc_required"
+msgstr "La transferencia local requiere SSC autoritativo en ambos mundos."
+
+msgid "sandbox.transfer.direct_ssc_busy"
+msgstr "Otra operación SSC está usando el personaje."
+
+msgid "sandbox.transfer.direct_not_ready"
+msgstr "La sesión no está lista para la transferencia local."
+
+msgid "sandbox.transfer.direct_not_quiescent"
+msgstr "La conexión no alcanzó un punto seguro de transferencia."
+
+msgid "sandbox.transfer.direct_disconnected"
+msgstr "Se cerró la sesión de origen, pero el destino no confirmó la transferencia. Vuelve a conectarte."
+
+msgid "sandbox.transfer.direct_rejected"
+msgstr "El destino rechazó la transferencia local."
+
+msgid "sandbox.transfer.unavailable"
+msgstr "La transferencia de jugadores no está disponible."
+
+msgid "sandbox.transfer.same_world"
+msgstr "El jugador ya está en el mundo de destino."

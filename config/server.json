@@ -11,6 +11,5 @@
   "uuidLoginEnabled": true,
   "disableHardmode": false,
   "uiMode": "auto",
-  "worldImageEnabled": true,
-  "pagedTileStorageEnabled": true
+  "worldCacheEnabled": true
 }

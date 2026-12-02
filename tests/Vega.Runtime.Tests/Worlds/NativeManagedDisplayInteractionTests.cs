@@ -38,7 +38,7 @@ public sealed class NativeManagedDisplayInteractionTests
         var oldClients=(global::Terraria.RemoteClient[])global::Terraria.Netplay.Clients.Clone();
         var oldBuffers=(global::Terraria.MessageBuffer[])global::Terraria.NetMessage.buffer.Clone();
         var oldConnection=global::Terraria.Netplay.Connection;
-        var oldDiagnostics=global::Terraria.Main._activeNetDiagnosticsUI;
+        var oldDiagnostics=NativeTestAccess.Diagnostics;
         int oldMode=global::Terraria.Main.netMode,oldWidth=global::Terraria.Main.maxTilesX,oldHeight=global::Terraria.Main.maxTilesY;
         bool oldDedicated=global::Terraria.Main.dedServ,oldSsc=global::Terraria.Main.ServerSideCharacter;
         var oldManager=TileEntity.manager;
@@ -127,7 +127,7 @@ public sealed class NativeManagedDisplayInteractionTests
             Assert.That(TileEntity.ByID,Is.Empty);
             global::Terraria.Main.netMode=1;
             global::Terraria.Netplay.Connection=new global::Terraria.RemoteServer();
-            global::Terraria.Main._activeNetDiagnosticsUI=new global::Terraria.UI.EmptyDiagnosticsUI();
+            NativeTestAccess.Diagnostics=new global::Terraria.UI.EmptyDiagnosticsUI();
             var buffer=new global::Terraria.MessageBuffer{whoAmI=256};
             foreach(byte[] packet in output)
             { packet.AsSpan(2).CopyTo(buffer.readBuffer);buffer.GetData(0,packet.Length-2,out int kind);Assert.That(kind,Is.EqualTo((int)PacketTypes.UpdateTileEntity)); }
@@ -140,7 +140,7 @@ public sealed class NativeManagedDisplayInteractionTests
             global::Terraria.Main.player[slot]=oldPlayer;Array.Copy(oldClients,global::Terraria.Netplay.Clients,oldClients.Length);Array.Copy(oldBuffers,global::Terraria.NetMessage.buffer,oldBuffers.Length);
             global::Terraria.Main.netMode=oldMode;global::Terraria.Main.maxTilesX=oldWidth;global::Terraria.Main.maxTilesY=oldHeight;
             global::Terraria.Main.dedServ=oldDedicated;global::Terraria.Main.ServerSideCharacter=oldSsc;
-            global::Terraria.Netplay.Connection=oldConnection;global::Terraria.Main._activeNetDiagnosticsUI=oldDiagnostics;
+            global::Terraria.Netplay.Connection=oldConnection;NativeTestAccess.Diagnostics=oldDiagnostics;
             TileEntity.manager=oldManager;TileEntity.ByID=oldById;TileEntity.ByPosition=oldByPosition;TileEntity.UpdateEntities=oldUpdates;TileEntity.TileEntitiesNextID=oldNext;
             TEItemFrame.EntityTypeID=oldFrame;TEWeaponsRack.EntityTypeID=oldRack;TETrainingDummy.EntityTypeID=oldDummy;updateStart.SetValue(null,oldStart);updateEnd.SetValue(null,oldEnd);
         }

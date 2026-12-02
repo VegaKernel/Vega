@@ -94,3 +94,100 @@ dotnet run --project benchmarks/Vega.WorldImage.Benchmarks -c Release -- small.w
 ```
 
 The harness copies inputs into a temporary directory, builds and validates images there, emits JSON, and removes the temporary copies. It never writes beside the supplied worlds.
+
+## Schema 2 codec ABBA (2026-12-02)
+
+The runtime snapshot's detached runs already have a fixed packed 14-byte tile
+payload and 2-byte repetition count. Little-endian machines now write each
+owned chunk as one bounded byte span, rather than ten scalar writes per run.
+The decoder reads the same fixed packed record in one operation. Big-endian
+machines retain the explicit little-endian scalar codec. Format version,
+section checksums, source fingerprint, durable flush and atomic publication are
+unchanged. For long runs on the built-in Paged provider only, the synchronous
+loader traverses bounded page-column segments instead of looking up each
+repeated cell independently. The original native CopyFrom is still called on
+every destination, preserving object references, aliases and custom tile
+semantics. Unknown providers retain the original indexer path, and Paged remains
+single-threaded during loading.
+
+A Release net11.0 ABBA replay of three actual schema-v2 Paged world images
+compared separately built baseline and final candidate assemblies in fresh
+processes. The measured stages were actual native-object tile decoding,
+detached snapshot capture, and encoding that snapshot into a pre-sized memory
+stream. The allocation of the blank native grid and file validation happened
+outside the timed region. These are warm-filesystem codec measurements, not
+complete server startup/save times. All four re-encoded tile-section SHA-256
+values and lengths matched for each world; all images passed canonical
+fingerprint and section validation before being read.
+
+| World | Decode A / B (ms) | Decode change | Capture A / B (ms) | Encode A / B (ms) | Encode speedup |
+|---|---:|---:|---:|---:|---:|
+| 4200 x 1200 | 262.03 / 257.51 | -1.7% | 133.92 / 133.77 | 74.08 / 6.98 | 10.6x |
+| 6400 x 1800 | 338.77 / 313.00 | -7.6% | 255.82 / 258.48 | 153.89 / 14.51 | 10.6x |
+| 8400 x 2400 | 418.15 / 377.20 | -9.8% | 442.23 / 442.82 | 264.09 / 23.02 | 11.5x |
+
+The encode improvement is a background-worker stage, not a proportional
+reduction in the save caller's pause. Decode and capture allocations matched
+the baseline on all sizes. Capture remains the same algorithm: a trial with
+page spans in capture yielded only around 0.9–2.2% improvement and was rejected
+to avoid an extra provider-specific path. Section sizes were 14,182,348;
+32,806,308; and 53,713,188 bytes. The codec means faster decoding and
+background rebuilding without a new cache schema, canonical-state copy or
+changed provider default. It does not establish improved gameplay TPS or full
+start/save latency, and the current liquid restore policy remains unchanged.
+
+The conformance tests compare the optimized writer against independent
+scalar schema-v2 bytes containing all nine tile fields, including signed
+frames, across page and chunk boundaries. The loader restores them into
+both Paged and DefaultCollection grids without replacing existing tile
+objects. Existing cache validation/corruption/atomic publication tests also
+cover the unchanged persistence contract.
+
+Recreate the stage comparison by building the old and new revisions (with
+the benchmark harness in both) to separate artifact directories, then run
+A, B, B, A in fresh processes for each adjacent validated WLD/VWORLD pair:
+
+```powershell
+dotnet build benchmarks/Vega.WorldImage.Benchmarks -c Release --artifacts-path <output-path>
+dotnet <output-path>/bin/Vega.WorldImage.Benchmarks/release/Vega.WorldImage.Benchmarks.dll --runtime <world.wld>
+```
+
+This mode reads the supplied pairs without modifying them and reports the
+three stage durations, CPU, allocated bytes and re-encoded tile-section
+SHA-256. Raw local replay metrics were retained in
+`D:/VegaBuilds/world-image-ad-results.jsonl`.
+
+### Whole-server confirmation
+
+The exact A and final D `Vega.Terraria.dll` builds above were also installed
+in two otherwise identical clean local server deployments. Four fresh
+processes loaded the same medium WLD/VWORLD pair in ABBA order, with the
+normal cache enabled, waited for NetworkReady, issued the native save
+command, waited for the detached snapshot and atomic image publication,
+then shut down gracefully. All four had cache hits without fallback.
+
+| Real medium-world stage | A1 | B1 | B2 | A2 |
+|---|---:|---:|---:|---:|
+| Tile decode (ms) | 810.8 | 845.2 | 604.0 | 823.1 |
+| Whole world-load metric (ms) | 3451.1 | 2935.5 | 3156.9 | 3683.3 |
+| Synchronous snapshot capture (ms) | 348.5 | 346.5 | 347.5 | 356.1 |
+| Background image build/publication (ms) | 601.1 | 206.5 | 198.4 | 619.1 |
+
+The background publication result was consistent: approximately 610 to
+202 ms on average, about 3x faster. Whole world-load measurements averaged
+3.57 to 3.05 seconds, but the tile-decode and post-load times varied
+substantially, so the end-to-end load advantage is preliminary. The
+synchronous capture pause remained essentially unchanged. All four saved
+the same world and image sizes (6,846,656 and 39,643,869 bytes), with
+unchanged input SHA-256 and no image failures.
+
+An additional process reopened the final B2-produced saved WLD/VWORLD pair.
+It again reported a cache hit without fallback and successfully rebuilt and
+published the image. Its whole-load duration was 3.69 seconds, reinforcing
+that the stable improvement here is background publication, not a guaranteed
+percentage reduction of every startup.
+
+The existing `scripts/Measure-WorldImageSnapshot.ps1` with
+`-RequireInitialCacheHit` reproduces the full-server path. Local evidence:
+`D:/VegaBuilds/full-world-image-abba-9aef2941`.
+This complements, rather than replaces, the controlled codec comparison.

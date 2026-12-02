@@ -38,10 +38,10 @@ public sealed class NativeVirtualChestTransferTests
         var oldChestCoordinates = global::Terraria.Chest._chestsByCoords;
         var oldTiles = global::Terraria.Main.tile;
         var oldConnection = global::Terraria.Netplay.Connection;
-        var oldDiagnostics = global::Terraria.Main._activeNetDiagnosticsUI;
-        var oldGlowTime = global::Terraria.UI.ItemSlot.inventoryGlowTimeChest;
-        var oldGlowHue = global::Terraria.UI.ItemSlot.inventoryGlowHueChest;
-        var oldCoinEntries = global::Terraria.UI.CoinSlot.ChestEntries;
+        var oldDiagnostics = NativeTestAccess.Diagnostics;
+        var oldGlowTime = NativeTestAccess.GlowTime;
+        var oldGlowHue = NativeTestAccess.GlowHue;
+        var oldCoinEntries = NativeTestAccess.CoinEntries;
         int oldMode = global::Terraria.Main.netMode, oldWidth = global::Terraria.Main.maxTilesX, oldHeight = global::Terraria.Main.maxTilesY, oldMyPlayer = global::Terraria.Main.myPlayer;
         bool oldDedicated = global::Terraria.Main.dedServ,oldSsc = global::Terraria.Main.ServerSideCharacter,oldInventoryUi = global::Terraria.Main.playerInventory,
             oldPips = global::Terraria.Main.PipsUseGrid;
@@ -128,20 +128,20 @@ public sealed class NativeVirtualChestTransferTests
             Assert.That(global::Terraria.Main.chest.All(value => value is null),Is.True);
 
             // Headless stock client decoder consumes the server-produced metadata/open/close responses.
-            var grid = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(20,20);
-            for(int x=0;x<20;x++) for(int y=0;y<20;y++) grid[x,y] = new global::Terraria.Tile();
+            var grid = NativeTileTestGrid.Create(20,20);
+            for(int x=0;x<20;x++) for(int y=0;y<20;y++) grid[x,y].ClearEverything();
             for(int x=10;x<12;x++) for(int y=10;y<12;y++)
             { grid[x,y].type=TileID.Containers; grid[x,y].active(true); grid[x,y].frameX=(short)((x-10)*18); grid[x,y].frameY=(short)((y-10)*18); }
-            global::Terraria.Main.tile = grid;
+            NativeTileTestGrid.Set(grid);
             global::Terraria.Main.netMode = 1;
             global::Terraria.Main.myPlayer = slot;
             global::Terraria.Netplay.Connection = new global::Terraria.RemoteServer();
-            global::Terraria.Main._activeNetDiagnosticsUI = new global::Terraria.UI.EmptyDiagnosticsUI();
+            NativeTestAccess.Diagnostics = new global::Terraria.UI.EmptyDiagnosticsUI();
             // Native ChestOpen initializes UI glow/coin metadata; provide ordinary backing
             // arrays without creating a graphics window or changing the decoder.
-            global::Terraria.UI.ItemSlot.inventoryGlowTimeChest = new int[40];
-            global::Terraria.UI.ItemSlot.inventoryGlowHueChest = new float[40];
-            global::Terraria.UI.CoinSlot.ChestEntries = new global::Terraria.UI.CoinSlot.CoinEntry[40];
+            NativeTestAccess.GlowTime = new int[40];
+            NativeTestAccess.GlowHue = new float[40];
+            NativeTestAccess.CoinEntries = NativeTestAccess.NewCoinEntries(40);
             var buffer = new global::Terraria.MessageBuffer { whoAmI=256 };
             void Decode(byte[] bytes)
             { bytes.AsSpan(2).CopyTo(buffer.readBuffer); buffer.GetData(0,bytes.Length-2,out int kind); Assert.That(kind,Is.EqualTo(bytes[2])); }
@@ -161,14 +161,14 @@ public sealed class NativeVirtualChestTransferTests
             Array.Copy(oldBuffers,global::Terraria.NetMessage.buffer,oldBuffers.Length);
             global::Terraria.Main.chest=oldChests;
             global::Terraria.Chest._chestsByCoords=oldChestCoordinates;
-            global::Terraria.Main.tile=oldTiles;
+            NativeTileTestGrid.Set(oldTiles);
             global::Terraria.Main.maxTilesX=oldWidth; global::Terraria.Main.maxTilesY=oldHeight;
             global::Terraria.Main.netMode=oldMode; global::Terraria.Main.myPlayer=oldMyPlayer;
             global::Terraria.Main.dedServ=oldDedicated; global::Terraria.Main.ServerSideCharacter=oldSsc;
             global::Terraria.Main.playerInventory=oldInventoryUi; global::Terraria.Main.PipsUseGrid=oldPips;
-            global::Terraria.Netplay.Connection=oldConnection; global::Terraria.Main._activeNetDiagnosticsUI=oldDiagnostics;
-            global::Terraria.UI.ItemSlot.inventoryGlowTimeChest=oldGlowTime; global::Terraria.UI.ItemSlot.inventoryGlowHueChest=oldGlowHue;
-            global::Terraria.UI.CoinSlot.ChestEntries=oldCoinEntries;
+            global::Terraria.Netplay.Connection=oldConnection; NativeTestAccess.Diagnostics=oldDiagnostics;
+            NativeTestAccess.GlowTime=oldGlowTime; NativeTestAccess.GlowHue=oldGlowHue;
+            NativeTestAccess.CoinEntries=oldCoinEntries;
         }
     }
 

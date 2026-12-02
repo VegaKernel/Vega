@@ -66,3 +66,7 @@ postbuild.bat
 *.vworld
 *.vworld.tmp
 *.vworld.corrupt
+
+# Python benchmark artifacts
+__pycache__/
+*.pyc

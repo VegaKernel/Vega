@@ -14,6 +14,12 @@ public interface IPluginSandboxes
     /// <summary>Lists the sandboxes known to the host.</summary>
     IReadOnlyList<SandboxStatus> Snapshot();
 
+    /// <summary>Transfers the exact live player session to a ready world. The host checks
+    /// world access, authorization and SSC and selects the available transport.
+    /// The old player snapshot is retired after success.</summary>
+    ValueTask<SandboxPlayerTransferResult> TransferAsync(PluginPlayer player, WorldId target,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Defines a sandbox with explicit access policy and ordinary launch defaults; does not start it.</summary>
     ValueTask<SandboxOperationResult> CreateAsync(WorldId worldId, SandboxAccessPolicy access,
         string? sourceWorldPath = null, int playerCapacity = 16,

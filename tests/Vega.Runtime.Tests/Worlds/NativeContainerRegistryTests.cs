@@ -21,9 +21,9 @@ public sealed class NativeContainerRegistryTests
         try
         {
             Main.maxTilesX = Main.maxTilesY = 16;
-            Main.tile = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(16,16);
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(16,16));
             for (int y = 0; y < 16; y++)
-            for (int x = 0; x < 16; x++) Main.tile[x,y] = new global::Terraria.Tile();
+            for (int x = 0; x < 16; x++) Main.tile[x,y].ClearEverything();
             Main.chest = new Chest[originalChests.Length];
             Chest._chestsByCoords = [];
             var dresser = Chest.CreateWorldChest(0, 4, 4);
@@ -56,7 +56,7 @@ public sealed class NativeContainerRegistryTests
         }
         finally
         {
-            Main.tile = originalGrid;
+            NativeTileTestGrid.Set(originalGrid);
             Main.chest = originalChests;
             Chest._chestsByCoords = originalCoordinates;
             Main.maxTilesX = width;

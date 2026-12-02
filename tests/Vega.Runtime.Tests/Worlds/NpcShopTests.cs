@@ -68,8 +68,8 @@ public sealed class NpcShopTests
         {
             SpawnNative = (_, _, type) =>
             {
-                global::Terraria.Main.npc[npcSlot] = new global::Terraria.NPC { whoAmI = npcSlot, active = true,
-                    type = type, townNPC = true, life = 100, generation = 4, width = 18, height = 40 };
+                global::Terraria.Main.npc[npcSlot] = NativeTestAccess.WithGeneration(new global::Terraria.NPC { whoAmI = npcSlot, active = true,
+                    type = type, townNPC = true, life = 100, width = 18, height = 40 }, (byte)(4));
                 return npcSlot;
             }
         };
@@ -104,7 +104,7 @@ public sealed class NpcShopTests
                 buffer.readBuffer[0] = packet;
                 stream.ToArray().CopyTo(buffer.readBuffer, offset);
                 Assert.That(global::TerrariaRuntime.Hooks.MessageBuffer.InvokeGetData(buffer, ref packet, ref offset, ref start, ref length, ref type, 256), Is.True);
-                global::Terraria.Main.player[playerSlot].talkNPC = npcSlot;
+                NativeTestAccess.SetTalkNpc(global::Terraria.Main.player[playerSlot], npcSlot);
                 dispatcher.Drain();
             }
 
@@ -322,8 +322,8 @@ public sealed class NpcShopTests
         {
             SpawnNative = (x, y, type) =>
             {
-                global::Terraria.Main.npc[npcSlot] = new global::Terraria.NPC { whoAmI = npcSlot, active = true,
-                    type = type, townNPC = true, life = 100, generation = 3, width = 18, height = 40 };
+                global::Terraria.Main.npc[npcSlot] = NativeTestAccess.WithGeneration(new global::Terraria.NPC { whoAmI = npcSlot, active = true,
+                    type = type, townNPC = true, life = 100, width = 18, height = 40 }, (byte)(3));
                 return npcSlot;
             }
         };
@@ -376,7 +376,7 @@ public sealed class NpcShopTests
                 buffer.readBuffer[0] = packetId;
                 stream.ToArray().CopyTo(buffer.readBuffer, readOffset);
                 Assert.That(global::TerrariaRuntime.Hooks.MessageBuffer.InvokeGetData(buffer, ref packetId, ref readOffset, ref start, ref length, ref messageType, 256), Is.True);
-                player.talkNPC = target;
+                NativeTestAccess.SetTalkNpc(player, target);
                 dispatcher.RunPending();
             }
             player.position = new(1000, 1000);
@@ -611,7 +611,7 @@ public sealed class NpcShopTests
         int oldMode = global::Terraria.Main.netMode;
         bool oldDedicated = global::Terraria.Main.dedServ;
         var oldConnection = global::Terraria.Netplay.Connection;
-        var oldDiagnostics = global::Terraria.Main._activeNetDiagnosticsUI;
+        var oldDiagnostics = NativeTestAccess.Diagnostics;
         try
         {
             // Only the data structures consumed by the pinned native decoder are needed.
@@ -621,7 +621,7 @@ public sealed class NpcShopTests
             global::Terraria.Netplay.Connection = new global::Terraria.RemoteServer();
             global::Terraria.Main.dedServ = true;
             global::Terraria.Main.netMode = 1;
-            global::Terraria.Main._activeNetDiagnosticsUI = new global::Terraria.UI.EmptyDiagnosticsUI();
+            NativeTestAccess.Diagnostics = new global::Terraria.UI.EmptyDiagnosticsUI();
             var shop = global::Terraria.Main.instance.shop[1];
             for (int i = 0; i < shop.item.Length; i++)
             {
@@ -648,11 +648,11 @@ public sealed class NpcShopTests
                 }
             }
 
-            global::Terraria.Main.npcShop = 0;
+            NativeTestAccess.Shop = 0;
             Decode();
             Assert.That(shop.item.All(i => i.type == ItemID.Torch), Is.True, "A closed shop must remain untouched.");
 
-            global::Terraria.Main.npcShop = 1;
+            NativeTestAccess.Shop = 1;
             Decode();
             Assert.Multiple(() =>
             {
@@ -669,11 +669,11 @@ public sealed class NpcShopTests
         finally
         {
             global::Terraria.Main.instance = oldMain;
-            global::Terraria.Main.npcShop = oldShop;
+            NativeTestAccess.Shop = oldShop;
             global::Terraria.Main.netMode = oldMode;
             global::Terraria.Main.dedServ = oldDedicated;
             global::Terraria.Netplay.Connection = oldConnection;
-            global::Terraria.Main._activeNetDiagnosticsUI = oldDiagnostics;
+            NativeTestAccess.Diagnostics = oldDiagnostics;
         }
     }
 

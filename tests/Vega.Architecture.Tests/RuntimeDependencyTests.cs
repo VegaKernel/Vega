@@ -86,7 +86,7 @@ public sealed class RuntimeDependencyTests
             "InitializeRuntimeParticipants(services.Runtime.StartupParticipants, logger);",
             StringComparison.Ordinal);
         int terrariaMain = host.IndexOf(
-            "global::Terraria.WindowsLaunch.Main(args);",
+            "global::Terraria.Program.LaunchGame(args);",
             StringComparison.Ordinal);
 
         Assert.Multiple(() =>
@@ -286,7 +286,7 @@ public sealed class RuntimeDependencyTests
     }
 
     [Test]
-    public void NuGetPublicationProducesOneUnifiedPackageWithVisibleMonoModOptIn()
+    public void NuGetPublicationProducesOneUnifiedPackageWithoutRuntimeIlDetours()
     {
         string repositoryRoot = FindRepositoryRoot();
         string defaults = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Directory.Build.props"));
@@ -309,8 +309,7 @@ public sealed class RuntimeDependencyTests
             Assert.That(project, Does.Contain("<PackageId>VegaKernel.Vega</PackageId>"));
             Assert.That(project, Does.Contain("<IsPackable>true</IsPackable>"));
             Assert.That(project, Does.Contain("PackagePath=\"buildTransitive\\VegaKernel.Vega.props\""));
-            Assert.That(packageProps, Does.Contain("<MonoMod_ReallySkipCheckTargetRuntime>true"));
-            Assert.That(packageProps, Does.Contain("Remove when the resolved MonoMod stack officially supports net11.0"));
+            Assert.That(packageProps, Does.Not.Contain("MonoMod_ReallySkipCheckTargetRuntime"));
             Assert.That(workflow, Does.Contain("dotnet pack packaging/Vega.Package/Vega.Package.csproj"));
             Assert.That(workflow, Does.Contain("NuGet/login@v1"));
             Assert.That(workflow, Does.Contain("dotnet nuget push"));
@@ -502,7 +501,8 @@ public sealed class RuntimeDependencyTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(terrariaProject, Does.Contain("PackageReference Include=\"TerrariaRuntime\" Version=\"1.1.11\""));
+            Assert.That(terrariaProject, Does.Contain("PackageReference Include=\"TerrariaRuntime\" Version=\"2.0.0-rc.1\""));
+            Assert.That(terrariaProject, Does.Not.Contain("MonoMod.RuntimeDetour"));
             Assert.That(terrariaProject, Does.Not.Contain("TerrariaRuntime.Upcoming"));
             Assert.That(runtimeProject, Does.Not.Contain("ModFramework"));
             Assert.That(playerBoundary, Does.Contain("Hooks.Netplay.ServerConnectionClosing += OnConnectionClosing"));

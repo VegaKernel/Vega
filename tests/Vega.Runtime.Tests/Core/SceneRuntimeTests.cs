@@ -105,9 +105,9 @@ public sealed class SceneRuntimeTests
             Assert.That(global::Terraria.Netplay.Clients[slot].IsActive, Is.True);
             global::Terraria.Main.maxTilesX = 200;
             global::Terraria.Main.maxTilesY = 1;
-            var tiles = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(200, 1);
-            for (int x = 0; x < 200; x++) tiles[x, 0] = new global::Terraria.Tile();
-            global::Terraria.Main.tile = tiles;
+            var tiles = NativeTileTestGrid.Create(200, 1);
+            for (int x = 0; x < 200; x++) tiles[x, 0].ClearEverything();
+            NativeTileTestGrid.Set(tiles);
             var dispatcher = new AdmissionDispatcher { Accept = true };
             var player = new PlayerSnapshot(new PlayerId(slot), "viewer", false, 100, 100, 20, 20, new(0, 0), false, 0);
             var runtime = new SceneRuntime();
@@ -125,7 +125,7 @@ public sealed class SceneRuntimeTests
         finally
         {
             global::Terraria.Netplay.Clients[slot] = previous;
-            global::Terraria.Main.tile = previousTiles;
+            NativeTileTestGrid.Set(previousTiles);
             global::Terraria.Main.maxTilesX = previousWidth;
             global::Terraria.Main.maxTilesY = previousHeight;
         }
@@ -154,9 +154,9 @@ public sealed class SceneRuntimeTests
             global::Terraria.Main.maxTilesX = 4;
             global::Terraria.Main.maxTilesY = 4;
             global::Terraria.Main.tileFrameImportant[395] = true;
-            var tiles = new global::TerrariaRuntime.DefaultCollection<global::Terraria.ITile>(4,4);
-            for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) tiles[x,y] = new global::Terraria.Tile();
-            global::Terraria.Main.tile = tiles;
+            var tiles = NativeTileTestGrid.Create(4,4);
+            for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) tiles[x,y].ClearEverything();
+            NativeTileTestGrid.Set(tiles);
             var dispatcher = new AdmissionDispatcher { Accept = true };
             var opened = new PlayerSessionOpened(PlayerSessionId.New(),new(slot),"viewer",DateTimeOffset.UtcNow);
             var player = new PlayerSnapshot(opened.PlayerId,opened.PlayerName,false,100,100,20,20,new(0,0),false,0) { SessionId = opened.SessionId };
@@ -187,7 +187,7 @@ public sealed class SceneRuntimeTests
         finally
         {
             global::Terraria.Netplay.Clients[slot] = previous;
-            global::Terraria.Main.tile = previousTiles;
+            NativeTileTestGrid.Set(previousTiles);
             global::Terraria.Main.maxTilesX = previousWidth;
             global::Terraria.Main.maxTilesY = previousHeight;
             global::Terraria.Main.tileFrameImportant[395] = previousFrameImportant;

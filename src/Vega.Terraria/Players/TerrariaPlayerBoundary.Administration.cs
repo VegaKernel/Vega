@@ -4,6 +4,7 @@ using Terraria.ID;
 using Vega.Contracts.Players;
 using Vega.Contracts.Items;
 using Vega.Contracts.Worlds;
+using Vega.Terraria.Worlds;
 
 namespace Vega.Terraria.Players;
 
@@ -11,7 +12,7 @@ public sealed partial class TerrariaPlayerBoundary
 {
     public Contracts.Scenes.SceneBounds? ExistingObjectBounds(int x, int y)
     {
-        if (!dispatcher.IsGameThread || !global::Terraria.WorldGen.InWorld(x,y) || global::Terraria.Main.tile[x,y] is not { } tile ||
+        if (!dispatcher.IsGameThread || !global::Terraria.WorldGen.InWorld(x,y) || !NativeTileAccess.TryGet(global::Terraria.Main.tile, x, y, out var tile) ||
             !tile.active() || !global::Terraria.Main.tileFrameImportant[tile.type]) return null;
         return global::Terraria.ObjectData.TileObjectData.TryGetTileBounds(x,y,out var area)
             ? new(area.X, area.Y, area.Width, area.Height) : null;

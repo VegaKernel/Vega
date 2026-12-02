@@ -1,4 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -102,11 +103,17 @@ internal sealed record WorldImageRuntimeSnapshot(
             writer.Write(chunk.StartX);
             writer.Write(chunk.ColumnCount);
             writer.Write(chunk.Runs.Count);
-            foreach (PackedTileRun run in chunk.Runs) run.Tile.Write(writer, run.Length);
+            // The cache format is explicitly little-endian. Packing is fixed at
+            // 14 payload bytes + 2 run-length bytes (covered by the codec test).
+            if (BitConverter.IsLittleEndian)
+                writer.Write(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(chunk.Runs)));
+            else
+                foreach (PackedTileRun run in chunk.Runs) run.Tile.Write(writer, run.Length);
         }
     }
 
     private sealed record TileRunChunk(int StartX, int ColumnCount, List<PackedTileRun> Runs);
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private readonly record struct PackedTileRun(PackedTile Tile, ushort Length);
 
     private static byte[] CaptureLiquidState(int maxTilesX, int maxTilesY)

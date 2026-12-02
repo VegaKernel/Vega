@@ -147,6 +147,42 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
         });
     }
 
+    /// <summary>Validate a ticket delivered exclusively by the authenticated local handoff channel.
+    /// Unlike Dimensions admission, this does not publish an IP/UUID rendezvous for a new client.</summary>
+    public bool ValidateDirect(SandboxTransferTicket ticket, WorldId receivingWorldId, DateTimeOffset now)
+    {
+        if (tickets is not ISandboxTransferTicketVerifier verifier ||
+            verifier.Validate(ticket, receivingWorldId, now) != SandboxTransferValidationStatus.Accepted) return false;
+        return WithLockedState(state => new(!state.ClosedTickets.ContainsKey(ticket.TicketId) &&
+            !state.Admissions.Any(entry => entry.Ticket.TicketId == ticket.TicketId)), write: false).Accepted;
+    }
+
+    /// <summary>Consume a direct handoff only after its source connection has retired. A failed
+    /// persistence transaction never authorizes a second live connection with this ticket.</summary>
+    public SandboxTransferAdmissionResult ConsumeDirect(SandboxTransferTicket ticket, WorldId receivingWorldId, DateTimeOffset now)
+    {
+        if (tickets is not ISandboxTransferTicketVerifier verifier) return MissingAdmission();
+        var validation = verifier.Validate(ticket, receivingWorldId, now);
+        if (validation != SandboxTransferValidationStatus.Accepted) return InvalidTicket(validation);
+        var claimed = WithLockedState(state =>
+        {
+            Prune(state, now);
+            if (state.ClosedTickets.ContainsKey(ticket.TicketId) ||
+                state.Admissions.Any(entry => entry.Ticket.TicketId == ticket.TicketId)) return MissingAdmission();
+            state.ClosedTickets.Add(ticket.TicketId, ticket.ExpiresAt);
+            return new SandboxTransferAdmissionResult(true);
+        });
+        if (!claimed.Accepted) return claimed;
+        if (ticket.SscLeaseId is Guid leaseId)
+        {
+            if (sscStore is not ISandboxSscAdmissionStore durable)
+                return Reject("sandbox.ssc.store_unavailable", GetText("Durable SSC transfer persistence is unavailable."));
+            var result = durable.CommitTransfer(leaseId, ticket.AccountId, receivingWorldId, now, ticket.TicketId);
+            if (!result.Accepted) return Reject(result.ErrorCode ?? "sandbox.ssc.commit_failed",
+                result.Message ?? GetText("SSC transfer commit failed."));
+        }
+        return new(true, Ticket: ticket);
+    }
     private SandboxTransferAdmissionResult WithLockedState(Func<PersistedState, SandboxTransferAdmissionResult> action, bool write = true)
     {
         lock (sync)

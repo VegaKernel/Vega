@@ -1,8 +1,4 @@
 <Project>
-  <PropertyGroup>
-    <!-- Remove when the resolved MonoMod stack officially supports net11.0. -->
-    <MonoMod_ReallySkipCheckTargetRuntime>true</MonoMod_ReallySkipCheckTargetRuntime>
-  </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(MSBuildProjectDirectory)/i18n/*.po" WithCulture="false" LogicalName="i18n/%(Filename)%(Extension)" />
   </ItemGroup>

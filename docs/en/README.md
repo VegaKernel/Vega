@@ -8,7 +8,7 @@
   · <a href="docs/decisions/">ADRs</a>
 </p>
 
-Vega is an independent server framework for Terraria 1.4.6.1 targeting .NET 11. It hosts the patched official dedicated server through TerrariaRuntime 1.1.11, separates game integration from server behavior, and exposes typed contracts for commands, events, players, packets, modules, operations, and cluster scenarios.
+Vega is an independent server framework for Terraria 1.4.6.1 targeting .NET 11. It hosts the patched official dedicated server through TerrariaRuntime 2.0.0-rc.1, separates game integration from server behavior, and exposes typed contracts for commands, events, players, packets, modules, operations, and cluster scenarios.
 
 Vega is not a TShock fork and does not provide binary or source compatibility for TShock/TSAPI plugins. Historical implementations are used only as evidence for production behavior, requirements, and regression scenarios.
 
@@ -52,7 +52,7 @@ flowchart TB
 - immutable player snapshots and game-thread-dispatched operations;
 - built-in PvP and Custom Items modules;
 - built-in [FakeProvider SDK](../plugin-sdk.md#plugin-facing-fakeprovider) via `context.World.FakeProvider`, named global/personal tile layers, `fake`/`pfake` commands and entity visibility;
-- optional [paged native tile storage](../paged-native-tiles.md) preserving native `ITile` semantics;
+- native TerrariaRuntime SoA tile storage without object-based `ITile` proxies;
 - Terminal UI, plain-console, and headless modes;
 - structured logs plus runtime, GC, network, TPS, and readiness telemetry;
 - optional typed cluster contracts with a reference transport;
@@ -95,7 +95,7 @@ Hot replacement for external unload-safe `IHotReloadableVegaModule` plugins in `
 artifacts/server/Vega.Server.exe --vega-ui=plain
 ```
 
-Supported modes are `auto`, `tui`, `plain`, and `headless`. World-image caching and paged tile storage are enabled by default. Use `--vega-world-image=off` and `--vega-paged-tiles=off` to disable them. Manual and automatic saves refresh the image. Autosave is configured in `config/world-maintenance.json`; the optional AutoWorldCleaner item/projectile policy is configured in `config/auto-world-cleaner.json`.
+Supported modes are `auto`, `tui`, `plain`, and `headless`. Native SoA tile storage is always used. World caching (`worldCacheEnabled`) is enabled by default; use `--vega-world-image=off` to disable the cache for diagnostics. Manual and automatic saves refresh the image. Autosave is configured in `config/world-maintenance.json`; the optional AutoWorldCleaner item/projectile policy is configured in `config/auto-world-cleaner.json`.
 
 ## Documentation
 

@@ -615,7 +615,7 @@ internal static class VegaWorldImageCompiler
         int chunkCount = (layout.MaxTilesX + VegaWorldImageFormat.TileChunkColumns - 1) /
             VegaWorldImageFormat.TileChunkColumns;
         writer.Write(chunkCount);
-        var packedTile = new global::Terraria.Tile();
+        var packedTile = NativeTileAccess.CreateCodecScratch();
 
         for (int chunk = 0; chunk < chunkCount; chunk++)
         {
@@ -788,7 +788,7 @@ internal static class VegaWorldImageCompiler
             (ushort)runLength);
     }
 
-    private static void WriteTileRun(BinaryWriter writer, TileRun run, global::Terraria.ITile tile)
+    private static void WriteTileRun(BinaryWriter writer, TileRun run, NativeTile tile)
     {
         tile.ClearEverything();
         if ((run.Flags & TileRunFlags.Active) != 0)

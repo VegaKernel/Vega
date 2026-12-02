@@ -136,7 +136,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
     }
 
     internal static (SceneTileArea Area, long Fingerprint) CaptureArea(
-        global::TerrariaRuntime.ICollection<global::Terraria.ITile> nativeTiles, SceneBounds bounds)
+        NativeTileGrid nativeTiles, SceneBounds bounds)
     {
         var hash = new HashCode();
         hash.Add(bounds.Width);
@@ -268,7 +268,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
         return true;
     }
 
-    private static void ApplyArea(global::TerrariaRuntime.ICollection<global::Terraria.ITile> native,
+    private static void ApplyArea(NativeTileGrid native,
         SceneBounds bounds, SceneTileArea tiles, SceneTileArea? previous = null)
     {
         for (int y = 0; y < bounds.Height; y++)
@@ -312,7 +312,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
         (tile.Flags & ~KnownFlags) == 0 &&
         (tile.Slope == 0 || (tile.Flags & SceneTileFlags.HalfBlock) == 0);
 
-    internal static SceneTile Snapshot(global::Terraria.ITile tile)
+    internal static SceneTile Snapshot(NativeTile tile)
     {
         SceneTileFlags flags = SceneTileFlags.None;
         if (tile.active()) flags |= SceneTileFlags.Active;
@@ -341,7 +341,7 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
             flags);
     }
 
-    internal static void Apply(global::Terraria.ITile tile, SceneTile value)
+    internal static void Apply(NativeTile tile, SceneTile value)
     {
         tile.active((value.Flags & SceneTileFlags.Active) != 0);
         tile.type = value.TileType;

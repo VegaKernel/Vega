@@ -165,8 +165,9 @@ jobs:
             'Vega.Sandboxes.dll',
             'Vega.Terraria.dll',
             'Vega.TerminalUI.dll',
-            'TerrariaRuntime.dll',
-            'TerrariaRuntime.Hooks.dll'
+            'TerrariaServer.dll',
+            'FNA.dll',
+            'ReLogic.dll'
           )
           $requiredPlugins = @(Select-Xml -Path src/Vega.Runtime/Vega.Runtime.csproj -XPath '//ProjectReference[@Include]' | ForEach-Object {
             $module = [IO.Path]::GetFileNameWithoutExtension($_.Node.GetAttribute('Include'))

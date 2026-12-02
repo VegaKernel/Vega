@@ -53,10 +53,10 @@ internal static partial class RuntimeHost
         if (OfflineSchematicTemplateCommand.TryRun(args) is { } schematicExitCode) return schematicExitCode;
         if (ReadLaunch(args) is not { } launch) return 2;
 
-        string[] serverArgs = launch.TileStorageOptions.ServerArguments.ToArray();
-        using var tileStorage = launch.TileStorageOptions.Enabled ? new NativeTileStorageScope() : null;
+        string[] serverArgs = launch.WorldImageOptions.ServerArguments.ToArray();
         TerrariaServerHost.PrepareSavePath(serverArgs);
-        if (!PrepareWorld(launch, tileStorage)) return 2;
+        if (!PrepareNativeTileStorage()) return 2;
+        if (!PrepareWorld(launch)) return 2;
 
         // Every successfully created resource is released in the original reverse construction order.
         var foundation = CreateFoundation(resources, launch, processStartedAt, localization);
@@ -67,12 +67,26 @@ internal static partial class RuntimeHost
         if (CreateIdentity(resources, launch, foundation, world, database) is not { } identity) return 1;
         if (CreateCharacters(resources, launch, foundation, admission, world, identity) is not { } characters) return 2;
         var packetPolicies = CreatePacketPolicies(resources, foundation, admission, world, identity, characters);
-        var playerTransfer = RegisterSandboxCommands(resources, foundation, admission, identity);
+        var networkOptions = ServerNetworkOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "network.json"), foundation.Logger);
+        var worldAdmission = new WorldBanAdmission(admission.Whitelist, identity.BanService, identity.AccountSessions, admission.CharacterNames);
+        LocalPlayerSessionTransfers? localTransfers = characters.AuthoritativeCharacters &&
+            (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+            ? resources.Own(new LocalPlayerSessionTransfers(AppContext.BaseDirectory, launch.BackendLaunch, admission.SandboxDirectory,
+                foundation.GameThreadDispatcher, new NativeLocalSessionHandoff(foundation.GameThreadDispatcher, foundation.PlayerBoundary,
+                    foundation.ConnectionMetadata, identity.AccountSessions, admission.SandboxCharacterAdapter),
+                admission.SandboxAdmissions, characters.SandboxSscSessions,
+                worldAdmission.EvaluateAsync, foundation.Logger)) : null;
+        var nativeNetwork = new TerrariaServerHostServices.NetworkServices(
+            foundation.ConnectionMetadata, packetPolicies.PlayerPacketPolicies, foundation.NetworkMetrics,
+            foundation.SecuritySignals, world.PacketRates, networkOptions, worldAdmission.EvaluateAsync,
+            admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null,
+            identity.AccountSessions.CanUseReservedSlotAsync) { LocalHandoff = localTransfers?.Native };
+        var playerTransfer = RegisterSandboxCommands(resources, foundation, admission, identity, localTransfers);
         identity = identity with { UserCommands = RegisterAdministration(resources, foundation, admission, world, identity) };
         if (CreateOperations(resources, launch, foundation, admission, world, identity) is not { } operations) return 2;
-        if (StartPlugins(resources, launch, foundation, world, identity, characters, operations, admission, softRestart) is not { } plugins) return 2;
+        if (StartPlugins(resources, launch, foundation, world, identity, characters, operations, admission, softRestart, playerTransfer) is not { } plugins) return 2;
         StartDashboard(resources, launch, foundation, admission, world, identity, operations, plugins, playerTransfer);
-        return RunNative(launch, foundation, admission, world, identity, characters, packetPolicies, operations, serverArgs);
+        return RunNative(launch, foundation, admission, world, identity, characters, packetPolicies, operations, serverArgs, nativeNetwork);
     }
 
     private static Launch? ReadLaunch(string[] args)
@@ -117,36 +131,36 @@ internal static partial class RuntimeHost
         }
 
         WorldImageOptions worldImageOptions;
-        NativeTileStorageOptions tileStorageOptions;
         try
         {
             worldImageOptions = WorldImageOptionsParser.Parse(uiOptions.ServerArguments);
-            tileStorageOptions = NativeTileStorageOptions.Parse(worldImageOptions.ServerArguments);
         }
         catch (ArgumentException ex)
         {
             Console.Error.WriteLine(ex.Message);
             return null;
         }
-        return new(backendLaunch, serverConfiguration, uiOptions, worldImageOptions, tileStorageOptions, rules);
+        return new(backendLaunch, serverConfiguration, uiOptions, worldImageOptions, rules);
     }
 
-    private static bool PrepareWorld(Launch launch, NativeTileStorageScope? tileStorage)
+    private static bool PrepareNativeTileStorage()
     {
-
-        if (tileStorage is not null)
+        try
         {
-            try
-            {
-                var canonical = tileStorage.Complete();
-                Console.WriteLine(ServerText($"Vega paged native tile storage: {canonical.Width}x{canonical.Height}."));
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or TypeInitializationException)
-            {
-                Console.Error.WriteLine(ServerText($"Paged tile storage initialization failed: {ex.Message}"));
-                return false;
-            }
+            // The native runtime owns the one canonical TileMap.
+            var canonical = global::Terraria.Main.tile;
+            Console.WriteLine(ServerText($"Vega native SoA tile storage: {canonical.Width}x{canonical.Height}."));
+            return true;
         }
+        catch (Exception ex) when (ex is InvalidOperationException or TypeInitializationException)
+        {
+            Console.Error.WriteLine(ServerText($"Native SoA tile storage initialization failed: {ex.Message}"));
+            return false;
+        }
+    }
+
+    private static bool PrepareWorld(Launch launch)
+    {
         string configuredWorldPath = launch.ServerConfiguration.Current.Values["world"].DisplayValue;
         if (!configuredWorldPath.StartsWith('<'))
         {
@@ -233,7 +247,7 @@ internal static partial class RuntimeHost
         return new(localization, hardmodeStarting, gameThreadDispatcher, runtimeWorldId, runtimeDataRoot, connectionMetadata, playerBoundary, playerAuthorization, extensionState, operationsState, moduleRouter, commandDispatcher, lifecycle, networkMetrics, securitySignals, logStore, startupProgress, logger);
     }
 
-    private static int RunNative(Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Characters characters, PacketPolicies packetPolicies, Operations operations, string[] serverArgs)
+    private static int RunNative(Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Characters characters, PacketPolicies packetPolicies, Operations operations, string[] serverArgs, TerrariaServerHostServices.NetworkServices nativeNetwork)
     {
         var primaryCharacterOptions = characters.PrimaryCharacterOptions;
         var authoritativeCharacters = characters.AuthoritativeCharacters;
@@ -243,11 +257,7 @@ internal static partial class RuntimeHost
             World: new(foundation.RuntimeWorldId, foundation.HardmodeStarting, operations.WorldImages,
                 world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults,
                 launch.ServerConfiguration.Current.DisableHardmode, launch.GameplayRules, path => FileWorldResetBackend.ApplyPending(path)),
-            Network: new(foundation.ConnectionMetadata, packetPolicies.PlayerPacketPolicies,
-                foundation.NetworkMetrics, foundation.SecuritySignals, world.PacketRates,
-                ServerNetworkOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "network.json"), foundation.Logger),
-                new WorldBanAdmission(admission.Whitelist, identity.BanService, identity.AccountSessions, admission.CharacterNames).EvaluateAsync, admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null,
-                identity.AccountSessions.CanUseReservedSlotAsync),
+            Network: nativeNetwork,
             Players: new(foundation.PlayerBoundary, foundation.PlayerAuthorization, identity.AccountSessions),
             Commands: new(foundation.CommandDispatcher, identity.Chat, foundation.Localization, foundation.Localization),
             Scenes: new(world.Scenes, world.Visibility, world.SceneRenderer),
@@ -268,7 +278,6 @@ internal static partial class RuntimeHost
         VegaServerConfigurationState ServerConfiguration,
         OperationsUiOptions UiOptions,
         WorldImageOptions WorldImageOptions,
-        NativeTileStorageOptions TileStorageOptions,
         WorldGameplayRules GameplayRules);
     private sealed record Foundation(
         LocalizationService Localization,

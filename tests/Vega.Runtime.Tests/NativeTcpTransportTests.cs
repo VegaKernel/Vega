@@ -15,6 +15,78 @@ public sealed class NativeTcpTransportTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     [Test]
+    public async Task HandoffCancelsIdleReadWithoutEofRollsBackAndCommitsOnlyAfterSendCompletions()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var peer = new TcpClient();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+        using var raw = await listener.AcceptSocketAsync();
+        using var reactor = new TransferableSocketReactor();
+        var options = new NativeTcpTransportOptions { UseTransferableTcp = true };
+        var budget = new NativeOutboundBudget(options.MaxOutstandingPerWorld, options.MaxRetainedBytesPerWorld);
+        var connection = new NativeTcpConnection(raw, 1, options, budget, reactor: reactor);
+        try
+        {
+            int receiveCallbacks = 0;
+            byte[] received = new byte[1];
+            connection.AsyncReceive(received, 0, 1, (_, _) => Interlocked.Increment(ref receiveCallbacks));
+            Assert.That(connection.TryPauseForHandoff(), Is.True);
+            await UntilAsync(() => connection.ReadQuiescent);
+            Assert.That(connection.CanStartReceive, Is.False);
+            Assert.That(receiveCallbacks, Is.Zero);
+            Assert.That(connection.ResumeAfterHandoffAbort(), Is.True);
+            connection.AsyncReceive(received, 0, 1, (_, count) => Interlocked.Add(ref receiveCallbacks, count));
+            await peer.GetStream().WriteAsync(new byte[] { 4 });
+            await UntilAsync(() => Volatile.Read(ref receiveCallbacks) == 1);
+            Assert.That(received[0], Is.EqualTo(4));
+
+            Assert.That(connection.TryPauseForHandoff(), Is.True);
+            await UntilAsync(() => connection.ReadQuiescent);
+            connection.AsyncSend(new byte[] { 5 }, 0, 1, _ => { });
+            await peer.GetStream().ReadExactlyAsync(received).AsTask().WaitAsync(Timeout);
+            await UntilAsync(() => connection.OutboundSnapshot.PendingCompletions == 1);
+            Assert.That(connection.TryCommitHandoff(), Is.Null, "Accepted callbacks cannot be discarded.");
+            Assert.That(connection.TryReadCompletion(out _), Is.True);
+            using var detached = connection.TryCommitHandoff();
+            Assert.That(detached, Is.SameAs(raw));
+            await connection.Completion.WaitAsync(Timeout);
+            Assert.That(connection.IsClosed, Is.True);
+            Assert.That(budget.Snapshot, Is.EqualTo((0, 0L)));
+            Assert.That(detached!.Send(new byte[] { 6 }), Is.EqualTo(1));
+            await peer.GetStream().ReadExactlyAsync(received).AsTask().WaitAsync(Timeout);
+            Assert.That(received[0], Is.EqualTo(6));
+        }
+        finally { connection.Close(); }
+    }
+    [Test]
+    public async Task TransferableReactorRelinquishesOnlyQuiescentSocketAndRetainsConnection()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var peer = new TcpClient();
+        await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+        using var raw = await listener.AcceptSocketAsync();
+        using var original = new TransferableSocketReactor();
+        using var replacement = new TransferableSocketReactor();
+        using var registration = original.Register(raw);
+        byte[] received = new byte[1];
+        var pending = registration.ReceiveAsync(received).AsTask();
+        Assert.That(registration.TryDetach(), Is.Null);
+        await peer.GetStream().WriteAsync(new byte[] { 7 });
+        Assert.That(await pending.WaitAsync(Timeout), Is.EqualTo(1));
+        Assert.That(received[0], Is.EqualTo(7));
+        Socket? detached = registration.TryDetach();
+        Assert.That(detached, Is.SameAs(raw));
+        registration.Dispose();
+        using var adopted = replacement.Register(detached!);
+        Assert.That(await adopted.SendAsync(new byte[] { 8 }, default).AsTask().WaitAsync(Timeout), Is.EqualTo(1));
+        await peer.GetStream().ReadExactlyAsync(received).AsTask().WaitAsync(Timeout);
+        Assert.That(received[0], Is.EqualTo(8));
+        Assert.That(registration.TryDetach(), Is.Null);
+    }
+
+    [Test]
     public async Task LivePortChangeKeepsOldPeersAndFailedBindsLeaveTheListenerRunning()
     {
         await using var fixture = new Fixture();
@@ -107,10 +179,11 @@ public sealed class NativeTcpTransportTests
         Assert.That(ReferenceEquals(Hooks.Netplay.ServerTcpListenerFactory, previous), Is.True);
     }
 
-    [Test]
-    public async Task LoopbackSendsKeepOrderOwnedSliceAndWorldThreadCompletion()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task LoopbackSendsKeepOrderOwnedSliceAndWorldThreadCompletion(bool transferable)
     {
-        await using var fixture = new Fixture();
+        await using var fixture = new Fixture(new NativeTcpTransportOptions { UseTransferableTcp = transferable, CallbackBudget = TimeSpan.FromSeconds(1) });
         var (peer, connection) = await fixture.ConnectAsync();
         using (peer)
         {
@@ -138,10 +211,11 @@ public sealed class NativeTcpTransportTests
         }
     }
 
-    [Test]
-    public async Task ReadUsesExactReceiveWindowAndCloseClaimsPendingCallbackOnce()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReadUsesExactReceiveWindowAndCloseClaimsPendingCallbackOnce(bool transferable)
     {
-        await using var fixture = new Fixture();
+        await using var fixture = new Fixture(new NativeTcpTransportOptions { UseTransferableTcp = transferable });
         var (peer, connection) = await fixture.ConnectAsync();
         using (peer)
         {
@@ -174,10 +248,11 @@ public sealed class NativeTcpTransportTests
         }
     }
 
-    [Test]
-    public async Task ReceiveReadinessSignalsPeerFinAfterBufferedBytes()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReceiveReadinessSignalsPeerFinAfterBufferedBytes(bool transferable)
     {
-        await using var fixture = new Fixture();
+        await using var fixture = new Fixture(new NativeTcpTransportOptions { UseTransferableTcp = transferable });
         var (peer, connection) = await fixture.ConnectAsync();
         using (peer)
         {
@@ -446,9 +521,10 @@ public sealed class NativeTcpTransportTests
         }
     }
 
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task CloseReleasesOutstandingSocketWritesWithEitherCancellationMode(bool cancelPendingSocketSend)
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    public async Task CloseReleasesOutstandingSocketWritesWithEitherCancellationMode(bool cancelPendingSocketSend, bool transferable)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -457,9 +533,10 @@ public sealed class NativeTcpTransportTests
         await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, deadline.Token);
         using Socket socket = await listener.AcceptSocketAsync(deadline.Token);
         socket.SendBufferSize = 4096;
-        var options = new NativeTcpTransportOptions { CancelPendingSocketSend = cancelPendingSocketSend };
+        using var reactor = transferable ? new TransferableSocketReactor() : null;
+        var options = new NativeTcpTransportOptions { CancelPendingSocketSend = cancelPendingSocketSend, UseTransferableTcp = transferable };
         var budget = new NativeOutboundBudget(options.MaxOutstandingPerWorld, options.MaxRetainedBytesPerWorld);
-        var connection = new NativeTcpConnection(socket, 1, options, budget);
+        var connection = new NativeTcpConnection(socket, 1, options, budget, reactor: reactor);
         byte[] payload = new byte[options.MaxSendBytes];
         int callbacks = 0;
         try

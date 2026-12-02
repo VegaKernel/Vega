@@ -2,6 +2,11 @@ using System.Diagnostics;
 using System.Text.Json;
 using Vega.Terraria.Worlds;
 
+if (args is ["--runtime", .. var worlds])
+{
+    return RuntimeImageBenchmark.Run(worlds);
+}
+
 if (args.Length == 0)
 {
     Console.Error.WriteLine("Usage: Vega.WorldImage.Benchmarks <small.wld> [medium.wld] [large.wld]");
