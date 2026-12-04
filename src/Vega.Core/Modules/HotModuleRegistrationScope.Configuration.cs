@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization.Metadata;
 using static Vega.Contracts.Localization.VegaText;
 using System.Text.Json;
 using Vega.Contracts.Operations;
@@ -23,7 +22,7 @@ internal sealed partial class HotModuleRegistrationScope
         public IPluginConfig<T> Use<T>(
             string fileName,
             Func<T> defaults,
-            Func<T, string?>? validate = null, JsonTypeInfo<T>? type = null)
+            Func<T, string?>? validate = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
             ArgumentNullException.ThrowIfNull(defaults);
@@ -38,7 +37,7 @@ internal sealed partial class HotModuleRegistrationScope
                         GetText($"Plugin configuration '{fileName}' is already registered with another value type."));
                 }
 
-                var config = new PluginConfig<T>(owner, logicalName, path, defaults, validate, type ?? owner.JsonType<T>());
+                var config = new PluginConfig<T>(owner, logicalName, path, defaults, validate);
                 owner.RegisterOwned(() => VegaManagedConfigurationDiagnostics.Register(
                     pluginName,
                     logicalName,
@@ -94,19 +93,17 @@ internal sealed partial class HotModuleRegistrationScope
         private readonly string path;
         private readonly Func<T> defaults;
         private readonly Func<T, string?>? validate;
-        private readonly JsonTypeInfo<T> type;
         private T current;
 
         private readonly HotModuleRegistrationScope owner;
 
-        public PluginConfig(HotModuleRegistrationScope owner, string fileName, string path, Func<T> defaults, Func<T, string?>? validate, JsonTypeInfo<T> type)
+        public PluginConfig(HotModuleRegistrationScope owner, string fileName, string path, Func<T> defaults, Func<T, string?>? validate)
         {
             this.owner = owner;
             FileName = fileName;
             this.path = path;
             this.defaults = defaults;
             this.validate = validate;
-            this.type = type;
             current = Load(writeDefaults: true);
         }
 
@@ -137,7 +134,7 @@ internal sealed partial class HotModuleRegistrationScope
             lock (sync)
             {
                 Validate(value);
-                owner.WritePluginJson(path, value, type);
+                owner.WritePluginJson(path, value);
                 current = value;
             }
         }
@@ -147,15 +144,38 @@ internal sealed partial class HotModuleRegistrationScope
             lock (sync)
             {
                 Validate(current);
-                owner.WritePluginJson(path, current, type);
+                owner.WritePluginJson(path, current);
             }
+        }
+
+        public ValueTask<T> ReloadAsync(CancellationToken cancellationToken = default) =>
+            owner.work.RunScopedAsync(token =>
+            {
+                token.ThrowIfCancellationRequested();
+                return ValueTask.FromResult(Reload());
+            }, cancellationToken);
+
+        public ValueTask SaveAsync(T value, CancellationToken cancellationToken = default) =>
+            SaveCoreAsync(() => Save(value), cancellationToken);
+
+        public ValueTask SaveAsync(CancellationToken cancellationToken = default) =>
+            SaveCoreAsync(Save, cancellationToken);
+
+        private async ValueTask SaveCoreAsync(Action save, CancellationToken cancellationToken)
+        {
+            await owner.work.RunScopedAsync(token =>
+            {
+                token.ThrowIfCancellationRequested();
+                save();
+                return ValueTask.FromResult(true);
+            }, cancellationToken).ConfigureAwait(false);
         }
 
         public string ReadJson()
         {
             lock (sync)
             {
-                return JsonSerializer.Serialize(current, type);
+                return owner.json.Serialize(current);
             }
         }
 
@@ -164,7 +184,7 @@ internal sealed partial class HotModuleRegistrationScope
             ArgumentNullException.ThrowIfNull(json);
             try
             {
-                T value = JsonSerializer.Deserialize<T>(json, type) ??
+                T value = owner.json.Deserialize<T>(json) ??
                     throw new InvalidDataException(GetText($"Plugin configuration '{path}' contains null."));
                 Validate(value);
                 return null;
@@ -178,7 +198,7 @@ internal sealed partial class HotModuleRegistrationScope
         public void ReplaceJson(string json)
         {
             ArgumentNullException.ThrowIfNull(json);
-            T value = JsonSerializer.Deserialize<T>(json, type) ??
+            T value = owner.json.Deserialize<T>(json) ??
                 throw new InvalidDataException(GetText($"Plugin configuration '{path}' contains null."));
             Save(value);
         }
@@ -191,7 +211,7 @@ internal sealed partial class HotModuleRegistrationScope
             T value;
             if (File.Exists(path))
             {
-                value = JsonSerializer.Deserialize<T>(File.ReadAllText(path), type) ??
+                value = owner.json.Deserialize<T>(File.ReadAllText(path)) ??
                     throw new InvalidDataException(GetText($"Plugin configuration '{path}' contains null."));
             }
             else
@@ -200,7 +220,7 @@ internal sealed partial class HotModuleRegistrationScope
                 Validate(value);
                 if (writeDefaults)
                 {
-                    owner.WritePluginJson(path, value, type);
+                    owner.WritePluginJson(path, value);
                 }
             }
 

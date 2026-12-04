@@ -48,7 +48,6 @@ public sealed class LoopbackRestServiceTests
             await using var plugin = new HotModuleRegistrationScope(
                 new(new CommandDispatcher([]), logger) { Extensions = new(Rest: routes) },
                 new("test.plugin", root));
-            var requestType = (JsonTypeInfo<PluginRequest>)JsonSerializerOptions.Default.GetTypeInfo(typeof(PluginRequest));
             int amount = 10;
             plugin.Rest.RegisterQuery<int>("balance", _ => ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, amount)));
             plugin.Rest.RegisterAction<PluginRequest, int>("balance", (request, _) =>
@@ -56,7 +55,7 @@ public sealed class LoopbackRestServiceTests
                 if (request.Amount <= 0) return ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Conflict));
                 amount += request.Amount;
                 return ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, amount));
-            }, requestType: requestType);
+            });
             Assert.Throws<InvalidOperationException>(() => plugin.Rest.RegisterQuery<int>("Balance", _ => ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, 0))));
             Assert.Throws<ArgumentException>(() => plugin.Rest.RegisterQuery<int>("invalid/route", _ => ValueTask.FromResult(new PluginRestReply<int>(PluginRestStatus.Success, 0))));
             plugin.Rest.RegisterQuery<string>("large", _ => ValueTask.FromResult(new PluginRestReply<string>(PluginRestStatus.Success, new string('x', 64 * 1024))));

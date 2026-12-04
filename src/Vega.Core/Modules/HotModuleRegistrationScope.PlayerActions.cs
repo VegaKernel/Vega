@@ -84,64 +84,31 @@ internal sealed partial class HotModuleRegistrationScope
             CancellationToken cancellationToken = default) =>
             InvokeAsync(player, ItemDeliveryAvailable, token => items!.GiveAsync(player, item, stack, prefix, token), cancellationToken);
 
-        private ValueTask<PlayerOperationResult> InvokeAsync(PlayerSnapshot player, bool supported,
+        private async ValueTask<PlayerOperationResult> InvokeAsync(PlayerSnapshot player, bool supported,
             Func<CancellationToken, ValueTask<PlayerOperationResult>> action, CancellationToken callerToken)
         {
             ArgumentNullException.ThrowIfNull(player);
-            TaskCompletionSource<PlayerOperationResult> completion;
-            CancellationTokenSource linked;
-            lock (owner.sync)
-            {
-                if (owner.disposed || !owner.executionGuard.AcceptsCallbacks || callerToken.IsCancellationRequested ||
-                    owner.stopping.IsCancellationRequested)
-                    return ValueTask.FromResult(PlayerOperationResult.Cancelled());
-                if (!supported) return ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
-                linked = callerToken.CanBeCanceled
-                    ? CancellationTokenSource.CreateLinkedTokenSource(callerToken)
-                    : new CancellationTokenSource();
-                completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                // The activation's drain sees the operation before any service work starts;
-                // service dispatch and native callbacks never execute under this activation lock.
-                owner.work.TrackActionLocked(linked, completion.Task);
-            }
-            _ = ExecuteAsync(player, action, linked, completion);
-            return new(completion.Task);
-        }
+            if (!owner.executionGuard.AcceptsCallbacks || callerToken.IsCancellationRequested)
+                return PlayerOperationResult.Cancelled();
+            if (!supported) return PlayerOperationResult.DispatcherUnavailable();
+            if (player.SessionId is not { } session || (worldId is { } hosted && player.WorldId != hosted) ||
+                !directory!.TryGet(player.Id, out var current) || current is null ||
+                current.SessionId != session || current.WorldId != player.WorldId)
+                return PlayerOperationResult.NotFound();
 
-        private async Task ExecuteAsync(PlayerSnapshot player, Func<CancellationToken, ValueTask<PlayerOperationResult>> action,
-            CancellationTokenSource linked, TaskCompletionSource<PlayerOperationResult> completion)
-        {
-            PlayerOperationResult result;
-            using (linked)
+            try
             {
-                try
-                {
-                    if (linked.IsCancellationRequested || !owner.executionGuard.AcceptsCallbacks)
-                        result = PlayerOperationResult.Cancelled();
-                    else if (player.SessionId is not { } session || (worldId is { } hosted && player.WorldId != hosted) ||
-                        !directory!.TryGet(player.Id, out PlayerSnapshot? current) || current is null ||
-                        current.SessionId != session || current.WorldId != player.WorldId)
-                        result = PlayerOperationResult.NotFound();
-                    else
-                        // Native service consumes the exact snapshot and rechecks the session after game-thread dispatch.
-                        result = await action(linked.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (linked.IsCancellationRequested)
-                {
-                    result = PlayerOperationResult.Cancelled();
-                }
-                catch (Exception ex)
-                {
-                    result = PlayerOperationResult.Failed("player.action_failed");
-                    try { owner.logger.Log(OperationsLogLevel.Error, owner.logSource, ServerText("Player action failed."), ex); }
-                    catch (Exception) { /* Logging must not strand the tracked action during retirement. */ }
-                }
-
-                await owner.work.ReleaseActionAsync(linked).ConfigureAwait(false);
+                return await owner.work.RunTrackedOperationAsync(action, callerToken, offload: false,
+                    discardAfterRetirement: false).ConfigureAwait(false);
             }
-            // An operation already issued by the native service remains Applied. Do not
-            // replace its authoritative result just because retirement has since started.
-            completion.TrySetResult(result);
+            catch (OperationCanceledException) { return PlayerOperationResult.Cancelled(); }
+            catch (PluginScopeBusyException) { return PlayerOperationResult.DispatcherUnavailable(); }
+            catch (Exception ex)
+            {
+                try { owner.logger.Log(OperationsLogLevel.Error, owner.logSource, ServerText("Player action failed."), ex); }
+                catch (Exception) { /* Diagnostics must not change the operation result. */ }
+                return PlayerOperationResult.Failed("player.action_failed");
+            }
         }
     }
 }

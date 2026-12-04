@@ -19,6 +19,93 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class PluginSdkContextTests
 {
     [Test]
+    public async Task ScopedOperationsShareProcessBudgetAndReleaseAfterCompletion()
+    {
+        var limit = new PluginTaskLimit(2);
+        var logger = new RecordingLogger();
+        using var first = new PluginActivationWork(new object(), new PluginExecutionGuard(logger, "First"), limit);
+        using var second = new PluginActivationWork(new object(), new PluginExecutionGuard(logger, "Second"), limit);
+        var gate = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var a = first.RunTrackedOperationAsync(_ => new ValueTask<int>(gate.Task), default, false, false);
+        var b = second.RunTrackedOperationAsync(_ => new ValueTask<int>(gate.Task), default, false, false);
+        Assert.Throws<PluginScopeBusyException>(() => first.RunTrackedOperationAsync(_ => ValueTask.FromResult(1), default, false, false));
+        gate.SetResult(1);
+        Assert.That(await a, Is.EqualTo(1));
+        Assert.That(await b, Is.EqualTo(1));
+        Assert.That(await second.RunTrackedOperationAsync(_ => ValueTask.FromResult(2), default, false, false), Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task AsyncConfigPreservesAtomicValidationAndCancellation()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "vega-config-async-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await using var scope = new HotModuleRegistrationScope(new(new RecordingCommandRegistry(), new RecordingLogger()), new("AsyncConfig", directory));
+            var config = scope.Configuration.Use("settings.json", () => 1, value => value > 0 ? null : "positive required");
+            await config.SaveAsync(2);
+            Assert.That(await config.ReloadAsync(), Is.EqualTo(2));
+            await Assert.ThrowsAsync<InvalidDataException>(async () => await config.SaveAsync(-1));
+            Assert.That(config.Current, Is.EqualTo(2));
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            await Assert.CatchAsync<OperationCanceledException>(async () => await config.SaveAsync(3, cancelled.Token));
+            Assert.That(await config.ReloadAsync(), Is.EqualTo(2));
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+
+    [Test]
+    public async Task AsyncNotificationAndBackgroundWorkUseLifetimeWithoutDispatcher()
+    {
+        var player = new PlayerSnapshot(new(1), "Player", false, 100, 100, 20, 20, default, false, 0)
+            { WorldId = WorldId.Primary, SessionId = PlayerSessionId.New() };
+        var players = new RecordingPlayers { Current = player };
+        var dispatcher = new QueuedDispatcher();
+        await using var scope = new HotModuleRegistrationScope(new(new RecordingCommandRegistry(), new RecordingLogger())
+        { Players = new(Directory: players, Lifecycle: players, GameThread: dispatcher) }, new("AsyncEvents", Path.GetTempPath()));
+        Assert.Throws<ArgumentException>(() => scope.Players.OnEnteredWorld(async _ => await Task.Yield()));
+        Assert.Throws<ArgumentException>(() => scope.Tasks.Post(async () => await Task.Yield()));
+
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scope.Players.OnEnteredWorldAsync(async (observed, token) =>
+        {
+            Assert.That(observed.SessionId, Is.EqualTo(player.SessionId));
+            entered.SetResult();
+            try { await Task.Delay(Timeout.Infinite, token); }
+            finally { ended.SetResult(); }
+        });
+        players.RaiseEntered();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That(await scope.Tasks.RunIoAsync(_ => ValueTask.CompletedTask), Is.EqualTo(PluginTaskOutcome.Completed));
+        Assert.That(dispatcher.Count, Is.Zero);
+        await scope.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That(ended.Task.IsCompletedSuccessfully, Is.True);
+        Assert.That(players.EnteredSubscribers, Is.Zero);
+    }
+
+    [Test]
+    public async Task CommandReceivesActivationCancellationOnRetirement()
+    {
+        var registry = new RecordingCommandRegistry();
+        await using var scope = new HotModuleRegistrationScope(new(registry, new RecordingLogger()), new("CommandLifetime", Path.GetTempPath()));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        scope.Commands.Register("wait", "", async (cmd, token) =>
+        {
+            entered.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return cmd.Success("done");
+        });
+        var invocation = new CommandInvocation("wait", [], new Principal(), new Output());
+        var command = registry.Handler!.ExecuteAsync(invocation, CancellationToken.None).AsTask();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await scope.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That((await command).Status, Is.Not.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(scope.Faults.Count, Is.Zero);
+    }
+
+    [Test]
     public async Task ReadyAndPeriodicWorkWaitForRuntimeAndNeverOverlap()
     {
         var lifecycle = new Vega.Operations.RuntimeLifecycleTracker(System.Diagnostics.Stopwatch.GetTimestamp());
@@ -33,7 +120,7 @@ public sealed class PluginSdkContextTests
             if (Interlocked.Increment(ref running) != 1) Interlocked.Increment(ref overlaps);
             try { await Task.Delay(15, token); if (Interlocked.Increment(ref calls) >= 2) repeated.TrySetResult(); }
             finally { Interlocked.Decrement(ref running); }
-        });
+        }, runImmediately: true);
         await Task.Delay(30);
         Assert.That(count, Is.Zero);
         Assert.That(calls, Is.Zero);

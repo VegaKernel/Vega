@@ -3,6 +3,9 @@ using System.Collections.Frozen;
 using System.Data.Common;
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Data;
+using Microsoft.Data.Sqlite;
 using Vega.Contracts.Regions;
 using Vega.Contracts.Worlds;
 
@@ -15,38 +18,163 @@ internal sealed class RelationalRegionService(
 {
     private readonly SemaphoreSlim mutations = new(1, 1);
     private readonly object cacheSync = new();
-    private readonly Dictionary<WorldId, (IReadOnlyList<RegionSnapshot> Regions, long LoadedAt)> regionCache = [];
+    private sealed record CachedRegions(IReadOnlyList<RegionSnapshot> Regions, long LoadedAt, long Generation)
+    {
+        internal bool IsFresh => LoadedAt >= 0 && Environment.TickCount64 - LoadedAt < 1000;
+    }
+    private readonly Dictionary<WorldId, CachedRegions> regionCache = [];
+    private readonly HashSet<WorldId> refreshWorlds = [];
+    private bool backgroundRefresh;
+    private RegionRefresh? refreshWorker;
     public event Action<RegionChangedEvent>? Changed;
 
     public IReadOnlyList<RegionSnapshot> SnapshotRegions() => SnapshotRegions(WorldId.Primary);
 
-    public RegionSnapshot? FindTopRegion(int tileX, int tileY) =>
-        FindTopRegion(WorldId.Primary, tileX, tileY);
+    public RegionSnapshot? FindTopRegion(int tileX, int tileY) => FindTopRegion(WorldId.Primary, tileX, tileY);
 
     public IReadOnlyList<RegionSnapshot> SnapshotRegions(WorldId worldId)
     {
         ValidateWorld(worldId);
         ensureReady();
         lock (cacheSync)
-        {
-            if (!regionCache.TryGetValue(worldId, out var snapshot) || Environment.TickCount64 - snapshot.LoadedAt >= 1000)
-            {
-                using DbConnection connection = open();
-                snapshot = (ReadRegions(connection, null, worldId), Environment.TickCount64);
-                regionCache[worldId] = snapshot;
-            }
+            if (GetEntryLocked(worldId) is { IsFresh: true } cached) return cached.Regions;
+        // Explicit administrative reads may refresh; gameplay uses TrySnapshotRegions.
+        RefreshWorld(worldId);
+        lock (cacheSync) return GetEntryLocked(worldId).Regions;
+    }
 
-            return snapshot.Regions;
+    public bool TrySnapshotRegions(WorldId worldId, out IReadOnlyList<RegionSnapshot> snapshot)
+    {
+        ValidateWorld(worldId);
+        lock (cacheSync)
+        {
+            if (backgroundRefresh)
+            {
+                refreshWorlds.Add(worldId);
+                var cached = GetEntryLocked(worldId);
+                snapshot = cached.Regions;
+                return cached.IsFresh;
+            }
         }
+        snapshot = SnapshotRegions(worldId);
+        return true;
     }
 
     public RegionSnapshot? FindTopRegion(WorldId worldId, int tileX, int tileY) =>
-        SnapshotRegions(worldId)
-            .Where(region => region.Contains(tileX, tileY))
-            .OrderByDescending(static region => region.Priority)
-            .ThenBy(static region => checked(region.Width * (long)region.Height))
-            .ThenBy(static region => region.Id)
-            .FirstOrDefault();
+        RegionSnapshot.TopAt(SnapshotRegions(worldId), tileX, tileY);
+
+    private CachedRegions GetEntryLocked(WorldId worldId)
+    {
+        if (!regionCache.TryGetValue(worldId, out var cached))
+            regionCache.Add(worldId, cached = new([], -1, 0));
+        return cached;
+    }
+
+    private void RefreshWorld(WorldId worldId)
+    {
+        long generation;
+        lock (cacheSync) generation = GetEntryLocked(worldId).Generation;
+        long observed = Environment.TickCount64;
+        using DbConnection connection = open();
+        using DbTransaction transaction = connection is SqliteConnection sqlite ? sqlite.BeginTransaction(deferred: true)
+            : connection.BeginTransaction(IsolationLevel.RepeatableRead);
+        var regions = ReadRegions(connection, transaction, worldId);
+        transaction.Commit();
+        lock (cacheSync)
+        {
+            var current = GetEntryLocked(worldId);
+            // An observation started before a local commit cannot overwrite that commit.
+            if (current.Generation == generation && current.LoadedAt <= observed)
+                regionCache[worldId] = new(current.LoadedAt >= 0 && SameRevisions(current.Regions, regions) ? current.Regions : regions, observed, generation);
+        }
+    }
+
+    private static bool SameRevisions(IReadOnlyList<RegionSnapshot> left, IReadOnlyList<RegionSnapshot> right)
+    {
+        if (left.Count != right.Count) return false;
+        for (int i = 0; i < left.Count; i++)
+            if (left[i].Id != right[i].Id || left[i].Revision != right[i].Revision) return false;
+        return true;
+    }
+
+    internal void RefreshRequestedWorlds()
+    {
+        WorldId[] worlds;
+        lock (cacheSync) worlds = refreshWorlds.ToArray();
+        foreach (var world in worlds)
+            try { RefreshWorld(world); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                System.Diagnostics.Trace.TraceWarning(ServerText("Region snapshot refresh failed: {0}"), ex.Message);
+            }
+    }
+
+    internal IDisposable StartBackgroundRefresh(WorldId worldId, Func<bool> ready)
+    {
+        ValidateWorld(worldId);
+        lock (cacheSync)
+        {
+            if (backgroundRefresh) throw new InvalidOperationException("Region refresh already started.");
+            GetEntryLocked(worldId);
+            refreshWorlds.Add(worldId);
+            backgroundRefresh = true;
+            return refreshWorker = new RegionRefresh(this, ready);
+        }
+    }
+
+    internal void RequestRefresh()
+    {
+        lock (cacheSync)
+        {
+            foreach (var world in regionCache.Keys.ToArray())
+            {
+                var current = GetEntryLocked(world);
+                regionCache[world] = current with { LoadedAt = -1, Generation = current.Generation + 1 };
+            }
+            refreshWorker?.Wake();
+        }
+    }
+
+    private sealed class RegionRefresh : IDisposable
+    {
+        private readonly RelationalRegionService owner;
+        private readonly CancellationTokenSource stopping = new();
+        private readonly Task worker;
+        private readonly SemaphoreSlim wake = new(0, 1);
+        internal RegionRefresh(RelationalRegionService owner, Func<bool> ready)
+        {
+            this.owner = owner;
+            worker = Task.Run(async () =>
+            {
+                do
+                {
+                    if (ready()) owner.RefreshRequestedWorlds();
+                    await wake.WaitAsync(TimeSpan.FromMilliseconds(750), stopping.Token).ConfigureAwait(false);
+                } while (!stopping.IsCancellationRequested);
+            });
+        }
+        internal void Wake()
+        {
+            if (wake.CurrentCount == 0) wake.Release();
+        }
+        public void Dispose()
+        {
+            stopping.Cancel();
+            try { worker.GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+            finally
+            {
+                lock (owner.cacheSync)
+                {
+                    owner.backgroundRefresh = false;
+                    owner.refreshWorker = null;
+                    owner.refreshWorlds.Clear();
+                }
+                wake.Dispose();
+                stopping.Dispose();
+            }
+        }
+    }
 
     public async ValueTask<RegionMutationResult> CreateAsync(
         WorldId worldId,
@@ -107,7 +235,7 @@ internal sealed class RelationalRegionService(
                 await WriteAuditAsync(connection, transaction, actor, "region.create", Target(worldId, normalizedName),
                         0, 1, cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                Invalidate(worldId);
+                ApplyCommitted(worldId, null, after);
                 committed = new(worldId, RegionChangeKind.Created, null, after);
                 return new RegionMutationResult(true, "region.created", After: after);
             }
@@ -188,7 +316,7 @@ internal sealed class RelationalRegionService(
                     : update.Owner is null ? before.Owner : Normalize(update.Owner, nameof(update.Owner));
                 await using DbCommand command = CreateCommand(connection, transaction,
                     "UPDATE vega_regions SET x = @x, y = @y, width = @width, height = @height, " +
-                    "priority = @priority, owner = @owner, revision = revision + 1 " +
+                    "priority = @priority, owner = @owner, flags_json = COALESCE(@flags, flags_json), revision = revision + 1 " +
                     "WHERE world_id = @world AND id = @id AND name = @name AND revision = @revision;");
                 AddIdentityParameters(command, before);
                 command.AddParameter("@x", x);
@@ -197,14 +325,15 @@ internal sealed class RelationalRegionService(
                 command.AddParameter("@height", height);
                 command.AddParameter("@priority", update.Priority ?? before.Priority);
                 command.AddParameter("@owner", owner);
-                int changed = await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
-                if (changed == 1 && update.Flag is not null && update.FlagValue is bool value)
+                string? flags = null;
+                if (update.Flag is not null && update.FlagValue is bool value)
                 {
-                    await SetFlagAsync(connection, transaction, before.Id, Normalize(update.Flag, nameof(update.Flag)), value, token)
-                        .ConfigureAwait(false);
+                    var next = new Dictionary<string, bool>(before.Flags, StringComparer.OrdinalIgnoreCase);
+                    next[Normalize(update.Flag, nameof(update.Flag))] = value;
+                    flags = JsonSerializer.Serialize(next);
                 }
-
-                return changed;
+                command.AddParameter("@flags", flags);
+                return await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             },
             cancellationToken: cancellationToken, expectedId: expectedId);
     }
@@ -348,7 +477,7 @@ internal sealed class RelationalRegionService(
                         before.Revision, after?.Revision ?? checked(before.Revision + 1), cancellationToken)
                     .ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                Invalidate(worldId);
+                ApplyCommitted(worldId, before, after);
                 committed = new(worldId, operation switch
                 {
                     "region.delete" => RegionChangeKind.Deleted,
@@ -392,27 +521,24 @@ internal sealed class RelationalRegionService(
 
     internal void OnGroupRenamed(RegionChangedEvent change)
     {
-        Invalidate(change.WorldId);
+        ApplyCommitted(change.WorldId, change.Before, change.After);
         NotifyChanged(change);
     }
 
-    internal static IReadOnlyList<RegionSnapshot> ReadRegions(
-        DbConnection connection,
-        DbTransaction? transaction,
-        WorldId worldId)
+    internal static IReadOnlyList<RegionSnapshot> ReadRegions(DbConnection connection, DbTransaction? transaction,
+        WorldId worldId, string? name = null)
     {
         using DbCommand command = CreateCommand(connection, transaction,
-            "SELECT id, name, x, y, width, height, owner, priority, revision " +
-            "FROM vega_regions WHERE world_id = @world ORDER BY priority DESC, name;");
+            "SELECT id, name, x, y, width, height, owner, priority, revision, flags_json " +
+            "FROM vega_regions WHERE world_id = @world" + (name is null ? " ORDER BY priority DESC, name;" : " AND name = @name;"));
         command.AddParameter("@world", worldId.Value);
+        if (name is not null) command.AddParameter("@name", name);
         using DbDataReader reader = command.ExecuteReader();
         var regions = new Dictionary<int, RegionSnapshot>();
         while (reader.Read())
         {
             int id = Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture);
-            regions[id] = new RegionSnapshot(
-                id,
-                reader.GetString(1),
+            regions[id] = new RegionSnapshot(id, reader.GetString(1),
                 Convert.ToInt32(reader.GetValue(2), CultureInfo.InvariantCulture),
                 Convert.ToInt32(reader.GetValue(3), CultureInfo.InvariantCulture),
                 Convert.ToInt32(reader.GetValue(4), CultureInfo.InvariantCulture),
@@ -424,67 +550,38 @@ internal sealed class RelationalRegionService(
                 Revision = Convert.ToInt64(reader.GetValue(8), CultureInfo.InvariantCulture),
                 Members = new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                 Groups = new HashSet<string>(StringComparer.OrdinalIgnoreCase),
-                Flags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+                Flags = reader.IsDBNull(9) ? new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase) :
+                    new Dictionary<string, bool>(JsonSerializer.Deserialize<Dictionary<string, bool>>(reader.GetString(9))
+                        ?? throw new InvalidDataException("Region flags must be a JSON object."), StringComparer.OrdinalIgnoreCase)
             };
         }
-
         reader.Close();
         if (regions.Count == 0) return [];
-        ReadSubjects(connection, transaction, worldId, regions, "vega_region_members", "account_name", static region => region.Members);
-        ReadSubjects(connection, transaction, worldId, regions, "vega_region_groups", "group_name", static region => region.Groups);
-        using DbCommand flags = CreateCommand(connection, transaction,
-            "SELECT f.region_id, f.flag, f.value FROM vega_regions r JOIN vega_region_flags f ON f.region_id=r.id WHERE r.world_id=@world");
-        flags.AddParameter("@world", worldId.Value);
-        using DbDataReader flagReader = flags.ExecuteReader();
-        while (flagReader.Read())
-        {
-            int id = Convert.ToInt32(flagReader.GetValue(0), CultureInfo.InvariantCulture);
-            if (regions.TryGetValue(id, out RegionSnapshot? region))
-            {
-                ((Dictionary<string, bool>)region.Flags)[flagReader.GetString(1)] =
-                    Convert.ToInt32(flagReader.GetValue(2), CultureInfo.InvariantCulture) != 0;
-            }
-        }
-
-        return Array.AsReadOnly(regions.Values
-            .Select(static region => region with
-            {
-                Members = region.Members.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
-                Groups = region.Groups.ToFrozenSet(StringComparer.OrdinalIgnoreCase),
-                Flags = region.Flags.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
-            })
-            .ToArray());
+        ReadSubjects(connection, transaction, worldId, name, regions, "vega_region_members", "account_name", static region => region.Members);
+        ReadSubjects(connection, transaction, worldId, name, regions, "vega_region_groups", "group_name", static region => region.Groups);
+        return Array.AsReadOnly(regions.Values.Select(region => Freeze(region)!).ToArray());
     }
 
-    private static void ReadSubjects(
-        DbConnection connection,
-        DbTransaction? transaction,
-        WorldId worldId,
-        IReadOnlyDictionary<int, RegionSnapshot> regions,
-        string table,
-        string column,
+    private static void ReadSubjects(DbConnection connection, DbTransaction? transaction, WorldId worldId, string? name,
+        IReadOnlyDictionary<int, RegionSnapshot> regions, string table, string column,
         Func<RegionSnapshot, IReadOnlySet<string>> select)
     {
-        using DbCommand command = CreateCommand(connection, transaction,
-            $"SELECT a.region_id, a.{column} FROM vega_regions r JOIN {table} a ON a.region_id=r.id WHERE r.world_id=@world");
-        command.AddParameter("@world", worldId.Value);
+        using DbCommand command = name is not null
+            ? CreateCommand(connection, transaction, $"SELECT region_id, {column} FROM {table} WHERE region_id=@id")
+            : CreateCommand(connection, transaction,
+                $"SELECT a.region_id, a.{column} FROM vega_regions r JOIN {table} a ON a.region_id=r.id WHERE r.world_id=@world");
+        if (name is not null) command.AddParameter("@id", regions.Keys.Single());
+        else command.AddParameter("@world", worldId.Value);
         using DbDataReader reader = command.ExecuteReader();
         while (reader.Read())
         {
             int id = Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture);
-            if (regions.TryGetValue(id, out RegionSnapshot? region))
-            {
-                ((HashSet<string>)select(region)).Add(reader.GetString(1));
-            }
+            if (regions.TryGetValue(id, out RegionSnapshot? region)) ((HashSet<string>)select(region)).Add(reader.GetString(1));
         }
     }
 
-    private static RegionSnapshot? FindRegion(
-        DbConnection connection,
-        DbTransaction transaction,
-        WorldId worldId,
-        string name) => ReadRegions(connection, transaction, worldId)
-        .FirstOrDefault(region => region.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    private static RegionSnapshot? FindRegion(DbConnection connection, DbTransaction transaction, WorldId worldId, string name) =>
+        ReadRegions(connection, transaction, worldId, name).SingleOrDefault();
 
     private static async ValueTask<int> ExecuteMutationAsync(
         DbConnection connection,
@@ -510,30 +607,6 @@ internal sealed class RelationalRegionService(
             "WHERE world_id = @world AND id = @id AND name = @name AND revision = @revision;",
             before,
             cancellationToken);
-
-    private static async ValueTask SetFlagAsync(
-        DbConnection connection,
-        DbTransaction transaction,
-        int regionId,
-        string flag,
-        bool value,
-        CancellationToken cancellationToken)
-    {
-        await using (DbCommand delete = CreateCommand(connection, transaction,
-            "DELETE FROM vega_region_flags WHERE region_id = @id AND flag = @flag;"))
-        {
-            delete.AddParameter("@id", regionId);
-            delete.AddParameter("@flag", flag);
-            await delete.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        await using DbCommand insert = CreateCommand(connection, transaction,
-            "INSERT INTO vega_region_flags (region_id, flag, value) VALUES (@id, @flag, @value);");
-        insert.AddParameter("@id", regionId);
-        insert.AddParameter("@flag", flag);
-        insert.AddParameter("@value", value ? 1 : 0);
-        await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
 
     private static async ValueTask<int> AllocateIdAsync(
         DbConnection connection,
@@ -634,11 +707,35 @@ internal sealed class RelationalRegionService(
 
     private static string Target(WorldId worldId, string name) => $"{worldId.Value}:{name}";
 
+    private void ApplyCommitted(WorldId worldId, RegionSnapshot? before, RegionSnapshot? after)
+    {
+        lock (cacheSync)
+        {
+            var current = GetEntryLocked(worldId);
+            if (!current.IsFresh)
+            {
+                regionCache[worldId] = current with { LoadedAt = -1, Generation = current.Generation + 1 };
+                return;
+            }
+            var changed = after ?? before!;
+            if (current.Regions.Any(region => region.Id == changed.Id && region.Revision > changed.Revision))
+            {
+                regionCache[worldId] = current with { Generation = current.Generation + 1 };
+                return;
+            }
+            var next = current.Regions.Where(region => region.Id != changed.Id).ToList();
+            if (after is not null) next.Add(Freeze(after)!);
+            regionCache[worldId] = new(Array.AsReadOnly(next.OrderByDescending(region => region.Priority)
+                .ThenBy(region => region.Name, StringComparer.OrdinalIgnoreCase).ToArray()), current.LoadedAt, current.Generation + 1);
+        }
+    }
+
     internal void Invalidate(WorldId worldId)
     {
         lock (cacheSync)
         {
-            regionCache.Remove(worldId);
+            var current = GetEntryLocked(worldId);
+            regionCache[worldId] = current with { LoadedAt = -1, Generation = current.Generation + 1 };
         }
     }
 }

@@ -5744,3 +5744,9 @@ msgstr "No se pudieron obtener los datos de la instancia aislada."
 
 msgid "Waiting for the sandbox…"
 msgstr "Esperando los datos de la instancia aislada…"
+
+msgid "Async player entry notification was not admitted."
+msgstr "No se pudo iniciar el procesamiento en segundo plano de la entrada del jugador."
+
+msgid "Region snapshot refresh failed: {0}"
+msgstr "No se pudo actualizar la instantánea de regiones: {0}"

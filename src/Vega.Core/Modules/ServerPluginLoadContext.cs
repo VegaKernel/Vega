@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Runtime.Loader;
 using Vega.Contracts.Modules;
 using Vega.PluginSdk;
+using Vega.PluginSerialization;
+using System.Text.Json;
 
 namespace Vega.Core.Modules;
 
@@ -25,8 +27,20 @@ internal sealed class ServerPluginLoadContext : AssemblyLoadContext
         pluginDirectory = Path.GetDirectoryName(pluginPath)!;
     }
 
+    internal IPluginJson CreateJsonSerializer()
+    {
+        var assembly = LoadFromAssemblyPath(typeof(PluginJsonSerializer).Assembly.Location);
+        var implementation = assembly.GetType(typeof(PluginJsonSerializer).FullName!, throwOnError: true)!;
+        return (IPluginJson)Activator.CreateInstance(implementation, new PluginJsonSerializer())!;
+    }
+
     protected override Assembly? Load(AssemblyName assemblyName)
     {
+        // A private copy isolates serializer reflection caches and lets plugin DTOs
+        // and their JSON attributes share the same assembly identity.
+        if (assemblyName.Name == typeof(JsonSerializer).Assembly.GetName().Name)
+            return LoadFromAssemblyPath(typeof(JsonSerializer).Assembly.Location);
+
         if (assemblyName.Name is not null
             && sharedAssemblies.TryGetValue(assemblyName.Name, out Assembly? sharedAssembly))
         {

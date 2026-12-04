@@ -2,7 +2,6 @@ using Vega.Contracts.Commands;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Scenes;
 using Vega.PluginSdk;
-using System.Text.Json.Serialization;
 using Vega.Contracts.Operations;
 
 namespace Vega.HotReload.TestPlugin;
@@ -46,11 +45,10 @@ public sealed class TestHotModule : VegaPlugin
         if (File.Exists(Path.Combine(plugin.Storage.DataDirectory, "configure-failure")))
             throw new InvalidOperationException("Test configuration rejected.");
         plugin.Commands.Register(new FaultProbeCommand());
-        plugin.Services.Register<ProbeMessage, ProbeMessage>("probe", 1, (request, _) => ValueTask.FromResult(new ProbeMessage(request.Value + 1)), ProbeJsonContext.Default.ProbeMessage, ProbeJsonContext.Default.ProbeMessage);
-        plugin.Commands.Register(new ServiceProbeCommand(plugin.Services.Bind<ProbeMessage, ProbeMessage>(new("Vega.Test.HotPlugin", "probe", 1), ProbeJsonContext.Default.ProbeMessage, ProbeJsonContext.Default.ProbeMessage)));
+        plugin.Services.Register<ProbeMessage, ProbeMessage>("probe", 1, (request, _) => ValueTask.FromResult(new ProbeMessage(request.Value + 1)));
+        plugin.Commands.Register(new ServiceProbeCommand(plugin.Services.Bind<ProbeMessage, ProbeMessage>(new("Vega.Test.HotPlugin", "probe", 1))));
         if (plugin.Rest.IsAvailable)
-            plugin.Rest.RegisterQuery("probe", _ => ValueTask.FromResult(new PluginRestReply<ProbeMessage>(PluginRestStatus.Success, new(42))),
-                responseType: ProbeJsonContext.Default.ProbeMessage);
+            plugin.Rest.RegisterQuery("probe", _ => ValueTask.FromResult(new PluginRestReply<ProbeMessage>(PluginRestStatus.Success, new(42))));
         stopGate = Path.Combine(plugin.Storage.DataDirectory, "hold-stop");
         startFailure = Path.Combine(plugin.Storage.DataDirectory, "start-failure");
         plugin.Commands.Register(new StallProbeCommand(Path.Combine(plugin.Storage.DataDirectory, "hold-command")));
@@ -122,6 +120,7 @@ public sealed class TestHotModule : VegaPlugin
         }
         if (File.Exists(stopGate + "-throw")) throw new StopProbeException();
         while (File.Exists(stopGate)) Thread.Sleep(10);
+        if (stopGate is not null) Storage.SaveJson("stop-state.json", "stopped");
         return ValueTask.CompletedTask;
     }
 
@@ -167,6 +166,3 @@ public sealed class TestHotModule : VegaPlugin
 }
 
 internal sealed record ProbeMessage(int Value);
-
-[JsonSerializable(typeof(ProbeMessage))]
-internal partial class ProbeJsonContext : JsonSerializerContext;

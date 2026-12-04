@@ -390,7 +390,7 @@ public sealed class ServerPluginHotReloadHost :
 
         Guid activationId = Guid.NewGuid();
         string activationPath = staged.AssemblyPath;
-        var active = new LoadedServerPlugin(staged, CreateScope(staged.Name, activationPath, activationId));
+        var active = new LoadedServerPlugin(staged, CreateScope(staged.Name, activationPath, activationId, staged.Context!));
         long startedAt = Stopwatch.GetTimestamp();
         string startupFailure;
         try
@@ -434,7 +434,7 @@ public sealed class ServerPluginHotReloadHost :
         return new ServerPluginOperationResult(false, cleanup.RestartRequired, failure);
     }
 
-    private HotModuleRegistrationScope CreateScope(string name, string assemblyPath, Guid activationId)
+    private HotModuleRegistrationScope CreateScope(string name, string assemblyPath, Guid activationId, ServerPluginLoadContext loadContext)
     {
         var activation = new PluginActivation(name, Path.Combine(pluginDataRoot, PluginActivation.SafeDirectoryName(name)))
         {
@@ -445,7 +445,7 @@ public sealed class ServerPluginHotReloadHost :
             OnQuarantine = () => QueueFaultRetirement(assemblyPath, activationId),
             AssignableGroups = options.IdentityGroupAssignments.GetValueOrDefault(name)
         };
-        return new HotModuleRegistrationScope(services, activation, pluginServices);
+        return new HotModuleRegistrationScope(services, activation, pluginServices, loadContext);
     }
 
     private void QueueFaultRetirement(string path, Guid activationId) =>

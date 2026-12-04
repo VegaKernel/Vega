@@ -26,15 +26,21 @@ internal sealed partial class HotModuleRegistrationScope
                 try
                 {
                     if (!await WaitReadyAsync().ConfigureAwait(false)) return false;
-                    while (owner.executionGuard.AcceptsCallbacks && !stopping.IsCancellationRequested)
-                    {
-                        if (await TryBackgroundAsync(name, operation).ConfigureAwait(false)) return true;
-                        await Task.Delay(50, stopping).ConfigureAwait(false);
-                    }
+                    return await RunInitialAsync(name, operation).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
                 return false;
             }) is null) throw new InvalidOperationException(GetText("Plugin task capacity is unavailable."));
+        }
+
+        private async ValueTask<bool> RunInitialAsync(string name, Func<CancellationToken, ValueTask> operation)
+        {
+            while (owner.executionGuard.AcceptsCallbacks && !stopping.IsCancellationRequested)
+            {
+                if (await TryBackgroundAsync(name, operation).ConfigureAwait(false)) return true;
+                await Task.Delay(50, stopping).ConfigureAwait(false);
+            }
+            return false;
         }
 
         private async Task<bool> WaitReadyAsync()
@@ -54,7 +60,7 @@ internal sealed partial class HotModuleRegistrationScope
             finally { lifecycle.Transitioned -= OnTransition; }
         }
 
-        public void EveryAsync(string name, TimeSpan interval, Func<CancellationToken, ValueTask> operation)
+        public void EveryAsync(string name, TimeSpan interval, Func<CancellationToken, ValueTask> operation, bool runImmediately = false)
         {
             Validate(name, operation);
             if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
@@ -63,6 +69,7 @@ internal sealed partial class HotModuleRegistrationScope
                 try
                 {
                     if (lifecycle is not null && !await WaitReadyAsync().ConfigureAwait(false)) return false;
+                    if (runImmediately && !await RunInitialAsync(name, operation).ConfigureAwait(false)) return false;
                     using var timer = new PeriodicTimer(interval);
                     while (await timer.WaitForNextTickAsync(stopping).ConfigureAwait(false) && owner.executionGuard.AcceptsCallbacks)
                         await TryBackgroundAsync(name, operation).ConfigureAwait(false);
@@ -90,6 +97,7 @@ internal sealed partial class HotModuleRegistrationScope
         public bool Post(string name, Action action)
         {
             Validate(name, action);
+            SynchronousCallback.Validate(action);
             return TryPost(name, () => owner.executionGuard.TryInvoke($"task:{name}", action));
         }
 
@@ -136,6 +144,7 @@ internal sealed partial class HotModuleRegistrationScope
         public void Every(string name, TimeSpan interval, Action action)
         {
             Validate(name, action);
+            SynchronousCallback.Validate(action);
             if (interval <= TimeSpan.Zero)
             {
                 throw new ArgumentOutOfRangeException(nameof(interval), GetText("The interval must be positive."));
@@ -143,6 +152,29 @@ internal sealed partial class HotModuleRegistrationScope
 
             if (Start(name, timers, budget.Timers, () => RepeatAsync(name, interval, action)) is null)
                 throw new InvalidOperationException(GetText("Plugin task capacity is unavailable."));
+        }
+
+        public bool TryRunIo(string name, Func<CancellationToken, ValueTask> operation) =>
+            StartIo(name, operation) is not null;
+
+        public Task<PluginTaskOutcome> RunIoAsync(string name, Func<CancellationToken, ValueTask> operation) =>
+            StartIo(name, operation) ?? Task.FromResult(PluginTaskOutcome.NotAdmitted);
+
+        private Task<PluginTaskOutcome>? StartIo(string name, Func<CancellationToken, ValueTask> operation)
+        {
+            Validate(name, operation);
+            return Start(name, io, budget.Io, async () =>
+            {
+                try
+                {
+                    stopping.ThrowIfCancellationRequested();
+                    if (!owner.executionGuard.AcceptsCallbacks) return PluginTaskOutcome.Retired;
+                    await operation(stopping).ConfigureAwait(false);
+                    return PluginTaskOutcome.Completed;
+                }
+                catch (OperationCanceledException) when (stopping.IsCancellationRequested) { return PluginTaskOutcome.Retired; }
+                catch (Exception ex) { owner.executionGuard.Record($"io:{name}", ex); return PluginTaskOutcome.Failed; }
+            });
         }
 
         public bool TryRunIo<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply) =>
@@ -155,7 +187,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(operation);
-            ArgumentNullException.ThrowIfNull(apply);
+            SynchronousCallback.Validate(apply);
             return Start(name, io, budget.Io, () => RunIoCoreAsync(name, operation, apply));
         }
 
@@ -169,7 +201,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
             ArgumentNullException.ThrowIfNull(compute);
-            ArgumentNullException.ThrowIfNull(apply);
+            SynchronousCallback.Validate(apply);
             return gameThread is null ? null : Start(name, cpu, budget.Cpu, () => RunCpuCoreAsync(name, compute, apply));
         }
 
@@ -220,9 +252,10 @@ internal sealed partial class HotModuleRegistrationScope
                     try { action(); }
                     finally { Volatile.Write(ref pending, 0); }
                 }
+                Action guarded = () => owner.executionGuard.TryInvoke($"task:{name}", Tick);
                 while (await timer.WaitForNextTickAsync(owner.stopping).ConfigureAwait(false))
                 {
-                    if (Interlocked.Exchange(ref pending, 1) == 0 && !Post(name, Tick))
+                    if (Interlocked.Exchange(ref pending, 1) == 0 && !TryPost(name, guarded))
                         Volatile.Write(ref pending, 0);
                 }
             }

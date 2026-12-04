@@ -5744,3 +5744,9 @@ msgstr "Die Sandbox-Daten sind nicht verfügbar."
 
 msgid "Waiting for the sandbox…"
 msgstr "Warte auf Sandbox-Daten…"
+
+msgid "Async player entry notification was not admitted."
+msgstr "Die Hintergrundverarbeitung des Spielereintritts konnte nicht gestartet werden."
+
+msgid "Region snapshot refresh failed: {0}"
+msgstr "Der Regions-Snapshot konnte nicht aktualisiert werden: {0}"

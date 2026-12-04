@@ -16,7 +16,7 @@ internal sealed partial class HotModuleRegistrationScope
         public bool SelectNextTile(PluginPlayer player, Action<WorldTilePosition> selected)
         {
             ArgumentNullException.ThrowIfNull(player);
-            ArgumentNullException.ThrowIfNull(selected);
+            SynchronousCallback.Validate(selected);
             if (events is null || player.SessionId is not { } session || !owner.executionGuard.AcceptsCallbacks ||
                 !owner.Players.TryGetSession(player.Id, session, player.WorldId, out _)) return false;
             lock (selectionSync)
@@ -122,7 +122,7 @@ internal sealed partial class HotModuleRegistrationScope
 
         private void Register<T>(string operation, Action<T> handler) where T : struct
         {
-            ArgumentNullException.ThrowIfNull(handler);
+            SynchronousCallback.Validate(handler);
             if (events is null) throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
             owner.RegisterOwned(() => events.Subscribe<T>(value =>
             {

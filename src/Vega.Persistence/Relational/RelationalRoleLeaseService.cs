@@ -16,6 +16,7 @@ internal sealed class RelationalRoleLeaseService(
     private readonly object cacheSync = new();
     private Dictionary<AccountId, RoleLeaseSnapshot>? activeByAccount;
     private long cacheLoadedAt;
+    private DateTimeOffset cacheLowerBound;
     private long cacheGeneration;
     private readonly object refreshSync = new();
 
@@ -38,7 +39,7 @@ internal sealed class RelationalRoleLeaseService(
 
     public IReadOnlyList<RoleLeaseSnapshot> SnapshotActive(DateTimeOffset now)
     {
-        EnsureCache();
+        EnsureCache(now);
         lock (cacheSync)
         {
             return activeByAccount!.Values
@@ -51,7 +52,7 @@ internal sealed class RelationalRoleLeaseService(
 
     public RoleLeaseSnapshot? FindActive(AccountId accountId, DateTimeOffset now)
     {
-        EnsureCache();
+        EnsureCache(now);
         lock (cacheSync)
         {
             return activeByAccount!.TryGetValue(accountId, out RoleLeaseSnapshot? lease) && lease.IsActive(now)
@@ -89,7 +90,6 @@ internal sealed class RelationalRoleLeaseService(
         }
 
         ensureReady();
-        EnsureCache();
         await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -188,7 +188,6 @@ internal sealed class RelationalRoleLeaseService(
         if (expectedRevision <= 0) throw new ArgumentOutOfRangeException(nameof(expectedRevision));
         string normalizedActor = Normalize(actor, nameof(actor));
         ensureReady();
-        EnsureCache();
         await mutations.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -258,14 +257,14 @@ internal sealed class RelationalRoleLeaseService(
         }
     }
 
-    private void EnsureCache()
+    private void EnsureCache(DateTimeOffset now)
     {
         lock (cacheSync)
-            if (activeByAccount is not null && Environment.TickCount64 - cacheLoadedAt < 1000) return;
-        RefreshCache();
+            if (activeByAccount is not null && now >= cacheLowerBound && Environment.TickCount64 - cacheLoadedAt < 1000) return;
+        RefreshCache(now);
     }
 
-    internal void RefreshCache()
+    private void RefreshCache(DateTimeOffset now)
     {
         ensureReady();
         lock (refreshSync)
@@ -274,24 +273,27 @@ internal sealed class RelationalRoleLeaseService(
             lock (cacheSync) generation = cacheGeneration;
             long observed = Environment.TickCount64;
             using DbConnection connection = open();
-            var refreshed = ReadActive(connection, null);
+            var refreshed = ReadActive(connection, null, activeAt: now);
             lock (cacheSync)
             {
                 if (generation != cacheGeneration) return;
                 activeByAccount = refreshed;
                 cacheLoadedAt = observed;
+                cacheLowerBound = now;
             }
         }
     }
 
-    internal static Dictionary<AccountId, RoleLeaseSnapshot> ReadActive(DbConnection connection, DbTransaction? transaction, AccountId? account = null)
+    internal static Dictionary<AccountId, RoleLeaseSnapshot> ReadActive(DbConnection connection, DbTransaction? transaction, AccountId? account = null, DateTimeOffset? activeAt = null)
     {
         using DbCommand command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText =
             "SELECT id, account_id, group_name, issued_by, issued_at_utc, expires_at_utc, revision, revoked " +
             "FROM vega_role_leases WHERE revoked = @active" +
-            (account.HasValue ? " AND account_id = @account" : "") + " ORDER BY issued_at_utc, id;";
+            (account.HasValue ? " AND account_id = @account" : "") +
+            (activeAt.HasValue ? " AND expires_at_utc > @at" : "") + " ORDER BY issued_at_utc, id;";
+        if (activeAt is { } at) command.AddParameter("@at", at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
         if (account is { } id) command.AddParameter("@account", id.Value);
         command.AddParameter("@active", false);
         using DbDataReader reader = command.ExecuteReader();

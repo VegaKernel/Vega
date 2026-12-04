@@ -1,5 +1,8 @@
 ﻿using static Vega.Contracts.Localization.VegaText;
 using System.Data.Common;
+using System.Data;
+using MySqlConnector;
+using Npgsql;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -13,6 +16,7 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
 {
     private readonly SandboxSscCheckpointBatch checkpoints = new();
     private readonly object sqliteWriter = new();
+    private long nextPrune;
     private const int MaximumPayloadBytes = 1024 * 1024;
     private sealed record StoredLease(SandboxSscTransferLease Lease, long OriginRevision, long TargetRevision, Guid? CommittedTicketId = null);
 
@@ -20,7 +24,6 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
     {
         string text = mysql ? "MEDIUMTEXT CHARACTER SET utf8mb4" : "TEXT";
         string engine = mysql ? " ENGINE=InnoDB" : "";
-        yield return $"CREATE TABLE IF NOT EXISTS vega_ssc_clock (id INTEGER PRIMARY KEY, revision BIGINT NOT NULL){engine};";
         yield return $"""
             CREATE TABLE IF NOT EXISTS vega_ssc_characters (
                 world_key CHAR(64) NOT NULL, account_key CHAR(64) NOT NULL,
@@ -43,7 +46,6 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
             yield return "CREATE INDEX IF NOT EXISTS ix_ssc_origin ON vega_ssc_leases (origin_key);";
             yield return "CREATE INDEX IF NOT EXISTS ix_ssc_target ON vega_ssc_leases (target_key);";
         }
-        yield return "INSERT INTO vega_ssc_clock (id, revision) SELECT 1, 0 WHERE NOT EXISTS (SELECT 1 FROM vega_ssc_clock WHERE id = 1);";
     }
 
     // Fixed keys preserve ordinal case-insensitive lookup across the three database collations.
@@ -102,13 +104,22 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
         return Write(tx => ApplySave(tx, account, scope, payload, expected, now, checkpoint));
     }
 
-    private void CommitCheckpoints(List<SandboxSscCheckpointBatch.Request> batch) => Write(tx =>
+    private void CommitCheckpoints(List<SandboxSscCheckpointBatch.Request> batch)
     {
-        checkpoints.Gather(batch);
-        foreach (var item in batch)
-            item.Result = ApplySave(tx, item.Account, item.Scope, item.Payload, item.Revision, item.Now, true);
-        return true;
-    });
+        // The batch must remain stable if a serializable transaction is retried.
+        if (!sqlite) checkpoints.Gather(batch);
+        // External batches can overlap other processes. Stable key order keeps
+        // same-character requests FIFO and reduces multi-row deadlocks.
+        var ordered = sqlite ? null : batch.OrderBy(item => item.Scope.Value, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Account, StringComparer.OrdinalIgnoreCase).ToArray();
+        Write(tx =>
+        {
+            if (sqlite) checkpoints.Gather(batch);
+            foreach (var item in (IEnumerable<SandboxSscCheckpointBatch.Request>?)ordered ?? batch)
+                item.Result = ApplySave(tx, item.Account, item.Scope, item.Payload, item.Revision, item.Now, true);
+            return true;
+        });
+    }
 
     private static SandboxSscWriteResult ApplySave(DbTransaction tx, string account, WorldId scope, string payload, long expected,
         DateTimeOffset now, bool checkpoint)
@@ -118,7 +129,7 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
         if (current != expected) return new(SandboxSscWriteStatus.Conflict, existing, "sandbox.ssc.revision_conflict",
             GetText($"Expected SSC revision {expected}, current revision is {current}."));
         if (checkpoint && existing?.Payload == payload) return new(SandboxSscWriteStatus.Applied, existing);
-        return new(SandboxSscWriteStatus.Applied, Put(tx, account, scope, payload, now, existing is not null));
+        return new(SandboxSscWriteStatus.Applied, Put(tx, account, scope, payload, now, existing?.Revision));
     }
 
     public SandboxSscTransferPreparation PrepareTransfer(string accountId, WorldId originWorldId, WorldId targetWorldId,
@@ -128,14 +139,13 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
         if (originMode == SandboxSscMode.Disabled && targetMode == SandboxSscMode.Disabled) return new(true);
         if (!Supports(originMode) || !Supports(targetMode) || lifetime <= TimeSpan.Zero)
             return new(false, ErrorCode: "sandbox.ssc.unsupported", Message: GetText("SSC policy is not supported."));
+        PruneExpiredLeases(now);
         return Write<SandboxSscTransferPreparation>(tx =>
         {
             var lease = new SandboxSscTransferLease(Guid.NewGuid(), accountId.Trim(), originWorldId, targetWorldId, originMode, targetMode, now + lifetime);
             long Revision(WorldId world, SandboxSscMode mode) => mode == SandboxSscMode.Disabled ? 0 :
                 ReadRevision(tx, accountId, SandboxSscTransferPlan.Scope(world, mode)) ?? 0;
             var stored = new StoredLease(lease, Revision(originWorldId, originMode), Revision(targetWorldId, targetMode));
-            using var cleanup = Command(tx.Connection!, tx, "DELETE FROM vega_ssc_leases WHERE expires_ticks <= @now", ("@now", now.UtcTicks));
-            cleanup.ExecuteNonQuery();
             using var insert = Command(tx.Connection!, tx, """
                 INSERT INTO vega_ssc_leases (lease_id, account_key, origin_key, target_key, expires_ticks, lease_json)
                 VALUES (@id,@account,@origin,@target,@expires,@json)
@@ -143,6 +153,21 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
                 ("@target", Key(targetWorldId.Value)), ("@expires", lease.ExpiresAt.UtcTicks), ("@json", JsonSerializer.Serialize(stored)));
             insert.ExecuteNonQuery();
             return new(true, lease);
+        });
+    }
+
+    private void PruneExpiredLeases(DateTimeOffset now)
+    {
+        // Expired leases are already rejected by reads. Prune at most once per
+        // minute in a separate transaction, not on every player's transfer.
+        long at = Environment.TickCount64;
+        long scheduled = Volatile.Read(ref nextPrune);
+        if (at < scheduled || Interlocked.CompareExchange(ref nextPrune, at + 60_000, scheduled) != scheduled) return;
+        Write(tx =>
+        {
+            using var cleanup = Command(tx.Connection!, tx, "DELETE FROM vega_ssc_leases WHERE expires_ticks <= @now", ("@now", now.UtcTicks));
+            cleanup.ExecuteNonQuery();
+            return true;
         });
     }
 
@@ -184,7 +209,7 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
             if (stored is null) return MissingLease();
             var lease = stored.Lease;
             if (stored.CommittedTicketId.HasValue)
-                return stored.CommittedTicketId == admissionTicketId && lease.TargetWorldId == receivingWorldId
+                return stored.CommittedTicketId == admissionTicketId && string.Equals(lease.TargetWorldId.Value, receivingWorldId.Value, StringComparison.OrdinalIgnoreCase)
                     ? new SandboxSscTransferPreparation(true, lease) : MissingLease();
             var originScope = SandboxSscTransferPlan.Scope(lease.OriginWorldId, lease.OriginMode);
             var targetScope = SandboxSscTransferPlan.Scope(receivingWorldId, lease.TargetMode);
@@ -192,9 +217,11 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
             long? targetRevision = lease.TargetMode == SandboxSscMode.Disabled ? null : ReadRevision(tx, accountId, targetScope);
             var plan = SandboxSscTransferPlan.Evaluate(lease, stored.OriginRevision, stored.TargetRevision, staged, receivingWorldId, origin, targetRevision);
             if (!plan.Result.Accepted) return plan.Result;
-            if (plan.WriteTarget) Put(tx, accountId, targetScope, staged!, now, targetRevision.HasValue);
-            if (plan.WriteOrigin) Put(tx, accountId, originScope, staged!, now, origin is not null ||
-                plan.WriteTarget && string.Equals(originScope.Value, targetScope.Value, StringComparison.OrdinalIgnoreCase));
+            int scopeOrder = StringComparer.OrdinalIgnoreCase.Compare(originScope.Value, targetScope.Value);
+            bool writeOrigin = plan.WriteOrigin && !(plan.WriteTarget && scopeOrder == 0);
+            if (writeOrigin && scopeOrder < 0) Put(tx, accountId, originScope, staged!, now, origin?.Revision);
+            if (plan.WriteTarget) Put(tx, accountId, targetScope, staged!, now, targetRevision);
+            if (writeOrigin && scopeOrder >= 0) Put(tx, accountId, originScope, staged!, now, origin?.Revision);
             using var command = admissionTicketId.HasValue
                 ? Command(tx.Connection!, tx, "UPDATE vega_ssc_leases SET lease_json=@json, staged=NULL WHERE lease_id=@id",
                     ("@json", JsonSerializer.Serialize(stored with { CommittedTicketId = admissionTicketId })), ("@id", leaseId.ToString("D")))
@@ -245,7 +272,7 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
                 var current = Read(tx.Connection!, tx, account, WorldId.Primary);
                 if (current?.Payload == payload) continue;
                 if (current is not null) throw new InvalidDataException(GetText("Primary SSC stores contain conflicting character data. Neither store was modified."));
-                Put(tx, account, WorldId.Primary, payload, now, false);
+                Put(tx, account, WorldId.Primary, payload, now, null);
                 imported++;
             }
             return (imported, payloads.Count - imported);
@@ -254,47 +281,55 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
     internal void ImportLegacy(long sequence, IReadOnlyList<SandboxSscStateSnapshot> entries) =>
         Write(tx =>
         {
+            if (sequence < 0 || entries.Any(entry => entry.Revision <= 0 || entry.Revision > sequence))
+                throw new InvalidDataException(GetText("SSC store metadata is invalid."));
             using var leases = Command(tx.Connection!, tx, "SELECT COUNT(*) FROM vega_ssc_leases");
             using var count = Command(tx.Connection!, tx, "SELECT COUNT(*) FROM vega_ssc_characters");
-            using var clock = Command(tx.Connection!, tx, "SELECT revision FROM vega_ssc_clock WHERE id=1");
-            long current = Convert.ToInt64(clock.ExecuteScalar(), CultureInfo.InvariantCulture);
             long rows = Convert.ToInt64(count.ExecuteScalar(), CultureInfo.InvariantCulture);
             if (Convert.ToInt64(leases.ExecuteScalar(), CultureInfo.InvariantCulture) != 0)
                 throw new InvalidDataException(GetText("The destination SSC database already contains transfer leases."));
-            if (current != 0 || rows != 0)
+            if (rows != 0)
             {
                 // A retry after SQL commit but before the source was archived must be safe.
-                if (rows == entries.Count && current == sequence && entries.All(entry =>
+                if (rows == entries.Count && entries.All(entry =>
                     Read(tx.Connection!, tx, entry.AccountId, entry.ScopeWorldId) == entry)) return false;
                 throw new InvalidDataException(GetText("The destination SSC database already contains different character data."));
             }
             foreach (var entry in entries)
-                StoreEntry(tx, entry.AccountId, entry.ScopeWorldId, entry.Payload, entry.UpdatedAt, false, entry.Revision);
-            using var update = Command(tx.Connection!, tx, "UPDATE vega_ssc_clock SET revision=@revision WHERE id=1", ("@revision", sequence));
-            update.ExecuteNonQuery();
+                StoreEntry(tx, entry.AccountId, entry.ScopeWorldId, entry.Payload, entry.UpdatedAt, null, entry.Revision);
             return true;
         });
 
-    private static SandboxSscStateSnapshot Put(DbTransaction tx, string account, WorldId scope, string payload, DateTimeOffset now, bool exists)
+    private static SandboxSscStateSnapshot Put(DbTransaction tx, string account, WorldId scope, string payload, DateTimeOffset now, long? previous)
     {
-        using var advance = Command(tx.Connection!, tx, "UPDATE vega_ssc_clock SET revision=revision+1 WHERE id=1");
-        advance.ExecuteNonQuery();
-        using var readClock = Command(tx.Connection!, tx, "SELECT revision FROM vega_ssc_clock WHERE id=1");
-        long revision = Convert.ToInt64(readClock.ExecuteScalar(), CultureInfo.InvariantCulture);
-        return StoreEntry(tx, account, scope, payload, now, exists, revision);
+        // Start each recreated row at an independent random 62-bit generation.
+        // Within that generation revisions increase monotonically. This prevents
+        // stale CAS receipts after physical world deletion without a global clock.
+        long revision;
+        if (previous.HasValue) revision = checked(previous.Value + 1);
+        else
+        {
+            Span<byte> bytes = stackalloc byte[8];
+            RandomNumberGenerator.Fill(bytes);
+            revision = (BitConverter.ToInt64(bytes) & (long.MaxValue >> 1)) + 1;
+        }
+        return StoreEntry(tx, account, scope, payload, now, previous, revision);
     }
 
     private static SandboxSscStateSnapshot StoreEntry(DbTransaction tx, string account, WorldId scope, string payload, DateTimeOffset now,
-        bool exists, long revision)
+        long? previous, long revision)
     {
-        using var command = Command(tx.Connection!, tx, exists
-            ? "UPDATE vega_ssc_characters SET revision=@revision, payload=@payload, updated_ticks=@now, account_id=@accountId, world_id=@worldId WHERE world_key=@world AND account_key=@account"
+        using var command = Command(tx.Connection!, tx, previous.HasValue
+            ? "UPDATE vega_ssc_characters SET revision=@revision, payload=@payload, updated_ticks=@now, account_id=@accountId, world_id=@worldId WHERE world_key=@world AND account_key=@account AND revision=@previous"
             : "INSERT INTO vega_ssc_characters (world_key,account_key,world_id,account_id,revision,payload,updated_ticks) VALUES (@world,@account,@worldId,@accountId,@revision,@payload,@now)",
             ("@world", Key(scope.Value)), ("@account", Key(account)), ("@accountId", account.Trim()), ("@worldId", scope.Value),
             ("@revision", revision), ("@payload", payload), ("@now", now.UtcTicks));
-        command.ExecuteNonQuery();
+        if (previous.HasValue) command.AddParameter("@previous", previous.Value);
+        if (command.ExecuteNonQuery() != 1) throw new RetrySscTransactionException();
         return new(account.Trim(), scope, revision, payload, now);
     }
+
+    private sealed class RetrySscTransactionException : Exception;
 
     private T Write<T>(Func<DbTransaction, T> mutate)
     {
@@ -306,22 +341,32 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
                 // Avoid sending several local worker threads into SQLite's busy-handler sleep for the same write lock.
                 lock (sqliteWriter) return Transaction(mutate);
             }
-            return Transaction(mutate);
+            // PostgreSQL and MySQL protect the exact transaction read set, including
+            // absent rows and the transfer receipt. Retry only definite serialization
+            // failures/deadlocks or conflicting inserts; never retry unknown commit errors.
+            for (int attempt = 0; ; attempt++)
+            {
+                try { return Transaction(mutate); }
+                catch (Exception ex) when (attempt < 4 && Retryable(ex))
+                {
+                    Thread.Sleep(2 << attempt);
+                }
+            }
         }
+        catch (RetrySscTransactionException ex) { throw new IOException(GetText("SSC persistence is unavailable."), ex); }
         catch (DbException ex) { throw new IOException(GetText("SSC persistence is unavailable."), ex); }
     }
+
+    private static bool Retryable(Exception ex) => ex is RetrySscTransactionException ||
+        ex is PostgresException { SqlState: "40001" or "40P01" or "23505" } ||
+        ex is MySqlException { Number: 1213 or 1205 or 1062 };
 
     private T Transaction<T>(Func<DbTransaction, T> mutate)
     {
         using DbConnection connection = open();
-        // SQLite takes its immediate write lock here. Other providers serialize mutations on the
-        // global revision counter. Reads and identical checkpoints never need the counter.
-        using DbTransaction transaction = connection.BeginTransaction(sqlite ? System.Data.IsolationLevel.Serializable : System.Data.IsolationLevel.ReadCommitted);
-        if (!sqlite)
-        {
-            using var sequence = Command(connection, transaction, "SELECT revision FROM vega_ssc_clock WHERE id=1 FOR UPDATE");
-            if (sequence.ExecuteScalar() is null) throw new InvalidDataException(GetText("SSC store metadata is invalid."));
-        }
+        // SQLite retains its immediate write lock. External engines use serializable
+        // transactions rather than serializing unrelated accounts on a single row.
+        using DbTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable);
         var result = mutate(transaction);
         transaction.Commit();
         return result;

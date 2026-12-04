@@ -20,6 +20,8 @@ internal static class SqliteSchemaInitializer
                 revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
                 revoked_by TEXT NULL,
                 revoked_at_utc TEXT NULL,
+                additional_ip VARCHAR(64) NULL,
+                ticket_number INTEGER NULL,
                 CHECK (
                     revoked = 1 OR
                     (subject_kind IS NOT NULL AND subject_value IS NOT NULL AND
@@ -29,6 +31,12 @@ internal static class SqliteSchemaInitializer
 
             CREATE INDEX ix_global_bans_active_expiry
                 ON global_bans (revoked, expires_at_utc);
+            CREATE UNIQUE INDEX ix_global_bans_ticket ON global_bans(ticket_number);
+            CREATE TRIGGER global_bans_assign_ticket AFTER INSERT ON global_bans
+            WHEN NEW.ticket_number IS NULL BEGIN
+                UPDATE global_bans SET ticket_number = (SELECT COALESCE(MAX(ticket_number), 0) + 1 FROM global_bans)
+                WHERE id = NEW.id;
+            END;
             """,
         """
             CREATE TABLE vega_groups (
@@ -48,6 +56,12 @@ internal static class SqliteSchemaInitializer
                 group_name TEXT NOT NULL COLLATE NOCASE REFERENCES vega_groups(name) ON DELETE RESTRICT,
                 culture TEXT NULL,
                 last_seen_utc TEXT NULL,
+                display_name VARCHAR(255) NULL,
+                registered_utc VARCHAR(64) NULL,
+                last_ip VARCHAR(64) NULL,
+                last_uuid VARCHAR(255) NULL,
+                known_ips TEXT NULL,
+                client_uuid VARCHAR(255) NULL,
                 revision INTEGER NOT NULL CHECK (revision > 0)
             );
 
@@ -64,6 +78,10 @@ internal static class SqliteSchemaInitializer
 
             CREATE INDEX ix_role_leases_account_expiry
                 ON vega_role_leases (account_id, revoked, expires_at_utc);
+            CREATE INDEX ix_role_leases_active_expiry ON vega_role_leases (revoked, expires_at_utc);
+            CREATE INDEX ix_role_leases_group ON vega_role_leases (group_name);
+            CREATE INDEX ix_accounts_group ON vega_accounts (group_name);
+            CREATE INDEX ix_groups_parent ON vega_groups (parent_name);
 
             CREATE TABLE vega_administration_audit (
                 id TEXT NOT NULL PRIMARY KEY,
@@ -88,6 +106,7 @@ internal static class SqliteSchemaInitializer
                 height INTEGER NOT NULL CHECK (height > 0),
                 priority INTEGER NOT NULL,
                 owner TEXT NULL COLLATE NOCASE,
+                flags_json TEXT NULL,
                 revision INTEGER NOT NULL CHECK (revision > 0),
                 UNIQUE (world_id, name)
             );
@@ -106,13 +125,8 @@ internal static class SqliteSchemaInitializer
                 group_name TEXT NOT NULL COLLATE NOCASE,
                 PRIMARY KEY (region_id, group_name)
             );
+            CREATE INDEX ix_region_groups_group ON vega_region_groups (group_name, region_id);
 
-            CREATE TABLE vega_region_flags (
-                region_id INTEGER NOT NULL REFERENCES vega_regions(id) ON DELETE CASCADE,
-                flag TEXT NOT NULL COLLATE NOCASE,
-                value INTEGER NOT NULL CHECK (value IN (0, 1)),
-                PRIMARY KEY (region_id, flag)
-            );
             """,
         """
             CREATE TABLE vega_mutes (
@@ -123,6 +137,8 @@ internal static class SqliteSchemaInitializer
                 issued_by TEXT NOT NULL,
                 issued_at_utc TEXT NOT NULL,
                 expires_at_utc TEXT NOT NULL,
+                last_ip VARCHAR(64) NULL,
+                last_uuid VARCHAR(255) NULL,
                 revision INTEGER NOT NULL CHECK (revision > 0),
                 revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
                 revoked_by TEXT NULL,
@@ -142,7 +158,7 @@ internal static class SqliteSchemaInitializer
         try
         {
             int version = await RelationalSchemaBaseline.InitializeLockedAsync(connection, transaction,
-                BaselineSections.Concat(RelationalSchemaBaseline.AdditionalTables(mysql: false)), mysql: false, cancellationToken, sqlite: true).ConfigureAwait(false);
+                BaselineSections.Concat(RelationalSchemaBaseline.AdditionalTables(mysql: false)), mysql: false, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return version;
         }

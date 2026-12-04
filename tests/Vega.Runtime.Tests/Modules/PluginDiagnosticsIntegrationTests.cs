@@ -45,14 +45,14 @@ public sealed class PluginDiagnosticsIntegrationTests
             VegaDebugPluginConfigurationResult rejected = debug.PatchPluginConfiguration(
                 pluginName,
                 "settings.json",
-                JsonSerializer.SerializeToElement(new { limit = -1 }));
+                JsonSerializer.Serialize(new { limit = -1 }));
             Assert.That(rejected.Succeeded, Is.False);
             Assert.That(config.Current.Limit, Is.EqualTo(5));
 
             VegaDebugPluginConfigurationResult applied = debug.PatchPluginConfiguration(
                 pluginName,
                 "settings.json",
-                JsonSerializer.SerializeToElement(new { limit = 9 }));
+                JsonSerializer.Serialize(new { limit = 9 }));
             Assert.That(applied.Succeeded, Is.True, applied.Error);
             Assert.That(config.Current.Limit, Is.EqualTo(9));
             Assert.That(debug.SnapshotPluginConfigurations().Any(item =>

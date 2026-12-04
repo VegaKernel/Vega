@@ -23,6 +23,7 @@ public sealed class PersistentBanEnforcer : IDisposable
     private readonly IGameThreadDispatcher? dispatcher;
     private readonly TimeProvider time;
     private readonly CancellationTokenSource shutdown = new();
+    private readonly SemaphoreSlim wake = new(0, 1);
     private readonly Task worker;
     private readonly Dictionary<PlayerSessionId, (GlobalBanId BanId, DateTimeOffset AttemptedAt)> attempts = [];
     private Task? deferredKick;
@@ -51,24 +52,32 @@ public sealed class PersistentBanEnforcer : IDisposable
         time = timeProvider ?? TimeProvider.System;
         TimeSpan period = interval ?? TimeSpan.FromSeconds(2);
         if (period <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
+        if (bans is GlobalBanService service) service.RefreshRequested += RequestScan;
         worker = startWorker ? Task.Run(() => RunAsync(period, shutdown.Token)) : Task.CompletedTask;
     }
 
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        if (bans is GlobalBanService service) service.RefreshRequested -= RequestScan;
         shutdown.Cancel();
         try { worker.GetAwaiter().GetResult(); }
-        finally { shutdown.Dispose(); }
+        finally { wake.Dispose(); shutdown.Dispose(); }
+    }
+
+    private void RequestScan()
+    {
+        try { if (wake.CurrentCount == 0) wake.Release(); }
+        catch (Exception ex) when (ex is ObjectDisposedException or SemaphoreFullException) { }
     }
 
     private async Task RunAsync(TimeSpan period, CancellationToken token)
     {
-        using var timer = new PeriodicTimer(period, time);
         try
         {
-            while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+            while (!token.IsCancellationRequested)
             {
+                await wake.WaitAsync(period, token).ConfigureAwait(false);
                 try { await ScanOnceAsync(token).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                 catch (Exception ex) { LogFailure(GetText("Unable to refresh shared persistent bans."), ex); }

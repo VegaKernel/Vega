@@ -7,7 +7,7 @@ namespace Vega.Persistence.Relational;
 /// <summary>The single release baseline shared by all three relational providers. Provider locks are held by callers.</summary>
 internal static class RelationalSchemaBaseline
 {
-    internal const int Version = 6;
+    internal const int Version = 8;
     internal const string Name = "vega-initial";
     internal const string HistoryTableSql = """
         CREATE TABLE IF NOT EXISTS vega_schema_history (
@@ -20,13 +20,11 @@ internal static class RelationalSchemaBaseline
     internal static IEnumerable<string> AdditionalTables(bool mysql)
     {
         string playtime = RelationalPlaytimeStore.SchemaSql;
-        string muteIdentity = AccountMetadataSchema.MuteSql;
         string documents = RelationalPluginDocumentStore.SchemaSql;
         string homes = RelationalHomeStore.SchemaSql;
         if (mysql)
         {
             playtime = Utf8Binary(playtime, "world_id VARCHAR(255)");
-            muteIdentity = muteIdentity.Replace("mute_id VARCHAR(36)", "mute_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin", StringComparison.Ordinal);
             foreach (string key in new[] { "VARCHAR(64)", "VARCHAR(80)", "VARCHAR(160)" })
                 documents = documents.Replace(key, key + " CHARACTER SET ascii COLLATE ascii_bin", StringComparison.Ordinal);
             homes = Utf8Binary(Utf8Binary(homes, "world_id VARCHAR(255)"), "name_key VARCHAR(32)");
@@ -34,8 +32,6 @@ internal static class RelationalSchemaBaseline
         string Table(string sql) => sql + (mysql ? " ENGINE=InnoDB;" : ";");
         yield return Table(playtime);
         if (!mysql) yield return RelationalPlaytimeStore.AccountIndexSql;
-        yield return Table(AccountMetadataSchema.Sql);
-        yield return Table(muteIdentity);
         yield return Table(documents);
         yield return Table(homes);
     }
@@ -43,10 +39,9 @@ internal static class RelationalSchemaBaseline
     private static string Utf8Binary(string sql, string column) => sql.Replace(column, column + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin", StringComparison.Ordinal);
 
     internal static async ValueTask<int> InitializeLockedAsync(DbConnection connection, DbTransaction? transaction,
-        IEnumerable<string> sections, bool mysql, CancellationToken token, bool sqlite = false)
+        IEnumerable<string> sections, bool mysql, CancellationToken token)
     {
         await ExecuteAsync(connection, transaction, HistoryTableSql, token).ConfigureAwait(false);
-        int previous = 0;
         await using (var read = connection.CreateCommand())
         {
             read.Transaction = transaction;
@@ -56,68 +51,21 @@ internal static class RelationalSchemaBaseline
             {
                 int existing = Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture);
                 if (existing > Version) throw NewerSchema(existing);
-                bool supported = existing is >= 1 and <= Version && reader.GetString(1) == Name;
-                bool extra = await reader.ReadAsync(token).ConfigureAwait(false);
-                if (supported && extra && Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture) > Version)
-                    throw NewerSchema(Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture));
-                if (!supported || extra)
+                bool supported = existing == Version && reader.GetString(1) == Name;
+                if (!supported || await reader.ReadAsync(token).ConfigureAwait(false))
                     throw new InvalidDataException(GetText("This database uses a pre-release or unsupported Vega schema. Its schema and data were not changed. Create a fresh release database or retain the matching development binary to export its data."));
-                if (existing == Version) return Version;
-                previous = existing;
+                return Version;
             }
         }
-        if (previous == 0)
-            foreach (string sql in sections) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
+        foreach (string sql in sections) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
         foreach (string sql in RelationalSandboxSscStore.Schema(mysql)) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
-        await ExecuteAsync(connection, transaction, """
-            CREATE TABLE IF NOT EXISTS vega_account_login_profile (
-                account_id INTEGER PRIMARY KEY,
-                display_name VARCHAR(255) NOT NULL,
-                known_ips TEXT NULL,
-                client_uuid VARCHAR(255) NULL,
-                FOREIGN KEY (account_id) REFERENCES vega_accounts(id) ON DELETE CASCADE
-            )
-            """ + (mysql ? " ENGINE=InnoDB;" : ";"), token).ConfigureAwait(false);
-        bool hasBanAddress, hasBanTicket;
-        await using (var probe = connection.CreateCommand())
-        {
-            probe.Transaction = transaction;
-            probe.CommandText = "SELECT * FROM global_bans WHERE 1 = 0;";
-            await using var reader = await probe.ExecuteReaderAsync(token).ConfigureAwait(false);
-            var columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToArray();
-            hasBanAddress = columns.Contains("additional_ip");
-            hasBanTicket = columns.Contains("ticket_number");
-        }
-        if (!hasBanAddress) await ExecuteAsync(connection, transaction, "ALTER TABLE global_bans ADD COLUMN additional_ip VARCHAR(64) NULL;", token).ConfigureAwait(false);
-        if (!hasBanTicket)
-        {
-            string ticketSql = sqlite ? """
-                ALTER TABLE global_bans ADD COLUMN ticket_number INTEGER;
-                UPDATE global_bans SET ticket_number = rowid;
-                CREATE UNIQUE INDEX ix_global_bans_ticket ON global_bans(ticket_number);
-                CREATE TRIGGER global_bans_assign_ticket AFTER INSERT ON global_bans
-                WHEN NEW.ticket_number IS NULL BEGIN
-                    UPDATE global_bans SET ticket_number = (SELECT COALESCE(MAX(ticket_number), 0) + 1 FROM global_bans)
-                    WHERE id = NEW.id;
-                END;
-                """ : mysql
-                ? "ALTER TABLE global_bans ADD COLUMN ticket_number BIGINT NOT NULL AUTO_INCREMENT UNIQUE;"
-                : "ALTER TABLE global_bans ADD COLUMN ticket_number BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE;";
-            await ExecuteAsync(connection, transaction, ticketSql, token).ConfigureAwait(false);
-        }
-        if (previous > 0)
-            await GroupStorageUpgrade.ApplyAsync(connection, transaction, mysql, sqlite, token).ConfigureAwait(false);
         // On MySQL the schema DDL ran under its named lock. Keep the data seed and marker atomic.
         await using var seedTransaction = transaction is null ? await connection.BeginTransactionAsync(token).ConfigureAwait(false) : null;
         var activeTransaction = transaction ?? seedTransaction!;
-        if (previous < 5)
-            await DefaultGroups.ApplyAsync(connection, activeTransaction, token, existingOnly: previous > 1).ConfigureAwait(false);
+        await DefaultGroups.SeedAsync(connection, activeTransaction, token).ConfigureAwait(false);
         await using var write = connection.CreateCommand();
         write.Transaction = activeTransaction;
-        write.CommandText = previous != 0
-            ? "UPDATE vega_schema_history SET version = @version, name = @name, applied_at_utc = @appliedAt WHERE version = @previous"
-            : "INSERT INTO vega_schema_history (version, name, applied_at_utc) VALUES (@version, @name, @appliedAt);";
-        if (previous != 0) write.AddParameter("@previous", previous);
+        write.CommandText = "INSERT INTO vega_schema_history (version, name, applied_at_utc) VALUES (@version, @name, @appliedAt);";
         write.AddParameter("@version", Version);
         write.AddParameter("@name", Name);
         write.AddParameter("@appliedAt", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));

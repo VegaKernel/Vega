@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Operations;
@@ -8,7 +7,7 @@ using Vega.PluginSdk;
 namespace Vega.PluginSamples;
 
 [ApiVersion(1, 0)]
-public sealed partial class UsabilityPlugin : VegaPlugin
+public sealed class UsabilityPlugin : VegaPlugin
 {
 
     private IPluginConfig<SampleSettings> settings = null!;
@@ -23,11 +22,9 @@ public sealed partial class UsabilityPlugin : VegaPlugin
     {
         var plugin = Context;
 
-        settings = Configuration.Use(
-            "settings.json",
-            () => new SampleSettings("Welcome to Vega!"),
-            value => string.IsNullOrWhiteSpace(value.WelcomeMessage) ? "welcomeMessage is required" : null, type: SampleJson.Default.SampleSettings);
-        state = Storage.LoadJson("state.json", () => new SampleState(0), type: SampleJson.Default.SampleState);
+        settings = Configuration.Use<SampleSettings>(validate:
+            value => string.IsNullOrWhiteSpace(value.WelcomeMessage) ? "welcomeMessage is required" : null);
+        state = Storage.LoadJson("state.json", () => new SampleState(0));
 
         Commands.Register("welcome", "vega.samples.welcome", Welcome, aliases: ["hello"], syntax: "welcome [player]");
         Commands.Register("sampleplayer", "vega.samples.player", PlayerActionAsync, syntax: "sampleplayer <name> <message|kick|teleport>");
@@ -46,9 +43,8 @@ public sealed partial class UsabilityPlugin : VegaPlugin
         });
         Tasks.Every(TimeSpan.FromMinutes(1),
             () => Log.Write(OperationsLogLevel.Debug, $"Observed {state.JoinCount} joins."));
-        _ = Tasks.RunIoAsync(
-            cancellationToken => ReadMotdAsync(Storage.DataDirectory, cancellationToken),
-            motd => Log.Write(OperationsLogLevel.Information, motd));
+        _ = Tasks.RunIoAsync(async token =>
+            Log.Write(OperationsLogLevel.Information, await ReadMotdAsync(Storage.DataDirectory, token)));
     }
 
     protected override ValueTask OnStoppingAsync(CancellationToken cancellationToken)
@@ -57,7 +53,7 @@ public sealed partial class UsabilityPlugin : VegaPlugin
         return ValueTask.CompletedTask;
     }
 
-    private void SaveState() => Storage.SaveJson("state.json", state, SampleJson.Default.SampleState);
+    private void SaveState() => Storage.SaveJson("state.json", state);
 
     private static async ValueTask<string> ReadMotdAsync(string dataDirectory, CancellationToken cancellationToken)
     {
@@ -177,10 +173,9 @@ public sealed partial class UsabilityPlugin : VegaPlugin
         }
     }
 
-    private sealed record SampleSettings(string WelcomeMessage);
+    private sealed class SampleSettings
+    {
+        public string WelcomeMessage { get; init; } = "Welcome to Vega!";
+    }
     private sealed record SampleState(int JoinCount);
-    [JsonSerializable(typeof(SampleSettings))]
-    [JsonSerializable(typeof(SampleState))]
-    [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
-    private partial class SampleJson : JsonSerializerContext { }
 }

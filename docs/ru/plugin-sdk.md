@@ -378,7 +378,7 @@ public sealed partial class WelcomePlugin : VegaPlugin
 
     protected override void Configure()
     {
-        settings = Configuration.Use(type: SettingsJson.Default.Settings);
+        settings = Configuration.Use<Settings>();
         Players.OnEnteredWorld(player =>
             player.SendMessage(GetString("Welcome, {0}!", player.Name)));
         Commands.Register("healme", "welcome.heal", HealAsync,
@@ -400,17 +400,15 @@ public sealed partial class WelcomePlugin : VegaPlugin
     {
         public int HealAmount { get; set; } = 100;
     }
-    [System.Text.Json.Serialization.JsonSerializable(typeof(Settings))]
-    private partial class SettingsJson : System.Text.Json.Serialization.JsonSerializerContext { }
 }
 ```
 
 - `Players.Online`, `TryGet` и `TryFindExact` возвращают сессионные объекты `PluginPlayer`. `Snapshot` — неизменяемое состояние на момент наблюдения; `Refresh()` возвращает новый снимок этой же сессии либо null. `Players.Snapshots` предназначен для массового чтения без создания объектов SDK. Не сохраняйте номер слота как идентификатор подключения.
 - `player.Account`, `player.HasPermission(permission)`, `player.SendMessage(...)`, `player.GiveAsync(...)`, `player.TeleportAsync(...)`, `player.CaptureInventoryAsync()` и `player.ReplaceInventorySlotAsync(...)` выполняются через исходные защищённые границы ядра.
 - Регистрация событий: `Players.Events`, `Chat`, `Authentication`, `Commands.Events`, `World.Events`, `World.Tiles.Events`, `World.Regions.Events`, `World.Npcs.Events`. Уведомления `On...` не отменяют действие, предикаты `Allow...` только ограничивают его.
-- `Configuration.Use(type: SettingsJson.Default.Settings)` загружает config.json, создаёт его по значениям DTO, поддерживает `validate:`, `Current`, `Save`, `Reload`. Метаданные JSON принадлежат конкретной активации. Для своих DTO нужен один source-generated JsonTypeInfo при открытии; для общих типов можно опустить. Это ограничение System.Text.Json для выгружаемых сборок, а не требование архитектуры плагинов.
-- `var records = Data.Collection("records", MyJson.Default.MyRecord);` привязывает тип и коллекцию один раз. `ReadAsync(key)`, `TrySetAsync(key, revision, value)`, `TryDeleteAsync(key, revision)`; атомарная группа изменений — `Data.CommitAsync([records.Set(...), records.Delete(...)])`. Для собственных DTO передайте один JsonTypeInfo при открытии; повторять его не нужно.
-- `var endpoint = Services.Bind(new("OtherPlugin", "query", 1), MyJson.Default.Request, MyJson.Default.Response);` и `await endpoint.CallAsync(request, token)`. Ссылка содержит только адрес и схему, не экземпляр другого плагина.
+- `Configuration.Use<Settings>()` загружает config.json, создаёт его по значениям DTO, поддерживает `validate:`, `Current`, `Save`, `Reload`. Метаданные JSON принадлежат конкретной активации. Для своих DTO нужен один source-generated JsonTypeInfo при открытии; для общих типов можно опустить. Это ограничение System.Text.Json для выгружаемых сборок, а не требование архитектуры плагинов.
+- `var records = Data.Collection<MyRecord>("records");` привязывает тип и коллекцию один раз. `ReadAsync(key)`, `TrySetAsync(key, revision, value)`, `TryDeleteAsync(key, revision)`; атомарная группа изменений — `Data.CommitAsync([records.Set(...), records.Delete(...)])`. Для собственных DTO передайте один JsonTypeInfo при открытии; повторять его не нужно.
+- `var endpoint = Services.Bind<Request, Response>(new("OtherPlugin", "query", 1));` и `await endpoint.CallAsync(request, token)`. Ссылка содержит только адрес и схему, не экземпляр другого плагина.
 - `Tasks.WhenReady(async token => ...)` используется для первой загрузки из БД после готовности сервера; `Tasks.EveryAsync(interval, async token => ...)` не допускает наложения запусков. `RunIoAsync`/ `RunCpuAsync` возвращают исход выполнения, `TryRunIo`/ `TryRunCpu` — результат неблокирующего допуска, `Post` — постановка на игровой поток. Имена задач необязательны.
 - `World.Tiles.CopyAsync(bounds)`, `PasteSectionAsync(player, x, y, image)`, `FillAsync(player, bounds, tile)`, `ClearAsync(player, bounds)` и `ReverseSectionAsync(player, receipt)` работают с проверкой редактора, мира и ревизии; заполнение/очистка удаляет регистрации объектов в области. Возвращённая квитанция undo используется для redo. `World.Tiles.Events.SelectNextTile(player, callback)` перехватывает один проверенный клик по тайлу для инструментов выделения.
 

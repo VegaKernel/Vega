@@ -1,6 +1,4 @@
 using static Vega.Contracts.Localization.VegaText;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Vega.Contracts.Cluster;
 using Vega.PluginSdk;
 
@@ -23,17 +21,16 @@ internal sealed partial class HotModuleRegistrationScope
         public ClusterServerStatus? SelectRoute(ClusterServerRole role) => owner.executionGuard.AcceptsCallbacks && sender is IClusterServerDirectory directory
             ? directory.SelectRoute(role) : null;
 
-        public PluginClusterTopic<T> Topic<T>(string topic, int version = 1, JsonTypeInfo<T>? payloadType = null)
+        public PluginClusterTopic<T> Topic<T>(string topic, int version = 1)
         {
             PluginClusterRegistry.Key(pluginName, topic, version);
             if (!owner.executionGuard.AcceptsCallbacks) throw new ObjectDisposedException(nameof(PluginCluster));
-            return new(this, topic, version, payloadType ?? owner.JsonType<T>());
+            return new(this, topic, version);
         }
 
-        public void Subscribe<T>(string topic, int version, JsonTypeInfo<T> payloadType,
+        public void Subscribe<T>(string topic, int version,
             Func<PluginClusterMessage<T>, CancellationToken, ValueTask> handler)
         {
-            ArgumentNullException.ThrowIfNull(payloadType);
             ArgumentNullException.ThrowIfNull(handler);
             if (registry is null) throw new NotSupportedException(GetText("Cluster transport is unavailable in this host."));
             owner.RegisterOwned(() => registry.Register(pluginName, topic, version, () => owner.executionGuard.AcceptsCallbacks, Invoke));
@@ -45,8 +42,8 @@ internal sealed partial class HotModuleRegistrationScope
                     return await owner.work.RunScopedAsync(async token =>
                     {
                         T? payload;
-                        try { payload = JsonSerializer.Deserialize(envelope.Message.Payload, payloadType); }
-                        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException) { return false; }
+                        try { payload = owner.json.DeserializeBytes<T>(envelope.Message.Payload); }
+                        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or InvalidOperationException) { return false; }
                         if (payload is null) return false;
                         var message = new PluginClusterMessage<T>(envelope.Metadata.SenderServerId, envelope.Metadata.MessageId, envelope.Metadata.Timestamp, payload);
                         var result = await owner.executionGuard.InvokeServiceAsync($"cluster:{topic}:v{version}", async ct =>
@@ -63,31 +60,29 @@ internal sealed partial class HotModuleRegistrationScope
         }
 
         public ValueTask<ClusterDeliveryResult> SendAsync<T>(ServerId peer, string topic, int version, T payload,
-            JsonTypeInfo<T> payloadType, CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default)
         {
-            ArgumentNullException.ThrowIfNull(payloadType);
             PluginClusterRegistry.Key(pluginName, topic, version);
             return owner.work.RunScopedAsync(token => sender?.IsAvailable == true
-                ? sender.SendAsync(peer, Serialize(topic, version, payload, payloadType), token)
+                ? sender.SendAsync(peer, Serialize(topic, version, payload), token)
                 : ValueTask.FromResult(ClusterDeliveryResult.Unavailable(GetText("Cluster transport is unavailable."))), cancellationToken);
         }
 
         public ValueTask<IReadOnlyList<ClusterPeerDelivery>> BroadcastAsync<T>(string topic, int version, T payload,
-            JsonTypeInfo<T> payloadType, CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default)
         {
-            ArgumentNullException.ThrowIfNull(payloadType);
             PluginClusterRegistry.Key(pluginName, topic, version);
             return owner.work.RunScopedAsync(token => sender?.IsAvailable == true
-                ? sender.BroadcastAsync(Serialize(topic, version, payload, payloadType), token)
+                ? sender.BroadcastAsync(Serialize(topic, version, payload), token)
                 : ValueTask.FromResult<IReadOnlyList<ClusterPeerDelivery>>(Array.AsReadOnly(Peers.Select(peer => new ClusterPeerDelivery(peer,
                     ClusterDeliveryResult.Unavailable(GetText("Cluster transport is unavailable.")))).ToArray())), cancellationToken);
         }
 
-        private PluginClusterNotification Serialize<T>(string topic, int version, T payload, JsonTypeInfo<T> payloadType)
+        private PluginClusterNotification Serialize<T>(string topic, int version, T payload)
         {
             ArgumentNullException.ThrowIfNull(payload);
-            // Reject oversized output before admission to the peer transport. JsonTypeInfo belongs to the owning plugin.
-            byte[] json = JsonSerializer.SerializeToUtf8Bytes(payload, payloadType);
+            // Reject oversized output before admission to the peer transport. Serialization belongs to the owning plugin.
+            byte[] json = owner.json.SerializeBytes(payload);
             if (json.Length > PluginClusterNotification.MaximumPayloadBytes) throw new ArgumentException(GetText("Cluster notification exceeds 16 KiB."), nameof(payload));
             return new(pluginName, topic, version, json);
         }

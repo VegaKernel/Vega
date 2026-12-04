@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using NUnit.Framework;
 using Vega.Cluster.Dispatching;
 using Vega.Cluster.Scenarios.Presence;
@@ -115,18 +114,18 @@ public sealed class AuthenticatedClusterTransportTests
         var broadcast = await topic.BroadcastAsync(43);
         Assert.That(broadcast.Single().Delivery.IsDelivered, Is.True);
         Assert.That(observed.Select(m => m.Payload), Is.EqualTo(new[] { 42, 43 }));
-        Assert.That((await sending.Cluster.SendAsync(new("b"), "presence", 2, 99, TypeInfo<int>())).IsDelivered, Is.False);
+        Assert.That((await sending.Cluster.SendAsync(new("b"), "presence", 2, 99)).IsDelivered, Is.False);
         await using var differentPlugin = Scope("Other", pair.FirstRegistry, pair.First);
-        Assert.That((await differentPlugin.Cluster.SendAsync(new("b"), "presence", 1, 99, TypeInfo<int>())).IsDelivered, Is.False);
+        Assert.That((await differentPlugin.Cluster.SendAsync(new("b"), "presence", 1, 99)).IsDelivered, Is.False);
         Assert.That(observed, Has.Count.EqualTo(2));
-        Assert.That((await sending.Cluster.SendAsync(new("missing"), "presence", 1, 99, TypeInfo<int>())).Status, Is.EqualTo(ClusterDeliveryStatus.Unavailable));
+        Assert.That((await sending.Cluster.SendAsync(new("missing"), "presence", 1, 99)).Status, Is.EqualTo(ClusterDeliveryStatus.Unavailable));
         await Assert.ThrowsAsync<ArgumentException>(async () => await sending.Cluster.SendAsync(new("b"), "presence", 1,
-            new string('x', PluginClusterNotification.MaximumPayloadBytes), TypeInfo<string>()));
+            new string('x', PluginClusterNotification.MaximumPayloadBytes)));
 
         await receiving.DisposeAsync();
-        Assert.That((await sending.Cluster.SendAsync(new("b"), "presence", 1, 99, TypeInfo<int>())).IsDelivered, Is.False);
+        Assert.That((await sending.Cluster.SendAsync(new("b"), "presence", 1, 99)).IsDelivered, Is.False);
         await using var replacement = Scope("Lobby", pair.SecondRegistry, pair.Second);
-        replacement.Cluster.Subscribe("presence", 1, TypeInfo<int>(), (message, _) => { observed.Add(message); return ValueTask.CompletedTask; });
+        replacement.Cluster.Subscribe<int>("presence", 1, (message, _) => { observed.Add(message); return ValueTask.CompletedTask; });
         Assert.That((await topic.SendAsync(new("b"), 44)).IsDelivered, Is.True);
         Assert.That(observed.Select(m => m.Payload), Is.EqualTo(new[] { 42, 43, 44 }));
     }
@@ -137,7 +136,7 @@ public sealed class AuthenticatedClusterTransportTests
         using var pair = new PeerPair();
         await using var receiver = Scope("Lobby", pair.SecondRegistry, pair.Second);
         int delivered = 0;
-        receiver.Cluster.Subscribe("presence", 1, TypeInfo<int>(), (_, _) => { delivered++; return ValueTask.CompletedTask; });
+        receiver.Cluster.Subscribe<int>("presence", 1, (_, _) => { delivered++; return ValueTask.CompletedTask; });
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         Guid id = Guid.NewGuid();
         var valid = new PluginClusterNotification("Lobby", "presence", 1, JsonSerializer.SerializeToUtf8Bytes(42));
@@ -179,19 +178,19 @@ public sealed class AuthenticatedClusterTransportTests
         using var pair = new PeerPair();
         await using var sending = Scope("Lobby", pair.FirstRegistry, pair.First);
         var receiving = Scope("Lobby", pair.SecondRegistry, pair.Second);
-        receiving.Cluster.Subscribe("fault", 1, TypeInfo<int>(), (_, _) => throw new InvalidOperationException("fixture"));
-        Assert.That((await sending.Cluster.SendAsync(new("b"), "fault", 1, 1, TypeInfo<int>())).IsDelivered, Is.False);
+        receiving.Cluster.Subscribe<int>("fault", 1, (_, _) => throw new InvalidOperationException("fixture"));
+        Assert.That((await sending.Cluster.SendAsync(new("b"), "fault", 1, 1)).IsDelivered, Is.False);
         Assert.That(receiving.Faults.Count, Is.EqualTo(1));
         Assert.That(sending.Faults.Count, Is.Zero);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        receiving.Cluster.Subscribe("wait", 1, TypeInfo<int>(), async (_, token) =>
+        receiving.Cluster.Subscribe<int>("wait", 1, async (_, token) =>
         {
             entered.TrySetResult();
             try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }
             finally { ended.TrySetResult(); }
         });
-        var pending = sending.Cluster.SendAsync(new("b"), "wait", 1, 1, TypeInfo<int>()).AsTask();
+        var pending = sending.Cluster.SendAsync(new("b"), "wait", 1, 1).AsTask();
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await receiving.DisposeAsync();
         await ended.Task.WaitAsync(TimeSpan.FromSeconds(3));
@@ -230,7 +229,6 @@ public sealed class AuthenticatedClusterTransportTests
                 Extensions = new(Cluster: registry, ClusterSender: transport)
             },
             new(name, Path.GetTempPath()));
-    private static JsonTypeInfo<T> TypeInfo<T>() => (JsonTypeInfo<T>)JsonSerializerOptions.Default.GetTypeInfo(typeof(T));
     private static string TestSecret() => RandomNumberGenerator.GetHexString(64);
     private static int FreePort()
     {

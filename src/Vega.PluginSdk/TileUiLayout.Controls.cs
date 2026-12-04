@@ -74,7 +74,7 @@ public sealed partial class TileUiLayout
     /// <summary>Registers a button at layout-local tile coordinates and invokes the callback on a press.</summary>
     public TileUiLayout Button(string key, int x, int y, Action<PluginPlayer> onClick, SceneTile? switchTile = null)
     {
-        ArgumentNullException.ThrowIfNull(onClick);
+        SynchronousCallback.Validate(onClick);
         Button(key, x, y, switchTile ?? new SceneTile(136, Flags: SceneTileFlags.Active));
         buttonHandlers.Add(key, onClick);
         return this;
@@ -83,7 +83,7 @@ public sealed partial class TileUiLayout
     /// <summary>Register all drag phases. Commit only End; Cancel terminates a preview.</summary>
     public TileUiLayout Drag(string key, SceneBounds rectangle, Action<TileUiDragEvent> onDrag, bool captureOutside = false)
     {
-        ArgumentNullException.ThrowIfNull(onDrag);
+        SynchronousCallback.Validate(onDrag);
         Gesture(key, rectangle, captureOutside);
         dragHandlers.Add(key, onDrag);
         return this;
@@ -92,7 +92,7 @@ public sealed partial class TileUiLayout
     /// <summary>Compose a reusable control group in bounded container-local coordinates.</summary>
     public TileUiLayout Container(SceneBounds rectangle, Action<TileUiContainer> build)
     {
-        ArgumentNullException.ThrowIfNull(build);
+        SynchronousCallback.Validate(build);
         ValidateBounds(rectangle);
         build(new(this, rectangle));
         return this;

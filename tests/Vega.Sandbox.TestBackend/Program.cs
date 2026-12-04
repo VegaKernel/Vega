@@ -136,7 +136,7 @@ using var transport = new SandboxPipeTransport(baseDirectory, launch, new Sandbo
             $"{source.Id.Slot}:{source.SessionId}:{target}", token);
         await Task.Delay(TimeSpan.FromSeconds(3), token);
         return new(true);
-    });
+    }, persistenceChanged: change => File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "backend-persistence-hint.txt"), ((byte)change).ToString()));
 notifications.Transport = transport;
 if (launch.WorldId.Value.StartsWith("crash", StringComparison.OrdinalIgnoreCase))
 {

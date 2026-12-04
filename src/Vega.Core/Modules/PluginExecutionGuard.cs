@@ -130,7 +130,7 @@ internal sealed class PluginExecutionGuard
         string operation,
         ICommandHandler handler,
         CommandInvocation invocation,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, CancellationToken lifetime = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
         ArgumentNullException.ThrowIfNull(handler);
@@ -139,11 +139,19 @@ internal sealed class PluginExecutionGuard
 
         try
         {
-            return await handler.ExecuteAsync(invocation, cancellationToken).ConfigureAwait(false);
+            using var linked = cancellationToken.CanBeCanceled && lifetime.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime) : null;
+            var token = linked?.Token ?? (lifetime.CanBeCanceled ? lifetime : cancellationToken);
+            token.ThrowIfCancellationRequested();
+            return await handler.ExecuteAsync(invocation, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+            return CommandExecutionResult.Failed("plugin.retired");
         }
         catch (Exception exception)
         {

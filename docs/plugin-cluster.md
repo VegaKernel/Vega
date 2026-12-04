@@ -34,18 +34,15 @@ Configuration limits: at most 32 explicit peers, 16 KiB typed payload, 32 KiB ou
 
 ## Plugin API
 
-Each server loads the same logical plugin name. Declare the protocol DTO in the plugin and use a `JsonSerializerContext` or compatible `JsonTypeInfo<T>`. For example:
+Each server loads the same logical plugin name. Declare the protocol DTO in the plugin; Vega serializes it automatically. For example:
 
 ```csharp
 public sealed record LobbyStatus(string DisplayName, int Players);
 
-[JsonSerializable(typeof(LobbyStatus))]
-internal partial class LobbyJsonContext : JsonSerializerContext { }
-
 // Owned by the plugin activation; callbacks may overlap.
 var cache = new ConcurrentDictionary<ServerId, LobbyStatus>();
 
-var topic = Cluster.Topic("status", version: 1, payloadType: LobbyJsonContext.Default.LobbyStatus);
+var topic = Cluster.Topic<LobbyStatus>("status", version: 1);
 
 // During activation:
 if (Cluster.IsAvailable)

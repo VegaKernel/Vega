@@ -66,7 +66,7 @@ internal sealed partial class HotModuleRegistrationScope
                     operation,
                     inner,
                     invocation,
-                    cancellationToken);
+                    cancellationToken, owner.stopping);
         }
     }
 }

@@ -80,6 +80,9 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
     public int SchemaVersion => Volatile.Read(ref schemaVersion);
 
     public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this, openPermissions);
+    public IDisposable StartRegionRefresh(WorldId world) => ((RelationalRegionService)Regions).StartBackgroundRefresh(world, () => IsReady);
+    public void RequestAuthorizationRefresh() => ((RelationalGroupService)Authorization).Refresh?.RequestRefresh();
+    public void RequestRegionRefresh() => ((RelationalRegionService)Regions).RequestRefresh();
 
     public bool IsReady => SchemaVersion > 0;
 
@@ -139,6 +142,7 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
             AuthorizationSnapshotRefresh.Initialize(this);
             Mutes.SnapshotActive(DateTimeOffset.UtcNow);
             Regions.SnapshotRegions(WorldId.Primary);
+            ((RelationalRegionService)Regions).RefreshRequestedWorlds();
         }
         finally
         {

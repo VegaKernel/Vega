@@ -48,11 +48,11 @@ public sealed class VegaDebugApiTests
             "probe",
             string.Empty,
             "Increment",
-            [JsonSerializer.SerializeToElement(41)]));
+            ["41"]));
         VegaDebugMutationResult mutation = debug.SetValue(new VegaDebugMutationRequest(
             "probe",
             "secret",
-            JsonSerializer.SerializeToElement(9)));
+            "9"));
 
         Assert.That(invocation.Succeeded, Is.True, invocation.Error);
         Assert.That(invocation.Value, Is.EqualTo("42"));

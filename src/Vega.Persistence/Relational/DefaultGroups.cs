@@ -111,44 +111,19 @@ internal static class DefaultGroups
         ]),
     ];
 
-    // Caller holds the provider's schema lock and a DML transaction. Preserve operator-owned
-    // groups (including deleted ones) when upgrading the old three- or nine-group seed.
-    internal static async Task ApplyAsync(DbConnection connection, DbTransaction transaction, CancellationToken token, bool existingOnly = false)
+    // Caller holds the provider's schema lock and the fresh-baseline seed transaction.
+    internal static async Task SeedAsync(DbConnection connection, DbTransaction transaction, CancellationToken token)
     {
-        var groups = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        var edited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var permissions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT name, revision, permissions FROM vega_groups";
-        await using (var rows = await command.ExecuteReaderAsync(token).ConfigureAwait(false))
-            while (await rows.ReadAsync(token).ConfigureAwait(false))
-            {
-                groups.Add(rows.GetString(0), Convert.ToInt64(rows.GetValue(1)));
-                permissions.Add(rows.GetString(0), rows.IsDBNull(2) ? "" : rows.GetString(2));
-            }
-        command.CommandText = "SELECT DISTINCT target FROM vega_administration_audit WHERE operation LIKE 'group.%'";
-        await using (var rows = await command.ExecuteReaderAsync(token).ConfigureAwait(false))
-            while (await rows.ReadAsync(token).ConfigureAwait(false)) edited.Add(rows.GetString(0));
+        command.CommandText = "INSERT INTO vega_groups (name,parent_name,revision,permissions) VALUES (@name,@parent,1,@permissions)";
         foreach (Role role in Roles)
         {
-            bool exists = groups.TryGetValue(role.Name, out long revision);
-            if (existingOnly && !exists) continue;
-            if (edited.Contains(role.Name) || revision > 1 || (role.Name == "superadmin" && exists)) continue;
-            var rules = GroupPermissions.Parse(permissions.GetValueOrDefault(role.Name, ""));
-            foreach (string permission in role.Permissions) rules.TryAdd(permission, PermissionEffect.Grant);
             command.Parameters.Clear();
             command.AddParameter("@name", role.Name);
-            command.AddParameter("@permissions", GroupPermissions.Format(rules));
-            if (!exists)
-            {
-                if (role.Parent is not null && !groups.ContainsKey(role.Parent)) continue;
-                command.CommandText = "INSERT INTO vega_groups (name,parent_name,revision,permissions) VALUES (@name,@parent,1,@permissions)";
-                command.AddParameter("@parent", role.Parent);
-                groups.Add(role.Name, 1);
-            }
-            else
-                command.CommandText = "UPDATE vega_groups SET permissions=@permissions WHERE name=@name";
+            command.AddParameter("@parent", role.Parent);
+            command.AddParameter("@permissions", GroupPermissions.Format(role.Permissions.Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(permission => permission, _ => (PermissionEffect?)PermissionEffect.Grant, StringComparer.OrdinalIgnoreCase)));
             await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
         }
     }

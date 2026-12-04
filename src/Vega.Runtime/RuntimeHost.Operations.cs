@@ -127,7 +127,9 @@ internal static partial class RuntimeHost
             admission.SandboxDirectory, sandboxMessages, logger,
             backendReporter is null ? null : backendReporter.Snapshot, world.ServerControl,
             (source, target, token) => MoveLocalPlayerAsync(playerBoundary, playerTransfer, source, target, token),
-            backendReporter is null ? null : backendReporter.Inspect));
+            backendReporter is null ? null : backendReporter.Inspect,
+            change => PersistenceChangeRelay.Receive(database, identity.BanService, change)));
+        resources.Own(new PersistenceChangeRelay(database, identity.BanService, sandboxTransport));
         resources.Own(clusterTransport is null ? null : new ClusterPresenceHeartbeat(clusterTransport, () =>
         {
             var state = foundation.OperationsState.Read();

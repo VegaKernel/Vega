@@ -23,6 +23,26 @@ public sealed record RegionSnapshot(
 
     public long Revision { get; init; }
 
+    /// <summary>Highest priority, then smallest area, then stable identifier; no sorting or allocations.</summary>
+    public static RegionSnapshot? TopAt(IReadOnlyList<RegionSnapshot> regions, int x, int y)
+    {
+        RegionSnapshot? top = null;
+        long topArea = long.MaxValue;
+        for (int i = 0; i < regions.Count; i++)
+        {
+            var candidate = regions[i];
+            if (!candidate.Contains(x, y)) continue;
+            long area = (long)candidate.Width * candidate.Height;
+            if (top is null || candidate.Priority > top.Priority ||
+                candidate.Priority == top.Priority && (area < topArea || area == topArea && candidate.Id < top.Id))
+            {
+                top = candidate;
+                topArea = area;
+            }
+        }
+        return top;
+    }
+
     public bool Contains(int tileX, int tileY) =>
         tileX >= X && tileY >= Y && tileX < X + Width && tileY < Y + Height;
 }

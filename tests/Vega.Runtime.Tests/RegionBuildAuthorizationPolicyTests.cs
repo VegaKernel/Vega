@@ -272,6 +272,18 @@ public sealed class RegionBuildAuthorizationPolicyTests
     }
 
     [Test]
+    public void UnavailableRegionSnapshotRejectsEditsEvenOutsidePreviouslyKnownRegions()
+    {
+        var editor = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(16, 16), false, 0)
+            { SessionId = PlayerSessionId.New() };
+        var service = new FakeRegions(Region(), available: false);
+        var policy = new RegionBuildAuthorizationPolicy(service, new FakeDirectory(editor), new FakeAuthorization([]));
+        Assert.That(policy.CanEditSection(editor, new(4, 4, 2, 2)), Is.False);
+        Assert.That(Process(policy, new Tile { Action = TileAction.PlaceTile, TileX = 4, TileY = 4 }).Kind,
+            Is.EqualTo(PacketDecisionKind.Reject));
+    }
+
+    [Test]
     public void MassWireCrossingProtectedRegionIsRejected()
     {
         PacketProcessingDecision decision = Process(CreatePolicy(Region()),
@@ -444,8 +456,14 @@ public sealed class RegionBuildAuthorizationPolicyTests
         }
     }
 
-    private sealed class FakeRegions(RegionSnapshot region) : IRegionService
+    private sealed class FakeRegions(RegionSnapshot region, bool available = true) : IRegionService
     {
+        public bool TrySnapshotRegions(WorldId worldId, out IReadOnlyList<RegionSnapshot> snapshot)
+        {
+            snapshot = SnapshotRegions(worldId);
+            return available;
+        }
+
         public IReadOnlyList<RegionSnapshot> SnapshotRegions() => [region];
 
         public RegionSnapshot? FindTopRegion(int tileX, int tileY) =>

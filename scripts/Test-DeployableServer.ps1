@@ -24,6 +24,7 @@ $required = @(
     'Vega.Server.dll',
     'libs/Vega.Contracts.dll',
     'libs/Vega.Core.dll',
+    'libs/Vega.PluginSerialization.dll',
     'libs/Vega.Persistence.dll',
     'libs/TerraRuntime.Schematics.dll',
     'libs/Vega.Regions.dll',

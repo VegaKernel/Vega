@@ -1,4 +1,3 @@
-using System.Text.Json;
 
 namespace Vega.PluginSdk;
 
@@ -152,7 +151,7 @@ public sealed record VegaDebugInvocationRequest(
     string Root,
     string Path,
     string Method,
-    IReadOnlyList<JsonElement> Arguments);
+    IReadOnlyList<string> Arguments);
 
 /// <summary>Reports the result of a diagnostic method call.</summary>
 /// <param name="Succeeded">Whether the method call succeeded.</param>
@@ -172,7 +171,7 @@ public sealed record VegaDebugInvocationResult(
 public sealed record VegaDebugMutationRequest(
     string Root,
     string Path,
-    JsonElement Value);
+    string Value);
 
 /// <summary>Reports the result of a diagnostic member write.</summary>
 /// <param name="Succeeded">Whether the write succeeded.</param>

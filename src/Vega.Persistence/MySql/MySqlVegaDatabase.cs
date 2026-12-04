@@ -69,6 +69,8 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
             revoked BOOLEAN NOT NULL DEFAULT FALSE,
             revoked_by VARCHAR(255) NULL,
             revoked_at_utc VARCHAR(40) NULL,
+            additional_ip VARCHAR(64) NULL,
+            ticket_number BIGINT NOT NULL AUTO_INCREMENT UNIQUE,
             CHECK (
                 revoked = TRUE OR
                 (subject_kind IS NOT NULL AND subject_value IS NOT NULL AND
@@ -99,6 +101,12 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
             group_name VARCHAR(255) NOT NULL,
             culture VARCHAR(64) NULL,
             last_seen_utc VARCHAR(40) NULL,
+            display_name VARCHAR(255) NULL,
+            registered_utc VARCHAR(64) NULL,
+            last_ip VARCHAR(64) NULL,
+            last_uuid VARCHAR(255) NULL,
+            known_ips TEXT NULL,
+            client_uuid VARCHAR(255) NULL,
             revision BIGINT NOT NULL CHECK (revision > 0),
             CONSTRAINT fk_vega_accounts_group FOREIGN KEY (group_name)
                 REFERENCES vega_groups(name) ON DELETE RESTRICT
@@ -114,6 +122,7 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
             revision BIGINT NOT NULL CHECK (revision > 0),
             revoked BOOLEAN NOT NULL DEFAULT FALSE,
             INDEX ix_role_leases_account_expiry (account_id, revoked, expires_at_utc),
+            INDEX ix_role_leases_active_expiry (revoked, expires_at_utc),
             CONSTRAINT fk_vega_leases_account FOREIGN KEY (account_id)
                 REFERENCES vega_accounts(id) ON DELETE CASCADE,
             CONSTRAINT fk_vega_leases_group FOREIGN KEY (group_name)
@@ -145,6 +154,7 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
             height INT NOT NULL CHECK (height > 0),
             priority INT NOT NULL,
             owner VARCHAR(255) NULL,
+            flags_json MEDIUMTEXT NULL,
             revision BIGINT NOT NULL CHECK (revision > 0),
             UNIQUE KEY ux_vega_regions_world_name (world_id, name),
             INDEX ix_vega_regions_world_priority (world_id, priority)
@@ -160,17 +170,11 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
             region_id INT NOT NULL,
             group_name VARCHAR(255) NOT NULL,
             PRIMARY KEY (region_id, group_name),
+            INDEX ix_region_groups_group (group_name, region_id),
             CONSTRAINT fk_vega_region_groups_region FOREIGN KEY (region_id)
                 REFERENCES vega_regions(id) ON DELETE CASCADE
         ) ENGINE=InnoDB;
-        CREATE TABLE IF NOT EXISTS vega_region_flags (
-            region_id INT NOT NULL,
-            flag VARCHAR(255) NOT NULL,
-            value SMALLINT NOT NULL CHECK (value IN (0, 1)),
-            PRIMARY KEY (region_id, flag),
-            CONSTRAINT fk_vega_region_flags_region FOREIGN KEY (region_id)
-                REFERENCES vega_regions(id) ON DELETE CASCADE
-        ) ENGINE=InnoDB;
+
         """;
 
     private const string ModerationSchemaSql =
@@ -183,6 +187,8 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
             issued_by VARCHAR(255) NOT NULL,
             issued_at_utc VARCHAR(40) NOT NULL,
             expires_at_utc VARCHAR(40) NOT NULL,
+            last_ip VARCHAR(64) NULL,
+            last_uuid VARCHAR(255) NULL,
             revision BIGINT NOT NULL CHECK (revision > 0),
             revoked BOOLEAN NOT NULL DEFAULT FALSE,
             revoked_by VARCHAR(255) NULL,

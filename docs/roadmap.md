@@ -4,6 +4,17 @@ Paged native reference storage remains the default. The structural-storage exper
 
 The RC1 ownership audit covers activation retirement, scene projection, SSC reconnect, NPC motion and player effects. Its qualification record tracks the native tail-latency and stock-client checks that remain open. [Audit and validation](rc1-ownership-audit.md)
 
+## Relational baseline V7/V8
+
+- [x] Consolidate accounts, mute identity and region flags into 16 tables with no schema upgrade chain.
+- [x] Bound role snapshots by expiration and index reverse group lookups; use targeted region reads.
+- [x] Publish consistent background region snapshots and deny gameplay edits when unavailable.
+- [x] Remove global SSC clock; keep per-character CAS and atomic transfer receipts.
+- [x] Send local authenticated persistence invalidation hints after committed authorization, region and ban changes; retain bounded reconciliation.
+- [ ] Qualify clean V8 schema and external concurrency/provider contracts in MySQL/PostgreSQL CI.
+
+[Audit and implementation](database-schema-audit-2026-12-04.md).
+
 ## Plugin SDK usability redesign
 
 - [x] Replace public player action registries and command delegate invocation with session-bound handles and replies.
@@ -11,6 +22,12 @@ The RC1 ownership audit covers activation retirement, scene projection, SSC reco
 - [x] Provide authorized tile clipboard, fill, clear and reversible section operations; add one-click selection and History journal projection.
 - [x] Simplify remaining advanced SDK contracts: automatic widget dispatch, session-bound NPC/item interactions, bound cluster topics, REST registration and sandbox creation.
 - [ ] Rebuild external RC7 plugins against the redesigned package and qualify full native multiplayer performance on the release build.
+
+- [x] Cancel command callbacks on activation retirement and permit final local persistence in the stop hook before disposing owned resources.
+- [x] Add background-only I/O, managed async configuration, bounded async player entry and rejection of direct async-void callbacks; share the scoped player/service budget.
+- [ ] Qualify native multiplayer workload with representative asynchronous plugins and migrate external consumers to the new conveniences.
+
+- [x] Isolate plugin JSON serialization caches and remove explicit JSON metadata from config, storage, data, REST and transport contracts.
 
 [SDK design, migration and verification](sdk-api-design.md).
 

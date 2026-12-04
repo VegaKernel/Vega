@@ -33,13 +33,14 @@ public sealed class RegionBuildAuthorizationPolicy(
                 is { Kind: not PacketDecisionKind.Allow }) return false;
         if (BypassesRegions(editor.Id)) return true;
         // Visit the exact top region once per cell only where a restricted region intersects the edit.
-        foreach (var region in regions.SnapshotRegions(editor.WorldId))
+        if (!regions.TrySnapshotRegions(editor.WorldId, out var snapshot)) return false;
+        foreach (var region in snapshot)
         {
             if (!bounds.TryIntersect(new(region.X, region.Y, region.Width, region.Height), out var area) ||
                 IsAllowed(region, current, editor.Id, TileInteractionAccess.Build)) continue;
             for (int y = area.Y; y < area.Bottom; y++)
             for (int x = area.X; x < area.Right; x++)
-                if (regions.FindTopRegion(editor.WorldId, x, y)?.Id == region.Id) return false;
+                if (RegionSnapshot.TopAt(snapshot, x, y)?.Id == region.Id) return false;
         }
         return true;
     }
@@ -93,10 +94,13 @@ public sealed class RegionBuildAuthorizationPolicy(
                 return Deny(decision.Reason!, player, first, rectangle ? last : first);
         }
         if (regionBypass) return PacketProcessingDecision.Allow;
+        if (!regions.TrySnapshotRegions(player.WorldId, out var snapshot))
+            return Deny(interaction == TileInteractionAccess.Use ? "packet.region.use_denied" : "packet.region.build_denied",
+                player, first, rectangle ? last : first);
 
         if (context.Packet.PacketType == PacketTypes.MassWireOperation)
         {
-            return IsMassWireAllowed(player.WorldId, first.X, first.Y, last.X, last.Y, player, playerId)
+            return IsMassWireAllowed(snapshot, first.X, first.Y, last.X, last.Y, player, playerId)
                 ? PacketProcessingDecision.Allow
                 : Deny("packet.region.build_denied", player, first, first);
         }
@@ -105,15 +109,15 @@ public sealed class RegionBuildAuthorizationPolicy(
         {
             for (int x = first.X; x <= last.X; x++)
             for (int y = first.Y; y <= last.Y; y++)
-                if (!IsAllowed(regions.FindTopRegion(player.WorldId, x, y), player, playerId, interaction))
+                if (!IsAllowed(RegionSnapshot.TopAt(snapshot, x, y), player, playerId, interaction))
                     return Deny("packet.region.build_denied", player, first, last);
             return PacketProcessingDecision.Allow;
         }
 
-        RegionSnapshot? start = regions.FindTopRegion(player.WorldId, first.X, first.Y);
+        RegionSnapshot? start = RegionSnapshot.TopAt(snapshot, first.X, first.Y);
         RegionSnapshot? end = first == last
             ? start
-            : regions.FindTopRegion(player.WorldId, last.X, last.Y);
+            : RegionSnapshot.TopAt(snapshot, last.X, last.Y);
         return IsAllowed(start, player, playerId, interaction) &&
             IsAllowed(end, player, playerId, interaction)
             ? PacketProcessingDecision.Allow
@@ -181,7 +185,7 @@ public sealed class RegionBuildAuthorizationPolicy(
     }
 
     private bool IsMassWireAllowed(
-        WorldId worldId,
+        IReadOnlyList<RegionSnapshot> snapshot,
         int startX,
         int startY,
         int endX,
@@ -193,8 +197,8 @@ public sealed class RegionBuildAuthorizationPolicy(
         int maximumX = Math.Max(startX, endX);
         for (int x = minimumX; x <= maximumX; x++)
         {
-            if (!IsAllowed(regions.FindTopRegion(worldId, x, startY), player, playerId, TileInteractionAccess.Build) ||
-                !IsAllowed(regions.FindTopRegion(worldId, x, endY), player, playerId, TileInteractionAccess.Build))
+            if (!IsAllowed(RegionSnapshot.TopAt(snapshot, x, startY), player, playerId, TileInteractionAccess.Build) ||
+                !IsAllowed(RegionSnapshot.TopAt(snapshot, x, endY), player, playerId, TileInteractionAccess.Build))
             {
                 return false;
             }
@@ -204,8 +208,8 @@ public sealed class RegionBuildAuthorizationPolicy(
         int maximumY = Math.Max(startY, endY);
         for (int y = minimumY; y <= maximumY; y++)
         {
-            if (!IsAllowed(regions.FindTopRegion(worldId, startX, y), player, playerId, TileInteractionAccess.Build) ||
-                !IsAllowed(regions.FindTopRegion(worldId, endX, y), player, playerId, TileInteractionAccess.Build))
+            if (!IsAllowed(RegionSnapshot.TopAt(snapshot, startX, y), player, playerId, TileInteractionAccess.Build) ||
+                !IsAllowed(RegionSnapshot.TopAt(snapshot, endX, y), player, playerId, TileInteractionAccess.Build))
             {
                 return false;
             }

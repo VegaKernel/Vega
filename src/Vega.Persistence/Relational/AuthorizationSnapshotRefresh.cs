@@ -45,6 +45,9 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
     private readonly Func<DbConnection> open;
     private readonly RelationalAccountService accounts;
     private readonly object sync = new();
+    private readonly object publication = new();
+    private readonly SemaphoreSlim wake = new(0, 1);
+    private long invalidationGeneration;
     // Bridge the short interval between a committed login and publication of its online session.
     private readonly Dictionary<AccountId, long> recentLogins = [];
     private readonly CancellationTokenSource stopping = new();
@@ -103,9 +106,28 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
 
     private async Task RunAsync()
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(450));
-        while (await timer.WaitForNextTickAsync(stopping.Token).ConfigureAwait(false))
+        while (!stopping.IsCancellationRequested)
+        {
+            await wake.WaitAsync(TimeSpan.FromMilliseconds(database is Vega.Persistence.Sqlite.SqliteVegaDatabase ? 650 : 450), stopping.Token).ConfigureAwait(false);
             if (database.IsReady) Reload();
+        }
+    }
+
+    internal void RequestRefresh()
+    {
+        if (stopping.IsCancellationRequested) return;
+        InvalidateCurrent();
+        try { if (wake.CurrentCount == 0) wake.Release(); }
+        catch (Exception ex) when (ex is ObjectDisposedException or SemaphoreFullException) { }
+    }
+
+    private void InvalidateCurrent()
+    {
+        lock (publication)
+        {
+            invalidationGeneration++;
+            Volatile.Write(ref current, Snapshot.Empty);
+        }
     }
 
     internal void IncludeLogin(AccountSnapshot account) => Reload(changedAccount: account);
@@ -119,7 +141,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
     private void Reload(bool invalidate = false, AccountSnapshot? changedAccount = null)
     {
         List<AccountChange> changes;
-        if (invalidate) Volatile.Write(ref current, Snapshot.Empty);
+        if (invalidate) InvalidateCurrent();
         try
         {
             long observed = Environment.TickCount64;
@@ -135,14 +157,19 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
                     else online.TryAdd(id, null);
                 }
                 if (changedAccount is not null) online.TryAdd(changedAccount.Id, null);
-                Volatile.Write(ref current, ReadSnapshot(online, observed, out changes));
-                Volatile.Write(ref lastObservation, observed);
+                long generation;
+                lock (publication) generation = invalidationGeneration;
+                var next = ReadSnapshot(online, observed, out changes);
+                lock (publication)
+                {
+                    if (generation != invalidationGeneration) return;
+                    Volatile.Write(ref current, next);
+                    Volatile.Write(ref lastObservation, observed);
+                }
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            if (invalidate)
-                lock (sync) Volatile.Write(ref current, Snapshot.Empty);
             failures.Add(1);
             Trace.TraceWarning(ServerText("Permission snapshot reload failed: {0}"), ex.Message);
             return;
@@ -164,7 +191,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
             : connection.BeginTransaction(IsolationLevel.RepeatableRead);
         changes = RelationalAccountService.ReadOnlineChanges(connection, tx, online, out var membership);
         var rules = new RelationalGroupService.GroupIndex(RelationalGroupService.ReadGroups(connection, tx), observed);
-        var leases = RelationalRoleLeaseService.ReadActive(connection, tx, leaseAccount);
+        var leases = RelationalRoleLeaseService.ReadActive(connection, tx, leaseAccount, DateTimeOffset.UtcNow);
         tx.Commit();
         return new(rules, membership, leases, observed);
     }
@@ -176,6 +203,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
         lock (sync) Volatile.Write(ref current, Snapshot.Empty);
         meter.Dispose();
+        wake.Dispose();
         stopping.Dispose();
     }
 }

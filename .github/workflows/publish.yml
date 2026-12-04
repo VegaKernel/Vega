@@ -158,6 +158,7 @@ jobs:
             'Vega.Contracts.dll',
             'Vega.Backups.dll',
             'Vega.Core.dll',
+            'Vega.PluginSerialization.dll',
             'Vega.Cluster.dll',
             'Vega.Operations.dll',
             'Vega.Persistence.dll',

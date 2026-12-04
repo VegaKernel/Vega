@@ -10,6 +10,13 @@ public interface IRegionService
 
     IReadOnlyList<RegionSnapshot> SnapshotRegions(WorldId worldId);
 
+    /// <summary>Returns a fresh authoritative snapshot without database I/O when a runtime refresh worker is active.</summary>
+    bool TrySnapshotRegions(WorldId worldId, out IReadOnlyList<RegionSnapshot> snapshot)
+    {
+        snapshot = SnapshotRegions(worldId);
+        return true;
+    }
+
     RegionSnapshot? FindTopRegion(WorldId worldId, int tileX, int tileY);
 
     ValueTask<RegionMutationResult> CreateAsync(

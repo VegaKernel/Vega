@@ -69,13 +69,14 @@ public sealed class SandboxSscMigrationTests
         Assert.That(result.Read("a", WorldId.Primary, SandboxSscMode.Inherit), Is.EqualTo(primary));
         Assert.That(result.Read("a", new("arena"), SandboxSscMode.Isolated), Is.EqualTo(arena));
         Assert.That(result.Save("A", new("Arena"), SandboxSscMode.Isolated, "next", arena.Revision, now).State!.Revision,
-            Is.EqualTo(arena.Revision + 2), "deleted characters still consumed sequence numbers");
+            Is.EqualTo(arena.Revision + 1), "other characters no longer advance this character revision");
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     }
 
     [TearDown]
     public void TearDown()
     {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
     }
 

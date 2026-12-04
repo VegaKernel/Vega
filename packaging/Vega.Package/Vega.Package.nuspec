@@ -31,6 +31,7 @@
     <file src="$readmeSource$" target="README.md" />
     <file src="src\Vega.Contracts\bin\$configuration$\$tfm$\Vega.Contracts.dll" target="lib\$tfm$" />
     <file src="src\Vega.PluginSdk\bin\$configuration$\$tfm$\Vega.PluginSdk.dll" target="lib\$tfm$" />
+    <file src="src\Vega.PluginSerialization\bin\$configuration$\$tfm$\Vega.PluginSerialization.dll" target="lib\$tfm$" />
     <file src="src\Vega.PluginSdk\bin\$configuration$\$tfm$\Vega.PluginSdk.xml" target="lib\$tfm$" />
     <file src="src\Vega.Contracts\bin\$configuration$\$tfm$\Vega.Contracts.xml" target="lib\$tfm$" />
     <file src="src\Vega.Backups\bin\$configuration$\$tfm$\Vega.Backups.dll" target="lib\$tfm$" />
@@ -53,6 +54,7 @@
     <file src="src\Vega.TerminalUI\bin\$configuration$\$tfm$\Vega.TerminalUI.dll" target="lib\$tfm$" />
     <file src="src\Vega.Contracts\bin\$configuration$\$tfm$\Vega.Contracts.pdb" target="lib\$tfm$" />
     <file src="src\Vega.PluginSdk\bin\$configuration$\$tfm$\Vega.PluginSdk.pdb" target="lib\$tfm$" />
+    <file src="src\Vega.PluginSerialization\bin\$configuration$\$tfm$\Vega.PluginSerialization.pdb" target="lib\$tfm$" />
     <file src="src\Vega.Backups\bin\$configuration$\$tfm$\Vega.Backups.pdb" target="lib\$tfm$" />
     <file src="src\Vega.Core\bin\$configuration$\$tfm$\Vega.Core.pdb" target="lib\$tfm$" />
     <file src="src\Vega.Cluster\bin\$configuration$\$tfm$\Vega.Cluster.pdb" target="lib\$tfm$" />

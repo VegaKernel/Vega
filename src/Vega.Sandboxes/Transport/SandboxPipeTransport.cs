@@ -25,6 +25,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
     private readonly IServerControl? control;
     private readonly Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? movePlayer;
     private readonly Func<SandboxInspectionRequest, SandboxInspectionSnapshot?>? inspect;
+    private readonly Action<SandboxPersistenceChange>? persistenceChanged;
     private readonly CancellationTokenSource stopping = new();
     private readonly CancellationToken lifetime;
     private readonly SemaphoreSlim outbound = new(8, 8);
@@ -35,7 +36,8 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         IClusterEventHandler<PluginClusterNotification> handler, IOperationsLogger logger,
         Func<SandboxBackendHeartbeat>? status = null, IServerControl? control = null,
         Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? movePlayer = null,
-        Func<SandboxInspectionRequest, SandboxInspectionSnapshot?>? inspect = null)
+        Func<SandboxInspectionRequest, SandboxInspectionSnapshot?>? inspect = null,
+        Action<SandboxPersistenceChange>? persistenceChanged = null)
     {
         world = launch.IsBackend ? launch.WorldId : WorldId.Primary;
         instance = launch.IsBackend ? launch.InstanceId : Guid.Empty;
@@ -47,10 +49,12 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         this.control = launch.IsBackend ? control : null;
         this.movePlayer = launch.IsBackend ? movePlayer : null;
         this.inspect = launch.IsBackend ? inspect : null;
+        this.persistenceChanged = persistenceChanged;
         lifetime = stopping.Token;
         // Long-running handoffs must not delay status probes or server shutdown.
         listeners = [ListenAsync(SandboxPipeOperation.Status, lifetime),
             .. Enumerable.Range(0, 4).Select(_ => ListenAsync(SandboxPipeOperation.Notification, lifetime)),
+            .. (persistenceChanged is null ? Array.Empty<Task>() : [ListenAsync(SandboxPipeOperation.PersistenceChange, lifetime)]),
             .. (this.movePlayer is null ? Array.Empty<Task>() : [ListenAsync(SandboxPipeOperation.MovePlayer, lifetime)]),
             .. (this.inspect is null ? Array.Empty<Task>() : [ListenAsync(SandboxPipeOperation.Inspect, lifetime)])];
     }
@@ -100,6 +104,37 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
             results.Add(new(peer, await SendAsync(peer, notification, token).ConfigureAwait(false)));
         return results.AsReadOnly();
     }
+
+    // One host-owned relay calls this method; a missed hint is recovered by the
+    // authoritative background database refresh. The plugin lane is independent.
+    public async ValueTask BroadcastPersistenceChangeAsync(SandboxPersistenceChange change, CancellationToken token)
+    {
+        if (!ValidPersistenceChange(change) || !IsAvailable) return;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime);
+        deadline.CancelAfter(TimeSpan.FromSeconds(2));
+        foreach (var peer in Peers)
+        {
+            if (deadline.IsCancellationRequested) break;
+            Guid? generation = peer.Value == WorldId.Primary.Value ? Guid.Empty :
+                directory.Snapshot().FirstOrDefault(s => s.Descriptor.WorldId.Value == peer.Value &&
+                    s.State == SandboxLifecycleState.Ready)?.InstanceId;
+            if (generation is null) continue;
+            using var peerDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+            peerDeadline.CancelAfter(TimeSpan.FromMilliseconds(500));
+            try
+            {
+                await SandboxPipeProtocol.ExchangeAsync(world, instance, new(peer.Value), generation.Value, key,
+                    SandboxPipeOperation.PersistenceChange, null, peerDeadline.Token, persistenceChange: change).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or OperationCanceledException or UnauthorizedAccessException)
+            {
+                // Refresh hints are advisory and must not block or fail a committed mutation.
+            }
+        }
+    }
+
+    private static bool ValidPersistenceChange(SandboxPersistenceChange change) => change != SandboxPersistenceChange.None &&
+        (change & ~(SandboxPersistenceChange.Authorization | SandboxPersistenceChange.Regions | SandboxPersistenceChange.Bans)) == 0;
 
     /// <summary>Operator-only request to the current owning backend; gameplay remains on that backend.</summary>
     public async ValueTask<SandboxPlayerTransferResult> MovePlayerAsync(SandboxPlayerPresence source, WorldId target, CancellationToken token)
@@ -194,6 +229,8 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
 
         var response = new PipeResponse(ClusterDeliveryStatus.Rejected);
         var operation = (SandboxPipeOperation)frame.Header.MessageType;
+        if (operation != SandboxPipeOperation.PersistenceChange && request.PersistenceChange != SandboxPersistenceChange.None)
+            throw new InvalidDataException("Invalid persistence hint lane.");
         if (lane == SandboxPipeOperation.Status && request.Source == WorldId.Primary.Value && request.SourceInstance == Guid.Empty &&
             world != WorldId.Primary && request.Notification is null && request.Move is null && request.Inspection is null)
         {
@@ -228,6 +265,13 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
                 // An inspection failure must not retire the read-only lane or expose request data.
                 logger.Log(OperationsLogLevel.Debug, "sandbox-transport", $"TRPC exchange ended ({ex.GetType().Name}).");
             }
+        }
+        else if (lane == SandboxPipeOperation.PersistenceChange && operation == SandboxPipeOperation.PersistenceChange &&
+            request.Notification is null && request.Move is null && request.Inspection is null &&
+            persistenceChanged is not null && ValidPersistenceChange(request.PersistenceChange) && IsCurrentSender(request))
+        {
+            persistenceChanged(request.PersistenceChange);
+            response = new(ClusterDeliveryStatus.Delivered);
         }
         else if (lane == SandboxPipeOperation.Notification && operation == SandboxPipeOperation.Notification && request.Move is null && request.Inspection is null && request.Notification is { IsValid: true } message &&
             IsCurrentSender(request))

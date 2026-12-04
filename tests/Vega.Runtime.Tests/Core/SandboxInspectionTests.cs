@@ -6,6 +6,10 @@ using Vega.Contracts.Runtime;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using Vega.Core.Modules;
+using Vega.Core.Bans;
+using Vega.Contracts.Regions;
+using Vega.Contracts.Cluster.Events;
+using Vega.Persistence.Sqlite;
 using Vega.Operations;
 using Vega.Operations.Logging;
 using Vega.Sandboxes;
@@ -16,6 +20,75 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class SandboxInspectionTests
 {
+    [Test]
+    public async Task CommittedPersistenceChangesNotifyOtherProcessesWithoutPluginTopics()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-persistence-ipc-");
+        try
+        {
+            var world = new WorldId("arena");
+            var generation = Guid.NewGuid();
+            var descriptor = new SandboxDescriptor(world, "Arena", "template.wld", "arena.wld",
+                SandboxPersistenceMode.Persistent, 8, new(SandboxAccessMode.Public), null,
+                SandboxSscMode.Disabled, new HashSet<string>(), 7780, 1, default, "");
+            var directory = new DirectoryStub(new(descriptor, SandboxLifecycleState.Ready,
+                new("127.0.0.1", 7780), 123, null, null, null, 0, 60, new(0, 0, 0), 0, null, true)
+            { InstanceId = generation });
+            var logger = new StructuredOperationsLogger([new BoundedOperationsLogStore()]);
+            var dbPath = Path.Combine(root.FullName, "shared.sqlite");
+            var primaryDb = await SqliteVegaDatabase.OpenAsync(new(dbPath));
+            var backendDb = await SqliteVegaDatabase.OpenAsync(new(dbPath));
+            using var primaryAuth = primaryDb.StartAuthorizationRefresh();
+            using var backendAuth = backendDb.StartAuthorizationRefresh();
+            using var backendRegions = backendDb.StartRegionRefresh(world);
+            var primaryBans = new GlobalBanService(primaryDb.GlobalBans);
+            var backendBans = new GlobalBanService(backendDb.GlobalBans);
+            var primaryHint = new TaskCompletionSource<SandboxPersistenceChange>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var regionHint = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var banHint = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var primary = new SandboxPipeTransport(root.FullName, SandboxBackendLaunchOptions.Parse([]), directory,
+                new PluginClusterRegistry(), logger, persistenceChanged: change =>
+                {
+                    Vega.Runtime.PersistenceChangeRelay.Receive(primaryDb, primaryBans, change);
+                    primaryHint.TrySetResult(change);
+                });
+            byte[] key = Convert.FromBase64String(File.ReadAllText(Path.Combine(root.FullName, "data", "sandboxes", "control.key")).Trim());
+            var launch = new SandboxBackendLaunchOptions(true, world, generation, Path.Combine(root.FullName, "status.json"), key,
+                new HashSet<string>(), SandboxSscMode.Disabled, "", []);
+            using var backend = new SandboxPipeTransport(root.FullName, launch, directory,
+                new PluginClusterRegistry(), logger, persistenceChanged: change =>
+                {
+                    Vega.Runtime.PersistenceChangeRelay.Receive(backendDb, backendBans, change);
+                    if ((change & SandboxPersistenceChange.Regions) != 0) regionHint.TrySetResult();
+                    if ((change & SandboxPersistenceChange.Bans) != 0) banHint.TrySetResult();
+                });
+            using var primaryRelay = new Vega.Runtime.PersistenceChangeRelay(primaryDb, primaryBans, primary);
+            using var backendRelay = new Vega.Runtime.PersistenceChangeRelay(backendDb, backendBans, backend);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+            Assert.That((await backendDb.Authorization.CreateGroupAsync("ipc-role", "default", "Server")).Succeeded, Is.True);
+            Assert.That(await primaryHint.Task.WaitAsync(deadline.Token), Is.EqualTo(SandboxPersistenceChange.Authorization));
+            Assert.That(() => primaryDb.Authorization.TryGetGroup("ipc-role", out _), Is.True.After(3000, 20));
+
+            var created = await primaryDb.Regions.CreateAsync(world, "ipc-zone", 1, 1, 5, 5, 0, null, "Server");
+            Assert.That(created.Succeeded, Is.True);
+            await regionHint.Task.WaitAsync(deadline.Token);
+            Assert.That(() => backendDb.Regions.TrySnapshotRegions(world, out var snapshot) &&
+                snapshot.Any(region => region.Id == created.After!.Id), Is.True.After(3000, 20));
+
+            var ban = new GlobalBanCreated(GlobalBanId.New(), new(GlobalBanSubjectKind.PlayerName, "fixture"),
+                "fixture", "Server", DateTimeOffset.UtcNow, null, 1);
+            Assert.That(await primaryBans.CreateAsync(ban), Is.True);
+            await banHint.Task.WaitAsync(deadline.Token);
+            Assert.That(backendDb.GlobalBans.SnapshotActive(DateTimeOffset.UtcNow).Any(entry => entry.BanId == ban.BanId), Is.True);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            root.Delete(recursive: true);
+        }
+    }
+
     [Test]
     public async Task ReadOnlyInspectionReturnsOnlyRequestedWorldAndPageWithBoundedLogs()
     {

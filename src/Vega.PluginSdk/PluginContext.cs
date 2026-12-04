@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization.Metadata;
 using System.Diagnostics.CodeAnalysis;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -185,6 +184,10 @@ public interface IPluginPlayers
     /// <summary>Game-thread player entry into the native world, bound to an exact session.</summary>
     void OnEnteredWorld(Action<PluginPlayer> handler);
 
+    /// <summary>Runs an entry notification on a bounded background worker. Under saturation it is skipped;
+    /// use the synchronous event for mandatory immediate bookkeeping. The player is an exact session snapshot.</summary>
+    void OnEnteredWorldAsync(Func<PluginPlayer, CancellationToken, ValueTask> handler);
+
     /// <summary>Game-thread notification before the native character/session is reset.</summary>
     void OnClosing(Action<PlayerSessionClosed> handler);
 }
@@ -207,12 +210,19 @@ public interface IPluginTasks
 {
     /// <summary>Runs once after the hosted world and persistence are ready.</summary>
     void WhenReady(Func<CancellationToken, ValueTask> operation, string name = "ready") => WhenReady(name, operation);
-    /// <summary>Runs background I/O periodically without overlapping executions.</summary>
-    void EveryAsync(TimeSpan interval, Func<CancellationToken, ValueTask> operation, string name = "periodic-io") => EveryAsync(name, interval, operation);
+    /// <summary>Runs background I/O periodically without overlapping executions; optionally runs once at readiness before starting the timer.</summary>
+    void EveryAsync(TimeSpan interval, Func<CancellationToken, ValueTask> operation, string name = "periodic-io", bool runImmediately = false) =>
+        EveryAsync(name, interval, operation, runImmediately);
     /// <summary>Queues one action on the authoritative game thread.</summary>
     bool Post(Action action, string name = "post") => Post(name, action);
     /// <summary>Runs a repeating action on the authoritative game thread.</summary>
     void Every(TimeSpan interval, Action action, string name = "periodic") => Every(name, interval, action);
+    /// <summary>Runs bounded background I/O without a game-thread callback. Returns the terminal outcome.</summary>
+    Task<PluginTaskOutcome> RunIoAsync(Func<CancellationToken, ValueTask> operation, string name = "io") =>
+        RunIoAsync(name, operation);
+    /// <summary>Attempts to start background I/O without waiting or posting a result.</summary>
+    bool TryRunIo(Func<CancellationToken, ValueTask> operation, string name = "io") =>
+        TryRunIo(name, operation);
     /// <summary>Runs bounded asynchronous I/O and applies its result on the game thread. Returns the terminal outcome.</summary>
     Task<PluginTaskOutcome> RunIoAsync<T>(Func<CancellationToken, ValueTask<T>> operation, Action<T> apply, string name = "io") =>
         RunIoAsync(name, operation, apply);
@@ -229,7 +239,10 @@ public interface IPluginTasks
     internal void WhenReady(string name, Func<CancellationToken, ValueTask> operation);
 
     /// <summary>Runs asynchronous background work at intervals, without overlapping executions. A busy process skips the interval; retirement cancels and joins the operation.</summary>
-    internal void EveryAsync(string name, TimeSpan interval, Func<CancellationToken, ValueTask> operation);
+    internal void EveryAsync(string name, TimeSpan interval, Func<CancellationToken, ValueTask> operation, bool runImmediately = false);
+    internal Task<PluginTaskOutcome> RunIoAsync(string name, Func<CancellationToken, ValueTask> operation);
+    internal bool TryRunIo(string name, Func<CancellationToken, ValueTask> operation);
+
     /// <summary>Runs I/O once and reports whether its result was applied on the game thread.</summary>
     internal Task<PluginTaskOutcome> RunIoAsync<T>(string name, Func<CancellationToken, ValueTask<T>> operation, Action<T> apply);
 
@@ -265,7 +278,9 @@ public enum PluginTaskOutcome
     /// <summary>The activation retired before the result was applied.</summary>
     Retired,
     /// <summary>The worker or its game-thread callback threw an exception.</summary>
-    Failed
+    Failed,
+    /// <summary>Background work completed successfully without a game-thread apply callback.</summary>
+    Completed
 }
 
 /// <summary>Reads and writes JSON files in this plugin's data directory.</summary>
@@ -275,10 +290,10 @@ public interface IPluginStorage
     string DataDirectory { get; }
 
     /// <summary>Reads a JSON data file using the supplied defaults and optional validation.</summary>
-    T LoadJson<T>(string fileName, Func<T> defaults, Func<T, string?>? validate = null, JsonTypeInfo<T>? type = null);
+    T LoadJson<T>(string fileName, Func<T> defaults, Func<T, string?>? validate = null);
 
     /// <summary>Writes a value to a JSON file in the plugin's data directory.</summary>
-    void SaveJson<T>(string fileName, T value, JsonTypeInfo<T>? type = null);
+    void SaveJson<T>(string fileName, T value);
 }
 
 /// <summary>Writes plugin-scoped messages to the server operations log.</summary>

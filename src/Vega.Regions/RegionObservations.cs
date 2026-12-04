@@ -69,7 +69,8 @@ public sealed class RegionObservations : IDisposable
         // Cached repository snapshot is reused until a committed mutation; unchanged tile positions
         // do not scan regions. ponytail: moving players scan O(region count) per tile crossing;
         // if large moving-player/region workloads warrant it, replace with a shared spatial index.
-        IReadOnlyList<RegionSnapshot> snapshot = RefreshRegionSnapshot();
+        if (!regions.TrySnapshotRegions(world, out var snapshot)) return;
+        RefreshRegionSnapshot(snapshot);
         int currentStamp = unchecked(++stamp);
         foreach (PlayerSnapshot player in players.SnapshotOnlinePlayers())
         {
@@ -83,9 +84,8 @@ public sealed class RegionObservations : IDisposable
         hits.Clear();
     }
 
-    private IReadOnlyList<RegionSnapshot> RefreshRegionSnapshot()
+    private void RefreshRegionSnapshot(IReadOnlyList<RegionSnapshot> snapshot)
     {
-        IReadOnlyList<RegionSnapshot> snapshot = regions.SnapshotRegions(world);
         if (!ReferenceEquals(snapshot, cachedSource))
         {
             detached = snapshot.Where(region => region.WorldId == world).Select(region => region with
@@ -96,7 +96,6 @@ public sealed class RegionObservations : IDisposable
             }).ToArray();
             cachedSource = snapshot;
         }
-        return snapshot;
     }
 
     private void ObservePlayer(PlayerSnapshot player, IReadOnlyList<RegionSnapshot> snapshot, int currentStamp)

@@ -88,20 +88,13 @@ internal sealed class RelationalMuteService(
             {
                 await using (DbCommand command = CreateCommand(connection, transaction,
                     "INSERT INTO vega_mutes " +
-                    "(id, subject_kind, subject_value, reason, issued_by, issued_at_utc, expires_at_utc, revision, revoked, revoked_by, revoked_at_utc) " +
-                    "VALUES (@id, @kind, @subject, @reason, @issuedBy, @issuedAt, @expiresAt, @revision, FALSE, NULL, NULL);"))
+                    "(id, subject_kind, subject_value, reason, issued_by, issued_at_utc, expires_at_utc, revision, revoked, revoked_by, revoked_at_utc, last_ip, last_uuid) " +
+                    "VALUES (@id, @kind, @subject, @reason, @issuedBy, @issuedAt, @expiresAt, @revision, FALSE, NULL, NULL, @ip, @uuid);"))
                 {
                     AddParameters(command, mute);
+                    command.AddParameter("@ip", mute.IpAddress);
+                    command.AddParameter("@uuid", mute.Uuid);
                     await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                if (mute.IpAddress is not null || mute.Uuid is not null)
-                {
-                    await using DbCommand identity = CreateCommand(connection, transaction, "INSERT INTO vega_mute_identity (mute_id, last_ip, last_uuid) VALUES (@id, @ip, @uuid);");
-                    identity.AddParameter("@id", mute.Id.ToString());
-                    identity.AddParameter("@ip", mute.IpAddress);
-                    identity.AddParameter("@uuid", mute.Uuid);
-                    await identity.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
 
                 await WriteAuditAsync(connection, transaction, mute.IssuedBy, "mute.create", mute.Id.ToString(), 0, mute.Revision, cancellationToken)
@@ -189,8 +182,8 @@ internal sealed class RelationalMuteService(
             using DbConnection connection = open();
             using DbCommand command = connection.CreateCommand();
             command.CommandText =
-                "SELECT m.id, m.subject_kind, m.subject_value, m.reason, m.issued_by, m.issued_at_utc, m.expires_at_utc, m.revision, i.last_ip, i.last_uuid " +
-                "FROM vega_mutes m LEFT JOIN vega_mute_identity i ON m.id = i.mute_id WHERE m.revoked = FALSE AND m.expires_at_utc > @now ORDER BY m.issued_at_utc, m.id;";
+                "SELECT m.id, m.subject_kind, m.subject_value, m.reason, m.issued_by, m.issued_at_utc, m.expires_at_utc, m.revision, m.last_ip, m.last_uuid " +
+                "FROM vega_mutes m WHERE m.revoked = FALSE AND m.expires_at_utc > @now ORDER BY m.issued_at_utc, m.id;";
             command.AddParameter("@now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
             using DbDataReader reader = command.ExecuteReader();
             active = [];

@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization.Metadata;
 
 namespace Vega.PluginSdk;
 
@@ -32,44 +31,33 @@ public readonly record struct PluginServiceResult<T>(PluginServiceStatus Status,
 public interface IPluginServices
 {
     /// <summary>Binds a versioned endpoint and its wire types once. Each call resolves the current activation.</summary>
-    PluginService<TRequest, TResponse> Bind<TRequest, TResponse>(PluginServiceAddress address,
-        JsonTypeInfo<TRequest>? requestType = null, JsonTypeInfo<TResponse>? responseType = null);
+    PluginService<TRequest, TResponse> Bind<TRequest, TResponse>(PluginServiceAddress address);
 
     /// <summary>Lists published service addresses and their schema versions.</summary>
     IReadOnlyList<PluginServiceAddress> Snapshot();
 
-    /// <summary>Publishes a versioned endpoint using activation-local JSON metadata by default.</summary>
-    void Register<TRequest, TResponse>(string name, int version, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler,
-        JsonTypeInfo<TRequest>? requestType = null, JsonTypeInfo<TResponse>? responseType = null);
-
-    /// <summary>Publishes an endpoint for this activation. The host removes it on retirement.</summary>
-    internal void Register<TRequest, TResponse>(string name, int version, JsonTypeInfo<TRequest> requestType,
-        JsonTypeInfo<TResponse> responseType, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler);
+    /// <summary>Publishes a versioned endpoint using activation-local JSON serialization.</summary>
+    void Register<TRequest, TResponse>(string name, int version, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler);
 
     /// <summary>Resolve at call time; no reference to another plugin instance survives reload.</summary>
     internal ValueTask<PluginServiceResult<TResponse>> CallAsync<TRequest, TResponse>(PluginServiceAddress address, TRequest request,
-        JsonTypeInfo<TRequest> requestType, JsonTypeInfo<TResponse> responseType, CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>A typed reference to a versioned wire service, never a reference to a provider instance.</summary>
 public sealed class PluginService<TRequest, TResponse>
 {
     private readonly IPluginServices services;
-    private readonly JsonTypeInfo<TRequest> requestType;
-    private readonly JsonTypeInfo<TResponse> responseType;
 
-    internal PluginService(IPluginServices services, PluginServiceAddress address,
-        JsonTypeInfo<TRequest> requestType, JsonTypeInfo<TResponse> responseType)
+    internal PluginService(IPluginServices services, PluginServiceAddress address)
     {
         this.services = services;
         Address = address;
-        this.requestType = requestType;
-        this.responseType = responseType;
     }
 
     /// <summary>The provider, endpoint and wire version.</summary>
     public PluginServiceAddress Address { get; }
     /// <summary>Calls the current provider activation using the bound wire types.</summary>
     public ValueTask<PluginServiceResult<TResponse>> CallAsync(TRequest request, CancellationToken cancellationToken = default) =>
-        services.CallAsync(Address, request, requestType, responseType, cancellationToken);
+        services.CallAsync<TRequest, TResponse>(Address, request, cancellationToken);
 }

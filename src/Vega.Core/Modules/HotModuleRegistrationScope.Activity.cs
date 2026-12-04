@@ -242,7 +242,7 @@ internal sealed partial class HotModuleRegistrationScope
         private void Subscribe<T>(string operation, Action<T> handler, Action<Action<T>> attach,
             Action<Action<T>> detach, Func<T, bool>? accept = null)
         {
-            ArgumentNullException.ThrowIfNull(handler);
+            SynchronousCallback.Validate(handler);
             Action<T>? activeHandler = handler;
             void Guarded(T value)
             {

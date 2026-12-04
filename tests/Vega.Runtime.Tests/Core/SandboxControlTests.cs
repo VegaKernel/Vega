@@ -42,6 +42,14 @@ public sealed class SandboxControlTests
             string runtime = Path.Combine(directory.FullName, "data", "sandboxes", "instances", "two", "runtime");
             Assert.That(await File.ReadAllTextAsync(Path.Combine(runtime, "backend-notification-source.txt")), Is.EqualTo("one"));
             Assert.That(await File.ReadAllTextAsync(Path.Combine(runtime, "backend-notification.json")), Is.EqualTo("\"two\""));
+            var change = SandboxPersistenceChange.Authorization | SandboxPersistenceChange.Regions | SandboxPersistenceChange.Bans;
+            await bus.BroadcastPersistenceChangeAsync(change, CancellationToken.None);
+            foreach (string name in new[] { "one", "two" })
+            {
+                string hint = Path.Combine(directory.FullName, "data", "sandboxes", "instances", name, "runtime", "backend-persistence-hint.txt");
+                Assert.That(File.Exists(hint), Is.True);
+                Assert.That(await File.ReadAllTextAsync(hint), Is.EqualTo(((byte)change).ToString()));
+            }
             Assert.That((await control.StopAsync(new("one"))).IsSuccess, Is.True);
             Assert.That((await control.StopAsync(new("two"))).IsSuccess, Is.True);
         }

@@ -94,9 +94,9 @@ The fixed context exposes these discoverable facets:
 - `Sandboxes` discovers managed worlds and, on the control-plane process, exposes sandbox lifecycle operations;
 - `Debug` is a separately gated process-internal diagnostic surface for explicitly trusted tooling plugins.
 
-Bind serialization once using `Data.Collection<T>(name, jsonTypeInfo)`, then call `ReadAsync`, `ListAsync`, `TrySetAsync` or `TryDeleteAsync` on the collection. Multi-document operations still use `CommitAsync`. Source-generated `JsonTypeInfo` keeps serialization explicit and avoids retaining reflection metadata from retired plugin assemblies. These helpers do not create a second task scheduler or command registry.
+Open a typed collection using `Data.Collection<T>(name)`, then call `ReadAsync`, `ListAsync`, `TrySetAsync` or `TryDeleteAsync` on the collection. Multi-document operations still use `CommitAsync`. The activation owns its serializer and no source-generated metadata is required. These helpers do not create a second task scheduler or command registry.
 
-The host owns every command, event subscription, repeating task and async operation created through these facets. Unload first cancels and joins background work, then removes registrations before releasing the collectible context. Ordinary plugins do not keep registration leases or reverse-registration lists.
+The host owns every command, event subscription, repeating task and async operation created through these facets. Command tokens include activation cancellation. Unload closes admission and drains callbacks and work, invokes OnStoppingAsync (local synchronous Storage/config saves remain available), then releases registrations and resources before disposing the plugin and collectible context. Do not start new gameplay or background work during OnStoppingAsync. Ordinary plugins do not keep registration leases or reverse-registration lists.
 
 `Players.OnEnteredWorld` emits the native game-thread world-entry snapshot with its exact session ID.
 `Players.OnClosing` runs before the native character is reset, while the old session still exists;
@@ -536,17 +536,33 @@ The facade exposes `Snapshot`, `CreateAsync`, `StartAsync`, `StopAsync`, `Restar
 
 ## Async I/O
 
-Use `Tasks.RunIoAsync` only for genuine database, HTTP or file I/O. The operation runs without Terraria access; the `apply` callback is posted to the authoritative game thread:
+Use `Tasks.RunIoAsync` only for genuine database, HTTP or file I/O. The operation runs on a background worker. An optional `apply` callback is posted to the authoritative game thread only when explicitly supplied. SDK world/player methods already dispatch their own authoritative operations.
 
 The host admits 8 I/O operations per activation and 64 across plugins. Use `Tasks.TryRunIo(operation, apply, name: name)` when load can exceed those limits. A `false` result lets the caller defer or report the request. A queued result holds admission until the game thread handles it. Each activation can queue 32 callbacks and own 16 recurring timers. The server limits are 256 callbacks and 128 timers.
 
-Use `await plugin.Tasks.RunIoAsync(...)` or `RunCpuAsync(...)` when the caller needs the final outcome. `NotAdmitted` means the worker never started. `Applied` means the game-thread callback completed. After a queue rejection the host retries posting the same result after 16, 32 and 64 ms. Persistent rejection returns `DeliveryUnavailable`. Retirement returns `Retired`, and a worker or apply exception returns `Failed`. A worker may already have committed external changes in all three cases. Reconcile those changes before retrying. Await asynchronously so the game thread can run the callback.
+Use `await plugin.Tasks.RunIoAsync(...)` or `RunCpuAsync(...)` when the caller needs the final outcome. `NotAdmitted` means the worker never started. `Completed` means background-only work finished; `Applied` means the game-thread callback completed. After a queue rejection the host retries posting the same result after 16, 32 and 64 ms. Persistent rejection returns `DeliveryUnavailable`. Retirement returns `Retired`, and a worker or apply exception returns `Failed`. A worker may already have committed external changes in all three cases. Reconcile those changes before retrying. Await asynchronously so the game thread can run the callback.
 
 
 ```csharp
-plugin.Tasks.RunIoAsync(cancellationToken => File.ReadAllTextAsync(path, cancellationToken),
-    motd => plugin.Log.Write(OperationsLogLevel.Information, motd));
+plugin.Tasks.TryRunIo(async token =>
+{
+    var motd = await File.ReadAllTextAsync(path, token);
+    plugin.Log.Write(OperationsLogLevel.Information, motd);
+});
 ```
+
+For player entry with background I/O, use `Players.OnEnteredWorldAsync(async (player, token) => ...)`.
+The callback uses the same bounded worker budget; if saturated, entry notifications are skipped and logged.
+Do not pass async lambdas to synchronous events, buttons, cleanup or apply callbacks:
+direct async-void delegates are rejected at registration/admission. Cancellable policies stay synchronous.
+For required immediate bookkeeping, use the synchronous event. A plugin must still await its own work and
+must not hide asynchronous work in an ordinary synchronous wrapper.
+
+Managed configuration handles offer `await config.ReloadAsync(token)` and `await config.SaveAsync(value, token)`.
+These use a bounded worker and keep validation and atomic file replacement. During OnStoppingAsync,
+use synchronous local configuration/storage saves; no new scoped operations are admitted.
+Service/data/player operations share a limit of 64 per activation and 256 per host; hot world operations
+without caller cancellation retain their separate cheap bounded path.
 
 Do not capture mutable Terraria state in the I/O callback. Its synchronous prefix also runs on a worker, not the caller's game thread. Cancellation, exception logging and unload joining belong to the host.
 
@@ -621,7 +637,7 @@ TRPC pipes rather than the external HTTP/HTTPS cluster. Use `new ServerId("prima
 or a sandbox's world ID. A topic is scoped to the plugin name, topic and schema version.
 Use `Peers` for local world discovery; external role-based presence and route selection
 are not supplied by the local transport.
-Bind source-generated metadata for plugin DTOs once; receive callbacks are lifecycle-bound
+Serialization is automatic; receive callbacks are lifecycle-bound
 background operations. Use ordinary session/world APIs to request game-thread changes.
 See [local sandbox transport](sandboxes.md#local-process-transport).
 
@@ -641,33 +657,38 @@ The host retires the catalogs with the plugin. Registered languages appear in `/
 Public-chat publication, the recipient list, WorldEdit clipboard conversion and SurvivalStages policies are described
 in the [migration guide](ru/plugin-migration-translator-worldedit-stages.md).
 
-### JSON metadata and hot reload
+### JSON configuration, documents and hot reload
 
-Use `Configuration.Use(type: MyJson.Default.Settings)` for a plugin-defined settings DTO.
-The file defaults to config.json and its initial value comes from the DTO constructor.
-An optional validator returns an error string or null. For shared non-collectible types,
-the metadata argument can be omitted. Plugin-owned DTOs need source-generated
-`JsonTypeInfo` because System.Text.Json reflection caches can root collectible assemblies
-([runtime issue #65323](https://github.com/dotnet/runtime/issues/65323)).
-Vega rejects unsupported reflection serialization rather than silently preventing unload.
-Keep the context in the plugin assembly:
+Declare an ordinary C# settings class with defaults:
 
 ```csharp
-[JsonSerializable(typeof(Settings))]
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
-internal partial class MyJson : JsonSerializerContext { }
+public sealed class Settings
+{
+    public bool Enabled { get; set; } = true;
+    public int Cooldown { get; set; } = 30;
+}
+
+var config = Configuration.Use<Settings>(validate: value =>
+    value.Cooldown >= 0 ? null : "Cooldown must be nonnegative.");
+await config.SaveAsync(config.Current, token);
 ```
 
-The metadata is passed just once when opening a config or collection:
-`var settings = Configuration.Use(type: MyJson.Default.Settings);`
-`var documents = Data.Collection("settings", MyJson.Default.Settings);`
-Use the collection's `ReadAsync`, `TrySetAsync`, `TryDeleteAsync` and `ListAsync`.
-Versioned services bind metadata once through `Services.Bind(address, requestType, responseType)`
-and invoke `endpoint.CallAsync(request)`; providers register their typed handler once.
-For arbitrary JSON files, pass metadata to Storage.LoadJson/SaveJson, or use a JSON DOM.
+The default file is config.json. Vega uses camel-case JSON, case-insensitive reading,
+indented output and standard System.Text.Json attributes declared in the plugin.
+The plugin can also use `Data.Collection<Settings>("settings")`,
+`Storage.SaveJson("state.json", state)` and `Storage.LoadJson("state.json", () => new State())`.
+No source generator or JSON type metadata argument is necessary. Typed services,
+REST operations and cluster/sandbox topics use the same activation-owned serializer.
+Keep a stable wire version when changing transport DTOs.
+
+The serializer is loaded in the collectible plugin assembly context; its caches
+are released with the activation. JSON strings or UTF-8 bytes cross the boundary,
+not serializer-specific types. Malformed JSON is reported as InvalidDataException.
+This SDK guarantee does not cover arbitrary third-party serialization libraries.
+Rebuild plugins previously compiled against the experimental metadata-based API.
 
 `Tasks.WhenReady(operation)` waits for network/persistence readiness, including hot load.
-`Tasks.EveryAsync(interval, operation)` runs bounded, non-overlapping periodic I/O.
+`Tasks.EveryAsync(interval, operation)` runs bounded, non-overlapping periodic I/O. Specify `runImmediately: true` to perform the initial ready-time execution before starting the timer, without a separate readiness handler.
 Task names are diagnostic and optional. Actual game-state changes remain on the game thread.
 
 The world-editing shortcuts are `World.Tiles.CopyAsync(bounds)`,
@@ -694,11 +715,9 @@ directory. `player.GiveCustomAsync(name)` still delivers the native recipe;
 `CustomItems.Instances` issues and transfers virtual ownership with exact
 sessions, revisions and stable issuance IDs.
 
-`Cluster.Topic<T>(name, version, payloadType)` binds a notification schema once.
+`Cluster.Topic<T>(name, version)` binds a notification schema once.
 Its `Subscribe`, `SendAsync` and `BroadcastAsync` methods do not repeat the topic
-or JSON metadata. `Rest.RegisterQuery` and `RegisterAction` take the callback
-first, with optional JSON metadata for shared types. Plugin DTOs require
-source-generated metadata as before.
+or JSON metadata. `Rest.RegisterQuery` and `RegisterAction` infer serialization from the typed callback.
 
 `Sandboxes.CreateAsync(worldId, access, sourceWorldPath: null, playerCapacity: 16)`
 defines a temporary sandbox with inherited SSC and the configured default modules.

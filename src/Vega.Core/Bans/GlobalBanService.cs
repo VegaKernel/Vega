@@ -12,6 +12,26 @@ public sealed class GlobalBanService(
     TimeProvider? timeProvider = null) : IBanService
 {
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
+    public event Action? ChangeCommitted;
+    internal event Action? RefreshRequested;
+    public void RequestRefresh() => Notify(RefreshRequested);
+
+    private static void Notify(Action? listeners)
+    {
+        if (listeners is null) return;
+        foreach (Action listener in listeners.GetInvocationList())
+            try { listener(); } catch (Exception) { System.Diagnostics.Trace.TraceWarning("Ban change observer failed."); }
+    }
+
+    private bool Publish(bool changed)
+    {
+        if (changed)
+        {
+            Notify(ChangeCommitted);
+            RequestRefresh();
+        }
+        return changed;
+    }
 
     public bool TryNormalizeSubject(
         GlobalBanSubject subject,
@@ -91,15 +111,15 @@ public sealed class GlobalBanService(
             throw new ArgumentException(error, nameof(created));
         }
 
-        return await replica.ApplyCreatedAsync(
+        return Publish(await replica.ApplyCreatedAsync(
             created with { Subject = subject! },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken).ConfigureAwait(false));
     }
 
-    public ValueTask<bool> RevokeAsync(
+    public async ValueTask<bool> RevokeAsync(
         GlobalBanRevoked revoked,
         CancellationToken cancellationToken = default) =>
-        replica.ApplyRevokedAsync(revoked, cancellationToken);
+        Publish(await replica.ApplyRevokedAsync(revoked, cancellationToken).ConfigureAwait(false));
 
     public ValueTask<BanSnapshot?> FindActiveBanAsync(
         BanIdentity identity,

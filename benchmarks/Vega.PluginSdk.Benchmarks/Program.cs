@@ -9,6 +9,12 @@ using Vega.Core.Events;
 using Vega.Core.Modules;
 using Vega.PluginSdk;
 
+if (args.Contains("--background-only", StringComparer.Ordinal))
+{
+    await PluginTaskPressure.MeasureBackgroundOnlyAsync();
+    return;
+}
+
 if (args.Contains("--result-delivery", StringComparer.Ordinal))
 {
     await PluginTaskPressure.MeasureDeliveryAsync();

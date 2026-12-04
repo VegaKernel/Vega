@@ -5744,3 +5744,9 @@ msgstr "Не удалось получить данные песочницы."
 
 msgid "Waiting for the sandbox…"
 msgstr "Ожидание данных песочницы…"
+
+msgid "Async player entry notification was not admitted."
+msgstr "Не удалось запустить фоновую обработку входа игрока: очередь заполнена или плагин выгружается."
+
+msgid "Region snapshot refresh failed: {0}"
+msgstr "Не удалось обновить снимок регионов: {0}"

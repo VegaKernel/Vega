@@ -52,10 +52,15 @@ public static class VegaDebugConfigurationExtensions
         this IPluginDebug debug,
         string plugin,
         string fileName,
-        JsonElement patch)
+        string patch)
     {
         EnsureWrite(debug);
-        return VegaManagedConfigurationDiagnostics.Patch(plugin, fileName, patch);
+        try
+        {
+            using var document = JsonDocument.Parse(patch);
+            return VegaManagedConfigurationDiagnostics.Patch(plugin, fileName, document.RootElement);
+        }
+        catch (JsonException ex) { return new(false, Error: ex.Message); }
     }
 
     /// <summary>Validates and saves replacement JSON for the specified managed configuration.</summary>

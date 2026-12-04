@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Vega.Core" />
+    <InternalsVisibleTo Include="Vega.PluginSerialization" />
     <InternalsVisibleTo Include="Vega.Server" />
     <InternalsVisibleTo Include="Vega.Runtime.Tests" />
   </ItemGroup>

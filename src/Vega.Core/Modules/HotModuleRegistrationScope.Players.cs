@@ -182,7 +182,7 @@ internal sealed partial class HotModuleRegistrationScope
 
         public void OnJoined(Action<PlayerSessionOpened> handler)
         {
-            ArgumentNullException.ThrowIfNull(handler);
+            SynchronousCallback.Validate(handler);
             if (lifecycle is null)
             {
                 return;
@@ -195,7 +195,7 @@ internal sealed partial class HotModuleRegistrationScope
 
         public void OnLeft(Action<PlayerSessionClosed> handler)
         {
-            ArgumentNullException.ThrowIfNull(handler);
+            SynchronousCallback.Validate(handler);
             if (lifecycle is null)
             {
                 return;
@@ -208,15 +208,25 @@ internal sealed partial class HotModuleRegistrationScope
 
         public void OnEnteredWorld(Action<PluginPlayer> handler)
         {
-            ArgumentNullException.ThrowIfNull(handler);
+            SynchronousCallback.Validate(handler);
             if (lifecycle is not IPlayerSessionEnteredWorld entering) return;
             Action<PlayerSnapshot> guarded = player => owner.executionGuard.TryInvoke("players.entered-world", handler, Wrap(player));
             owner.Subscribe(() => entering.EnteredWorld += guarded, () => entering.EnteredWorld -= guarded);
         }
 
-        public void OnClosing(Action<PlayerSessionClosed> handler)
+        public void OnEnteredWorldAsync(Func<PluginPlayer, CancellationToken, ValueTask> handler)
         {
             ArgumentNullException.ThrowIfNull(handler);
+            OnEnteredWorld(player =>
+            {
+                if (!owner.Tasks.TryRunIo(token => handler(player, token), name: "players.entered-world"))
+                    owner.logger.Log(OperationsLogLevel.Warning, owner.logSource, GetText("Async player entry notification was not admitted."));
+            });
+        }
+
+        public void OnClosing(Action<PlayerSessionClosed> handler)
+        {
+            SynchronousCallback.Validate(handler);
             if (lifecycle is not IPlayerSessionClosing closing) return;
             Action<PlayerSessionClosed> guarded = player => owner.executionGuard.TryInvoke("players.closing", handler, player);
             owner.Subscribe(() => closing.Closing += guarded, () => closing.Closing -= guarded);

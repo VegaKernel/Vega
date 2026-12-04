@@ -549,7 +549,7 @@ public sealed class VegaDebugRegistry
 
         private static bool TryBind(
             MethodInfo method,
-            IReadOnlyList<JsonElement> supplied,
+            IReadOnlyList<string> supplied,
             CancellationToken cancellationToken,
             out object?[] arguments)
         {
@@ -584,14 +584,9 @@ public sealed class VegaDebugRegistry
             }
         }
 
-        private static object? Deserialize(JsonElement value, Type type)
+        private static object? Deserialize(string value, Type type)
         {
-            if (type == typeof(JsonElement))
-            {
-                return value.Clone();
-            }
-
-            object? result = JsonSerializer.Deserialize(value.GetRawText(), type, JsonOptions);
+            object? result = JsonSerializer.Deserialize(value, type, JsonOptions);
             if (result is null && type.IsValueType && Nullable.GetUnderlyingType(type) is null)
             {
                 throw new JsonException(GetText($"null cannot be assigned to {TypeName(type)}."));

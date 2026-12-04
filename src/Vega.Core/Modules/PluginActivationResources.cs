@@ -48,7 +48,7 @@ internal sealed class PluginActivationResources(object sync, PluginExecutionGuar
     public void OnCleanup(Action cleanup) => RegisterCleanup(cleanup);
     internal IDisposable RegisterCleanup(Action cleanup)
     {
-        ArgumentNullException.ThrowIfNull(cleanup);
+        SynchronousCallback.Validate(cleanup);
         return Track(new CleanupRegistration(cleanup));
     }
 

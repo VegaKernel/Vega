@@ -135,50 +135,77 @@ public sealed class SqliteVegaDatabaseTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(first.SchemaVersion, Is.EqualTo(6));
-            Assert.That(second.SchemaVersion, Is.EqualTo(6));
+            Assert.That(first.SchemaVersion, Is.EqualTo(8));
+            Assert.That(second.SchemaVersion, Is.EqualTo(8));
             Assert.That(first.DatabasePath, Is.EqualTo(Path.GetFullPath(databasePath)));
             Assert.That(File.Exists(databasePath), Is.True);
             Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_schema_history;"), Is.EqualTo(1));
-            Assert.That(ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('vega_groups','vega_play_sessions','vega_account_metadata','vega_mute_identity','vega_plugin_documents','vega_homes');"), Is.EqualTo(6));
+            Assert.That(ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"), Is.EqualTo(15));
+            Assert.That(ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('vega_account_metadata','vega_account_login_profile','vega_mute_identity','vega_region_flags','vega_ssc_clock');"), Is.Zero);
+            Assert.That(ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('vega_groups','vega_play_sessions','vega_accounts','vega_mutes','vega_plugin_documents','vega_homes');"), Is.EqualTo(6));
             Assert.That(ScalarInt64("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'global_bans';"), Is.EqualTo(1));
             Assert.That(second.Authorization.SnapshotGroups(), Has.Count.EqualTo(10));
         });
     }
 
     [Test]
-    public async Task PreviousGroupSeedUpgradesOnceWithoutChangingOperatorOwnedRoles()
+    public async Task RegionBackgroundSnapshotObservesRemoteWritesAndFailsClosedWhenUnavailable()
     {
-        await OpenAsync();
+        var db = await OpenAsync();
+        var world = WorldId.Primary;
+        var created = await db.Regions.CreateAsync(world, "zone", 10, 10, 20, 20, 1, null, "Server");
+        Assert.That(created.Succeeded, Is.True);
+        using var refresh = db.StartRegionRefresh(world);
+        Assert.That(() => db.Regions.TrySnapshotRegions(world, out var view) && view.Count == 1,
+            Is.True.After(5000, 50));
+        Assert.That(db.Regions.TrySnapshotRegions(world, out var initial), Is.True);
+        var local = await db.Regions.UpdateAsync(created.After!, new RegionUpdate(Flag: "build", FlagValue: true), "Server");
+        Assert.That(local.Succeeded, Is.True);
+        Assert.That(db.Regions.TrySnapshotRegions(world, out var afterLocal), Is.True);
+        Assert.That(afterLocal.Single().Flags["build"], Is.True);
+        var remote = await OpenAsync();
+        var changed = await remote.Regions.UpdateAsync(local.After!, new RegionUpdate(Flag: "build", FlagValue: false), "Server");
+        Assert.That(changed.Succeeded, Is.True);
+        Assert.That(() => db.Regions.TrySnapshotRegions(world, out var view) &&
+            view.Single().Revision == changed.After!.Revision && !view.Single().Flags["build"], Is.True.After(5000, 50));
+        Assert.That(db.Regions.TrySnapshotRegions(world, out var ready), Is.True);
+
+        await using var connection = new SqliteConnection($"Data Source={databasePath}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "ALTER TABLE vega_regions RENAME TO region_fault_fixture;";
+        await command.ExecuteNonQueryAsync();
+        try
+        {
+            Assert.That(() => !db.Regions.TrySnapshotRegions(world, out _), Is.True.After(5000, 50));
+            // Snapshot content remains available for inspection, but the freshness flag prevents authorization.
+            Assert.That(db.Regions.TrySnapshotRegions(world, out var stale), Is.False);
+            Assert.That(stale.Single().Revision, Is.EqualTo(changed.After!.Revision));
+        }
+        finally
+        {
+            command.CommandText = "ALTER TABLE region_fault_fixture RENAME TO vega_regions;";
+            await command.ExecuteNonQueryAsync();
+        }
+        Assert.That(() => db.Regions.TrySnapshotRegions(world, out var view) && view.Single().Revision == changed.After!.Revision,
+            Is.True.After(5000, 50));
+    }
+
+    [Test]
+    public async Task PreviousSchemaIsRejectedWithoutChangingData()
+    {
+        var db = await OpenAsync();
+        await db.Authorization.CreateGroupAsync("preserve", "default", "Server");
         await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
         {
             await connection.OpenAsync();
             await using var sql = connection.CreateCommand();
-            sql.CommandText = """
-                UPDATE vega_schema_history SET version = 1;
-                UPDATE vega_groups SET permissions='';
-                DELETE FROM vega_groups WHERE name = 'owner';
-                DELETE FROM vega_groups WHERE name = 'trustedadmin';
-                DELETE FROM vega_groups WHERE name = 'admin';
-                DELETE FROM vega_groups WHERE name = 'newadmin';
-                DELETE FROM vega_groups WHERE name IN ('vip','insecure-guest');
-                UPDATE vega_groups SET revision = 2 WHERE name = 'default';
-                UPDATE vega_groups SET permissions='custom.only' WHERE name='default';
-                """;
+            sql.CommandText = "UPDATE vega_schema_history SET version = 7;";
             await sql.ExecuteNonQueryAsync();
         }
-        var reopened = await OpenAsync();
-        var roles = reopened.Authorization;
-        Assert.That(roles.HasPermission("guest", "vega.world.modify"), Is.True);
-        Assert.That(roles.HasPermission("guest", "vega.groups.manage"), Is.False);
-        Assert.That(roles.HasPermission("admin", "vega.admin.ban"), Is.True);
-        Assert.That(roles.HasPermission("trustedadmin", "vega.world.events.meteor"), Is.True);
-        Assert.That(roles.HasPermission("default", "custom.only"), Is.True);
-        Assert.That(roles.HasPermission("default", "vega.chat.whisper"), Is.False);
-        Assert.That(roles.HasPermission("superadmin", "custom.new"), Is.False, "a pre-existing custom role must never be promoted");
-        Assert.That(roles.TryGetGroup("guest", out var guest), Is.True);
-        await roles.SetPermissionAsync("guest", "vega.commands.help", null, guest!.Revision, "Server");
-        Assert.That((await OpenAsync()).Authorization.HasPermission("guest", "vega.commands.help"), Is.False);
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await OpenAsync());
+        Assert.That(ScalarInt64("SELECT version FROM vega_schema_history;"), Is.EqualTo(7));
+        Assert.That(ScalarInt64("SELECT COUNT(*) FROM vega_groups WHERE name='preserve';"), Is.EqualTo(1));
     }
 
     [Test]
@@ -196,7 +223,7 @@ public sealed class SqliteVegaDatabaseTests
         var created = await original.Authorization.CreateGroupAsync("builders", "default", "Server");
         Assert.That(created.Succeeded, Is.True);
         var migrated = await OpenAsync();
-        Assert.That(migrated.SchemaVersion, Is.EqualTo(6));
+        Assert.That(migrated.SchemaVersion, Is.EqualTo(8));
         Assert.That(migrated.Authorization.TryGetGroup("builders", out var before), Is.True);
         Assert.That(before!.Presentation, Is.EqualTo(GroupChatPresentation.Default));
         var style = new GroupChatPresentation("[Builder] ", "!", "12ab34");
@@ -557,29 +584,16 @@ public sealed class SqliteVegaDatabaseTests
     }
 
     [Test]
-    public async Task ExistingBansReceiveStableTicketsWhenOpeningVersionFour()
+    public async Task FreshBaselineAssignsStableBanTicketsAcrossReopen()
     {
-        var now = DateTimeOffset.UtcNow;
         var original = await OpenAsync();
-        var existing = CreateBan(now);
+        var existing = CreateBan(DateTimeOffset.UtcNow);
         await original.GlobalBans.ApplyCreatedAsync(existing);
-        await using (var connection = new SqliteConnection($"Data Source={databasePath}"))
-        {
-            await connection.OpenAsync();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                DROP TRIGGER global_bans_assign_ticket;
-                DROP INDEX ix_global_bans_ticket;
-                ALTER TABLE global_bans DROP COLUMN ticket_number;
-                UPDATE vega_schema_history SET version = 4;
-                """;
-            await command.ExecuteNonQueryAsync();
-        }
-        var upgraded = await OpenAsync();
-        Assert.That(upgraded.GlobalBans.FindTicket(1)?.BanId, Is.EqualTo(existing.BanId));
-        var second = existing with { BanId = GlobalBanId.New() };
-        await upgraded.GlobalBans.ApplyCreatedAsync(second);
         var reopened = await OpenAsync();
+        Assert.That(reopened.GlobalBans.FindTicket(1)?.BanId, Is.EqualTo(existing.BanId));
+        var second = existing with { BanId = GlobalBanId.New() };
+        await reopened.GlobalBans.ApplyCreatedAsync(second);
+        reopened = await OpenAsync();
         Assert.That(reopened.GlobalBans.FindTicket(2)?.BanId, Is.EqualTo(second.BanId));
         Assert.That(reopened.GlobalBans.FindTicket(1)?.BanId, Is.EqualTo(existing.BanId));
     }

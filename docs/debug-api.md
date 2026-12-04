@@ -100,7 +100,7 @@ protected override void Configure()
 }
 ```
 
-`Inspect` traverses named roots using dot-separated member paths. `InvokeAsync` and `SetValue` accept JSON-compatible arguments so remote diagnostic adapters do not need to retain live object references.
+`Inspect` traverses named roots using dot-separated member paths. `InvokeAsync` and `SetValue` accept JSON-compatible arguments as raw JSON strings (one per method parameter) so remote diagnostic adapters do not need to share serializer-specific types or retain live object references. Configuration merge patches likewise accept raw JSON text.
 
 ## Security boundary
 

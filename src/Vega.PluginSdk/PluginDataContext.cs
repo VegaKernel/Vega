@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Vega.Contracts.Modules;
 
 namespace Vega.PluginSdk;
@@ -13,8 +11,8 @@ public sealed record PluginDataRecord<T>(string Key, long Revision, T? Value);
 /// <summary>Durable transactional documents scoped to this plugin in the configured Vega database.</summary>
 public interface IPluginData
 {
-    /// <summary>Opens a typed collection; serialization metadata is bound once.</summary>
-    PluginCollection<T> Collection<T>(string name, JsonTypeInfo<T>? type = null);
+    /// <summary>Opens a typed collection; the host serializes the declared type automatically.</summary>
+    PluginCollection<T> Collection<T>(string name);
 
     /// <summary>Reads one document by collection and key.</summary>
     internal ValueTask<PluginDocument?> ReadAsync(string collection, string key, CancellationToken cancellationToken = default);
@@ -24,52 +22,35 @@ public interface IPluginData
     ValueTask<bool> CommitAsync(IReadOnlyList<PluginDocumentMutation> mutations, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Provides typed serialization and mutation helpers for plugin data.</summary>
-internal static class PluginDataExtensions
-{
-    /// <summary>Reads a document and deserializes it using the supplied type metadata.</summary>
-    public static async ValueTask<PluginDataRecord<T>?> ReadAsync<T>(this IPluginData data, string collection, string key,
-        JsonTypeInfo<T> type, CancellationToken cancellationToken = default)
-    {
-        PluginDocument? document = await data.ReadAsync(collection, key, cancellationToken).ConfigureAwait(false);
-        return document is null ? null : new(document.Key, document.Revision, JsonSerializer.Deserialize(document.Json, type));
-    }
-
-    /// <summary>Builds a conditional mutation that writes a serialized value.</summary>
-    public static PluginDocumentMutation Set<T>(string collection, string key, long expectedRevision, T value, JsonTypeInfo<T> type) =>
-        new(collection, key, expectedRevision, JsonSerializer.Serialize(value, type));
-
-    /// <summary>Builds a conditional mutation that deletes the specified document.</summary>
-    public static PluginDocumentMutation Delete(string collection, string key, long expectedRevision) =>
-        new(collection, key, expectedRevision, null);
-}
-
 /// <summary>A typed, revisioned document collection owned by the current plugin activation.</summary>
 public sealed class PluginCollection<T>
 {
     private readonly IPluginData data;
     private readonly string name;
-    private readonly JsonTypeInfo<T> type;
+    private readonly IPluginJson json;
 
-    internal PluginCollection(IPluginData data, string name, JsonTypeInfo<T> type)
+    internal PluginCollection(IPluginData data, string name, IPluginJson json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(json);
         this.data = data;
         this.name = name;
-        this.type = type;
+        this.json = json;
     }
 
     /// <summary>Reads the record and its current revision, or null.</summary>
-    public ValueTask<PluginDataRecord<T>?> ReadAsync(string key, CancellationToken cancellationToken = default) =>
-        data.ReadAsync(name, key, type, cancellationToken);
+    public async ValueTask<PluginDataRecord<T>?> ReadAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var document = await data.ReadAsync(name, key, cancellationToken).ConfigureAwait(false);
+        return document is null ? null : new(document.Key, document.Revision, json.Deserialize<T>(document.Json));
+    }
 
     /// <summary>Lists a bounded page of typed records, ordered by key.</summary>
     public async ValueTask<IReadOnlyList<PluginDataRecord<T>>> ListAsync(string? afterKey = null, int limit = 100, CancellationToken cancellationToken = default)
     {
         var documents = await data.ListAsync(name, afterKey, limit, cancellationToken).ConfigureAwait(false);
         return Array.AsReadOnly(documents.Select(document => new PluginDataRecord<T>(document.Key, document.Revision,
-            JsonSerializer.Deserialize(document.Json, type))).ToArray());
+            json.Deserialize<T>(document.Json))).ToArray());
     }
 
     /// <summary>Writes only if the expected revision matches (zero for creation).</summary>
@@ -82,9 +63,9 @@ public sealed class PluginCollection<T>
 
     /// <summary>Creates a write for a multi-document atomic commit using Data.CommitAsync.</summary>
     public PluginDocumentMutation Set(string key, long expectedRevision, T value) =>
-        PluginDataExtensions.Set(name, key, expectedRevision, value, type);
+        new(name, key, expectedRevision, json.Serialize(value));
 
     /// <summary>Creates a deletion for a multi-document atomic commit.</summary>
     public PluginDocumentMutation Delete(string key, long expectedRevision) =>
-        PluginDataExtensions.Delete(name, key, expectedRevision);
+        new(name, key, expectedRevision, null);
 }

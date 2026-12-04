@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json.Serialization.Metadata;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Operations;
@@ -97,17 +96,4 @@ public static class PluginLogExtensions
     public static void Warn(this IPluginLog log, string text) => log.Write(OperationsLogLevel.Warning, text);
     /// <summary>Writes an error to the plugin log with optional exception details.</summary>
     public static void Error(this IPluginLog log, string text, Exception? exception = null) => log.Write(OperationsLogLevel.Error, text, exception);
-}
-
-/// <summary>Provides single-document mutations guarded by the expected revision.</summary>
-internal static class PluginDocumentConvenience
-{
-    /// <summary>Attempts to write a typed document at the expected revision.</summary>
-    public static ValueTask<bool> TrySetAsync<T>(this IPluginData data, string collection, string key, long expectedRevision,
-        T value, JsonTypeInfo<T> type, CancellationToken token = default) =>
-        data.CommitAsync([PluginDataExtensions.Set(collection, key, expectedRevision, value, type)], token);
-
-    /// <summary>Attempts to delete a document at the expected revision.</summary>
-    public static ValueTask<bool> TryDeleteAsync(this IPluginData data, string collection, string key, long expectedRevision,
-        CancellationToken token = default) => data.CommitAsync([PluginDataExtensions.Delete(collection, key, expectedRevision)], token);
 }

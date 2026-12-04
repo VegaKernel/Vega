@@ -77,6 +77,9 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
     public int SchemaVersion => Volatile.Read(ref schemaVersion);
 
     public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this, connections.Open);
+    public IDisposable StartRegionRefresh(WorldId world) => ((RelationalRegionService)Regions).StartBackgroundRefresh(world, () => IsReady);
+    public void RequestAuthorizationRefresh() => ((RelationalGroupService)Authorization).Refresh?.RequestRefresh();
+    public void RequestRegionRefresh() => ((RelationalRegionService)Regions).RequestRefresh();
 
     public bool IsReady => SchemaVersion > 0;
 
@@ -177,6 +180,7 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
             AuthorizationSnapshotRefresh.Initialize(this);
             Mutes.SnapshotActive(DateTimeOffset.UtcNow);
             Regions.SnapshotRegions(WorldId.Primary);
+            ((RelationalRegionService)Regions).RefreshRequestedWorlds();
         }
         finally
         {

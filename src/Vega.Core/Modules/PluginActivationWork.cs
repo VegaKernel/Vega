@@ -2,7 +2,7 @@ using static Vega.Contracts.Localization.VegaText;
 
 namespace Vega.Core.Modules;
 
-internal sealed class PluginActivationWork(object sync, PluginExecutionGuard executionGuard) : IDisposable
+internal sealed class PluginActivationWork(object sync, PluginExecutionGuard executionGuard, PluginTaskLimit sharedOperations) : IDisposable
 {
     private readonly List<Task> tasks = [];
     private readonly CancellationTokenSource lifetime = new();
@@ -78,8 +78,8 @@ internal sealed class PluginActivationWork(object sync, PluginExecutionGuard exe
         return retirementCancellation = Task.WhenAll(cancellations);
     }
 
-    private int scopedOperations;
     private const int MaximumScopedOperations = 64;
+    private readonly PluginTaskLimit scopedOperations = new(MaximumScopedOperations);
 
     private int worldOperations;
     private TaskCompletionSource? worldDrained;
@@ -145,8 +145,7 @@ internal sealed class PluginActivationWork(object sync, PluginExecutionGuard exe
         {
             if (!executionGuard.AcceptsCallbacks || lifetime.IsCancellationRequested || callerToken.IsCancellationRequested)
                 return ValueTask.FromCanceled<T>(new CancellationToken(true));
-            if (scopedOperations >= MaximumScopedOperations) throw new PluginScopeBusyException();
-            scopedOperations++;
+            if (!scopedOperations.TryReserve(sharedOperations)) throw new PluginScopeBusyException();
             source = callerToken.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(callerToken) : new CancellationTokenSource();
             settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
             TrackActionLocked(source, settled.Task);
@@ -154,18 +153,17 @@ internal sealed class PluginActivationWork(object sync, PluginExecutionGuard exe
         return RunTrackedCoreAsync(operation, source, settled, offload, discardAfterRetirement);
     }
 
-    internal void TrackActionLocked(CancellationTokenSource source, Task settlement)
+    private void TrackActionLocked(CancellationTokenSource source, Task settlement)
     {
         pendingActionTokens.Add(source, null);
         TrackStartedTaskLocked(settlement);
     }
 
-    internal async ValueTask ReleaseActionAsync(CancellationTokenSource source, bool scoped = false)
+    private async ValueTask ReleaseActionAsync(CancellationTokenSource source)
     {
         Task? cancellation;
         lock (sync)
         {
-            if (scoped) scopedOperations--;
             pendingActionTokens.Remove(source, out cancellation);
         }
         if (cancellation is null) return;
@@ -192,8 +190,9 @@ internal sealed class PluginActivationWork(object sync, PluginExecutionGuard exe
         }
         finally
         {
-            await ReleaseActionAsync(source, scoped: true).ConfigureAwait(false);
+            await ReleaseActionAsync(source).ConfigureAwait(false);
             source.Dispose();
+            scopedOperations.Release(sharedOperations);
             settled.TrySetResult();
         }
     }

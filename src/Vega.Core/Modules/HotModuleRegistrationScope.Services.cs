@@ -1,6 +1,4 @@
 using static Vega.Contracts.Localization.VegaText;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Vega.Contracts.Modules;
 using Vega.PluginSdk;
 
@@ -16,22 +14,12 @@ internal sealed partial class HotModuleRegistrationScope
         Data = new PluginData(this, pluginName, store);
     }
 
-    private JsonTypeInfo<T> JsonType<T>()
-    {
-        ObjectDisposedException.ThrowIf(disposed, this);
-        // System.Text.Json still roots some reflection metadata for collectible types
-        // (dotnet/runtime#65323). Do not use reflection serialization for plugin DTOs.
-        if (typeof(T).IsCollectible)
-            throw new InvalidOperationException("Provide a source-generated JsonTypeInfo for plugin-defined JSON types to support hot reload.");
-        return (JsonTypeInfo<T>)jsonOptions.GetTypeInfo(typeof(T));
-    }
-
     private sealed class PluginData(HotModuleRegistrationScope owner, string pluginName, IPluginDocumentStore? store) : IPluginData
     {
-        public PluginCollection<T> Collection<T>(string name, JsonTypeInfo<T>? type = null)
+        public PluginCollection<T> Collection<T>(string name)
         {
             CheckCollection(name);
-            return new(this, name, type ?? owner.JsonType<T>());
+            return new(this, name, owner.json);
         }
 
         private IPluginDocumentStore Store => store ?? throw new NotSupportedException(GetText("Plugin database storage is unavailable in this host."));
@@ -69,21 +57,13 @@ internal sealed partial class HotModuleRegistrationScope
     {
         private const int MaximumPayload = 64 * 1024;
 
-        public PluginService<TRequest, TResponse> Bind<TRequest, TResponse>(PluginServiceAddress address,
-            JsonTypeInfo<TRequest>? requestType = null, JsonTypeInfo<TResponse>? responseType = null) =>
-            new(this, address, requestType ?? owner.JsonType<TRequest>(), responseType ?? owner.JsonType<TResponse>());
-
-        public void Register<TRequest, TResponse>(string name, int version, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler,
-            JsonTypeInfo<TRequest>? requestType = null, JsonTypeInfo<TResponse>? responseType = null) =>
-            Register(name, version, requestType ?? owner.JsonType<TRequest>(), responseType ?? owner.JsonType<TResponse>(), handler);
+        public PluginService<TRequest, TResponse> Bind<TRequest, TResponse>(PluginServiceAddress address) =>
+            new(this, address);
 
         public IReadOnlyList<PluginServiceAddress> Snapshot() => owner.executionGuard.AcceptsCallbacks ? registry.Snapshot() : [];
 
-        public void Register<TRequest, TResponse>(string name, int version, JsonTypeInfo<TRequest> requestType,
-            JsonTypeInfo<TResponse> responseType, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler)
+        public void Register<TRequest, TResponse>(string name, int version, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler)
         {
-            ArgumentNullException.ThrowIfNull(requestType);
-            ArgumentNullException.ThrowIfNull(responseType);
             ArgumentNullException.ThrowIfNull(handler);
             var address = new PluginServiceAddress(pluginName, name, version);
             owner.RegisterOwned(() => registry.Register(address, () => owner.executionGuard.AcceptsCallbacks, Invoke));
@@ -96,13 +76,13 @@ internal sealed partial class HotModuleRegistrationScope
                     {
                         // Invalid requests are not provider faults and never execute user code.
                         TRequest? request;
-                        try { request = JsonSerializer.Deserialize(payload, requestType); }
-                        catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
+                        try { request = owner.json.DeserializeBytes<TRequest>(payload); }
+                        catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or InvalidOperationException)
                         { return new PluginServiceRegistry.Response(PluginServiceStatus.Failed); }
                         var result = await owner.executionGuard.InvokeServiceAsync($"service:{name}:v{version}", async ct =>
                         {
                             TResponse response = await handler(request!, ct).ConfigureAwait(false);
-                            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(response, responseType);
+                            byte[] bytes = owner.json.SerializeBytes(response);
                             if (bytes.Length > MaximumPayload) throw new InvalidOperationException(GetText("Plugin service response exceeds 64 KiB."));
                             return bytes;
                         }, token).ConfigureAwait(false);
@@ -116,18 +96,16 @@ internal sealed partial class HotModuleRegistrationScope
         }
 
         public ValueTask<PluginServiceResult<TResponse>> CallAsync<TRequest, TResponse>(PluginServiceAddress address, TRequest request,
-            JsonTypeInfo<TRequest> requestType, JsonTypeInfo<TResponse> responseType, CancellationToken cancellationToken)
+            CancellationToken cancellationToken)
         {
-            ArgumentNullException.ThrowIfNull(requestType);
-            ArgumentNullException.ThrowIfNull(responseType);
             return owner.work.RunScopedAsync(async token =>
             {
-                byte[] payload = JsonSerializer.SerializeToUtf8Bytes(request, requestType);
+                byte[] payload = owner.json.SerializeBytes(request);
                 if (payload.Length > MaximumPayload) throw new ArgumentException(GetText("Plugin service request exceeds 64 KiB."), nameof(request));
                 PluginServiceRegistry.Response response = await registry.InvokeAsync(address, payload, token).ConfigureAwait(false);
                 if (response.Status != PluginServiceStatus.Success || response.Payload is null) return new PluginServiceResult<TResponse>(response.Status, default);
-                try { return new(PluginServiceStatus.Success, JsonSerializer.Deserialize(response.Payload, responseType)); }
-                catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
+                try { return new(PluginServiceStatus.Success, owner.json.DeserializeBytes<TResponse>(response.Payload)); }
+                catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or InvalidOperationException)
                 { return new(PluginServiceStatus.Failed, default); }
             }, cancellationToken);
         }

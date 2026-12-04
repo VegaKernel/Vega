@@ -97,9 +97,9 @@ internal sealed class LoadedServerPlugin
 
         try
         {
-            if (scope is not null)
+            if (module is not null)
             {
-                await scope.DisposeAsync().ConfigureAwait(false);
+                await module.StopAsync(cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -109,9 +109,9 @@ internal sealed class LoadedServerPlugin
 
         try
         {
-            if (module is not null)
+            if (scope is not null)
             {
-                await module.StopAsync(cancellationToken).ConfigureAwait(false);
+                await scope.DisposeAsync().ConfigureAwait(false);
             }
         }
         catch (Exception ex)

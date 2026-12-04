@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization.Metadata;
 using Vega.Contracts.Operations;
 
 namespace Vega.PluginSdk;
@@ -14,10 +13,8 @@ public interface IPluginRest
     /// <summary>Reports whether this host accepts plugin REST registrations.</summary>
     bool IsAvailable { get; }
     /// <summary>Publishes GET /v1/plugins/&lt;plugin&gt;/&lt;operation&gt; with no request body.</summary>
-    void RegisterQuery<TResponse>(string operation, Func<CancellationToken, ValueTask<PluginRestReply<TResponse>>> handler,
-        JsonTypeInfo<TResponse>? responseType = null);
+    void RegisterQuery<TResponse>(string operation, Func<CancellationToken, ValueTask<PluginRestReply<TResponse>>> handler);
 
     /// <summary>Publishes POST /v1/plugins/&lt;plugin&gt;/&lt;operation&gt; with a bounded JSON object.</summary>
-    void RegisterAction<TRequest, TResponse>(string operation, Func<TRequest, CancellationToken, ValueTask<PluginRestReply<TResponse>>> handler,
-        JsonTypeInfo<TRequest>? requestType = null, JsonTypeInfo<TResponse>? responseType = null);
+    void RegisterAction<TRequest, TResponse>(string operation, Func<TRequest, CancellationToken, ValueTask<PluginRestReply<TResponse>>> handler);
 }

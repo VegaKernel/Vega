@@ -55,6 +55,7 @@ internal static partial class RuntimeHost
         var worldEnvironment = world.WorldEnvironment;
         world.RegionReset.Bind(new RegionWorldResetParticipant(database.Regions));
         resources.Own(database.StartAuthorizationRefresh());
+        resources.Own(database.StartRegionRefresh(foundation.RuntimeWorldId));
         AuthenticationOptions authentication;
         try { authentication = AuthenticationOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "authentication.json")); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)

@@ -25,5 +25,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Vega.Contracts\Vega.Contracts.csproj" />
     <ProjectReference Include="..\Vega.PluginSdk\Vega.PluginSdk.csproj" />
+    <ProjectReference Include="..\Vega.PluginSerialization\Vega.PluginSerialization.csproj" />
   </ItemGroup>
 </Project>

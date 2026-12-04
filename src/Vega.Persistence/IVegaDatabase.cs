@@ -14,6 +14,9 @@ namespace Vega.Persistence;
 public interface IVegaDatabase : IRuntimeStartupParticipant, IDatabaseBackupSource
 {
     IDisposable StartAuthorizationRefresh();
+    IDisposable StartRegionRefresh(Vega.Contracts.Worlds.WorldId world);
+    void RequestAuthorizationRefresh();
+    void RequestRegionRefresh();
 
     bool IsReady { get; }
 

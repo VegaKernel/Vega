@@ -75,6 +75,7 @@ public sealed class ServerPluginHotReloadHostTests
         var unload = await host.UnloadAsync("Vega.Test.HotPlugin");
         Assert.That(unload.Succeeded, Is.True, unload.Message);
         Assert.That(unload.RestartRequired, Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(directory, ".data", "Vega.Test.HotPlugin", "stop-state.json")), Is.EqualTo("\"stopped\""));
         Assert.That(scenes.SnapshotScenes(), Is.Empty);
         Assert.That(visibility.SnapshotLayers(), Is.Empty);
     }

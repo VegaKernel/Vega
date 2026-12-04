@@ -5744,3 +5744,9 @@ msgstr "Les données du bac à sable sont indisponibles."
 
 msgid "Waiting for the sandbox…"
 msgstr "En attente des données du bac à sable…"
+
+msgid "Async player entry notification was not admitted."
+msgstr "Le traitement en arrière-plan de l’arrivée du joueur n’a pas pu démarrer."
+
+msgid "Region snapshot refresh failed: {0}"
+msgstr "Impossible d’actualiser l’instantané des régions : {0}"

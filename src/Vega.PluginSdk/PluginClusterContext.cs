@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization.Metadata;
 using Vega.Contracts.Cluster;
 
 namespace Vega.PluginSdk;
@@ -28,19 +27,19 @@ public interface IPluginCluster
     ClusterServerStatus? SelectRoute(ClusterServerRole role);
 
     /// <summary>Binds a topic, its wire version and serialization once for this activation.</summary>
-    PluginClusterTopic<T> Topic<T>(string topic, int version = 1, JsonTypeInfo<T>? payloadType = null);
+    PluginClusterTopic<T> Topic<T>(string topic, int version = 1);
 
     /// <summary>Receives on the plugin's tracked background scope, not on the game thread. The subscription retires with the plugin.</summary>
-    internal void Subscribe<T>(string topic, int version, JsonTypeInfo<T> payloadType,
+    internal void Subscribe<T>(string topic, int version,
         Func<PluginClusterMessage<T>, CancellationToken, ValueTask> handler);
 
-    /// <summary>Sends a versioned JSON notification to one server using the supplied serialization metadata.</summary>
+    /// <summary>Sends a versioned JSON notification to one server using activation-local serialization.</summary>
     internal ValueTask<ClusterDeliveryResult> SendAsync<T>(ServerId peer, string topic, int version, T payload,
-        JsonTypeInfo<T> payloadType, CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default);
 
     /// <summary>Broadcasts a versioned JSON notification to the configured peers.</summary>
     internal ValueTask<IReadOnlyList<ClusterPeerDelivery>> BroadcastAsync<T>(string topic, int version, T payload,
-        JsonTypeInfo<T> payloadType, CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default);
 }
 
 
@@ -48,13 +47,11 @@ public interface IPluginCluster
 public sealed class PluginClusterTopic<T>
 {
     private readonly IPluginCluster cluster;
-    private readonly JsonTypeInfo<T> payloadType;
-    internal PluginClusterTopic(IPluginCluster cluster, string name, int version, JsonTypeInfo<T> payloadType)
+    internal PluginClusterTopic(IPluginCluster cluster, string name, int version)
     {
         this.cluster = cluster;
         Name = name;
         Version = version;
-        this.payloadType = payloadType;
     }
     /// <summary>Notification topic name.</summary>
     public string Name { get; }
@@ -62,11 +59,11 @@ public sealed class PluginClusterTopic<T>
     public int Version { get; }
     /// <summary>Receive validated notifications on a tracked background operation; retirement automatically detaches the subscription.</summary>
     public void Subscribe(Func<PluginClusterMessage<T>, CancellationToken, ValueTask> handler) =>
-        cluster.Subscribe(Name, Version, payloadType, handler);
+        cluster.Subscribe(Name, Version, handler);
     /// <summary>Send to a configured peer.</summary>
     public ValueTask<ClusterDeliveryResult> SendAsync(ServerId peer, T payload, CancellationToken cancellationToken = default) =>
-        cluster.SendAsync(peer, Name, Version, payload, payloadType, cancellationToken);
+        cluster.SendAsync(peer, Name, Version, payload, cancellationToken);
     /// <summary>Send to configured peers and return individual delivery receipts.</summary>
     public ValueTask<IReadOnlyList<ClusterPeerDelivery>> BroadcastAsync(T payload, CancellationToken cancellationToken = default) =>
-        cluster.BroadcastAsync(Name, Version, payload, payloadType, cancellationToken);
+        cluster.BroadcastAsync(Name, Version, payload, cancellationToken);
 }

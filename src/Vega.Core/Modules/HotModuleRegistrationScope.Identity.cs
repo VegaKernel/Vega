@@ -105,7 +105,7 @@ internal sealed partial class HotModuleRegistrationScope
         private void Subscribe<TInput, TOutput>(string operation, Action<TOutput> handler,
             Action<Action<TInput>> attach, Action<Action<TInput>> detach, Func<TInput, TOutput> project)
         {
-            ArgumentNullException.ThrowIfNull(handler);
+            SynchronousCallback.Validate(handler);
             Action<TOutput>? active = handler;
             void Observe(TInput value)
             {

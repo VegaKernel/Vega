@@ -65,6 +65,8 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
             revoked BOOLEAN NOT NULL DEFAULT FALSE,
             revoked_by TEXT NULL,
             revoked_at_utc VARCHAR(40) NULL,
+            additional_ip VARCHAR(64) NULL,
+            ticket_number BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
             CHECK (
                 revoked OR
                 (subject_kind IS NOT NULL AND subject_value IS NOT NULL AND
@@ -95,6 +97,12 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
             group_name VARCHAR(255) NOT NULL REFERENCES vega_groups(name) ON DELETE RESTRICT,
             culture VARCHAR(64) NULL,
             last_seen_utc VARCHAR(40) NULL,
+            display_name VARCHAR(255) NULL,
+            registered_utc VARCHAR(64) NULL,
+            last_ip VARCHAR(64) NULL,
+            last_uuid VARCHAR(255) NULL,
+            known_ips TEXT NULL,
+            client_uuid VARCHAR(255) NULL,
             revision BIGINT NOT NULL CHECK (revision > 0)
         );
 
@@ -111,6 +119,10 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
 
         CREATE INDEX ix_role_leases_account_expiry
             ON vega_role_leases (account_id, revoked, expires_at_utc);
+            CREATE INDEX ix_role_leases_active_expiry ON vega_role_leases (revoked, expires_at_utc);
+            CREATE INDEX ix_role_leases_group ON vega_role_leases (group_name);
+            CREATE INDEX ix_accounts_group ON vega_accounts (group_name);
+            CREATE INDEX ix_groups_parent ON vega_groups (parent_name);
 
         CREATE TABLE vega_administration_audit (
             id VARCHAR(36) NOT NULL PRIMARY KEY,
@@ -137,6 +149,7 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
             height INTEGER NOT NULL CHECK (height > 0),
             priority INTEGER NOT NULL,
             owner VARCHAR(255) NULL,
+            flags_json TEXT NULL,
             revision BIGINT NOT NULL CHECK (revision > 0),
             UNIQUE (world_id, name)
         );
@@ -152,12 +165,8 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
             group_name VARCHAR(255) NOT NULL,
             PRIMARY KEY (region_id, group_name)
         );
-        CREATE TABLE vega_region_flags (
-            region_id INTEGER NOT NULL REFERENCES vega_regions(id) ON DELETE CASCADE,
-            flag VARCHAR(255) NOT NULL,
-            value SMALLINT NOT NULL CHECK (value IN (0, 1)),
-            PRIMARY KEY (region_id, flag)
-        );
+            CREATE INDEX ix_region_groups_group ON vega_region_groups (group_name, region_id);
+
         """;
 
     private const string ModerationSchemaSql =
@@ -170,6 +179,8 @@ public sealed class PostgreSqlVegaDatabase : ExternalVegaDatabase
             issued_by VARCHAR(255) NOT NULL,
             issued_at_utc VARCHAR(40) NOT NULL,
             expires_at_utc VARCHAR(40) NOT NULL,
+            last_ip VARCHAR(64) NULL,
+            last_uuid VARCHAR(255) NULL,
             revision BIGINT NOT NULL CHECK (revision > 0),
             revoked BOOLEAN NOT NULL DEFAULT FALSE,
             revoked_by VARCHAR(255) NULL,

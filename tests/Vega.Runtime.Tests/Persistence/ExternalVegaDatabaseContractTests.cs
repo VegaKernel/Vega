@@ -141,8 +141,8 @@ public sealed class ExternalVegaDatabaseContractTests
             await reopened.WriteBackupAsync(dump);
             Assert.Multiple(() =>
             {
-                Assert.That(first.SchemaVersion, Is.EqualTo(6));
-                Assert.That(reopened.SchemaVersion, Is.EqualTo(6));
+                Assert.That(first.SchemaVersion, Is.EqualTo(8));
+                Assert.That(reopened.SchemaVersion, Is.EqualTo(8));
                 Assert.That(created.Succeeded, Is.True);
                 Assert.That(reopened.Authorization.HasPermission("vip", "vega.world.renamenpc"), Is.False);
                 Assert.That(reopened.Authorization.SnapshotGroups().Any(group => group.Name == "builders"), Is.True);
@@ -180,10 +180,10 @@ public sealed class ExternalVegaDatabaseContractTests
         }
         using (var permissions = reopened.StartAuthorizationRefresh())
             await AssertGroupEditingAsync(reopened, now);
-        await AssertV5GroupsUpgradeAsync(reopened, options, baseDirectory);
+        await AssertPreviousSchemaRejectedAsync(reopened, options, baseDirectory);
     }
 
-    private static async Task AssertV5GroupsUpgradeAsync(IVegaDatabase database, VegaDatabaseOptions options, string baseDirectory)
+    private static async Task AssertPreviousSchemaRejectedAsync(IVegaDatabase database, VegaDatabaseOptions options, string baseDirectory)
     {
         await using DbConnection connection = database is SqliteVegaDatabase sqlite
             ? new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = sqlite.DatabasePath }.ToString())
@@ -191,34 +191,21 @@ public sealed class ExternalVegaDatabaseContractTests
             : new Npgsql.NpgsqlConnection(options.ConnectionString);
         await connection.OpenAsync();
         using var sql = connection.CreateCommand();
-        sql.CommandText = """
-            INSERT INTO vega_groups (name,parent_name,revision) VALUES ('old-role',NULL,7);
-            ALTER TABLE vega_groups DROP COLUMN permissions;
-            ALTER TABLE vega_groups DROP COLUMN chat_prefix;
-            ALTER TABLE vega_groups DROP COLUMN chat_suffix;
-            ALTER TABLE vega_groups DROP COLUMN chat_color;
-            CREATE TABLE vega_group_permissions (group_name VARCHAR(255), permission VARCHAR(255), effect INTEGER);
-            CREATE TABLE vega_group_presentation (group_name VARCHAR(255), chat_prefix VARCHAR(64), chat_suffix VARCHAR(64), chat_color VARCHAR(6));
-            INSERT INTO vega_group_permissions VALUES ('old-role','tshock.*',1), ('old-role','tshock.admin.ban',1),
-                ('old-role','vega.admin.ban',-1), ('old-role','tshock.world.*',-1), ('old-role','tshock.world.paint',1),
-                ('old-role','!custom,key%2F',1);
-            INSERT INTO vega_group_presentation VALUES ('old-role','[VIP]','!','FA0023');
-            UPDATE vega_schema_history SET version=5;
-            """;
+        sql.CommandText = "UPDATE vega_schema_history SET version=7;";
         await sql.ExecuteNonQueryAsync();
-        var upgraded = VegaDatabaseFactory.Create(options, baseDirectory);
-        await upgraded.InitializeAsync();
-        Assert.That(upgraded.Authorization.TryGetGroup("old-role", out var role), Is.True);
-        Assert.That(role!.Revision, Is.EqualTo(7));
-        Assert.That(role.Presentation, Is.EqualTo(new GroupChatPresentation("[VIP]", "!", "FA0023")));
-        Assert.That(role.Permissions, Does.Contain("!custom,key%2F"));
-        Assert.That(role.Permissions, Does.Contain("vega.world.paint"));
-        Assert.That(role.DeniedPermissions, Does.Contain("vega.world.modify"));
-        Assert.That(role.DeniedPermissions, Does.Contain("vega.admin.ban"));
-        Assert.That(upgraded.Authorization.HasPermission("old-role", "vega.accounts.manage"), Is.False);
-        Assert.That(upgraded.Authorization.HasPermission("old-role", "vega.account.login"), Is.True);
-        sql.CommandText = "SELECT permissions FROM vega_groups WHERE name='old-role'";
-        Assert.That((string?)await sql.ExecuteScalarAsync(), Does.Contain("!vega.admin.ban"));
+        try
+        {
+            var unsupported = VegaDatabaseFactory.Create(options, baseDirectory);
+            await Assert.ThrowsAsync<InvalidDataException>(async () => await unsupported.InitializeAsync());
+            sql.CommandText = "SELECT version FROM vega_schema_history;";
+            Assert.That(Convert.ToInt32(await sql.ExecuteScalarAsync()), Is.EqualTo(7));
+        }
+        finally
+        {
+            // Only restore the disposable test marker; subsequent external tests reuse this schema.
+            sql.CommandText = "UPDATE vega_schema_history SET version=8;";
+            await sql.ExecuteNonQueryAsync();
+        }
     }
 
     private static async Task AssertGroupEditingAsync(IVegaDatabase database, DateTimeOffset now)
@@ -308,7 +295,18 @@ public sealed class ExternalVegaDatabaseContractTests
         Assert.That(b.CommitTransfer(leave.LeaseId, account, WorldId.Primary, now).Accepted, Is.True);
         Assert.That(a.Read(account, WorldId.Primary, shared)!.Payload, Is.EqualTo("arrived"));
         Assert.That(b.StageTransferState(stale, account, "late", now + lifetime).ErrorCode, Is.EqualTo("sandbox.ssc.lease_missing"));
+        var beforeDelete = a.Read(account, arena, copied)!;
         Assert.That(a.DeleteWorldState(new(arena.Value.ToLowerInvariant())), Is.EqualTo(1));
+        var recreated = b.Save(account, arena, copied, "recreated", 0, now).State!;
+        Assert.That(recreated.Revision, Is.Not.EqualTo(beforeDelete.Revision));
+        Assert.That(a.Save(account, arena, copied, "stale", beforeDelete.Revision, now).Status, Is.EqualTo(SandboxSscWriteStatus.Conflict));
+        var unrelated = account + "-independent";
+        var simultaneous = await Task.WhenAll(
+            Task.Run(() => a.Save(account, arena, copied, "new-revision", recreated.Revision, now)),
+            Task.Run(() => b.Save(unrelated, arena, copied, "other", 0, now)));
+        Assert.That(simultaneous.All(result => result.IsSuccess), Is.True);
+        Assert.That(simultaneous[0].State!.Revision, Is.EqualTo(recreated.Revision + 1));
+        Assert.That(a.DeleteWorldState(arena), Is.EqualTo(2));
         Assert.That(b.Read(account, arena, copied), Is.Null);
         Assert.That(b.DeleteWorldState(new("PRIMARY")), Is.Zero);
 
