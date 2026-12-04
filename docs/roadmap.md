@@ -975,6 +975,7 @@ These apply across all phases:
 
 - [x] Consume the published TerrariaRuntime 2.0.0-rc.1 source runtime with native SoA; remove Paged selection and object tile compatibility from the server.
 - [x] Upgrade to TerrariaRuntime 2.0.0-rc.2: integrate headless math and platform libraries, qualify explicit world collision/section/target sources, verify deployment has no external FNA/ReLogic/Windows Forms DLLs. Keep the hosted ALC prototype out of the release.
+- [x] Upgrade to TerrariaRuntime 2.0.0-rc.3: prepare 32 measured expensive native methods before world admission. Offline two-world ABBA (255 synthetic players per world): native busy p99.9 91.95 to 14.46 ms; preparation adds about 389 ms per world. Normal package and Vega sandbox smoke passed. Hosted ALC remains opt-in.
 - [x] Use transferable Ordered TCP by default without redundant user-facing switches; retain bounded tuning and diagnostic controls.
 - [x] Verify Windows primary → sandbox → sandbox → primary on a single TCP session with SSC; see [direct transfer constraints](ru/direct-session-handoff.md).
 - [ ] Qualify direct transfer with stock graphical clients and Linux gameplay, and the external MySQL/PostgreSQL recovery fixtures.
