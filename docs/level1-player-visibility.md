@@ -132,3 +132,66 @@ Local reports: `D:/VegaBuilds/rc9-level1-qualification-0bae09b6`.
   The fixed count budgets bound scheduled work; they do not establish a
   measured 60 TPS guarantee under arbitrary transitions. The unrestricted
   path remains unchanged apart from a revision read and hook dispatch.
+
+## Native source prerequisites (2026-12-04)
+
+The next local TerrariaRuntime SoA source candidate adds explicit map and
+logical-world-bounds overloads for native solid, lava, wet and movement
+collision queries. Each uses the supplied tile owner/rules, and wet/movement
+return local collision flags rather than changing the primary world's flags.
+Two independent maps at the same coordinates have passed native collision,
+neighbor-initialization and shared-state isolation probes. Vega RC15 uses
+TerrariaRuntime `2.0.0-rc.2`; these are native prerequisites, not an enabled
+in-process sandbox runtime. Existing
+Level-1 visibility and FakeProvider contracts are unchanged. A scene's observer
+layer is deliberately not treated as its physical simulation identity.
+
+The next native patches extend this boundary to explicit world section
+encoding (`WorldSectionSource`), chest/sign object tables, native line of
+sight, NPC target selection and projectile homing (`WorldTargetSource`), and
+dropped-item owner candidate selection. Isolated native fixtures verify the
+actual section object wire records, matching primary serialization, separate
+target slots and collision geometry and non-mutating item selection. These
+APIs do not yet route a real player's session to a different native world or
+isolate all AI, damage, pickup, allocation and tile-entity updates. The
+Level 1 creation gate remains unchanged.
+
+The later scoped-source ABBA retained identical primary section bytes and
+allocation counts (40 bytes/section), with mean native section encoding of
+0.694 → 0.688 ms. A separate 255-player, 600-tick-per-trial medium world ABBA
+against the collision-only headless runtime passed all native updates and
+payload hashes; mean CPU 27.09 → 26.02 s, TPS 59.98 → 59.73, busy p99
+16.80 → 17.37 ms and over-budget ticks 23 → 18 per 1,200. Rare tails remain
+unqualified (p99.9 33.53 → 63.87 ms). These tests do not claim independent
+physical worlds are ready. Evidence: `D:/VegaBuilds/level1-scopes-f9fd073e`.
+
+## Alternative native AssemblyLoadContext experiment
+
+Two copies of the headless native engine were successfully loaded into two
+collectible contexts of a single test process. The native fixture verified
+distinct static state at identical slots/coordinates, two game threads,
+first-world collection while the other still advances, and independent WLD
+save/reload. Against one native context per process, 255 offline synthetic
+players per world showed small memory savings and lower aggregate CPU, but
+worse p99. This is an offline native prototype only (no live clients, shared
+Vega service graph or session transfers). The optional `assemble-vega-soa-hosted`
+profile is explicitly excluded from the regular runtime release. Keep the
+regular production profile and Level-1 gate unchanged. Local evidence:
+`D:/VegaBuilds/alc-probe-69740ca4/qualification`.
+
+The prototype also confirmed that ALC collection is not synonymous with
+immediate OS-private-memory reduction: the shared CLR retained committed
+heap after both contexts had collected it. An aggressive collection only
+after all worlds stopped returned most of it. Do not add forced GC to
+normal live-world retirement; qualify repeated lifecycle and real sockets.
+
+The same Vega source was built in a disposable worktree against the local
+headless runtime package. A medium-world ABBA (255 synthetic players, 1,200
+native ticks per trial, Ordered Transferable TCP) verified all updates and
+255 peer payload hashes. Mean CPU per trial fell 52.30 to 47.93 s, mean TPS
+59.52 to 59.71, mean busy p99 16.38 to 16.03 ms, and total over-budget ticks
+23 to 16 per 2,400. Mean private memory remained about 687 MiB. The p99.9 tail
+was worse (34.22 to 53.52 ms averaged over trial percentiles); longer
+qualification is still needed. This is a combined runtime-bundle comparison,
+not a measurement of multiple independent simulations. Evidence:
+`D:/VegaBuilds/level1-headless-2cb5a630/abba`.

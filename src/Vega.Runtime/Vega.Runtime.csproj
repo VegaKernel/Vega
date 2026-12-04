@@ -46,6 +46,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Content Include="..\..\licenses\FNA-*" Link="licenses\%(Filename)%(Extension)">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
 		<Content Include="..\..\config\network.json" Link="config\network.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

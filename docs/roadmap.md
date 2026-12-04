@@ -430,6 +430,10 @@ Deliver the first production sandbox implementation as supervised Terraria/Vega 
 - [x] Reproducible `assemble-vega-soa` with strict layout/hook/resource verification; generation, WLD reload and equivalent native wire/actuator/chest/liquid/logic sensor/lighting/section encoding smoke in CI; independent world owner replacement and concurrent absent-coordinate publication tested on Windows.
 - [ ] Complete cross-platform runtime/package qualification, replaceable SoA provider, remaining gameplay/scene and native concurrency coverage and longer tail-latency measurements before switching the production default. Resolve transient generation-memory increase from independent world owners.
 - [x] Level-1 game-thread player/NPC/projectile visibility transitions, native targeted reveal, generation-safe retirement and bounded budget. [Visibility boundary](level1-player-visibility.md).
+- [x] Native prerequisites in the next local TerrariaRuntime source candidate: explicit-map solid/liquid/movement collision queries, logical bounds, independent result flags and two-map native isolation tests. [Qualification](level1-player-visibility.md). Package integration remains pending publication.
+- [x] Native explicit world section encoding and object table access, NPC/projectile target selection with world-local line of sight and item owner candidate selection. Verify same-coordinate object and target isolation. Full authoritative scene simulation is still pending.
+- [x] Alternate Level-1 prototype using private collectible native AssemblyLoadContexts: two real offline native loops, same-coordinate static-state isolation, independent save/reload, retirement while the other runs; short two-process ABBA. Not a released Vega backend.
+- [ ] Evaluate shared host-owned socket/admission/SSC/SDK integration for the AssemblyLoadContext prototype and qualify real client transfers, task retirement, logging and cross-platform performance before enabling the mode.
 - [ ] Level-1 stock-client visual qualification, remaining container/entity interactions and physical simulation boundaries.
 - [x] Keep world-local player, entity, region, scheduler and Terraria state inside the backend process; cross-world operations exchange typed commands and immutable snapshots only.
 - [x] Define per-world CPU, memory, disk and concurrent-start limits plus a global admission budget so sandbox creation cannot starve the primary server.
@@ -970,6 +974,7 @@ These apply across all phases:
 ## RC9 runtime qualification (2 December 2026)
 
 - [x] Consume the published TerrariaRuntime 2.0.0-rc.1 source runtime with native SoA; remove Paged selection and object tile compatibility from the server.
+- [x] Upgrade to TerrariaRuntime 2.0.0-rc.2: integrate headless math and platform libraries, qualify explicit world collision/section/target sources, verify deployment has no external FNA/ReLogic/Windows Forms DLLs. Keep the hosted ALC prototype out of the release.
 - [x] Use transferable Ordered TCP by default without redundant user-facing switches; retain bounded tuning and diagnostic controls.
 - [x] Verify Windows primary → sandbox → sandbox → primary on a single TCP session with SSC; see [direct transfer constraints](ru/direct-session-handoff.md).
 - [ ] Qualify direct transfer with stock graphical clients and Linux gameplay, and the external MySQL/PostgreSQL recovery fixtures.

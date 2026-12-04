@@ -28,6 +28,9 @@ $required = @(
     'libs/Vega.Persistence.dll',
     'libs/TerraRuntime.Schematics.dll',
     'libs/Vega.Regions.dll',
+    'libs/TerrariaServer.dll',
+    'licenses/FNA-LICENSE',
+    'licenses/FNA-monoxna.LICENSE',
     'ServerPlugins/Vega.Modules.Pvp.dll',
     'ServerPlugins/Vega.Modules.Navigation.dll',
     'ServerPlugins/Vega.Modules.Restrictions.dll',
@@ -42,6 +45,11 @@ $missing = $required | Where-Object {
 }
 if ($missing.Count -ne 0) {
     throw "Deployable server is incomplete: $($missing -join ', ')."
+}
+foreach ($desktop in @('FNA.dll', 'ReLogic.dll', 'System.Windows.Forms.dll')) {
+    if ((Test-Path -LiteralPath (Join-Path $source $desktop)) -or (Test-Path -LiteralPath (Join-Path "$source/libs" $desktop))) {
+        throw "Unexpected external desktop dependency: $desktop"
+    }
 }
 
 Get-ChildItem -LiteralPath (Join-Path $source 'config') -Filter '*.json' -File |
