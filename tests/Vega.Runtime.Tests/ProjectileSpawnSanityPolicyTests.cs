@@ -105,6 +105,16 @@ public sealed class ProjectileSpawnSanityPolicyTests
     }
 
     [Test]
+    public void NativeSilentDespawnIsAllowedForItsOwner()
+    {
+        // The native Despawn path intentionally omits an impact position.
+        Assert.That(Process(new ProjectileDestroy
+        {
+            Key = new ProjectileKey(7, 42, 0), PositionX = float.NaN, PositionY = float.NaN
+        }, PacketTypes.ProjectileDestroy), Is.EqualTo(PacketProcessingDecision.Allow));
+    }
+
+    [Test]
     public void OutboundProjectileIsNotRestricted()
     {
         PacketProcessingDecision decision = Process(

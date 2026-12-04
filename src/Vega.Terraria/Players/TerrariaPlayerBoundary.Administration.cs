@@ -139,7 +139,14 @@ public sealed partial class TerrariaPlayerBoundary
 			if (!TryGetSessionPlayer(player, out var live) || live.dead) return PlayerOperationResult.NotFound();
 			if (stack < 0 || (!command && stack == 0) || prefix < 0 || prefix >= PrefixID.Count || string.IsNullOrWhiteSpace(item))
 				return PlayerOperationResult.Failed("item.invalid_request");
-			if (!TryResolveGiveItemType(item, out int type)) return PlayerOperationResult.Failed("item.not_unique");
+			if (!int.TryParse(item, out int type))
+			{
+				itemCatalog ??= Enumerable.Range(1, ItemID.Count - 1).Select(id => (id, global::Terraria.Lang.GetItemNameValue(id))).ToArray();
+				var matches = FindItemMatches(itemCatalog, item);
+				if (matches.Length == 0) return PlayerOperationResult.Failed("item.invalid_type");
+				if (matches.Length > 1) return PlayerOperationResult.Failed("item.not_unique") with { MatchingItems = Array.AsReadOnly(matches) };
+				type = matches[0].Id;
+			}
 			if (type <= 0 || type >= ItemID.Count) return PlayerOperationResult.Failed("item.invalid_type");
 			if (contentRestrictions?.IsAllowed(player.Id, RestrictedContentKind.Item, type) == false)
 				return PlayerOperationResult.Failed("restriction.item_give");
@@ -155,17 +162,14 @@ public sealed partial class TerrariaPlayerBoundary
 			return SpawnAndDeliverItem(live, template, type, stack, prefix, worldStats);
 		}, "item.delivery_failed", cancellationToken);
 
-	private bool TryResolveGiveItemType(string item, out int type)
+	internal static (int Id, string Name)[] FindItemMatches((int Id, string Name)[] catalog, string item)
 	{
-		if (!int.TryParse(item, out type))
-		{
-			itemCatalog ??= Enumerable.Range(1, ItemID.Count - 1).Select(id => (id, global::Terraria.Lang.GetItemNameValue(id))).ToArray();
-			var matches = itemCatalog.Where(entry => string.Equals(entry.Name, item, StringComparison.OrdinalIgnoreCase)).ToArray();
-			if (matches.Length == 0) matches = itemCatalog.Where(entry => entry.Name.StartsWith(item, StringComparison.OrdinalIgnoreCase)).ToArray();
-			if (matches.Length != 1) return false;
-			type = matches[0].Id;
-		}
-		return true;
+		var exact = catalog.Where(entry => string.Equals(entry.Name, item, StringComparison.OrdinalIgnoreCase)).ToArray();
+		if (exact.Length != 0) return exact;
+		var startsWith = catalog.Where(entry => entry.Name.StartsWith(item, StringComparison.OrdinalIgnoreCase)).ToArray();
+		// Like TShock, a single prefix match wins over substring matches.
+		return startsWith.Length == 1 ? startsWith : [.. startsWith, .. catalog.Where(entry =>
+			entry.Name.Contains(item, StringComparison.OrdinalIgnoreCase) && !entry.Name.StartsWith(item, StringComparison.OrdinalIgnoreCase))];
 	}
 
 	private static string? PrepareCommandDelivery(global::Terraria.Player live, global::Terraria.Item template, int type, ref int stack, ref int prefix)

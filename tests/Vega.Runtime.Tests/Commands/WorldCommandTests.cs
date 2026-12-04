@@ -53,6 +53,27 @@ public sealed class WorldCommandTests
     }
 
     [Test]
+    public async Task WorldEventUsageListsSelectorsAndRainHints()
+    {
+        var world = new RecordingWorld();
+        var dispatcher = new CommandDispatcher([new WorldEventCommand(world)]);
+        var empty = await dispatcher.DispatchAsync(Invocation("worldevent", "") with { Arguments = [] });
+        Assert.That(empty.Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That(empty.Messages!.Select(message => message.Key), Is.EqualTo(new[]
+            { "worldevent.usage", "worldevent.valid_events", "worldevent.valid_invasions_event" }));
+        Assert.That(empty.Messages![1].Arguments[0], Does.Contain("meteorshower"));
+        Assert.That(empty.Messages![2].Arguments[0], Does.Contain("pumpkinmoon"));
+        Assert.That(world.Request, Is.Null);
+        var invalid = await dispatcher.DispatchAsync(Invocation("worldevent", "unknown"));
+        Assert.That(invalid.Messages!.Single().Key, Is.EqualTo("worldevent.invalid_event"));
+        var invasion = await dispatcher.DispatchAsync(Invocation("worldevent", "invasion") with { Arguments = ["invasion", "unknown"] });
+        Assert.That(invasion.Messages!.Select(message => message.Key), Is.EqualTo(new[] { "worldevent.invasion_usage", "worldevent.valid_invasions" }));
+        var rain = await dispatcher.DispatchAsync(Invocation("worldevent", "rain"));
+        Assert.That(rain.Messages!.Select(message => message.Key), Is.EqualTo(new[]
+            { "worldevent.announcement", "worldevent.rain_slime_hint", "worldevent.rain_coin_hint" }));
+    }
+
+    [Test]
     public async Task LegacyWorldEventSelectorsMapToCanonicalNativeActions()
     {
         var world = new RecordingWorld();

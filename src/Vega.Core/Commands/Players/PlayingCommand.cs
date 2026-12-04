@@ -13,7 +13,7 @@ public sealed class PlayingCommand(IPlayerDirectory players) : ICommandHandler
         "playing",
         ["online", "who"],
         ["vega.commands.playing"],
-        Syntax: "playing [-i] [page]");
+        Syntax: "playing [-i] [page]") { HelpText = "Shows the currently connected players." };
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,

@@ -156,10 +156,12 @@ public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuth
 public sealed class RestrictionCommand(RestrictionStore store, RestrictedContentKind kind,
     Func<string, int?>? resolveName = null, IAuthorizationService? groups = null) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new(kind switch
+    private static string CommandName(RestrictedContentKind value) => value switch
     {
         RestrictedContentKind.Item => "itemban", RestrictedContentKind.Projectile => "projban", _ => "tileban"
-    }, [], ["vega.restrictions.manage", kind switch { RestrictedContentKind.Item => "vega.admin.itemban", RestrictedContentKind.Projectile => "vega.admin.projectileban", _ => "vega.admin.tileban" }], Syntax: "<command> list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help");
+    };
+    public CommandDescriptor Descriptor { get; } = new(CommandName(kind), [], ["vega.restrictions.manage", kind switch { RestrictedContentKind.Item => "vega.admin.itemban", RestrictedContentKind.Projectile => "vega.admin.projectileban", _ => "vega.admin.tileban" }], Syntax: $"{CommandName(kind)} list [page] | add|del <id|name> | allow|disallow <id|name> <group> | help")
+    { HelpText = kind switch { RestrictedContentKind.Item => "Manages item bans.", RestrictedContentKind.Projectile => "Manages projectile bans.", _ => "Manages tile bans." } };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

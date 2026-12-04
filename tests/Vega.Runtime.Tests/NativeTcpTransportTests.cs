@@ -28,6 +28,7 @@ public sealed class NativeTcpTransportTests
         var connection = new NativeTcpConnection(raw, 1, options, budget, reactor: reactor);
         try
         {
+            Assert.That(raw.GetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive), Is.EqualTo(1));
             int receiveCallbacks = 0;
             byte[] received = new byte[1];
             connection.AsyncReceive(received, 0, 1, (_, _) => Interlocked.Increment(ref receiveCallbacks));
@@ -58,6 +59,39 @@ public sealed class NativeTcpTransportTests
             Assert.That(received[0], Is.EqualTo(6));
         }
         finally { connection.Close(); }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task CallbackFailureIsReportedOnceAndReplacementConnectionRemainsUsable(bool transferable)
+    {
+        var faults = new ConcurrentQueue<(long Generation, string Stage, Exception Error)>();
+        await using var fixture = new Fixture(new NativeTcpTransportOptions { UseTransferableTcp = transferable },
+            onFault: (generation, stage, error) => faults.Enqueue((generation, stage, error)));
+        var (peer, first) = await fixture.ConnectAsync();
+        using (peer)
+        {
+            fixture.Bind(1, first);
+            first.AsyncReceive(new byte[1], 0, 1, (_, _) => throw new InvalidOperationException("fixture callback failure"));
+            await peer.GetStream().WriteAsync(new byte[] { 42 });
+            await first.Completion.WaitAsync(Timeout);
+            Assert.That(faults.Count, Is.EqualTo(1));
+            Assert.That(faults.Single().Generation, Is.EqualTo(first.Generation));
+            Assert.That(faults.Single().Stage, Is.EqualTo("receive-callback"));
+        }
+        var (replacementPeer, replacement) = await fixture.ConnectAsync();
+        using (replacementPeer)
+        {
+            fixture.Bind(1, replacement);
+            var received = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            byte[] buffer = new byte[1];
+            replacement.AsyncReceive(buffer, 0, 1, (_, count) => received.TrySetResult(count));
+            await replacementPeer.GetStream().WriteAsync(new byte[] { 17 });
+            Assert.That(await received.Task.WaitAsync(Timeout), Is.EqualTo(1));
+            Assert.That(buffer[0], Is.EqualTo(17));
+            Assert.That(replacement.Generation, Is.Not.EqualTo(first.Generation));
+            Assert.That(faults.Count, Is.EqualTo(1));
+        }
     }
     [Test]
     public async Task TransferableReactorRelinquishesOnlyQuiescentSocketAndRetainsConnection()
@@ -572,11 +606,12 @@ public sealed class NativeTcpTransportTests
         public ConcurrentDictionary<int, ISocket> NativeSlots { get; } = new();
         public NativeTcpTransportHost Host { get; }
 
-        public Fixture(NativeTcpTransportOptions? options = null, bool activeSlotSnapshot = true)
+        public Fixture(NativeTcpTransportOptions? options = null, bool activeSlotSnapshot = true,
+            Action<long, string, Exception>? onFault = null)
         {
             Host = new NativeTcpTransportHost(options ?? new NativeTcpTransportOptions { CallbackBudget = TimeSpan.FromSeconds(1) },
                 () => new IPEndPoint(IPAddress.Loopback, 0), slot => NativeSlots.TryGetValue(slot, out ISocket? socket) ? socket : null,
-                activeSlotSnapshot);
+                activeSlotSnapshot, onFault: onFault);
             Assert.That(Host.Listener.StartListening(socket => accepted.Writer.TryWrite((NativeTcpConnection)socket)), Is.True);
         }
 

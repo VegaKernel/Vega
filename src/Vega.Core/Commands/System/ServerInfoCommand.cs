@@ -10,7 +10,7 @@ public sealed class ServerInfoCommand(IHostMetricsReader metricsReader) : IComma
         "serverinfo",
         Array.Empty<string>(),
         ["vega.info"],
-        Syntax: "serverinfo");
+        Syntax: "serverinfo") { HelpText = "Shows the server information." };
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,

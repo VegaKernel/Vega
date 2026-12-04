@@ -293,7 +293,7 @@ try {
             'region create parityzone 100 100 10 10', 'region expand parityzone r 5',
             'region rename parityzone parityrenamed', 'region info parityrenamed',
             'itemban add Copper Shortsword', 'itemban del Copper Shortsword', 'itemban add Torch', 'itemban allow Torch paritygroup', 'itemban disallow Torch paritygroup',
-            'worldevent bloodmoon', 'worldevent bloodmoon', 'worldevent lanterns', 'worldevent lanterns', 'worldevent meteorshower', 'worldevent meteorshower',
+            'worldevent', 'help worldevent', 'worldevent bloodmoon', 'worldevent bloodmoon', 'worldevent lanterns', 'worldevent lanterns', 'worldevent meteorshower', 'worldevent meteorshower',
             'worldevent rain coin', 'worldevent rain coin', 'ban add name:ParityBan probe 1h -e', 'ban details 1', 'ban del 1', 'hardmode', 'hardmode')) {
             Send-SmokeCommand $command
             Start-Sleep -Milliseconds 500
@@ -322,8 +322,14 @@ try {
         foreach ($reply in $aliasReplies) {
             if (!$standardOutput.Result.Contains($reply)) { throw "Missing TShock alias response: $reply" }
         }
-        if ($standardError.Result -notmatch 'Usage: grow <tree-type>') {
+        if ($standardError.Result -notmatch 'Usage: /grow <tree-type>') {
             throw 'Invalid /grow arguments did not produce the command syntax on the console error stream.'
+        }
+        if ($standardError.Result -notmatch 'Valid event types: meteor, fullmoon, bloodmoon, eclipse, invasion, sandstorm, rain, lanternsnight, meteorshower' -or
+            $standardError.Result -notmatch 'Valid invasion types if spawning an invasion: goblins, snowmen, pirates, pumpkinmoon, frostmoon, martians' -or
+            $standardOutput.Result -notmatch 'Enables starting and stopping various world events' -or
+            $standardOutput.Result -notmatch '/worldevent <event type>') {
+            throw 'World-event usage or command help was missing from the live console.'
         }
         foreach ($expected in @('Prefix: \[P\] \| suffix: ! \| color: 00FF00', 'Information about region parityrenamed \(1/1\)', '/region help 2', '/user add <name> <password> <group>',
             'X: 100, Y: 100, W: 15, H: 10', 'Item restriction 8 updated=True',

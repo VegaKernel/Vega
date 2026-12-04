@@ -82,6 +82,58 @@ public sealed class AdministrationGameplayCommandTests
         Assert.That((await dispatcher.DispatchAsync(fixture.Command("buff", ["Regeneration", "3601"]))).Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
     }
 
+    [TestCase("item")]
+    [TestCase("give")]
+    public async Task AmbiguousItemNamesListNativeNamesAndIdsWithoutDelivery(string command)
+    {
+        var fixture = new Fixture
+        {
+            ItemDeliveryFailure = PlayerOperationResult.Failed("item.not_unique") with
+            {
+                MatchingItems = [(1, "Blue Torch"), (2, "Blue Flame Torch")]
+            }
+        };
+        var dispatcher = new CommandDispatcher([new ItemCommand(fixture, fixture), new ItemCommand(fixture, fixture, true)]);
+        var result = await dispatcher.DispatchAsync(fixture.Command(command, command == "item" ? ["Blue", "Tor"] : ["Blue Tor", "Bob"]));
+        Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That(result.Messages!.Select(message => message.Key), Is.EqualTo(new[] { "item.matches_heading", "item.matches_line", "item.matches_hint" }));
+        Assert.That(result.Messages![1].Arguments.Single(), Is.EqualTo("Blue Torch(1), Blue Flame Torch(2)"));
+        Assert.That(fixture.Last, Is.Null);
+    }
+
+    [Test]
+    public async Task BroadItemSearchIsBoundedAndMissingItemIsNotReportedAsAmbiguous()
+    {
+        var fixture = new Fixture
+        {
+            ItemDeliveryFailure = PlayerOperationResult.Failed("item.not_unique") with
+            {
+                MatchingItems = Enumerable.Range(1, 100).Select(id => (id, $"Torch {id}")).ToArray()
+            }
+        };
+        var dispatcher = new CommandDispatcher([new ItemCommand(fixture, fixture)]);
+        var result = await dispatcher.DispatchAsync(fixture.Command("item", ["Torch"]));
+        var lines = result.Messages!.Where(message => message.Key == "item.matches_line").Select(message => (string)message.Arguments.Single()!).ToArray();
+        Assert.That(lines.All(line => line.Length <= 80), Is.True);
+        Assert.That(string.Join(", ", lines), Does.Contain("Torch 40(40)").And.Not.Contain("Torch 41(41)"));
+        Assert.That(result.Messages!.Single(message => message.Key == "item.matches_more").Arguments.Single(), Is.EqualTo(60));
+        fixture.ItemDeliveryFailure = PlayerOperationResult.Failed("item.invalid_type");
+        result = await dispatcher.DispatchAsync(fixture.Command("item", ["unknown"]));
+        Assert.That(result.Messages!.Single().Key, Is.EqualTo("item.invalid_type"));
+        Assert.That(fixture.Last, Is.Null);
+    }
+
+    [Test]
+    public void NativeItemMatcherPrefersExactThenUniquePrefixAndIncludesSubstringAlternatives()
+    {
+        (int Id, string Name)[] catalog = [(1, "Torch"), (2, "Blue Torch"), (3, "Torch Stand"), (4, "Red Torch"), (5, "Candle")];
+        Assert.That(Vega.Terraria.Players.TerrariaPlayerBoundary.FindItemMatches(catalog, "torch").Select(match => match.Id), Is.EqualTo(new[] { 1 }));
+        Assert.That(Vega.Terraria.Players.TerrariaPlayerBoundary.FindItemMatches(catalog, "blue").Select(match => match.Id), Is.EqualTo(new[] { 2 }));
+        Assert.That(Vega.Terraria.Players.TerrariaPlayerBoundary.FindItemMatches(catalog, "tor").Select(match => match.Id), Is.EqualTo(new[] { 1, 3, 2, 4 }));
+        Assert.That(Vega.Terraria.Players.TerrariaPlayerBoundary.FindItemMatches(catalog, "and").Select(match => match.Id), Is.EqualTo(new[] { 3, 5 }));
+        Assert.That(Vega.Terraria.Players.TerrariaPlayerBoundary.FindItemMatches(catalog, "missing"), Is.Empty);
+    }
+
     [Test]
     public async Task SpawnCountAndClearAreBoundedAndScopedToCurrentWorld()
     {
@@ -153,6 +205,7 @@ public sealed class AdministrationGameplayCommandTests
         private readonly PlayerSnapshot other = Player(3, "OtherWorld", new("other"));
         public PlayerSnapshot Alice => alice;
         public string? Last { get; private set; }
+        public PlayerOperationResult? ItemDeliveryFailure { get; set; }
         public List<NpcSpawnRequest> Spawns { get; } = [];
         public NpcButcherRequest? Butchered { get; private set; }
         public NpcRenameRequest? Renamed { get; private set; }
@@ -163,7 +216,11 @@ public sealed class AdministrationGameplayCommandTests
         public bool TryGet(PlayerId id, out PlayerSnapshot? player) => (player = SnapshotOnlinePlayers().FirstOrDefault(p => p.Id == id)) is not null;
         public bool TryFindExact(string name, out PlayerSnapshot? player) => (player = SnapshotOnlinePlayers().FirstOrDefault(p => p.Name == name)) is not null;
         public ValueTask<PlayerOperationResult> GiveAsync(PlayerSnapshot player, string item, int stack, int prefix, CancellationToken cancellationToken = default)
-        { Last = $"item:{player.Name}:{item}:{stack}:{prefix}"; return ValueTask.FromResult(PlayerOperationResult.Applied()); }
+        {
+            if (ItemDeliveryFailure is { } failure) return ValueTask.FromResult(failure);
+            Last = $"item:{player.Name}:{item}:{stack}:{prefix}";
+            return ValueTask.FromResult(PlayerOperationResult.Applied());
+        }
         public ValueTask<PlayerOperationResult> HealAsync(PlayerSnapshot player, int amount, CancellationToken cancellationToken = default)
         { Last = $"heal:{player.Name}:{amount}"; return ValueTask.FromResult(PlayerOperationResult.Applied()); }
         public ValueTask<PlayerOperationResult> BuffAsync(PlayerSnapshot player, string buff, int seconds, CancellationToken cancellationToken = default)

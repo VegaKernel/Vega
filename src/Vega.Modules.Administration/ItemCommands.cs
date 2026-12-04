@@ -11,8 +11,8 @@ public sealed class ItemCommand(IPlayerDirectory players, IPlayerItemDelivery de
     Func<string, int?>? resolvePrefix = null) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = giveOthers
-        ? new("give", ["g"], ["vega.items.give", "vega.item.give"], Syntax: "give <item> <player> [stack] [prefix-id|name]")
-        : new("item", ["i"], ["vega.items.self", "vega.item.spawn"], AllowServer: false, Syntax: "item <item> [stack] [prefix-id|name]");
+        ? new("give", ["g"], ["vega.items.give", "vega.item.give"], Syntax: "give <item> <player> [stack] [prefix-id|name]") { HelpText = "Gives another player an item." }
+        : new("item", ["i"], ["vega.items.self", "vega.item.spawn"], AllowServer: false, Syntax: "item <item> [stack] [prefix-id|name]") { HelpText = "Gives yourself an item." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -51,12 +51,14 @@ public sealed class ItemCommand(IPlayerDirectory players, IPlayerItemDelivery de
         string label = result.DeliveredItemName ?? item;
         if (!result.IsSuccess)
         {
+            if (result.MatchingItems is { Count: > 1 } matches) return ReportMatches(matches);
+            if (result.ErrorCode == "item.invalid_type")
+                return CommandExecutionResult.Failed(result.ErrorCode, MessageDescriptor.Error(result.ErrorCode).WithDefaultText("Invalid item type!"));
             string? message = result.ErrorCode switch
             {
                 "item.pickups_disabled" => giveOthers ? GetText("The player needs to disable the stone.") : GetText("Turn off the stone."),
                 "item.inventory_full" => giveOthers ? GetText("Player does not have free slots!") : GetText("Your inventory seems full."),
                 "restriction.item_give" => GetText("You cannot spawn banned items."),
-                "item.invalid_type" => GetText("Invalid item type!"),
                 _ => null
             };
             return CommandExecutionResult.Failed(result.ErrorCode ?? "item.failed", MessageDescriptor.Error("item.failed", result.ErrorCode).WithDefaultText(message ?? "Item delivery failed ({0})."));
@@ -66,5 +68,32 @@ public sealed class ItemCommand(IPlayerDirectory players, IPlayerItemDelivery de
         if (delivery is IPlayerMessenger { SupportsSessionBoundMessages: true } messenger)
             await messenger.SendChatMessageAsync(target, ForPlayer(target.Id, $"{invocation.Principal.Name} gave you {delivered} {label}{(delivered > 1 ? "s" : "")}."), ChatColor.ForSeverity(MessageSeverity.Success), token).ConfigureAwait(false);
         return CommandExecutionResult.WithMessages(MessageDescriptor.Success("item.given", delivered, target.Name, label, delivered > 1 ? "s" : "").WithDefaultText("Gave {0} {1} {2}{3}."));
+    }
+
+    private static CommandExecutionResult ReportMatches(IReadOnlyList<(int Id, string Name)> matches)
+    {
+        // Never emit thousands of chat lines for a one-letter search. Exact IDs and
+        // narrower names can select every item outside the bounded preview as well.
+        const int maxMatches = 40;
+        var messages = new List<MessageDescriptor>
+        {
+            MessageDescriptor.Error("item.matches_heading").WithDefaultText("More than one match found -- unable to decide which is correct:")
+        };
+        string line = "";
+        foreach (var match in matches.Take(maxMatches))
+        {
+            string term = $"{match.Name}({match.Id})";
+            if (line.Length > 0 && line.Length + 2 + term.Length > 80)
+            {
+                messages.Add(MessageDescriptor.Info("item.matches_line", line).WithDefaultText("{0}"));
+                line = "";
+            }
+            line = line.Length == 0 ? term : line + ", " + term;
+        }
+        if (line.Length > 0) messages.Add(MessageDescriptor.Info("item.matches_line", line).WithDefaultText("{0}"));
+        if (matches.Count > maxMatches)
+            messages.Add(MessageDescriptor.Info("item.matches_more", matches.Count - maxMatches).WithDefaultText("... and {0} more matches. Narrow your search."));
+        messages.Add(MessageDescriptor.Error("item.matches_hint").WithDefaultText("Use the exact item name in quotes or the numeric item ID."));
+        return new(CommandExecutionStatus.Failed, "item.not_unique", messages);
     }
 }

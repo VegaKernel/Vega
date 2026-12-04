@@ -152,6 +152,53 @@ public sealed class NativeEntityVisibilityReconciliationTests
     }
 
     [Test, NonParallelizable]
+    public void OrdinaryProjectileBroadcastReachesObserverInActiveSectionWithoutSceneAssignments()
+    {
+        const int owner = 1, observer = 2, slot = 12;
+        var oldOwner = NativeNetplay.Clients[owner];
+        var oldObserver = NativeNetplay.Clients[observer];
+        var oldProjectile = NativeMain.projectile[slot];
+        var oldBuffers = (global::Terraria.MessageBuffer[])global::Terraria.NetMessage.buffer.Clone();
+        int oldMode = NativeMain.netMode;
+        bool oldDedicated = NativeMain.dedServ;
+        using var boundary = new TerrariaPlayerBoundary(new InlineDispatcher());
+        using var hooks = new NativeSceneVisibilityHooks(new SceneVisibilityRuntime(), boundary, WorldId.Primary);
+        try
+        {
+            NativeMain.dedServ = true;
+            NativeMain.netMode = 2;
+            var ownerSocket = new RecordingSocket();
+            var observerSocket = new RecordingSocket();
+            Activate(owner, ownerSocket);
+            Activate(observer, observerSocket);
+            for (int i = 0; i < oldBuffers.Length; i++)
+                global::Terraria.NetMessage.buffer[i] = new global::Terraria.MessageBuffer { whoAmI = i, broadcast = i == owner || i == observer };
+            NativeNetplay.Clients[observer].TileSectionsCheckTime[0, 0] = NativeMain.GameUpdateCount;
+            var key = new NativeProjectileKey(owner, 7, 3);
+            NativeMain.projectile[slot] = new NativeProjectile
+            {
+                active = true, whoAmI = slot, owner = owner, key = key, type = global::Terraria.ID.ProjectileID.WoodenArrowFriendly,
+                position = new Microsoft.Xna.Framework.Vector2(160, 160), velocity = new Microsoft.Xna.Framework.Vector2(2, 0)
+            };
+            hooks.Attach();
+            global::Terraria.NetMessage.SendData((int)PacketTypes.ProjectileNew, -1, owner, null, slot);
+            Assert.That(ownerSocket.Packets, Is.Empty);
+            var received = observerSocket.Packets.OfType<ProjectileNew>().Single();
+            Assert.That(received.Key.ToInt32(), Is.EqualTo((int)key));
+            Assert.That(received.Type, Is.EqualTo(global::Terraria.ID.ProjectileID.WoodenArrowFriendly));
+        }
+        finally
+        {
+            Array.Copy(oldBuffers, global::Terraria.NetMessage.buffer, oldBuffers.Length);
+            NativeNetplay.Clients[owner] = oldOwner;
+            NativeNetplay.Clients[observer] = oldObserver;
+            NativeMain.projectile[slot] = oldProjectile;
+            NativeMain.netMode = oldMode;
+            NativeMain.dedServ = oldDedicated;
+        }
+    }
+
+    [Test, NonParallelizable]
     public void NativeNpcAndProjectileHideRevealAndDeactivationUseExactWireIdentity()
     {
         const int ownerSlot = 1, observerSlot = 2, npcSlot = 5, serverProjectileSlot = 12, localProjectileSlot = 7;

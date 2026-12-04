@@ -84,8 +84,8 @@ public sealed class WorldBuildProtection
 public sealed class WorldBuildProtectionCommand(WorldBuildProtection policy, bool spawn) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = spawn
-        ? new("protectspawn", [], ["vega.world.protectspawn", "vega.world.editspawn"], Syntax: "protectspawn [on|off|status|radius <1..500>]")
-        : new("antibuild", [], ["vega.world.antibuild", "vega.admin.antibuild"], Syntax: "antibuild [on|off|status]");
+        ? new("protectspawn", [], ["vega.world.protectspawn", "vega.world.editspawn"], Syntax: "protectspawn [on|off|status|radius <1..500>]") { HelpText = "Toggles spawn protection." }
+        : new("antibuild", [], ["vega.world.antibuild", "vega.admin.antibuild"], Syntax: "antibuild [on|off|status]") { HelpText = "Toggles build protection." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

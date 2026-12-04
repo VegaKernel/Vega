@@ -10,7 +10,7 @@ public sealed partial class GroupCommand(IAuthorizationService authorization) : 
         "group",
         [],
         ["vega.groups.manage", "vega.admin.group"],
-        Syntax: "group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none]");
+        Syntax: "group help [page] | list [page] | show <name> | listperm <name> [page] | create <name> [parent] | add <name> [permissions...] | delete|del <name> | rename <name> <new-name> | parent <name> [parent|none] | grant|addperm|deny|revoke|delperm <name|*> <permissions...> | prefix|suffix|color <name> [value|none]") { HelpText = "Manages groups." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -258,6 +258,6 @@ public sealed partial class GroupCommand(IAuthorizationService authorization) : 
     private CommandExecutionResult Usage() => new(
         CommandExecutionStatus.InvalidUsage,
         "command.group.usage",
-        [MessageDescriptor.Error("command.group.usage")
-            .WithDefaultText(Descriptor.Syntax)]);
+        [MessageDescriptor.Error("command.syntax", "/" + Descriptor.Syntax)
+            .WithDefaultText("Usage: {0}.")]);
 }

@@ -18,7 +18,7 @@ public sealed class KickCommand(
         "kick",
         Array.Empty<string>(),
         [KickPermission],
-        Syntax: "kick <player> [reason]");
+        Syntax: "kick <player> [reason]") { HelpText = "Removes a player from the server." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,

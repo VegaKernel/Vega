@@ -59,6 +59,11 @@ public sealed class ProjectileSpawnSanityPolicy(int projectileCount, int project
             return key;
         }
 
+        // Terraria's Projectile.Despawn sends no impact position. Both NaNs
+        // denote silent removal, not a non-finite projectile transform.
+        if (float.IsNaN(projectile.PositionX) && float.IsNaN(projectile.PositionY))
+            return PacketProcessingDecision.Allow;
+
         return !float.IsFinite(projectile.PositionX) || !float.IsFinite(projectile.PositionY)
             ? PacketProcessingDecision.Violation("packet.projectile.non_finite_position")
             : PacketProcessingDecision.Allow;

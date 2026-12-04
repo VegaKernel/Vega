@@ -115,6 +115,19 @@ public sealed class CommandDiscoveryCommandTests
     }
 
     [Test]
+    public async Task HelpShowsDescriptionAndSyntaxForDescribedCommands()
+    {
+        var dispatcher = new CommandDispatcher([
+            new FakeHandler(new CommandDescriptor("example", ["ex"], [], Syntax: "example <target>") { HelpText = "Example description." })
+        ]);
+        var result = await new HelpCommand(dispatcher).ExecuteAsync(
+            Invocation("help", ["ex"], new FakePrincipal("player", false, [])), default);
+        Assert.That(result.Messages!.Count, Is.EqualTo(3));
+        Assert.That(result.Messages[1].DefaultText, Is.EqualTo("Example description."));
+        Assert.That(result.Messages[2].Arguments.Single(), Is.EqualTo("/example <target>"));
+    }
+
+    [Test]
     public async Task AliasesResolvesOneExactCommandOrAlias()
     {
         var dispatcher = new CommandDispatcher([

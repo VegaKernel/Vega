@@ -7,7 +7,7 @@ namespace Vega.Modules.Administration;
 
 public sealed class AnnoyCommand(IPlayerDirectory players, IPlayerVisualOperations visuals) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("annoy", [], ["vega.players.annoy"], Syntax: "annoy <player> <seconds:1..30>");
+    public CommandDescriptor Descriptor { get; } = new("annoy", [], ["vega.players.annoy"], Syntax: "annoy <player> <seconds:1..30>") { HelpText = "Annoys a player for an amount of time." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -23,7 +23,7 @@ public sealed class AnnoyCommand(IPlayerDirectory players, IPlayerVisualOperatio
 public sealed class FireworkCommand(IPlayerDirectory players, IPlayerVisualOperations visuals) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new("firework", [], ["vega.players.firework"],
-        Syntax: "firework <player> [red|green|blue|yellow|star|spiral|rings|flower]");
+        Syntax: "firework <player> [red|green|blue|yellow|star|spiral|rings|flower]") { HelpText = "Spawns fireworks at a player." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -46,7 +46,7 @@ public sealed class FireworkCommand(IPlayerDirectory players, IPlayerVisualOpera
 public sealed class GodModeCommand(IPlayerDirectory players, IPlayerGodModeOperations power) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new("godmode", ["god"], ["vega.players.godmode"],
-        Syntax: "godmode [player] [on|off]");
+        Syntax: "godmode [player] [on|off]") { HelpText = "Toggles godmode on a player." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -66,7 +66,7 @@ public sealed class GodModeCommand(IPlayerDirectory players, IPlayerGodModeOpera
 /// <summary>The vanilla owner-controlled velocity sync requires native SSC, not merely disk persistence.</summary>
 public sealed class RocketCommand(IPlayerDirectory players, Func<PlayerSnapshot, CancellationToken, ValueTask<PlayerOperationResult>> rocket) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("rocket", [], ["vega.players.rocket"], Syntax: "rocket <player>");
+    public CommandDescriptor Descriptor { get; } = new("rocket", [], ["vega.players.rocket"], Syntax: "rocket <player>") { HelpText = "Rockets a player upwards. Requires SSC." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

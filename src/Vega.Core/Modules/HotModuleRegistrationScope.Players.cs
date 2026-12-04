@@ -1,6 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics.CodeAnalysis;
 using Vega.Contracts.Messaging;
+using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
@@ -19,6 +20,7 @@ internal sealed partial class HotModuleRegistrationScope
     {
         public IReadOnlyList<PlayerSnapshot> Snapshots => owner.executionGuard.AcceptsCallbacks && directory is not null ? directory.SnapshotOnlinePlayers() : [];
         public IPluginPlayerEvents Events => owner.WorldEvents;
+        public IpMetadata? LookupGeoIp(PlayerSnapshot player) => owner.geoIp.LookupPlayer(player);
         public IPluginPlayerInventory Inventory { get; } = VegaPluginRuntime.CreateInventory(owner);
         public IPluginPlayerActions Actions { get; } = new PluginPlayerActions(owner, directory, worldId, operations);
 

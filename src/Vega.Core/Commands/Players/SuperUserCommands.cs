@@ -7,7 +7,7 @@ namespace Vega.Core.Commands.Players;
 
 public sealed class SuperUserCommand(PlayerSessionAuthorizationService authorization) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("su", [], ["vega.su"], AllowServer: false, Syntax: "su");
+    public CommandDescriptor Descriptor { get; } = new("su", [], ["vega.su"], AllowServer: false, Syntax: "su") { HelpText = "Temporarily elevates you to Super Admin." };
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -26,7 +26,7 @@ public sealed class SuperUserCommand(PlayerSessionAuthorizationService authoriza
 
 public sealed class SuperUserDoCommand(ICommandDispatcher commands) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("sudo", [], ["vega.su"], AllowServer: false, Syntax: "sudo /command [arguments]");
+    public CommandDescriptor Descriptor { get; } = new("sudo", [], ["vega.su"], AllowServer: false, Syntax: "sudo /command [arguments]") { HelpText = "Executes a command as the super admin." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

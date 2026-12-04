@@ -29,18 +29,18 @@ public sealed partial class PlayerChatCommands : IDisposable
         this.teamColor = teamColor;
         try
         {
-            Register("whisper", ["w", "tell", "pm", "dm"], ["vega.whisper", "vega.chat.whisper"], true, "whisper <player> <message>", WhisperAsync);
-            Register("reply", ["r"], ["vega.whisper", "vega.chat.whisper"], true, "reply <message>", ReplyAsync);
-            Register("wallow", ["wa"], ["vega.whisper", "vega.chat.whisper"], false, "wallow", ToggleAsync);
-            Register("party", ["p"], ["vega.partychat", "vega.chat.party"], false, "party <message>", PartyAsync);
-            Register("me", [], ["vega.thirdperson", "vega.chat.me"], true, "me <action>", ActionAsync);
+            Register("whisper", ["w", "tell", "pm", "dm"], ["vega.whisper", "vega.chat.whisper"], true, "whisper <player> <message>", "Sends a PM to a player.", WhisperAsync);
+            Register("reply", ["r"], ["vega.whisper", "vega.chat.whisper"], true, "reply <message>", "Replies to a PM sent to you.", ReplyAsync);
+            Register("wallow", ["wa"], ["vega.whisper", "vega.chat.whisper"], false, "wallow", "Toggles to either ignore or recieve whispers from other players.", ToggleAsync);
+            Register("party", ["p"], ["vega.partychat", "vega.chat.party"], false, "party <message>", "Sends a message to everyone on your team.", PartyAsync);
+            Register("me", [], ["vega.thirdperson", "vega.chat.me"], true, "me <action>", "Sends an action message to everyone.", ActionAsync);
             sessions.Closed += OnClosed;
         }
         catch { Dispose(); throw; }
 
-        void Register(string name, string[] aliases, string[] permissions, bool allowServer, string syntax,
+        void Register(string name, string[] aliases, string[] permissions, bool allowServer, string syntax, string helpText,
             Func<CommandInvocation, CancellationToken, ValueTask<CommandExecutionResult>> execute) =>
-            registrations.Add(registry.Register(new Handler(new(name, aliases, permissions, allowServer, syntax), execute)));
+            registrations.Add(registry.Register(new Handler(new(name, aliases, permissions, allowServer, syntax) { HelpText = helpText }, execute)));
     }
 
     private ValueTask<CommandExecutionResult> ToggleAsync(CommandInvocation invocation, CancellationToken token)

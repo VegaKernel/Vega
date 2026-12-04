@@ -14,6 +14,21 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class BuiltInLocalizationTests
 {
     [Test]
+    public void UsageCatalogsPreserveDetailedCommandHints()
+    {
+        Dictionary<string, IReadOnlyDictionary<string, string>> catalogs = [];
+        EmbeddedMessageCatalogs.Load(typeof(RuntimeHost).Assembly, catalogs.Add, "i18n/vega.errors/");
+        foreach (var (culture, messages) in catalogs)
+        {
+            Assert.That(string.Format(messages["worldevent.valid_events"], "meteor, rain"), Does.Contain("meteor, rain"), culture);
+            Assert.That(string.Format(messages["item.usage"], "/item <name>"), Does.Contain("/item <name>"), culture);
+            Assert.That(messages["command.time.usage"], Does.Contain("day|noon|night|midnight|HH:mm"), culture);
+            Assert.That(messages["command.help.description.worldevent"], Is.Not.Empty, culture);
+            Assert.That(messages["ssc.native_authority_required"], Does.Not.Contain("primary-character-persistence.json"), culture);
+        }
+    }
+
+    [Test]
     public void EveryBuiltInCatalogHasTheSameKeysAndCompositeFieldsInEveryLanguage()
     {
         (Assembly Assembly, string Domain)[] domains =

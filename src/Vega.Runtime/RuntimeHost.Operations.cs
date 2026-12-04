@@ -158,6 +158,7 @@ internal static partial class RuntimeHost
             SandboxDirectory = admission.SandboxDirectory,
             SandboxPlayerTransfer = playerTransfer.TransferAsync,
             PacketRates = world.PacketRates,
+            GeoIp = identity.GeoIp,
             Localization = foundation.Localization,
             Lifecycle = foundation.Lifecycle,
             Players = new(playerBoundary, playerBoundary, playerBoundary, playerBoundary, foundation.GameThreadDispatcher),

@@ -8,7 +8,7 @@ namespace Vega.Modules.Administration;
 public sealed class TimeCommand(IWorldEnvironmentService world) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new("time", [], ["vega.world.time"],
-        Syntax: "time [day|noon|night|midnight|HH:mm]");
+        Syntax: "time [day|noon|night|midnight|HH:mm]") { HelpText = "Sets the world time." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -55,7 +55,7 @@ public sealed class TimeCommand(IWorldEnvironmentService world) : ICommandHandle
 
 public sealed class WindCommand(IWorldEnvironmentService world) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("wind", [], ["vega.world.wind"], Syntax: "wind <mph>");
+    public CommandDescriptor Descriptor { get; } = new("wind", [], ["vega.world.wind"], Syntax: "wind <mph>") { HelpText = "Changes the wind speed." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -76,7 +76,7 @@ public sealed class WindCommand(IWorldEnvironmentService world) : ICommandHandle
 
 public sealed class WorldInfoCommand(IWorldEnvironmentService world) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("worldinfo", [], ["vega.world.info"], Syntax: "worldinfo");
+    public CommandDescriptor Descriptor { get; } = new("worldinfo", [], ["vega.world.info"], Syntax: "worldinfo") { HelpText = "Shows information about the current world." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {

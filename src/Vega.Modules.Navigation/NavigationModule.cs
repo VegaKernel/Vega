@@ -31,17 +31,17 @@ public sealed class NavigationModule(
         if (registrations.Count != 0) return;
         try
         {
-            Register("spawn", "spawn", ["vega.navigation.spawn", "vega.tp.spawn"], SpawnAsync);
-            Register("home", "home", ["vega.navigation.home", "vega.tp.home"], HomeAsync);
-            Register("tp", "tp <player> | tp <source|*> <destination>", ["vega.navigation.tp", "vega.tp.self"], TeleportAsync);
-            Register("tphere", "tphere <player|*>", [OthersPermission, "vega.tp.others"], TeleportHereAsync);
-            Register("tppos", "tppos <tile-x> <tile-y>", ["vega.navigation.tppos", "vega.tp.pos"], TeleportPositionAsync);
-            Register("pos", "pos [player]", ["vega.navigation.pos", "vega.tp.getpos"], PositionAsync);
-            Register("tpallow", "tpallow", ["vega.navigation.allow", "vega.tp.block"], ToggleAsync);
-            if (npcs is not null) Register("tpnpc", "tpnpc <npc-name|slot:number>", ["vega.navigation.tpnpc", "vega.tp.npc"], TeleportNpcAsync);
+            Register("spawn", "spawn", ["vega.navigation.spawn", "vega.tp.spawn"], "Sends you to the world's spawn point.", SpawnAsync);
+            Register("home", "home", ["vega.navigation.home", "vega.tp.home"], "Sends you to your spawn point.", HomeAsync);
+            Register("tp", "tp <player> | tp <source|*> <destination>", ["vega.navigation.tp", "vega.tp.self"], "Teleports a player to another player.", TeleportAsync);
+            Register("tphere", "tphere <player|*>", [OthersPermission, "vega.tp.others"], "Teleports a player to yourself.", TeleportHereAsync);
+            Register("tppos", "tppos <tile-x> <tile-y>", ["vega.navigation.tppos", "vega.tp.pos"], "Teleports you to tile coordinates.", TeleportPositionAsync);
+            Register("pos", "pos [player]", ["vega.navigation.pos", "vega.tp.getpos"], "Returns the user's or specified user's current position.", PositionAsync);
+            Register("tpallow", "tpallow", ["vega.navigation.allow", "vega.tp.block"], "Toggles whether other people can teleport you.", ToggleAsync);
+            if (npcs is not null) Register("tpnpc", "tpnpc <npc-name|slot:number>", ["vega.navigation.tpnpc", "vega.tp.npc"], "Teleports you to an npc.", TeleportNpcAsync);
             if (environment is not null && warps is not null)
                 registrations.Add(registry.Register(new Handler(new("warp", [], ["vega.navigation.warp", "vega.warp"],
-                    Syntax: "warp <name> | list [page] | add <name> | del <name> | hide <name> <true|false> | send <player> <name>"), WarpAsync)));
+                    Syntax: "warp <name> | list [page] | add <name> | del <name> | hide <name> <true|false> | send <player> <name>") { HelpText = "Teleports you to a warp point or manages warps." }, WarpAsync)));
             sessions.Closed += OnClosed;
         }
         catch
@@ -59,9 +59,9 @@ public sealed class NavigationModule(
         lock (blocked) blocked.Clear();
     }
 
-    private void Register(string name, string syntax, string[] permissions,
+    private void Register(string name, string syntax, string[] permissions, string helpText,
         Func<CommandInvocation, CancellationToken, ValueTask<CommandExecutionResult>> execute) =>
-        registrations.Add(registry.Register(new Handler(new(name, [], permissions, AllowServer: false, Syntax: syntax), execute)));
+        registrations.Add(registry.Register(new Handler(new(name, [], permissions, AllowServer: false, Syntax: syntax) { HelpText = helpText }, execute)));
 
     private static bool MayMoveOthers(ICommandPrincipal principal) => principal.HasPermission(OthersPermission) || principal.HasPermission("vega.tp.others");
     private static bool MayMoveAll(ICommandPrincipal principal) => MayMoveOthers(principal) &&

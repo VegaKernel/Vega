@@ -7,7 +7,7 @@ namespace Vega.Modules.Administration;
 /// <summary>Vega bootstraps owners via the trusted console rather than an in-game shared setup token.</summary>
 public sealed class SetupCommand(IAccountService accounts) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("setup", [], ["vega.accounts.manage"], Syntax: "setup <registered-account>") { AllowPlayer = false };
+    public CommandDescriptor Descriptor { get; } = new("setup", [], ["vega.accounts.manage"], Syntax: "setup <registered-account>") { HelpText = "Promotes a registered account during initial server setup.", AllowPlayer = false };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -27,7 +27,7 @@ public sealed class SetupCommand(IAccountService accounts) : ICommandHandler
 /// <summary>Read-only account inspection uses the same account service and output as account show.</summary>
 public sealed class AccountInfoCommand(AccountCommand account, bool byId = false) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new(byId ? "ai-id" : "accountinfo", byId ? ["accountinfo-id"] : ["ai"], ["vega.accounts.inspect", "vega.accounts.manage", "vega.accountinfo.check"], Syntax: byId ? "ai-id <account id>" : "accountinfo <account>");
+    public CommandDescriptor Descriptor { get; } = new(byId ? "ai-id" : "accountinfo", byId ? ["accountinfo-id"] : ["ai"], ["vega.accounts.inspect", "vega.accounts.manage", "vega.accountinfo.check"], Syntax: byId ? "ai-id <account id>" : "accountinfo <account>") { HelpText = "Shows information about a user." };
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         static string LocalDate(DateTimeOffset value)
@@ -65,7 +65,7 @@ public sealed class AccountInfoCommand(AccountCommand account, bool byId = false
 public sealed class TempGroupCommand(AccountCommand account, bool extended = false) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(extended ? "tempg" : "tempgroup", extended ? ["tg"] : [], ["vega.accounts.manage", "vega.admin.tempgroup"],
-        Syntax: extended ? "tempg add <account name/id> <group> [duration] | tempg del <account> | tempg info <account> | tempg list [page] | tempg help" : "tempgroup <username> <new group> [time]");
+        Syntax: extended ? "tempg add <account name/id> <group> [duration] | tempg del <account> | tempg info <account> | tempg list [page] | tempg help" : "tempgroup <username> <new group> [time]") { HelpText = "Temporarily sets another player's group." };
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         var args = invocation.Arguments;

@@ -124,7 +124,7 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
     {
         if (observation is { } observed) NotifyCompleted(observed with { Status = result.Status });
         return result.Status == CommandExecutionStatus.InvalidUsage && result.Messages is not { Count: > 0 }
-            ? result with { Messages = [MessageDescriptor.Error("command.syntax", string.IsNullOrEmpty(descriptor.Syntax) ? descriptor.Name : descriptor.Syntax).WithDefaultText("Usage: {0}.")] }
+            ? result with { Messages = [MessageDescriptor.Error("command.syntax", "/" + (string.IsNullOrEmpty(descriptor.Syntax) ? descriptor.Name : descriptor.Syntax)).WithDefaultText("Usage: {0}.")] }
             : result;
     }
 

@@ -6,7 +6,7 @@ namespace Vega.Modules.Administration;
 
 public sealed class ServerTextCommand(string name, string worldPath, string deploymentPath) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new(name, [], ["vega.commands." + name], Syntax: name);
+    public CommandDescriptor Descriptor { get; } = new(name, [], ["vega.commands." + name], Syntax: name) { HelpText = name == "motd" ? "Shows the message of the day." : "Shows the server's rules." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -38,7 +38,7 @@ public sealed class ServerTextCommand(string name, string worldPath, string depl
 
 public sealed class ServerVersionCommand(string vegaVersion, string terrariaVersion) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("version", [], ["vega.cfg.maintenance"], Syntax: "version");
+    public CommandDescriptor Descriptor { get; } = new("version", [], ["vega.cfg.maintenance"], Syntax: "version") { HelpText = "Shows the Vega version." };
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token) => ValueTask.FromResult(
         invocation.Arguments.Count != 0 ? new(CommandExecutionStatus.InvalidUsage, "version.usage") :
         CommandExecutionResult.WithMessages(MessageDescriptor.Info("version.info", vegaVersion, terrariaVersion)

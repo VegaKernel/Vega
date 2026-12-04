@@ -228,7 +228,7 @@ public sealed class ConnectionWhitelist : IConnectionAdmissionPolicy
 public sealed class WhitelistCommand(ConnectionWhitelist whitelist) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new("whitelist", [], ["vega.admin.whitelist"],
-        Syntax: "whitelist list [page] | on | off | add <ip|cidr> | del <ip|cidr>");
+        Syntax: "whitelist list [page] | on | off | add <ip|cidr> | del <ip|cidr>") { HelpText = "Manages the server whitelist." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

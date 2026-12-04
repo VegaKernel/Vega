@@ -8,7 +8,7 @@ namespace Vega.Core.Commands.System;
 /// <summary>Bounded recent process logs; no persistent subscription or exception stack data.</summary>
 public sealed class DisplayLogsCommand(IOperationsLogStore logs) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("displaylogs", [], ["vega.operations.logs"], Syntax: "displaylogs [count:1..20] [information|warning|error|critical]");
+    public CommandDescriptor Descriptor { get; } = new("displaylogs", [], ["vega.operations.logs"], Syntax: "displaylogs [count:1..20] [information|warning|error|critical]") { HelpText = "Shows recent server log entries." };
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         int count = 10;

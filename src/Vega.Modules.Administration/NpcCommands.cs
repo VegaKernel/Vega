@@ -12,8 +12,8 @@ public sealed class SpawnMobCommand(IPlayerDirectory players, IWorldNpcCatalog c
 {
     private static readonly int[] AllBosses = [4, 13, 35, 50, 125, 126, 127, 134, 222, 245, 262, 266, 370, 398, 439, 636, 657];
     public CommandDescriptor Descriptor { get; } = boss
-        ? new("spawnboss", ["sb"], ["vega.world.spawnboss"], AllowServer: false, Syntax: "spawnboss <boss-id|name|all> [count:1..5]")
-        : new("spawnmob", ["sm"], ["vega.world.spawnmob"], AllowServer: false, Syntax: "spawnmob <npc-id|name> [count:1..20]");
+        ? new("spawnboss", ["sb"], ["vega.world.spawnboss"], AllowServer: false, Syntax: "spawnboss <boss-id|name|all> [count:1..5]") { HelpText = "Spawns a number of bosses around you." }
+        : new("spawnmob", ["sm"], ["vega.world.spawnmob"], AllowServer: false, Syntax: "spawnmob <npc-id|name> [count:1..20]") { HelpText = "Spawns a number of mobs around you." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -97,7 +97,7 @@ public sealed class SpawnMobCommand(IPlayerDirectory players, IWorldNpcCatalog c
 /// <summary>Native NPC combat (unlike clear, this can produce normal loot).</summary>
 public sealed class ButcherCommand(IWorldNpcCatalog catalog, IWorldNpcService npcs) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("butcher", [], ["vega.world.butcher"], Syntax: "butcher [npc-id|name]");
+    public CommandDescriptor Descriptor { get; } = new("butcher", [], ["vega.world.butcher"], Syntax: "butcher [npc-id|name]") { HelpText = "Kills hostile NPCs or NPCs of a certain type." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -119,7 +119,7 @@ public sealed class ButcherCommand(IWorldNpcCatalog catalog, IWorldNpcService np
 
 public sealed class RenameNpcCommand(IWorldNpcCatalog catalog, IWorldNpcService npcs) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("renamenpc", [], ["vega.world.renamenpc"], Syntax: "renamenpc <npc-id|name> <new name>");
+    public CommandDescriptor Descriptor { get; } = new("renamenpc", [], ["vega.world.renamenpc"], Syntax: "renamenpc <npc-id|name> <new name>") { HelpText = "Renames an NPC." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

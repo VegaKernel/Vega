@@ -25,6 +25,7 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
     public Vega.Contracts.Sandboxes.ISandboxDirectory? SandboxDirectory { get; init; }
     public Func<PlayerSnapshot, WorldId, CancellationToken, ValueTask<CommandExecutionResult>>? SandboxPlayerTransfer { get; init; }
     public IInboundPacketRateReader? PacketRates { get; init; }
+    public IIpMetadataProvider? GeoIp { get; init; }
     public Vega.Contracts.Localization.ILocalizationService? Localization { get; init; }
     public Vega.Contracts.Runtime.IRuntimeLifecycle? Lifecycle { get; init; }
 

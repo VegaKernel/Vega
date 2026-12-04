@@ -9,8 +9,8 @@ namespace Vega.Modules.Administration;
 public sealed class PlayerDeathStatisticsCommand(IPlayerDirectory players, bool pvp, bool all) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = all
-        ? new(pvp ? "allpvpdeath" : "alldeath", [], ["vega.players.deaths.others"], Syntax: pvp ? "allpvpdeath [page]" : "alldeath [page]")
-        : new(pvp ? "pvpdeath" : "death", [], ["vega.players.deaths.self"], AllowServer: false, Syntax: pvp ? "pvpdeath" : "death");
+        ? new(pvp ? "allpvpdeath" : "alldeath", [], ["vega.players.deaths.others"], Syntax: pvp ? "allpvpdeath [page]" : "alldeath [page]") { HelpText = pvp ? "Shows the number of PVP deaths for all online players." : "Shows the number of deaths for all online players." }
+        : new(pvp ? "pvpdeath" : "death", [], ["vega.players.deaths.self"], AllowServer: false, Syntax: pvp ? "pvpdeath" : "death") { HelpText = pvp ? "Shows your number of PVP deaths." : "Shows your number of deaths." };
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

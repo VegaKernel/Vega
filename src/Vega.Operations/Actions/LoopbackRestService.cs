@@ -37,7 +37,7 @@ public sealed class LoopbackRestService(
     private int disposed;
 
     public CommandDescriptor Descriptor { get; } = new("rest", [], ["vega.operations.rest.manage"],
-        Syntax: "rest status | listusers | destroytokens");
+        Syntax: "rest status | listusers | destroytokens") { HelpText = "Manages the REST API." };
 
     public void Start(int listenPort, string expectedTokenSha256, string? maintenanceTokenSha256 = null, string? adminTokenSha256 = null)
     {

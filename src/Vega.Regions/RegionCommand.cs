@@ -35,7 +35,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
         "region",
         [],
         ["vega.regions.manage", "vega.admin.region"],
-        Syntax: "region help [page]");
+        Syntax: "region help [page]") { HelpText = "Manages regions." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,

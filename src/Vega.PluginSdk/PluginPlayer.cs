@@ -1,5 +1,6 @@
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Messaging;
+using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 
@@ -40,6 +41,8 @@ public sealed class PluginPlayer
     public bool IsDead => Snapshot.IsDead;
     /// <summary>Redacted current connection metadata, or null for a retired session.</summary>
     public PlayerConnectionSummary? ConnectionSummary => players.TryGetConnectionSummary(Snapshot, out var summary) ? summary : null;
+    /// <summary>Looks up country and ASN data for the current effective address of this exact session. Returns null if unavailable, disconnected or retired.</summary>
+    public IpMetadata? GetGeoIp() => players.LookupGeoIp(Snapshot);
     /// <summary>Gets the authenticated account, or null if the session is no longer authenticated.</summary>
     public PluginAccountIdentity? Account => identity.TryGetAuthenticatedAccount(Snapshot, out var account) ? account : null;
     /// <summary>Tests the current authenticated permissions of this exact session.</summary>

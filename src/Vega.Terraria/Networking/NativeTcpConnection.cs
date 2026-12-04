@@ -22,12 +22,14 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
     private readonly Action? afterEnqueue;
     private readonly Func<bool>? shouldDeferWake;
     private readonly Action<long, NativeOutboundEnqueueResult>? onSendRejected;
+    private readonly Action<long, string, Exception>? onFault;
     private readonly ArrayPool<byte> readPool;
     private readonly int maxReceiveBytes;
     private readonly TaskCompletionSource readsDrained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ReadOperation? pendingRead;
     private int readOperations;
     private int closed;
+    private int faultReported;
     private bool receivePaused;
     private int deferredWakeBound;
     private long socketWriteCalls;
@@ -36,7 +38,7 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
     public NativeTcpConnection(Socket socket, long generation, NativeTcpTransportOptions options,
         NativeOutboundBudget budget, ArrayPool<byte>? readPool = null, Action? afterEnqueue = null,
         Action<long, NativeOutboundEnqueueResult>? onSendRejected = null, Func<bool>? shouldDeferWake = null,
-        TransferableSocketReactor? reactor = null)
+        TransferableSocketReactor? reactor = null, Action<long, string, Exception>? onFault = null)
     {
         this.socket = socket ?? throw new ArgumentNullException(nameof(socket));
         if (socket.RemoteEndPoint is not IPEndPoint remote) throw new ArgumentException(GetText("An accepted TCP socket is required."), nameof(socket));
@@ -45,7 +47,9 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         this.afterEnqueue = afterEnqueue;
         this.shouldDeferWake = shouldDeferWake;
         this.onSendRejected = onSendRejected;
+        this.onFault = onFault;
         socket.NoDelay = true;
+        ConfigureKeepAlive(socket);
         transferable = reactor?.Register(socket);
         maxReceiveBytes = options.MaxReceiveBytes;
         this.readPool = readPool ?? ArrayPool<byte>.Shared;
@@ -89,6 +93,7 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
         try { return socket.Poll(0, SelectMode.SelectRead); }
         catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
         {
+            ReportFault("read-readiness", ex);
             Close();
             return false;
         }
@@ -280,7 +285,7 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
             failed = count == 0;
         }
         catch (OperationCanceledException) when (Volatile.Read(ref receivePaused)) { cancelledForTransfer = true; }
-        catch (Exception) { failed = true; }
+        catch (Exception ex) { failed = true; ReportFault("receive", ex); }
 
         try
         {
@@ -324,8 +329,9 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
     private void InvokeReceive(SocketReceiveCallback callback, object? state, int count)
     {
         try { callback(state, count); }
-        catch (Exception)
+        catch (Exception ex)
         {
+            ReportFault("receive-callback", ex);
             // Vanilla TcpSocket also retries the native read callback with zero after a callback
             // exception, allowing its _isReading flag to clear. Do not retry arbitrary callbacks.
             if (count > 0 && callback.Target is global::Terraria.RemoteClient &&
@@ -340,9 +346,35 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
     private async Task<NativeOutboundWriterResult> ObserveWriterAsync(Task<NativeOutboundWriterResult> writer)
     {
         NativeOutboundWriterResult result = await writer.ConfigureAwait(false);
+        if (result.Status == NativeOutboundWriterStatus.Faulted && result.Error is { } error)
+            ReportFault("send", error);
         Close();
         await readsDrained.Task.ConfigureAwait(false);
         return result;
+    }
+
+    // Report only the first unexpected failure. Normal EOF, close and handoff
+    // cancellation are not errors. Logging must never prevent socket cleanup.
+    internal void ReportFault(string stage, Exception error)
+    {
+        if (IsClosed || onFault is null || Interlocked.Exchange(ref faultReported, 1) != 0) return;
+        try { onFault(Generation, stage, error); } catch (Exception) { }
+    }
+
+    private static void ConfigureKeepAlive(Socket connection)
+    {
+        // Detect half-open mobile/NAT links without polling every connection
+        // on the game thread. Unsupported OS options leave the native defaults.
+        TrySet(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, 1);
+        TrySet(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 60);
+        TrySet(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 15);
+        TrySet(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 4);
+
+        void TrySet(SocketOptionLevel level, SocketOptionName option, int value)
+        {
+            try { connection.SetSocketOption(level, option, value); }
+            catch (Exception ex) when (ex is SocketException or PlatformNotSupportedException) { }
+        }
     }
 
     private void SignalReadDrain()

@@ -5,6 +5,7 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Items;
 using Vega.Contracts.Messaging;
+using Vega.Contracts.Networking;
 using Vega.Contracts.Worlds;
 using Vega.Core.Authorization;
 using Vega.Core.Bans;
@@ -123,7 +124,7 @@ internal static partial class RuntimeHost
             return new(color.R, color.G, color.B);
         }));
 
-        return new(database, banService, accountSessions, playtime, inventoryService, chat, userInfo);
+        return new(database, banService, accountSessions, playtime, inventoryService, chat, userInfo, geoIp);
     }
 
     private static Characters? CreateCharacters(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity)
@@ -344,7 +345,8 @@ internal static partial class RuntimeHost
         PlayerPlaytimeService Playtime,
         TerrariaPlayerInventoryService InventoryService,
         ChatPipeline Chat,
-        UserInfoCommand UserInfo)
+        UserInfoCommand UserInfo,
+        IIpMetadataProvider? GeoIp)
     {
         public UserCommand? UserCommands { get; init; }
     }

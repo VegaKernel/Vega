@@ -27,6 +27,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
     private readonly string logSource;
     private readonly Vega.Contracts.Localization.ILocalizationService? localizationService;
     private readonly PluginExecutionGuard executionGuard;
+    private readonly PluginGeoIp geoIp;
     private volatile bool disposed;
     private TaskCompletionSource? disposal;
 
@@ -57,6 +58,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
             ? VegaPluginRuntimeServices.Empty with { WorldId = id } : VegaPluginRuntimeServices.Empty);
         World = VegaPluginRuntime.CreateWorld(this);
         Commands = new PluginCommands(this, host.Commands);
+        geoIp = new(this, host.GeoIp, players.Directory, world.Id);
         Players = new PluginPlayers(this, players.Directory, players.Messenger, players.Operations, players.Lifecycle, world.Id);
         WorldEvents = new PluginWorldEvents(this, world.Events);
         Packets = new PluginPackets(this, host.PacketRates, world.Events);
@@ -91,6 +93,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
     public IPluginWorld World { get; }
     public IPluginCommands Commands { get; }
     public IPluginPlayers Players { get; }
+    public IPluginGeoIp GeoIp => geoIp;
     internal IPluginWorldEventRegistry WorldEvents { get; }
     IPluginWorldEventRegistry IVegaPluginContext.WorldEvents => WorldEvents;
     public IPluginPackets Packets { get; }

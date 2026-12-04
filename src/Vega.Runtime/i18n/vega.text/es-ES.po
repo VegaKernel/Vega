@@ -5750,3 +5750,36 @@ msgstr "No se pudo iniciar el procesamiento en segundo plano de la entrada del j
 
 msgid "Region snapshot refresh failed: {0}"
 msgstr "No se pudo actualizar la instantánea de regiones: {0}"
+
+msgid "Invalid syntax. Proper syntax: {0}."
+msgstr "Sintaxis incorrecta. Uso: {0}."
+
+msgid "Valid event types: {0}."
+msgstr "Tipos de eventos válidos: {0}."
+
+msgid "Valid invasion types if spawning an invasion: {0}."
+msgstr "Tipos de invasión válidos: {0}."
+
+msgid "Invalid event type. Valid event types: {0}."
+msgstr "Tipo de evento incorrecto. Tipos válidos: {0}."
+
+msgid "Valid invasion types: {0}."
+msgstr "Tipos de invasión válidos: {0}."
+
+msgid "Use \"{0}\" to start slime rain!"
+msgstr "¡Usa «{0}» para iniciar la lluvia de slimes!"
+
+msgid "Use \"{0}\" to start coin rain!"
+msgstr "¡Usa «{0}» para iniciar la lluvia de monedas!"
+
+msgid "More than one match found -- unable to decide which is correct:"
+msgstr "Se encontraron varias coincidencias. No se pudo elegir una sola:"
+
+msgid "... and {0} more matches. Narrow your search."
+msgstr "... y {0} coincidencias más. Afina la búsqueda."
+
+msgid "Use the exact item name in quotes or the numeric item ID."
+msgstr "Usa el nombre exacto entre comillas o el ID numérico del objeto."
+
+msgid "Ordered TCP connection {0} closed after {1} failed."
+msgstr "Conexión TCP {0} cerrada tras un fallo en {1}."

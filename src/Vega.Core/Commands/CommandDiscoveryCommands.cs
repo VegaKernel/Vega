@@ -42,11 +42,11 @@ public sealed class HelpCommand(ICommandCatalog commands) : ICommandHandler
             return ValueTask.FromResult(new CommandExecutionResult(CommandExecutionStatus.Forbidden, "command.help.denied",
                 [MessageDescriptor.Error("command.help.denied").WithDefaultText("You do not have access to this command.")]));
 
-        return ValueTask.FromResult(CommandExecutionResult.WithMessages(
-            MessageDescriptor.Success("command.help.title", match.Name).WithDefaultText("/{0} help:"),
-            match.HelpText is { } text
-                ? MessageDescriptor.Info("command.help.description." + match.Name).WithDefaultText(text)
-                : MessageDescriptor.Info("command.help.line", "/" + (string.IsNullOrEmpty(match.Syntax) ? match.Name : match.Syntax)).WithDefaultText("{0}")));
+        var title = MessageDescriptor.Success("command.help.title", match.Name).WithDefaultText("/{0} help:");
+        var syntax = MessageDescriptor.Info("command.help.line", "/" + (string.IsNullOrEmpty(match.Syntax) ? match.Name : match.Syntax)).WithDefaultText("{0}");
+        return ValueTask.FromResult(match.HelpText is { } text
+            ? CommandExecutionResult.WithMessages(title, MessageDescriptor.Info("command.help.description." + match.Name).WithDefaultText(text), syntax)
+            : CommandExecutionResult.WithMessages(title, syntax));
     }
 
     private static CommandExecutionResult ListPage(CommandDescriptor[] visible, int page)

@@ -8,7 +8,7 @@ namespace Vega.Modules.Administration;
 
 public sealed class HealCommand(IPlayerDirectory players, IPlayerVitalOperations vitals) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("heal", [], ["vega.players.heal"], Syntax: "heal [player] [amount]");
+    public CommandDescriptor Descriptor { get; } = new("heal", [], ["vega.players.heal"], Syntax: "heal [player] [amount]") { HelpText = "Heals a player in HP and MP." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -27,8 +27,8 @@ public sealed class HealCommand(IPlayerDirectory players, IPlayerVitalOperations
 public sealed class BuffCommand(IPlayerDirectory players, IPlayerVitalOperations vitals, bool others = false) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = others
-        ? new("gbuff", ["buffplayer"], ["vega.players.buff.others"], Syntax: "gbuff <player> <buff> [seconds]")
-        : new("buff", [], ["vega.players.buff"], AllowServer: false, Syntax: "buff <buff> [seconds]");
+        ? new("gbuff", ["buffplayer"], ["vega.players.buff.others"], Syntax: "gbuff <player> <buff> [seconds]") { HelpText = "Applies a buff or debuff to another player for 1–3600 seconds." }
+        : new("buff", [], ["vega.players.buff"], AllowServer: false, Syntax: "buff <buff> [seconds]") { HelpText = "Applies a buff or debuff to you for 1–3600 seconds." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -48,7 +48,7 @@ public sealed class BuffCommand(IPlayerDirectory players, IPlayerVitalOperations
 
 public sealed class KillCommand(IPlayerDirectory players, IPlayerVitalOperations vitals) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("kill", ["slay"], ["vega.players.kill"], Syntax: "kill <player>");
+    public CommandDescriptor Descriptor { get; } = new("kill", ["slay"], ["vega.players.kill"], Syntax: "kill <player>") { HelpText = "Kills another player." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -63,7 +63,7 @@ public sealed class KillCommand(IPlayerDirectory players, IPlayerVitalOperations
 
 public sealed class SlapCommand(IPlayerDirectory players, IPlayerVitalOperations vitals) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("slap", [], ["vega.players.slap"], Syntax: "slap <player> [damage:0..32767]");
+    public CommandDescriptor Descriptor { get; } = new("slap", [], ["vega.players.slap"], Syntax: "slap <player> [damage:0..32767]") { HelpText = "Slaps a player, dealing damage." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -82,7 +82,7 @@ public sealed class SlapCommand(IPlayerDirectory players, IPlayerVitalOperations
 
 public sealed class RespawnCommand(IPlayerDirectory players, IPlayerVitalOperations vitals) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("respawn", [], ["vega.players.respawn"], Syntax: "respawn [player]");
+    public CommandDescriptor Descriptor { get; } = new("respawn", [], ["vega.players.respawn"], Syntax: "respawn [player]") { HelpText = "Respawn yourself or another player." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

@@ -7,7 +7,7 @@ namespace Vega.Modules.Administration;
 
 public sealed class SyncCommand(IPlayerDirectory players, IPlayerOperations operations) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("sync", [], ["vega.world.sync"], Syntax: "sync [radius:1..16] | sync <player> [radius]");
+    public CommandDescriptor Descriptor { get; } = new("sync", [], ["vega.world.sync"], Syntax: "sync [radius:1..16] | sync <player> [radius]") { HelpText = "Resynchronizes nearby world sections for the player." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

@@ -5750,3 +5750,36 @@ msgstr "Не удалось запустить фоновую обработку
 
 msgid "Region snapshot refresh failed: {0}"
 msgstr "Не удалось обновить снимок регионов: {0}"
+
+msgid "Invalid syntax. Proper syntax: {0}."
+msgstr "Неверный синтаксис. Используйте: {0}."
+
+msgid "Valid event types: {0}."
+msgstr "Доступные события: {0}."
+
+msgid "Valid invasion types if spawning an invasion: {0}."
+msgstr "Доступные типы вторжений: {0}."
+
+msgid "Invalid event type. Valid event types: {0}."
+msgstr "Неизвестное событие. Доступные события: {0}."
+
+msgid "Valid invasion types: {0}."
+msgstr "Доступные типы вторжений: {0}."
+
+msgid "Use \"{0}\" to start slime rain!"
+msgstr "Чтобы вызвать дождь из слизней, используйте «{0}»!"
+
+msgid "Use \"{0}\" to start coin rain!"
+msgstr "Чтобы вызвать дождь из монет, используйте «{0}»!"
+
+msgid "More than one match found -- unable to decide which is correct:"
+msgstr "Найдено несколько совпадений. Не удалось выбрать один предмет:"
+
+msgid "... and {0} more matches. Narrow your search."
+msgstr "... и ещё {0} совпадений. Уточните запрос."
+
+msgid "Use the exact item name in quotes or the numeric item ID."
+msgstr "Укажите точное название предмета в кавычках или его числовой ID."
+
+msgid "Ordered TCP connection {0} closed after {1} failed."
+msgstr "TCP-соединение {0} закрыто после ошибки на этапе {1}."

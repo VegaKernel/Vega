@@ -8,7 +8,7 @@ namespace Vega.Modules.Administration;
 /// <summary>Reports actual recent native boss/invasion encounter credit, including disconnected participants.</summary>
 public sealed class BossDamageCommand(IBossDamageHistory history) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("bossdamage", [], ["vega.commands.bossdamage"], Syntax: "bossdamage [page]");
+    public CommandDescriptor Descriptor { get; } = new("bossdamage", [], ["vega.commands.bossdamage"], Syntax: "bossdamage [page]") { HelpText = "Shows recent boss kill contribution." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

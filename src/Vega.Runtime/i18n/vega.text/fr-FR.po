@@ -5750,3 +5750,36 @@ msgstr "Le traitement en arrière-plan de l’arrivée du joueur n’a pas pu d�
 
 msgid "Region snapshot refresh failed: {0}"
 msgstr "Impossible d’actualiser l’instantané des régions : {0}"
+
+msgid "Invalid syntax. Proper syntax: {0}."
+msgstr "Syntaxe incorrecte. Utilisation : {0}."
+
+msgid "Valid event types: {0}."
+msgstr "Types d’événements valides : {0}."
+
+msgid "Valid invasion types if spawning an invasion: {0}."
+msgstr "Types d’invasions valides : {0}."
+
+msgid "Invalid event type. Valid event types: {0}."
+msgstr "Type d’événement invalide. Types valides : {0}."
+
+msgid "Valid invasion types: {0}."
+msgstr "Types d’invasions valides : {0}."
+
+msgid "Use \"{0}\" to start slime rain!"
+msgstr "Utilise « {0} » pour déclencher une pluie de gelées !"
+
+msgid "Use \"{0}\" to start coin rain!"
+msgstr "Utilise « {0} » pour déclencher une pluie de pièces !"
+
+msgid "More than one match found -- unable to decide which is correct:"
+msgstr "Plusieurs correspondances trouvées. Impossible de choisir un seul objet :"
+
+msgid "... and {0} more matches. Narrow your search."
+msgstr "... et {0} autres correspondances. Affine ta recherche."
+
+msgid "Use the exact item name in quotes or the numeric item ID."
+msgstr "Utilise le nom exact entre guillemets ou l’identifiant numérique de l’objet."
+
+msgid "Ordered TCP connection {0} closed after {1} failed."
+msgstr "Connexion TCP {0} fermée après une erreur à l’étape {1}."

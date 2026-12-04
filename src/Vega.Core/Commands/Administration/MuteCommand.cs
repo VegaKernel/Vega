@@ -25,7 +25,7 @@ public sealed class MuteCommand(
         "mute",
         ["unmute"],
         ["vega.admin.mute", "extendedbans.mute"],
-        Syntax: "mute <online-player> <duration> [reason] | mute add <player/account> [time] [reason] | mute del <player/account> | mute add <name|account> <value> <duration> [reason] | mute list [page] | mute show <id> | unmute <id>");
+        Syntax: "mute <online-player> <duration> [reason] | mute add <player/account> [time] [reason] | mute del <player/account> | mute add <name|account> <value> <duration> [reason] | mute list [page] | mute show <id> | unmute <id>") { HelpText = "Prevents a player from talking." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,

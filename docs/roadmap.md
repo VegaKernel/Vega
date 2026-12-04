@@ -980,3 +980,11 @@ These apply across all phases:
 - [x] Verify Windows primary → sandbox → sandbox → primary on a single TCP session with SSC; see [direct transfer constraints](ru/direct-session-handoff.md).
 - [ ] Qualify direct transfer with stock graphical clients and Linux gameplay, and the external MySQL/PostgreSQL recovery fixtures.
 - [ ] Establish joined-client 255-player tail latency and investigate remaining native tick outliers. See [SoA release evidence](ru/source-soa-integration-2026-12-02.md).
+- [x] Expose the existing local GeoIP provider through scoped plugin and exact-player lookups, without reopening databases per plugin.
+- [ ] Qualify server-owned PlayerBot slots, lifecycle/replication and a native Idle/Follow MVP before adding combat or mining. See [TerraRuntime bot architecture audit](ru/player-bot-runtime-audit.md).
+- [x] Restore detailed command usage translations (23 formerly generic messages), world-event selectors/invasion/rain hints and descriptions for TShock command families without hiding actual syntax.
+- [x] Accept legitimate native silent projectile removals without weakening ownership validation; verify ordinary projectile delivery to an observer in an active section with no scene assignments.
+- [x] Enable TCP keepalive for accepted connections and report the first unexpected transport failure; verify replacement connections following a failed callback in both transport modes.
+- [ ] Confirm the reported projectile-related disconnection and failed rejoin using a current server journal and ordinary graphical clients. The available older journal confirms the silent-removal rejection, not the new disconnect's cause.
+- [x] Restore TShock-style ambiguous item-name results for `/item` and `/give`, including names and IDs, with a bounded chat preview and no delivery until a unique item is selected.
+- [x] Reject client-authored custom combat/death text at the native receive boundary (TerrariaRuntime 2.0.0-rc.4, source patch 115); preserve ordinary death and server-authored reasons.

@@ -9,8 +9,8 @@ namespace Vega.Modules.Administration;
 public sealed class WorldSpawnSettingsCommand(IWorldEnvironmentService world, bool rate) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = rate
-        ? new("spawnrate", [], ["vega.world.spawnrate", "vega.npc.spawnrate"], Syntax: "spawnrate [default|0..60000]")
-        : new("maxspawns", [], ["vega.world.maxspawns", "vega.npc.maxspawns"], Syntax: "maxspawns [default|0..200]");
+        ? new("spawnrate", [], ["vega.world.spawnrate", "vega.npc.spawnrate"], Syntax: "spawnrate [default|0..60000]") { HelpText = "Sets the spawn rate of NPCs." }
+        : new("maxspawns", [], ["vega.world.maxspawns", "vega.npc.maxspawns"], Syntax: "maxspawns [default|0..200]") { HelpText = "Sets the maximum number of NPCs." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -38,7 +38,7 @@ public sealed class WorldSpawnSettingsCommand(IWorldEnvironmentService world, bo
 
 public sealed class WorldModeCommand(IWorldEnvironmentService world) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("worldmode", ["gamemode"], ["vega.world.mode"], Syntax: "worldmode [normal|expert|master]");
+    public CommandDescriptor Descriptor { get; } = new("worldmode", ["gamemode"], ["vega.world.mode"], Syntax: "worldmode [normal|expert|master]") { HelpText = "Changes the world mode." };
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         if (invocation.Arguments.Count == 0)
@@ -60,8 +60,8 @@ public sealed class WorldModeCommand(IWorldEnvironmentService world) : ICommandH
 public sealed class WorldPointCommand(IWorldEnvironmentService world, IPlayerDirectory players, bool dungeon) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = dungeon
-        ? new("setdungeon", [], ["vega.world.setdungeon"], Syntax: "setdungeon [tile-x tile-y]")
-        : new("setspawn", [], ["vega.world.setspawn"], Syntax: "setspawn [tile-x tile-y]");
+        ? new("setdungeon", [], ["vega.world.setdungeon"], Syntax: "setdungeon [tile-x tile-y]") { HelpText = "Sets the dungeon's position to your location." }
+        : new("setspawn", [], ["vega.world.setspawn"], Syntax: "setspawn [tile-x tile-y]") { HelpText = "Sets the world's spawn point to your location." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -81,8 +81,8 @@ public sealed class WorldPointCommand(IWorldEnvironmentService world, IPlayerDir
 public sealed class ForceSeasonCommand(IWorldEnvironmentService world, bool halloween) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = halloween
-        ? new("forcehalloween", [], ["vega.world.forcehalloween"], Syntax: "forcehalloween [on|off|status]")
-        : new("forcexmas", [], ["vega.world.forcexmas"], Syntax: "forcexmas [on|off|status]");
+        ? new("forcehalloween", [], ["vega.world.forcehalloween"], Syntax: "forcehalloween [on|off|status]") { HelpText = "Toggles halloween mode (goodie bags, pumpkins, etc)." }
+        : new("forcexmas", [], ["vega.world.forcexmas"], Syntax: "forcexmas [on|off|status]") { HelpText = "Toggles christmas mode (present spawning, santa, etc)." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -106,7 +106,7 @@ public sealed class ForceSeasonCommand(IWorldEnvironmentService world, bool hall
 
 public sealed class ClearAnglerCommand(IWorldEnvironmentService world) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("clearangler", [], ["vega.world.clearangler"], Syntax: "clearangler [player-name]");
+    public CommandDescriptor Descriptor { get; } = new("clearangler", [], ["vega.world.clearangler"], Syntax: "clearangler [player-name]") { HelpText = "Resets the list of users who have completed an angler quest that day." };
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         if (invocation.Arguments.Count > 1 || invocation.Arguments.Count == 1 && string.IsNullOrWhiteSpace(invocation.Arguments[0]))
@@ -122,7 +122,7 @@ public sealed class ClearAnglerCommand(IWorldEnvironmentService world) : IComman
 
 public sealed class HardmodeCommand(IWorldEnvironmentService world) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("hardmode", [], ["vega.world.hardmode"], Syntax: "hardmode");
+    public CommandDescriptor Descriptor { get; } = new("hardmode", [], ["vega.world.hardmode"], Syntax: "hardmode") { HelpText = "Shows or starts hardmode." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

@@ -18,7 +18,7 @@ public sealed class UserCommand(AccountCommand accounts) : ICommandHandler, IUse
 
     public event Func<UserCommandContext, CommandPolicyDecision>? Before;
     public event Action<UserCommandCompleted>? Completed;
-    public CommandDescriptor Descriptor { get; } = new("user", [], ["vega.superadmin.user", "vega.accounts.manage"], Syntax: "user help");
+    public CommandDescriptor Descriptor { get; } = new("user", [], ["vega.superadmin.user", "vega.accounts.manage"], Syntax: "user help") { HelpText = "Manages user accounts." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

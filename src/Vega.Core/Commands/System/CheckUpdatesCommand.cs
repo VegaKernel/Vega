@@ -10,7 +10,7 @@ public sealed class CheckUpdatesCommand(IUpdateChecker updateChecker) : ICommand
         "checkupdates",
         Array.Empty<string>(),
         ["vega.cfg.maintenance"],
-        Syntax: "checkupdates");
+        Syntax: "checkupdates") { HelpText = "Checks for Vega updates." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,

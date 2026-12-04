@@ -768,6 +768,85 @@ public sealed class PluginSdkContextTests
     }
 
     [Test]
+    public async Task GeoIpUsesSharedDatabasesAndExactCurrentSession()
+    {
+        string data = Path.Combine(TestContext.CurrentContext.TestDirectory, "TestData", "MaxMind");
+        using var provider = new Vega.Core.GeoIP.MmdbIpMetadataProvider(
+            Path.Combine(data, "GeoIP2-Country-Test.mmdb"), Path.Combine(data, "GeoLite2-ASN-Test.mmdb"));
+        var world = new WorldId("geoip-test");
+        var snapshot = new PlayerSnapshot(new(1), "fixture", false, 100, 100, 20, 20, default, false, 0)
+        {
+            WorldId = world, SessionId = PlayerSessionId.New(), RemoteEndpoint = "192.0.2.1:7777",
+            Connection = new(new(1), "192.0.2.1:7777", "[::ffff:81.2.69.160]:7777",
+                ConnectionForwardingProvenance.TrustedForwarder, ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected)
+        };
+        var players = new RecordingPlayers { Current = snapshot };
+        var host = new ServerPluginHostServices(new RecordingCommandRegistry(), new RecordingLogger())
+        { GeoIp = provider, Players = new(Directory: players), World = new(Id: world) };
+        await using var scope = new HotModuleRegistrationScope(host, new("GeoIp", Path.GetTempPath()));
+        Assert.That(scope.GeoIp.IsAvailable, Is.True);
+        Assert.That(scope.GeoIp.Lookup("81.2.69.160")?.CountryCode, Is.EqualTo("GB"));
+        Assert.That(scope.GeoIp.Lookup("1.128.0.0")?.Asn, Is.EqualTo(1221));
+        Assert.That(scope.GeoIp.Lookup("not-an-ip"), Is.Null);
+        Assert.That(scope.GeoIp.Lookup("192.168.1.1"), Is.Null);
+        Assert.That(scope.Players.TryGet(snapshot.Id, out var player), Is.True);
+        Assert.That(player!.GetGeoIp()?.CountryCode, Is.EqualTo("GB"));
+
+        players.Current = snapshot with { SessionId = PlayerSessionId.New() };
+        Assert.That(player.GetGeoIp(), Is.Null);
+        Assert.That(scope.Players.TryGet(snapshot.Id, out var replacement), Is.True);
+        players.Current = players.Current! with { WorldId = WorldId.Primary };
+        Assert.That(replacement!.GetGeoIp(), Is.Null);
+        players.Current = snapshot with { Connection = null, RemoteEndpoint = "1.128.0.0:7777" };
+        Assert.That(player.GetGeoIp()?.Asn, Is.EqualTo(1221));
+
+        var oldGeoIp = scope.GeoIp;
+        await scope.DisposeAsync();
+        await using var next = new HotModuleRegistrationScope(host, new("GeoIp", Path.GetTempPath()));
+        Assert.That(oldGeoIp.IsAvailable, Is.False);
+        Assert.That(oldGeoIp.Lookup("81.2.69.160"), Is.Null);
+        Assert.That(player.GetGeoIp(), Is.Null);
+        Assert.That(next.GeoIp.Lookup("81.2.69.160")?.CountryCode, Is.EqualTo("GB"));
+    }
+
+    [Test]
+    public async Task GeoIpWithoutDatabasesReturnsNoData()
+    {
+        using var missing = new Vega.Core.GeoIP.MmdbIpMetadataProvider(null, null);
+        await using var scope = new HotModuleRegistrationScope(new(new RecordingCommandRegistry(), new RecordingLogger())
+        { GeoIp = missing }, new("GeoIp", Path.GetTempPath()));
+        Assert.That(scope.GeoIp.IsAvailable, Is.False);
+        Assert.That(scope.GeoIp.Lookup("81.2.69.160"), Is.Null);
+    }
+
+    [Test]
+    public async Task GeoIpDiscardsLookupIfTheSlotChangesDuringTheRead()
+    {
+        var snapshot = new PlayerSnapshot(new(1), "fixture", false, 100, 100, 20, 20, default, false, 0)
+        { SessionId = PlayerSessionId.New(), RemoteEndpoint = "81.2.69.160" };
+        var players = new RecordingPlayers { Current = snapshot };
+        var provider = new CallbackGeoIpProvider(() => players.Current = snapshot with { SessionId = PlayerSessionId.New() });
+        await using var scope = new HotModuleRegistrationScope(new(new RecordingCommandRegistry(), new RecordingLogger())
+        { GeoIp = provider, Players = new(Directory: players), World = new(Id: WorldId.Primary) }, new("GeoIp", Path.GetTempPath()));
+        Assert.That(scope.Players.TryGet(snapshot.Id, out var player), Is.True);
+        Assert.That(player!.GetGeoIp(), Is.Null);
+        Assert.That(provider.Calls, Is.EqualTo(1));
+    }
+
+    private sealed class CallbackGeoIpProvider(Action onLookup) : IIpMetadataProvider
+    {
+        public bool IsAvailable => true;
+        public int Calls { get; private set; }
+        public bool TryLookup(string ipAddress, out IpMetadata metadata)
+        {
+            Calls++;
+            onLookup();
+            metadata = new("United Kingdom", "GB", "Europe", null, null);
+            return true;
+        }
+    }
+
+    [Test]
     public async Task PlatformMetadataUsesExactWorldSessionAndNeverGuessesPc()
     {
         var now = DateTimeOffset.UtcNow;

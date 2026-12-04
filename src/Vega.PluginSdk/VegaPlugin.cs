@@ -17,6 +17,8 @@ public abstract class VegaPlugin : IHotReloadableVegaModule
     protected IPluginCommands Commands => Context.Commands;
     /// <summary>Finds players and observes their sessions.</summary>
     protected IPluginPlayers Players => Context.Players;
+    /// <summary>Looks up IP metadata using the server's local GeoIP databases.</summary>
+    protected IPluginGeoIp GeoIp => Context.GeoIp;
     /// <summary>Reads and edits the hosted world.</summary>
     protected IPluginWorld World => Context.World;
     /// <summary>Registers chat policies, presentation and notifications.</summary>

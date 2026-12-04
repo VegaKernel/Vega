@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
+using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
@@ -23,6 +24,8 @@ public interface IVegaPluginContext
 
     /// <summary>Reads online player snapshots and performs session-bound player operations.</summary>
     IPluginPlayers Players { get; }
+    /// <summary>Reads country and ASN data from the configured local GeoIP databases.</summary>
+    IPluginGeoIp GeoIp { get; }
 
     /// <summary>Observes per-player packet activity and registers inbound packet policies.</summary>
     IPluginPackets Packets { get; }
@@ -123,6 +126,9 @@ public interface IPluginPlayers
 
     /// <summary>Attempts to read the current player snapshot for a slot.</summary>
     internal bool TryGetSnapshot(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player);
+
+    /// <summary>Looks up the current effective address of the exact observed player session.</summary>
+    internal IpMetadata? LookupGeoIp(PlayerSnapshot player);
     /// <summary>Finds the session currently occupying a player slot.</summary>
     bool TryGet(PlayerId id, [NotNullWhen(true)] out PluginPlayer? player);
 

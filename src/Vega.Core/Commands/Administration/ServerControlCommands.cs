@@ -11,7 +11,7 @@ public sealed class SaveCommand(IServerControl server) : ICommandHandler
         "save",
         Array.Empty<string>(),
         ["vega.cfg.maintenance"],
-        Syntax: "save");
+        Syntax: "save") { HelpText = "Saves the world file." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -37,8 +37,8 @@ public sealed class SaveCommand(IServerControl server) : ICommandHandler
 public sealed class ShutdownCommand(IServerControl server, bool save = true) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = save
-        ? new("off", ["exit", "stop"], ["vega.cfg.maintenance"], Syntax: "off [reason]")
-        : new("off-nosave", ["exit-nosave", "stop-nosave"], ["vega.cfg.maintenance.nosave"], Syntax: "off-nosave [reason]");
+        ? new("off", ["exit", "stop"], ["vega.cfg.maintenance"], Syntax: "off [reason]") { HelpText = "Shuts down the server while saving." }
+        : new("off-nosave", ["exit-nosave", "stop-nosave"], ["vega.cfg.maintenance.nosave"], Syntax: "off-nosave [reason]") { HelpText = "Shuts down the server without saving." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -57,7 +57,7 @@ public sealed class ShutdownCommand(IServerControl server, bool save = true) : I
 
 public sealed class ServerPasswordCommand(IServerControl server) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("serverpassword", [], ["vega.cfg.password"], Syntax: "serverpassword <password> | serverpassword clear | serverpassword set <password>");
+    public CommandDescriptor Descriptor { get; } = new("serverpassword", [], ["vega.cfg.password"], Syntax: "serverpassword <password> | serverpassword clear | serverpassword set <password>") { HelpText = "Changes the server password." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

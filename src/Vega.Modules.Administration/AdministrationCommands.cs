@@ -453,7 +453,7 @@ public sealed class UserInfoCommand(
         "userinfo",
         ["ui"],
         ["vega.players.inspect", "vega.admin.userinfo"],
-        Syntax: "userinfo <player>");
+        Syntax: "userinfo <player>") { HelpText = "Shows information about a player." };
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,

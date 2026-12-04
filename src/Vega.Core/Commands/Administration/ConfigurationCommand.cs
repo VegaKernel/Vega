@@ -82,7 +82,7 @@ public sealed class ReloadConfigurationCommand(
 {
     private readonly SemaphoreSlim gate = new(1, 1);
 
-    public CommandDescriptor Descriptor { get; } = new("reload", [], ["vega.config.manage"], Syntax: "reload");
+    public CommandDescriptor Descriptor { get; } = new("reload", [], ["vega.config.manage"], Syntax: "reload") { HelpText = "Reloads the server configuration file." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {

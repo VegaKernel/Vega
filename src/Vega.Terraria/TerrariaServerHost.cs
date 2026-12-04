@@ -63,7 +63,9 @@ public static class TerrariaServerHost
             ? new NativeMovementInterestHooks(distantMovementRate, () => gameThreadDispatcher.IsGameThread) : null;
         using var orderedTransport = new NativeTcpTransportHost(networkLimits.ToTransportOptions(),
                 onSendRejected: (generation, reason) => logger.Log(OperationsLogLevel.Warning, "network",
-                    ServerText($"Ordered TCP connection {generation} closed: outbound queue rejected a send ({reason}).")));
+                    ServerText($"Ordered TCP connection {generation} closed: outbound queue rejected a send ({reason}).")),
+                onFault: (generation, stage, error) => logger.Log(OperationsLogLevel.Warning, "network",
+                    ServerText($"Ordered TCP connection {generation} closed after {stage} failed."), error));
         using var localHandoff = services.Network.LocalHandoff;
         using var queueDiagnostics = networkLimits.OrderedQueueDiagnostics
             ? new Timer(_ =>

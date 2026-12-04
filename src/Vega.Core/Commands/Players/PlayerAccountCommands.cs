@@ -9,7 +9,7 @@ public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions,
 {
     public CommandDescriptor Descriptor { get; } = new(
         "register", [], ["vega.account.register"], AllowServer: false,
-        Syntax: allowAnyUsername ? "register <password> | register <account> <password>" : "register <password>");
+        Syntax: allowAnyUsername ? "register <password> | register <account> <password>" : "register <password>") { HelpText = "Registers you an account." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -33,7 +33,7 @@ public sealed class LoginAccountCommand(PlayerAccountSessionService sessions, bo
 {
     public CommandDescriptor Descriptor { get; } = new(
         "login", [], ["vega.account.login"], AllowServer: false,
-        Syntax: allowAnyUsername ? "login <password> | login <account> <password>" : "login <password>");
+        Syntax: allowAnyUsername ? "login <password> | login <account> <password>" : "login <password>") { HelpText = "Logs you into an account." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -57,7 +57,7 @@ public sealed class LogoutAccountCommand(PlayerAccountSessionService sessions) :
 {
     public CommandDescriptor Descriptor { get; } = new(
         "logout", [], ["vega.account.logout"], AllowServer: false,
-        Syntax: "logout");
+        Syntax: "logout") { HelpText = "Logs you out of your current account." };
 
     public ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -81,7 +81,7 @@ public sealed class PasswordAccountCommand(PlayerAccountSessionService sessions)
 {
     public CommandDescriptor Descriptor { get; } = new(
         "password", [], ["vega.account.changepassword"], AllowServer: false,
-        Syntax: "password <current> <new>");
+        Syntax: "password <current> <new>") { HelpText = "Changes your account's password." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,

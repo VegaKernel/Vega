@@ -9,7 +9,7 @@ namespace Vega.Modules.Administration;
 
 public sealed class BroadcastCommand(IPlayerDirectory players, IPlayerMessenger messenger) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("broadcast", ["bc", "say"], ["vega.admin.broadcast"], Syntax: "broadcast <message>");
+    public CommandDescriptor Descriptor { get; } = new("broadcast", ["bc", "say"], ["vega.admin.broadcast"], Syntax: "broadcast <message>") { HelpText = "Broadcasts a message to everyone on the server." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -29,7 +29,7 @@ public sealed class BroadcastCommand(IPlayerDirectory players, IPlayerMessenger 
 
 public sealed class ClearCommand(IWorldEntityMaintenance entities, IWorldNpcService npcs, IGameThreadDispatcher dispatcher) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("clear", [], ["vega.world.clear"], Syntax: "clear <item|items|i|npc|npcs|n|projectile|projectiles|proj|p> [radius] [all]");
+    public CommandDescriptor Descriptor { get; } = new("clear", [], ["vega.world.clear"], Syntax: "clear <item|items|i|npc|npcs|n|projectile|projectiles|proj|p> [radius] [all]") { HelpText = "Clears nearby items, projectiles or NPCs." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

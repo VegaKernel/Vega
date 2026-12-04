@@ -6,7 +6,7 @@ namespace Vega.Modules.Administration;
 
 public sealed class ReferenceDataCommand(IWorldReferenceDataExporter exporter) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("dump-reference-data", [], ["vega.world.reference"], Syntax: "dump-reference-data [item|npc|buff|projectile|tile|all]");
+    public CommandDescriptor Descriptor { get; } = new("dump-reference-data", [], ["vega.world.reference"], Syntax: "dump-reference-data [item|npc|buff|projectile|tile|all]") { HelpText = "Exports Terraria reference data to the server folder." };
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
         WorldReferenceKind kind = WorldReferenceKind.All;

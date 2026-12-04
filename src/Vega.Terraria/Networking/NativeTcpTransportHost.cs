@@ -24,6 +24,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
     private readonly Action afterEnqueue;
     private readonly Func<bool> shouldDeferWake;
     private readonly Action<long, NativeOutboundEnqueueResult>? onSendRejected;
+    private readonly Action<long, string, Exception>? onFault;
     private readonly int pressureThreshold;
     private readonly int sendsBetweenPressureChecks;
     private readonly NativeSendCompletion[]? completionBatch;
@@ -40,7 +41,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
 
     public NativeTcpTransportHost(NativeTcpTransportOptions options, Func<IPEndPoint>? bindEndpoint = null,
         Func<int, ISocket?>? currentSocket = null, bool activeSlotSnapshot = true,
-        Action<long, NativeOutboundEnqueueResult>? onSendRejected = null)
+        Action<long, NativeOutboundEnqueueResult>? onSendRejected = null, Action<long, string, Exception>? onFault = null)
     {
         this.options = options ?? throw new ArgumentNullException(nameof(options));
         options.Validate();
@@ -49,6 +50,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
         this.currentSocket = currentSocket ?? ResolveNativeSocket;
         this.activeSlotSnapshot = activeSlotSnapshot;
         this.onSendRejected = onSendRejected;
+        this.onFault = onFault;
         afterEnqueue = DrainDuringSendBurst;
         shouldDeferWake = () => options.DeferWriterWake && !pumping && Environment.CurrentManagedThreadId == Volatile.Read(ref worldThreadId);
         pressureThreshold = Math.Max(1, options.MaxOutstandingPerConnection / 2);
@@ -100,7 +102,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
         {
             if (stopped || connections.Count >= options.MaxConnections) return null;
             connection = new NativeTcpConnection(socket, ++generation, options, budget,
-                afterEnqueue: afterEnqueue, onSendRejected: onSendRejected, shouldDeferWake: shouldDeferWake, reactor: reactor);
+                afterEnqueue: afterEnqueue, onSendRejected: onSendRejected, shouldDeferWake: shouldDeferWake, reactor: reactor, onFault: onFault);
             connections.Add(connection);
         }
         _ = RetireWhenFinishedAsync(connection);
@@ -260,7 +262,7 @@ internal sealed class NativeTcpTransportHost : IDisposable
             !ReferenceEquals(Volatile.Read(ref slots[slot]), connection) || !ReferenceEquals(currentSocket(slot), connection)) return;
         if (options.MeasureQueueAge) options.ObserveCompletedWriteTicks?.Invoke(completion.WrittenAt - completion.EnqueuedAt);
         try { completion.Callback?.Invoke(completion.State); }
-        catch (Exception) { connection.Close(); }
+        catch (Exception ex) { connection.ReportFault("send-completion", ex); connection.Close(); }
     }
 
     public void Dispose()

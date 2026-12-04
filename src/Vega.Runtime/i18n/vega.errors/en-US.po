@@ -214,7 +214,7 @@ msgid "clear.usage"
 msgstr "Invalid command syntax."
 
 msgid "command.account-session.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: /{0}."
 
 msgid "command.account.delegation-denied"
 msgstr "You do not have permission to manage this account or group."
@@ -250,7 +250,7 @@ msgid "command.backup.status"
 msgstr "Status."
 
 msgid "command.backup.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: backup | backup status"
 
 msgid "command.ban.add-usage"
 msgstr "Usage: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Duration examples: 30m, 12h, 7d."
@@ -313,7 +313,7 @@ msgid "command.help.not_found"
 msgstr "No matching entry was found."
 
 msgid "command.help.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: /help [command or page]."
 
 msgid "command.invalid_usage"
 msgstr "Invalid command syntax."
@@ -343,7 +343,7 @@ msgid "command.lang.unavailable"
 msgstr "This operation is unavailable."
 
 msgid "command.lang.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: lang | lang list | lang <culture> | lang reset."
 
 msgid "command.logout.success"
 msgstr "Logged out."
@@ -370,7 +370,7 @@ msgid "command.mute.player-not-found"
 msgstr "Player not found."
 
 msgid "command.mute.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <id>."
 
 msgid "command.not_found"
 msgstr "No matching entry was found."
@@ -388,7 +388,7 @@ msgid "command.playing.ids-forbidden"
 msgstr "You do not have permission to see player IDs."
 
 msgid "command.playing.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: playing [-i] [page]. Aliases: online, who."
 
 msgid "command.policy_rejected"
 msgstr "Policy rejected."
@@ -406,13 +406,13 @@ msgid "command.region.usage"
 msgstr "Invalid command syntax."
 
 msgid "command.reload.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: reload"
 
 msgid "command.sandbox.transfer"
 msgstr "Transfer."
 
 msgid "command.sandbox.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: sandbox list | status/create/stop/reset/destroy/transfer ..."
 
 msgid "command.save.usage"
 msgstr "Invalid command syntax."
@@ -439,7 +439,7 @@ msgid "command.softrestart.failed"
 msgstr "Operation failed."
 
 msgid "command.softrestart.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: modules restart confirm | modules restart <module> [module...]"
 
 msgid "command.tempgroup.usage"
 msgstr "Invalid command syntax."
@@ -448,13 +448,13 @@ msgid "command.time.applied"
 msgstr "Applied."
 
 msgid "command.time.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: time [day|noon|night|midnight|HH:mm]."
 
 msgid "command.tps.admin"
 msgstr "Admin."
 
 msgid "command.tps.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: tps | tpsstats | tpsalerts | tpsreset | tpsmetrics."
 
 msgid "command.unban.applied"
 msgstr "Applied."
@@ -487,7 +487,7 @@ msgid "command.wind.unavailable"
 msgstr "This operation is unavailable."
 
 msgid "command.wind.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: wind <speed between -40 and 40 mph>."
 
 msgid "command.wipe.committed"
 msgstr "Replacement staged. Server shutdown requested; the next start applies it atomically."
@@ -499,7 +499,7 @@ msgid "command.wipe.usage"
 msgstr "Invalid command syntax."
 
 msgid "command.worldclean.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: worldclean [run|status]"
 
 msgid "config.invalid"
 msgstr "The configuration is invalid."
@@ -646,7 +646,7 @@ msgid "homes.teleported"
 msgstr "Teleported."
 
 msgid "homes.usage"
-msgstr "Invalid command syntax."
+msgstr "Invalid syntax! Proper syntax: {0}"
 
 msgid "homes.world"
 msgstr "The world has no persistent identity yet."
@@ -685,7 +685,7 @@ msgid "item.invalid_stack_or_prefix"
 msgstr "Invalid stack or prefix."
 
 msgid "item.invalid_type"
-msgstr "Invalid type."
+msgstr "Invalid item type!"
 
 msgid "item.inventory_full"
 msgstr "The player has no room in their inventory."
@@ -715,7 +715,7 @@ msgid "item.unsupported_world_stats"
 msgstr "Unsupported world stats."
 
 msgid "item.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: {0}."
 
 msgid "kill.already_dead"
 msgstr "Already dead."
@@ -748,7 +748,7 @@ msgid "navigation.teleport_disabled"
 msgstr "The player has disabled incoming teleports."
 
 msgid "navigation.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: {0}."
 
 msgid "navigation.warp_not_found"
 msgstr "Warp not found."
@@ -982,7 +982,7 @@ msgid "plugin.quarantined"
 msgstr "Quarantined."
 
 msgid "plugin.reply.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: {0}"
 
 msgid "pvp.damage_attacker_mismatch"
 msgstr "Damage attacker mismatch."
@@ -1048,7 +1048,7 @@ msgid "respawn.player_not_unique"
 msgstr "No unique online player matches that name."
 
 msgid "rest.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: rest status | listusers | destroytokens"
 
 msgid "rest.wrong_world"
 msgstr "This operation is not available in the current world."
@@ -1084,7 +1084,7 @@ msgid "restriction.tile"
 msgstr "This tile is restricted."
 
 msgid "restriction.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: {0}."
 
 msgid "rocket.authentication_changed"
 msgstr "Authentication changed."
@@ -1249,7 +1249,7 @@ msgid "setup.unknown"
 msgstr "Account not found."
 
 msgid "setup.usage"
-msgstr "Invalid command syntax."
+msgstr "After registering in game, use setup <account> in the server console to grant superadmin."
 
 msgid "slap.already_dead"
 msgstr "Already dead."
@@ -1363,10 +1363,10 @@ msgid "su.enabled"
 msgstr "Your account has been elevated to superadmin for 10 minutes."
 
 msgid "su.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: /su."
 
 msgid "sudo.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: /sudo /command [arguments]."
 
 msgid "sync.others_permission"
 msgstr "You do not have permission to synchronize other players."
@@ -1399,7 +1399,7 @@ msgid "whitelist.storage"
 msgstr "Shared whitelist could not be read or updated."
 
 msgid "whitelist.usage"
-msgstr "Invalid command syntax."
+msgstr "Usage: whitelist list [page] | on | off | add <ip|cidr> | del <ip|cidr>."
 
 msgid "world-reset.confirmation-invalid"
 msgstr "Reset confirmation is invalid or expired."
@@ -1633,7 +1633,7 @@ msgid "worldevent.failed"
 msgstr "Operation failed."
 
 msgid "worldevent.usage"
-msgstr "Invalid command syntax."
+msgstr "Invalid syntax. Proper syntax: {0}."
 
 msgid "worldinfo.unavailable"
 msgstr "This operation is unavailable."
@@ -1675,7 +1675,7 @@ msgid "sandbox.transfer.same_world"
 msgstr "The player is already in the target world."
 
 msgid "ssc.native_authority_required"
-msgstr "Enable SSC in config/primary-character-persistence.json (enabled: true) and reconnect. The client does not accept inventory restore in client-character mode."
+msgstr "Server-side characters are disabled in this world."
 
 msgid "ssc.saved_character_missing"
 msgstr "No saved server character was found."
@@ -1700,3 +1700,330 @@ msgstr "Could not communicate with the sandbox process."
 
 msgid "sandbox.transfer.account_required"
 msgstr "Sign in to an account before moving between these worlds: account login or SSC is required."
+
+msgid "command.help.description.accountinfo"
+msgstr "Shows information about a user."
+
+msgid "command.help.description.aliases"
+msgstr "Shows the aliases for a command."
+
+msgid "command.help.description.alldeath"
+msgstr "Shows the number of deaths for all online players."
+
+msgid "command.help.description.allpvpdeath"
+msgstr "Shows the number of PVP deaths for all online players."
+
+msgid "command.help.description.annoy"
+msgstr "Annoys a player for an amount of time."
+
+msgid "command.help.description.antibuild"
+msgstr "Toggles build protection."
+
+msgid "command.help.description.ban"
+msgstr "Manages player bans."
+
+msgid "command.help.description.bossdamage"
+msgstr "Shows recent boss kill contribution."
+
+msgid "command.help.description.broadcast"
+msgstr "Broadcasts a message to everyone on the server."
+
+msgid "command.help.description.buff"
+msgstr "Applies a buff or debuff to you for 1–3600 seconds."
+
+msgid "command.help.description.butcher"
+msgstr "Kills hostile NPCs or NPCs of a certain type."
+
+msgid "command.help.description.checkupdates"
+msgstr "Checks for Vega updates."
+
+msgid "command.help.description.clear"
+msgstr "Clears nearby items, projectiles or NPCs."
+
+msgid "command.help.description.clearangler"
+msgstr "Resets the list of users who have completed an angler quest that day."
+
+msgid "command.help.description.death"
+msgstr "Shows your number of deaths."
+
+msgid "command.help.description.displaylogs"
+msgstr "Shows recent server log entries."
+
+msgid "command.help.description.dump-reference-data"
+msgstr "Exports Terraria reference data to the server folder."
+
+msgid "command.help.description.evil"
+msgstr "Switches the world's evil."
+
+msgid "command.help.description.firework"
+msgstr "Spawns fireworks at a player."
+
+msgid "command.help.description.forcehalloween"
+msgstr "Toggles halloween mode (goodie bags, pumpkins, etc)."
+
+msgid "command.help.description.forcexmas"
+msgstr "Toggles christmas mode (present spawning, santa, etc)."
+
+msgid "command.help.description.gbuff"
+msgstr "Applies a buff or debuff to another player for 1–3600 seconds."
+
+msgid "command.help.description.give"
+msgstr "Gives another player an item."
+
+msgid "command.help.description.godmode"
+msgstr "Toggles godmode on a player."
+
+msgid "command.help.description.group"
+msgstr "Manages groups."
+
+msgid "command.help.description.grow"
+msgstr "Grows plants at your location."
+
+msgid "command.help.description.hardmode"
+msgstr "Shows or starts hardmode."
+
+msgid "command.help.description.heal"
+msgstr "Heals a player in HP and MP."
+
+msgid "command.help.description.help"
+msgstr "Lists commands or gives help on them."
+
+msgid "command.help.description.home"
+msgstr "Sends you to your spawn point."
+
+msgid "command.help.description.item"
+msgstr "Gives yourself an item."
+
+msgid "command.help.description.itemban"
+msgstr "Manages item bans."
+
+msgid "command.help.description.kick"
+msgstr "Removes a player from the server."
+
+msgid "command.help.description.kill"
+msgstr "Kills another player."
+
+msgid "command.help.description.login"
+msgstr "Logs you into an account."
+
+msgid "command.help.description.logout"
+msgstr "Logs you out of your current account."
+
+msgid "command.help.description.maxspawns"
+msgstr "Sets the maximum number of NPCs."
+
+msgid "command.help.description.me"
+msgstr "Sends an action message to everyone."
+
+msgid "command.help.description.motd"
+msgstr "Shows the message of the day."
+
+msgid "command.help.description.mute"
+msgstr "Prevents a player from talking."
+
+msgid "command.help.description.off"
+msgstr "Shuts down the server while saving."
+
+msgid "command.help.description.off-nosave"
+msgstr "Shuts down the server without saving."
+
+msgid "command.help.description.overridessc"
+msgstr "Saves the current character state of an authenticated player."
+
+msgid "command.help.description.party"
+msgstr "Sends a message to everyone on your team."
+
+msgid "command.help.description.password"
+msgstr "Changes your account's password."
+
+msgid "command.help.description.playing"
+msgstr "Shows the currently connected players."
+
+msgid "command.help.description.pos"
+msgstr "Returns the user's or specified user's current position."
+
+msgid "command.help.description.projban"
+msgstr "Manages projectile bans."
+
+msgid "command.help.description.protectspawn"
+msgstr "Toggles spawn protection."
+
+msgid "command.help.description.pvpdeath"
+msgstr "Shows your number of PVP deaths."
+
+msgid "command.help.description.region"
+msgstr "Manages regions."
+
+msgid "command.help.description.register"
+msgstr "Registers you an account."
+
+msgid "command.help.description.reload"
+msgstr "Reloads the server configuration file."
+
+msgid "command.help.description.renamenpc"
+msgstr "Renames an NPC."
+
+msgid "command.help.description.reply"
+msgstr "Replies to a PM sent to you."
+
+msgid "command.help.description.respawn"
+msgstr "Respawn yourself or another player."
+
+msgid "command.help.description.rest"
+msgstr "Manages the REST API."
+
+msgid "command.help.description.rocket"
+msgstr "Rockets a player upwards. Requires SSC."
+
+msgid "command.help.description.rules"
+msgstr "Shows the server's rules."
+
+msgid "command.help.description.save"
+msgstr "Saves the world file."
+
+msgid "command.help.description.savessc"
+msgstr "Saves authenticated server character data."
+
+msgid "command.help.description.serverinfo"
+msgstr "Shows the server information."
+
+msgid "command.help.description.serverpassword"
+msgstr "Changes the server password."
+
+msgid "command.help.description.setdungeon"
+msgstr "Sets the dungeon's position to your location."
+
+msgid "command.help.description.setspawn"
+msgstr "Sets the world's spawn point to your location."
+
+msgid "command.help.description.settle"
+msgstr "Forces all liquids to update immediately."
+
+msgid "command.help.description.setup"
+msgstr "Promotes a registered account during initial server setup."
+
+msgid "command.help.description.slap"
+msgstr "Slaps a player, dealing damage."
+
+msgid "command.help.description.spawn"
+msgstr "Sends you to the world's spawn point."
+
+msgid "command.help.description.spawnboss"
+msgstr "Spawns a number of bosses around you."
+
+msgid "command.help.description.spawnmob"
+msgstr "Spawns a number of mobs around you."
+
+msgid "command.help.description.spawnrate"
+msgstr "Sets the spawn rate of NPCs."
+
+msgid "command.help.description.su"
+msgstr "Temporarily elevates you to Super Admin."
+
+msgid "command.help.description.sudo"
+msgstr "Executes a command as the super admin."
+
+msgid "command.help.description.sync"
+msgstr "Resynchronizes nearby world sections for the player."
+
+msgid "command.help.description.tempgroup"
+msgstr "Temporarily sets another player's group."
+
+msgid "command.help.description.tileban"
+msgstr "Manages tile bans."
+
+msgid "command.help.description.time"
+msgstr "Sets the world time."
+
+msgid "command.help.description.tp"
+msgstr "Teleports a player to another player."
+
+msgid "command.help.description.tpallow"
+msgstr "Toggles whether other people can teleport you."
+
+msgid "command.help.description.tphere"
+msgstr "Teleports a player to yourself."
+
+msgid "command.help.description.tpnpc"
+msgstr "Teleports you to an npc."
+
+msgid "command.help.description.tppos"
+msgstr "Teleports you to tile coordinates."
+
+msgid "command.help.description.uploadssc"
+msgstr "Imports and restores the character data received on initial connection."
+
+msgid "command.help.description.user"
+msgstr "Manages user accounts."
+
+msgid "command.help.description.userinfo"
+msgstr "Shows information about a player."
+
+msgid "command.help.description.version"
+msgstr "Shows the Vega version."
+
+msgid "command.help.description.wallow"
+msgstr "Toggles to either ignore or recieve whispers from other players."
+
+msgid "command.help.description.warp"
+msgstr "Teleports you to a warp point or manages warps."
+
+msgid "command.help.description.whisper"
+msgstr "Sends a PM to a player."
+
+msgid "command.help.description.whitelist"
+msgstr "Manages the server whitelist."
+
+msgid "command.help.description.wind"
+msgstr "Changes the wind speed."
+
+msgid "command.help.description.worldevent"
+msgstr "Enables starting and stopping various world events."
+
+msgid "command.help.description.worldinfo"
+msgstr "Shows information about the current world."
+
+msgid "command.help.description.worldmode"
+msgstr "Changes the world mode."
+
+msgid "command.syntax"
+msgstr "Usage: {0}."
+
+msgid "worldevent.invalid_event"
+msgstr "Invalid event type. Valid event types: {0}."
+
+msgid "worldevent.invasion_usage"
+msgstr "Invalid syntax. Proper syntax: {0}."
+
+msgid "worldevent.rain_coin_hint"
+msgstr "Use \"{0}\" to start coin rain!"
+
+msgid "worldevent.rain_slime_hint"
+msgstr "Use \"{0}\" to start slime rain!"
+
+msgid "worldevent.valid_events"
+msgstr "Valid event types: {0}."
+
+msgid "worldevent.valid_invasions"
+msgstr "Valid invasion types: {0}."
+
+msgid "worldevent.valid_invasions_event"
+msgstr "Valid invasion types if spawning an invasion: {0}."
+
+msgid "command.help.description.ai-id"
+msgstr "Shows information about a user."
+
+msgid "command.help.description.tempg"
+msgstr "Temporarily sets another player's group."
+
+msgid "item.matches_heading"
+msgstr "More than one match found -- unable to decide which is correct:"
+
+msgid "item.matches_line"
+msgstr "{0}"
+
+msgid "item.matches_more"
+msgstr "... and {0} more matches. Narrow your search."
+
+msgid "item.matches_hint"
+msgstr "Use the exact item name in quotes or the numeric item ID."

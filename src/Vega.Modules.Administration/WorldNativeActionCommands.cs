@@ -8,7 +8,7 @@ namespace Vega.Modules.Administration;
 
 public sealed class EvilCommand(IWorldNativeMaintenanceOperations world) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("evil", [], ["vega.world.evil"], Syntax: "evil [crimson|corruption]");
+    public CommandDescriptor Descriptor { get; } = new("evil", [], ["vega.world.evil"], Syntax: "evil [crimson|corruption]") { HelpText = "Switches the world's evil." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -25,7 +25,7 @@ public sealed class EvilCommand(IWorldNativeMaintenanceOperations world) : IComm
 
 public sealed class SettleCommand(IWorldNativeMaintenanceOperations world) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("settle", [], ["vega.world.settle"], Syntax: "settle");
+    public CommandDescriptor Descriptor { get; } = new("settle", [], ["vega.world.settle"], Syntax: "settle") { HelpText = "Forces all liquids to update immediately." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
@@ -41,7 +41,7 @@ public sealed class SettleCommand(IWorldNativeMaintenanceOperations world) : ICo
 /// <summary>Explicit admin growth on compatible natural ground. No terrain preparation or ordinary region bypass.</summary>
 public sealed class GrowCommand(IWorldNativeMaintenanceOperations world, IPlayerDirectory players) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("grow", [], ["vega.world.grow"], Syntax: "grow <tree-type> [tile-x tile-y (console)] | grow help");
+    public CommandDescriptor Descriptor { get; } = new("grow", [], ["vega.world.grow"], Syntax: "grow <tree-type> [tile-x tile-y (console)] | grow help") { HelpText = "Grows plants at your location." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {

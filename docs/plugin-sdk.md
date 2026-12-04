@@ -111,6 +111,24 @@ is wall-clock connection age, not authenticated or active game time.
 `Players.SnapshotPlatformCounts(worldId)` returns read-only online counts per
 reported platform, including `Unknown`. Neither API attests the device or OS.
 
+GeoIP uses the same locally configured country and ASN databases as `/ui`:
+
+```csharp
+var metadata = player.GetGeoIp();           // current effective IP of this exact session
+var country = metadata?.CountryCode;
+var provider = GeoIp.Lookup("81.2.69.160"); // explicit IPv4/IPv6 literal
+```
+
+`GeoIp.IsAvailable` indicates that at least one database is available to this
+activation. `IpMetadata` has `Country`, `CountryCode`, `Continent`, `Asn` and
+`Organization`; any field may be null. A lookup returns null when the address
+is invalid, data is absent or the activation has retired. Player lookup also
+returns null for a stale session or world and uses the validated forwarded
+address where applicable. It is a synchronous local MMDB lookup, not a DNS or
+HTTP request; it does not open another database or expose an IP address in its
+result. Avoid repeated lookups per packet or tick. Plugins displaying metadata
+to players should enforce their own command permissions just as `/ui` does.
+
 A `PluginPlayer` provides native session-bound actions: `HealAsync`, `BuffAsync`,
 `KillAsync`, `SlapAsync`, `RespawnAsync`, `GiveAsync`, `TeleportAsync` and
 `KickAsync`. Every operation checks the exact session and owning activation.

@@ -10,7 +10,7 @@ namespace Vega.Sandboxes;
 /// <summary>Explicit checkpoint of all initialized authenticated characters in the current world.</summary>
 public sealed class SaveSscCommand(SandboxSscSessionCoordinator coordinator) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("savessc", [], ["vega.ssc.save", "vega.admin.savessi"], Syntax: "savessc");
+    public CommandDescriptor Descriptor { get; } = new("savessc", [], ["vega.ssc.save", "vega.admin.savessi"], Syntax: "savessc") { HelpText = "Saves authenticated server character data." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -36,7 +36,7 @@ public sealed class SaveSscCommand(SandboxSscSessionCoordinator coordinator) : I
 /// this requires a successful login and an initialized, current persistence revision.</summary>
 public sealed class OverrideSscCommand(SandboxSscSessionCoordinator coordinator, IPlayerDirectory players) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("overridessc", ["ossc"], ["vega.ssc.override", "vega.admin.savessi"], Syntax: "overridessc <authenticated-player>");
+    public CommandDescriptor Descriptor { get; } = new("overridessc", ["ossc"], ["vega.ssc.override", "vega.admin.savessi"], Syntax: "overridessc <authenticated-player>") { HelpText = "Saves the current character state of an authenticated player." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
@@ -55,7 +55,7 @@ public sealed class OverrideSscCommand(SandboxSscSessionCoordinator coordinator,
 /// <summary>Imports the authenticated player's native first-entry client snapshot.</summary>
 public sealed class UploadSscCommand(SandboxSscSessionCoordinator coordinator, IPlayerDirectory players) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("uploadssc", [], ["vega.ssc.upload"], Syntax: "uploadssc [player]");
+    public CommandDescriptor Descriptor { get; } = new("uploadssc", [], ["vega.ssc.upload"], Syntax: "uploadssc [player]") { HelpText = "Imports and restores the character data received on initial connection." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {

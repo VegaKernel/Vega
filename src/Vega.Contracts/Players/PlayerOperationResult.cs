@@ -16,6 +16,8 @@ public readonly record struct PlayerOperationResult(
     public bool IsSuccess => Status == PlayerOperationStatus.Applied;
     public int? DeliveredItemStack { get; init; }
     public string? DeliveredItemName { get; init; }
+    /// <summary>Candidate native item types when delivery by name is ambiguous.</summary>
+    public IReadOnlyList<(int Id, string Name)>? MatchingItems { get; init; }
 
     public static PlayerOperationResult Applied() => new(PlayerOperationStatus.Applied);
 

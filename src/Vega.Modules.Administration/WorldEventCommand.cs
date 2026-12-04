@@ -9,14 +9,15 @@ namespace Vega.Modules.Administration;
 
 public sealed class WorldEventCommand(IWorldEnvironmentService world, IPlayerDirectory? players = null, IPlayerMessenger? messenger = null) : ICommandHandler
 {
+    private const string EventTypes = "meteor, fullmoon, bloodmoon, eclipse, invasion, sandstorm, rain, lanternsnight, meteorshower";
+    private const string InvasionTypes = "goblins, snowmen, pirates, pumpkinmoon, frostmoon, martians";
     public CommandDescriptor Descriptor { get; } = new("worldevent", [], ["vega.world.events"],
         Syntax: "worldevent <event type>") { HelpText = "Enables starting and stopping various world events." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
     {
         if (Parse(invocation.Arguments) is not { } change)
-            return new(CommandExecutionStatus.InvalidUsage, "worldevent.usage",
-                [MessageDescriptor.Error("worldevent.usage", Descriptor.Syntax).WithDefaultText("Usage: {0}.")]);
+            return Usage(invocation.Arguments);
         if (!Permissions(change.Event).Any(invocation.Principal.HasPermission)) return new(CommandExecutionStatus.Forbidden,
             "command.permission_denied", [MessageDescriptor.Error("command.permission_denied").WithDefaultText("Permission denied.")]);
         if (IsInvasionSelector(invocation.Arguments[0]) &&
@@ -26,6 +27,7 @@ public sealed class WorldEventCommand(IWorldEnvironmentService world, IPlayerDir
         if (!result.IsSuccess)
         {
             string code = result.ErrorCode ?? "worldevent.failed";
+            if (code == "world.event.no_invasion") return InvasionUsage();
             return CommandExecutionResult.Failed(code, MessageDescriptor.Error(code).WithDefaultText(code switch
             {
                 "world.event.meteor_declined" => "Terraria could not place a meteor in this world.",
@@ -54,9 +56,28 @@ public sealed class WorldEventCommand(IWorldEnvironmentService world, IPlayerDir
                 await messenger.SendChatMessageAsync(player, ForPlayer(player.Id, announcement), ChatColor.ForSeverity(MessageSeverity.Info), cancellationToken).ConfigureAwait(false);
             }
         }
-        return CommandExecutionResult.WithMessages(MessageDescriptor.Info("worldevent.announcement", announcement.GetArguments())
-            .WithDefaultText(announcement.Format));
+        var message = MessageDescriptor.Info("worldevent.announcement", announcement.GetArguments()).WithDefaultText(announcement.Format);
+        return kind == NativeWorldEvent.Rain
+            ? CommandExecutionResult.WithMessages(message,
+                MessageDescriptor.Info("worldevent.rain_slime_hint", "/worldevent rain slime").WithDefaultText("Use \"{0}\" to start slime rain!"),
+                MessageDescriptor.Info("worldevent.rain_coin_hint", "/worldevent rain coin").WithDefaultText("Use \"{0}\" to start coin rain!"))
+            : CommandExecutionResult.WithMessages(message);
     }
+
+    private CommandExecutionResult Usage(IReadOnlyList<string> arguments)
+    {
+        if (arguments.Count == 0)
+            return new(CommandExecutionStatus.InvalidUsage, "worldevent.usage",
+                [MessageDescriptor.Error("worldevent.usage", "/" + Descriptor.Syntax).WithDefaultText("Invalid syntax. Proper syntax: {0}."),
+                 MessageDescriptor.Error("worldevent.valid_events", EventTypes).WithDefaultText("Valid event types: {0}."),
+                 MessageDescriptor.Error("worldevent.valid_invasions_event", InvasionTypes).WithDefaultText("Valid invasion types if spawning an invasion: {0}.")]);
+        return IsInvasionSelector(arguments[0]) ? InvasionUsage() : new(CommandExecutionStatus.InvalidUsage, "worldevent.usage",
+            [MessageDescriptor.Error("worldevent.invalid_event", EventTypes).WithDefaultText("Invalid event type. Valid event types: {0}.")]);
+    }
+
+    private static CommandExecutionResult InvasionUsage() => new(CommandExecutionStatus.InvalidUsage, "worldevent.invasion_usage",
+        [MessageDescriptor.Error("worldevent.invasion_usage", "/worldevent invasion [invasion type] [invasion wave]").WithDefaultText("Invalid syntax. Proper syntax: {0}."),
+         MessageDescriptor.Error("worldevent.valid_invasions", InvasionTypes).WithDefaultText("Valid invasion types: {0}.")]);
 
     private static string Announcement(NativeWorldEvent kind, bool enabled, bool personal) => kind switch
     {
