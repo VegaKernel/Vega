@@ -4,6 +4,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Networking;
 using ISocket = Terraria.Net.Sockets.ISocket;
+using TerrariaRuntime;
 
 namespace Vega.Terraria.Players;
 
@@ -153,7 +154,7 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
         for (var slot = 0; slot < players.Length; slot++)
         {
             var player = players[slot];
-            if (player is not { active: true })
+            if (player is not { active: true } || ServerPlayerActors.IsActorSlot(slot))
             {
                 UpdateCombatSnapshot(previousCombat, ref nextCombat, slot, null);
                 continue;
@@ -261,18 +262,19 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
         {
             var player = players[slot];
             var current = sessions[slot];
-            if (player is { active: true }) activeCount++;
+            bool active = player is { active: true } && !ServerPlayerActors.IsActorSlot(slot);
+            if (active) activeCount++;
             else if (current is null) continue;
             var socket = GetSocket(slot);
             if (current is not null)
             {
-                if (player is { active: true } && ReferenceEquals(current.Socket, socket)) continue;
+                if (active && ReferenceEquals(current.Socket, socket)) continue;
                 sessionsChanged = true;
                 Closed?.Invoke(current.Close(slot, timestamp));
                 sessions[slot] = null;
             }
 
-            if (player is { active: true } && socket is not null)
+            if (active && socket is not null)
             {
                 var next = new Session(socket, player.name, timestamp);
                 sessions[slot] = next;
@@ -284,8 +286,8 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
         if (sessionsChanged)
         {
             activeCount = 0;
-            foreach (var player in players)
-                if (player is { active: true }) activeCount++;
+            for (int slot = 0; slot < players.Length; slot++)
+                if (players[slot] is { active: true } && !ServerPlayerActors.IsActorSlot(slot)) activeCount++;
         }
         return activeCount;
     }
@@ -322,7 +324,7 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
         }
 
         var candidate = players[id.Slot];
-        if (candidate is not { active: true })
+        if (candidate is not { active: true } || ServerPlayerActors.IsActorSlot(id.Slot))
         {
             player = null!;
             return false;

@@ -24,15 +24,32 @@ public sealed partial class TerrariaPlayerBoundary
         return data is not null ? new(x - data.Origin.X, y - data.Origin.Y, data.Width, data.Height) : null;
     }
 
+    public bool TryGetActiveTileType(int x, int y, out int type)
+    {
+        type = 0;
+        if (!dispatcher.IsGameThread || !global::Terraria.WorldGen.InWorld(x, y) ||
+            !NativeTileAccess.TryGet(global::Terraria.Main.tile, x, y, out var tile) || !tile.active()) return false;
+        type = tile.type;
+        return true;
+    }
+
+    public bool IsFrameImportant(ushort type) => type < global::Terraria.Main.tileFrameImportant.Length &&
+        global::Terraria.Main.tileFrameImportant[type];
+
     public void CorrectBuildInteraction(PlayerSnapshot player, WorldTilePosition first, WorldTilePosition last)
     {
         if (!dispatcher.IsGameThread || !TryGetSessionPlayer(player, out var live)) return;
+        CorrectBuildInteraction(live.whoAmI, first, last);
+    }
+
+    internal static void CorrectBuildInteraction(int slot, WorldTilePosition first, WorldTilePosition last)
+    {
         // Include adjacent frames when a client has already predicted a break or placement.
         int x = Math.Max(3, first.X - 2), y = Math.Max(3, first.Y - 2);
         int right = Math.Min(global::Terraria.Main.maxTilesX - 3, last.X + 3);
         int bottom = Math.Min(global::Terraria.Main.maxTilesY - 3, last.Y + 3);
         if (right - x is > 0 and <= 32 && bottom - y is > 0 and <= 32)
-            global::Terraria.NetMessage.SendTileSquare(live.whoAmI, x, y, right - x, bottom - y);
+            global::Terraria.NetMessage.SendTileSquare(slot, x, y, right - x, bottom - y);
     }
 
     public ValueTask<PlayerOperationResult> RefreshTileAsync(PlayerSnapshot player, int x, int y, CancellationToken cancellationToken = default) =>
@@ -64,8 +81,10 @@ public sealed partial class TerrariaPlayerBoundary
 	private (int Id, string Name)[]? itemCatalog;
 	private (int Id, string Name)[]? buffCatalog;
 	private IContentRestrictionPolicy? contentRestrictions;
+    private const int RestrictionSuppressionTicks = 330;
     private readonly uint[] restrictionBuffTick = new uint[global::Terraria.Main.maxPlayers];
     private readonly global::Terraria.Player?[] restrictionBuffPlayer = new global::Terraria.Player?[global::Terraria.Main.maxPlayers];
+    private readonly (global::Terraria.Net.Sockets.ISocket? Socket, int Type, uint Started)[] projectileSuppression = new (global::Terraria.Net.Sockets.ISocket?, int, uint)[global::Terraria.Main.maxPlayers];
 
 	public void ConfigureContentRestrictions(IContentRestrictionPolicy policy) => contentRestrictions = policy;
 
@@ -73,6 +92,43 @@ public sealed partial class TerrariaPlayerBoundary
     {
         type = 0;
         return TerrariaPlayerDirectory.TryGetActivePlayer(player, out var live) && TryGetItemType(player, live.selectedItem, out type);
+    }
+
+    public bool TryGetDirectProjectileType(PlayerId player, int? slot, out int type)
+    {
+        type = 0;
+        if (!TerrariaPlayerDirectory.TryGetActivePlayer(player, out var live)) return false;
+        int index = slot ?? live.selectedItem;
+        if ((uint)index >= (uint)live.inventory.Length) return false;
+        var item = live.inventory[index];
+        // Ammo-dependent weapons may legitimately produce different projectiles.
+        if (!item.noMelee || item.useAmmo != 0 || item.shoot <= 0) return false;
+        type = item.shoot;
+        return true;
+    }
+
+    public void SuppressProjectileUse(PlayerId player, int type, int? selectedSlot = null)
+    {
+        if (!TerrariaPlayerDirectory.TryGetActivePlayer(player, out var live) ||
+            TerrariaPlayerDirectory.GetSocket(player.Slot) is not { } socket) return;
+        projectileSuppression[player.Slot] = (socket, type, global::Terraria.Main.GameUpdateCount);
+        SuppressItemUse(player, selectedSlot ?? live.selectedItem);
+    }
+
+    public bool TryGetSuppressedProjectileType(PlayerId player, out int type)
+    {
+        type = 0;
+        if ((uint)player.Slot >= (uint)projectileSuppression.Length) return false;
+        var entry = projectileSuppression[player.Slot];
+        if (entry.Socket is null) return false;
+        if (unchecked(global::Terraria.Main.GameUpdateCount - entry.Started) >= RestrictionSuppressionTicks ||
+            !ReferenceEquals(entry.Socket, TerrariaPlayerDirectory.GetSocket(player.Slot)))
+        {
+            projectileSuppression[player.Slot] = default;
+            return false;
+        }
+        type = entry.Type;
+        return true;
     }
 
     private void EnforceHeldItemRestrictions(IContentRestrictionPolicy restrictions)
@@ -84,7 +140,7 @@ public sealed partial class TerrariaPlayerBoundary
             if ((uint)player.selectedItem < (uint)player.inventory.Length &&
                 !restrictions.IsAllowed(id, RestrictedContentKind.Item, player.inventory[player.selectedItem].type))
                 SuppressItemUse(id, player.selectedItem);
-            else restrictionBuffPlayer[id.Slot] = null;
+            else if (!TryGetSuppressedProjectileType(id, out _)) restrictionBuffPlayer[id.Slot] = null;
         }
     }
 
@@ -101,9 +157,8 @@ public sealed partial class TerrariaPlayerBoundary
         if (ReferenceEquals(restrictionBuffPlayer[player.Slot], live) && unchecked(tick - restrictionBuffTick[player.Slot]) < 60) return;
         restrictionBuffPlayer[player.Slot] = live;
         restrictionBuffTick[player.Slot] = tick;
-        const int duration = 330;
-        global::Terraria.NetMessage.SendData((int)PacketTypes.PlayerAddBuff, player.Slot, -1, null, player.Slot, BuffID.Webbed, duration);
-        global::Terraria.NetMessage.SendData((int)PacketTypes.PlayerAddBuff, player.Slot, -1, null, player.Slot, BuffID.Cursed, duration);
+        global::Terraria.NetMessage.SendData((int)PacketTypes.PlayerAddBuff, player.Slot, -1, null, player.Slot, BuffID.Webbed, RestrictionSuppressionTicks);
+        global::Terraria.NetMessage.SendData((int)PacketTypes.PlayerAddBuff, player.Slot, -1, null, player.Slot, BuffID.Cursed, RestrictionSuppressionTicks);
     }
 
 	public bool TryGetItemType(PlayerId player, int slot, out int type)

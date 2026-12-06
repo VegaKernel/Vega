@@ -23,6 +23,8 @@ public interface IPluginWorld
     IPluginWorldChests Chests { get; }
     /// <summary>Creates and controls NPCs in the hosted world.</summary>
     IPluginWorldNpcs Npcs { get; }
+    /// <summary>Creates plugin-owned native server players, without a network client.</summary>
+    IPluginWorldBots Bots { get; }
     /// <summary>Creates plugin-owned scenes and manages their visibility.</summary>
     IPluginWorldScenes Scenes { get; }
     /// <summary>Captures and places world schematics through the host.</summary>

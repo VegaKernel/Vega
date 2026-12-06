@@ -16,4 +16,8 @@ public interface IPlayerItemSelection
     bool TryGetSelectedItemType(PlayerId player, out int type);
     void SuppressItemUse(PlayerId player, int selectedSlot);
     bool TryGetItemType(PlayerId player, int slot, out int type);
+    /// <summary>Looks up an ammo-independent projectile of the specified or currently selected item.</summary>
+    bool TryGetDirectProjectileType(PlayerId player, int? slot, out int type);
+    void SuppressProjectileUse(PlayerId player, int type, int? selectedSlot = null);
+    bool TryGetSuppressedProjectileType(PlayerId player, out int type);
 }

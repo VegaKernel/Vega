@@ -29,6 +29,98 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class PluginSdkWorldContextTests
 {
     [Test]
+    public async Task BotsBelongToPluginActivationAndRetireOnUnload()
+    {
+        var service = new FakeBotService();
+        var native = new VegaPluginRuntimeServices(WorldId.Primary, null, null, null, null, null, null, Bots: service);
+        var scope = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new NullLogger()) { NativeWorld = native },
+            new("Fixture.Bots", Path.GetTempPath()));
+        var bot = await scope.World.Bots.CreateAsync("TestBot", new(100, 200));
+        Assert.That(bot, Is.Not.Null);
+        Assert.That(await bot!.MoveAsync(new(120, 200)), Is.True);
+        Assert.That(await bot.DuelAsync(bot), Is.False, "A bot cannot duel itself.");
+        var foreignService = new FakeBotService();
+        var foreignRuntime = new VegaPluginRuntimeServices(WorldId.Primary, null, null, null, null, null, null, Bots: foreignService);
+        await using (var foreign = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new NullLogger()) { NativeWorld = foreignRuntime },
+            new("Fixture.ForeignBots", Path.GetTempPath())))
+        {
+            var opponent = await foreign.World.Bots.CreateAsync("ForeignBot");
+            Assert.That(opponent, Is.Not.Null);
+            Assert.That(await bot.DuelAsync(opponent!), Is.False, "A plugin cannot appropriate another activation's bot.");
+        }
+        var player = new PluginPlayer(new PlayerSnapshot(new(5), "Alice", false, 100, 100, 20, 20, new(100, 100), true, 0)
+            { SessionId = PlayerSessionId.New(), WorldId = WorldId.Primary }, scope.Players, scope.Identity);
+        Assert.That(await bot.DuelAsync(player), Is.True);
+        Assert.That(service.Bot.LastWeapon, Is.EqualTo(BotWeaponPolicy.Melee));
+        Assert.That(await bot.DuelAsync(player, BotWeaponPolicy.Bow), Is.True);
+        Assert.That(service.Bot.LastDuelPlayer?.SessionId, Is.EqualTo(player.SessionId));
+        Assert.That(service.Bot.LastWeapon, Is.EqualTo(BotWeaponPolicy.Bow));
+        Assert.That(await bot.GuardAsync(weapon: BotWeaponPolicy.Summon), Is.True);
+        Assert.That(service.Bot.LastWeapon, Is.EqualTo(BotWeaponPolicy.Summon));
+        Assert.That(await bot.CaptureAsync(), Is.Not.Null);
+        Assert.That(await bot.GuardAsync(weapon: BotWeaponPolicy.Bow), Is.True);
+        Assert.That(service.Bot.LastMode, Is.EqualTo(WorldBotMode.Guard));
+        Assert.That(service.Bot.LastWeapon, Is.EqualTo(BotWeaponPolicy.Bow));
+        var mining = new BotMiningArea(10, 20, 5, 6, 7);
+        Assert.That(await bot.MineAsync(mining), Is.True);
+        Assert.That(service.Bot.LastArea, Is.EqualTo(mining));
+        await scope.DisposeAsync();
+        Assert.That(service.Bot.IsRetired, Is.True);
+        Assert.That(await bot.MoveAsync(new(140, 200)), Is.False);
+        Assert.That(await bot.CaptureAsync(), Is.Null);
+        Assert.That(await bot.CollectAsync(), Is.False);
+        Assert.That(await bot.DuelAsync(bot), Is.False);
+        Assert.That(await bot.DuelAsync(player), Is.False);
+        Assert.That(await bot.EquipAsync(new(0, 1, 1)), Is.False);
+        Assert.That(await scope.World.Bots.CreateAsync("Late", new(100, 200)), Is.Null);
+    }
+
+    private sealed class FakeBotService : IWorldBotService
+    {
+        public FakeBot Bot { get; } = new();
+        public WorldId World => WorldId.Primary;
+        public ValueTask<IWorldBot?> CreateAsync(string name, PlayerPosition? position = null, CancellationToken cancellationToken = default) => ValueTask.FromResult<IWorldBot?>(Bot);
+        public ValueTask<IReadOnlyList<WorldBotSnapshot>> SnapshotAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<WorldBotSnapshot>>(Bot.IsRetired ? [] : [new(Bot.Id, World, 1, "TestBot", new(100, 200), false)]);
+        public ValueTask<IWorldBot?> FindAsync(Guid id, CancellationToken cancellationToken = default) => ValueTask.FromResult<IWorldBot?>(!Bot.IsRetired && Bot.Id == id ? Bot : null);
+    }
+
+    private sealed class FakeBot : IWorldBot
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+        public bool IsRetired { get; private set; }
+        public void Dispose() => IsRetired = true;
+        public ValueTask<WorldBotSnapshot?> CaptureAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<WorldBotSnapshot?>(new(Id, WorldId.Primary, 1, "TestBot", new(100, 200), false));
+        public ValueTask<bool> MoveAsync(PlayerPosition destination, CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+        public ValueTask<bool> FollowAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+        public WorldBotMode LastMode { get; private set; }
+        public BotWeaponPolicy LastWeapon { get; private set; }
+        public BotMiningArea? LastArea { get; private set; }
+        public ValueTask<bool> ConfigureAsync(WorldBotMode mode, PlayerSnapshot? target = null, BotMiningArea? area = null,
+            BotWeaponPolicy weapon = BotWeaponPolicy.Automatic, CancellationToken cancellationToken = default)
+        {
+            if (IsRetired) return ValueTask.FromResult(false);
+            LastMode = mode;
+            LastWeapon = weapon;
+            LastArea = area;
+            return ValueTask.FromResult(true);
+        }
+        public ValueTask<IReadOnlyList<BotInventoryItem>> InventoryAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<BotInventoryItem>>([]);
+        public ValueTask<bool> DuelAsync(Guid opponent, BotWeaponPolicy weapon = BotWeaponPolicy.Automatic, CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+        public PlayerSnapshot? LastDuelPlayer { get; private set; }
+        public ValueTask<bool> DuelPlayerAsync(PlayerSnapshot opponent, BotWeaponPolicy weapon = BotWeaponPolicy.Melee, CancellationToken cancellationToken = default)
+        {
+            if (IsRetired) return ValueTask.FromResult(false);
+            LastDuelPlayer = opponent;
+            LastWeapon = weapon;
+            return ValueTask.FromResult(true);
+        }
+        public ValueTask<bool> SetGodModeAsync(bool enabled, CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+        public ValueTask<bool> EquipAsync(BotInventoryItem item, CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+        public ValueTask<bool> StopAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+    }
+
+    [Test]
     [NonParallelizable]
     public async Task NpcStageRulesGateAllocationOverrideScalingAndObservePersistentBestiaryCredits()
     {

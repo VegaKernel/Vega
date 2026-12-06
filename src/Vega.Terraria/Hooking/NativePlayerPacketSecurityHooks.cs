@@ -18,7 +18,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
     private readonly TerrariaConnectionMetadataRegistry connectionMetadata;
     private readonly IOperationsLogger logger;
     private readonly INetworkMetricsRecorder metrics;
-    private readonly RejectedNpcStateCorrection npcCorrection = new();
+    private readonly RejectedContentStateCorrection contentCorrection = new();
     private readonly ISecuritySignalRecorder securitySignals;
     private readonly IPacketProcessor<PacketView>? joinInventoryPolicy;
     private bool attached;
@@ -150,10 +150,17 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
             else if (decision.Kind != PacketDecisionKind.Allow)
             {
                 RecordRejection(args, slot, decision);
-                if (decision.Reason == "restriction.item_use" && connectionState == TerrariaConnectionState.FullyConnected &&
+                if (decision.Reason is "restriction.item_use" or "restriction.projectile" or "restriction.tile" &&
+                    connectionState == TerrariaConnectionState.FullyConnected &&
                     MultiplicityPacketProcessing.TryParseInboundPayload(args.PacketId, args.Instance.readBuffer,
                         args.ReadOffset, payloadLength, out var rejected))
-                    npcCorrection.TryRestore(rejected, slot);
+                {
+                    try { contentCorrection.Restore(rejected, slot, decision.Reason); }
+                    catch (Exception ex)
+                    {
+                        logger.Log(OperationsLogLevel.Warning, "packet-security", ServerText($"Client state correction failed for slot {slot}; the prohibited action remains rejected."), ex);
+                    }
+                }
             }
             else
             {

@@ -40,7 +40,7 @@ jobs:
 
       - name: Run clean deployment smoke
         shell: pwsh
-        run: ./scripts/Test-DeployableServer.ps1 -ServerRoot artifacts/server -TestSandboxIsolation -TestParityCommands
+        run: ./scripts/Test-DeployableServer.ps1 -ServerRoot artifacts/server -TestSandboxIsolation -TestParityCommands -TestServerBots
 
       - name: Run Ordered TCP diagnostics deployment smoke
         shell: pwsh

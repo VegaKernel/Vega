@@ -11,8 +11,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Vega.Contracts\Vega.Contracts.csproj" />
+    <ProjectReference Include="..\Vega.Modules.Bots\Vega.Modules.Bots.csproj" />
     <ProjectReference Include="..\TerraRuntime.Schematics\TerraRuntime.Schematics.csproj" />
-    <PackageReference Include="TerrariaRuntime" Version="2.0.0-rc.4" />
+    <PackageReference Include="TerrariaRuntime" Version="2.0.0-rc.5" />
     <PackageReference Include="Multiplicity" Version="4.0.2" />
   </ItemGroup>
 

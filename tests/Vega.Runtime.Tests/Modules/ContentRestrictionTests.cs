@@ -7,6 +7,7 @@ using Vega.Contracts.Commands;
 using Vega.Contracts.Items;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
+using Vega.Contracts.Worlds;
 using Vega.Modules.Restrictions;
 using Vega.Persistence.Sqlite;
 using Vega.Terraria.Worlds;
@@ -52,6 +53,69 @@ public sealed class ContentRestrictionTests
         Assert.That(TerrariaReferenceDataExporter.ResolveContentName(RestrictedContentKind.Tile, "Dirt"), Is.EqualTo(global::Terraria.ID.TileID.Dirt));
         Assert.That(TerrariaReferenceDataExporter.ResolvePrefixName("legendary"), Is.EqualTo(global::Terraria.ID.PrefixID.Legendary));
         Assert.That(TerrariaReferenceDataExporter.ResolvePrefixName("unknown"), Is.Null);
+    }
+
+    [Test]
+    public async Task ProjectileRestrictionSuppressesCombatUntilRestrictionIsRemoved()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "vega-projectile-restrictions", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new RestrictionStore(Path.Combine(root, "restrictions.json"), 100, 100, 100);
+            Assert.That(await store.SetAsync(RestrictedContentKind.Projectile, 1, true), Is.True);
+            var auth = new Authorization();
+            var selection = new Selection { DirectProjectile = 1 };
+            var policy = new ContentRestrictionPolicy(store, auth, selection);
+            Assert.That(Process(policy, useItem: false).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+            Assert.That(Process(policy, useItem: true).Reason, Is.EqualTo("restriction.projectile"));
+            Assert.That(selection.SuppressedProjectile, Is.EqualTo(1));
+            Assert.That(ProjectileDecision(policy).Reason, Is.EqualTo("restriction.projectile"));
+            Assert.That(AttackDecision(policy, new NpcStrike { Damage = 10 }, PacketTypes.NpcStrike).Reason, Is.EqualTo("restriction.projectile"));
+            Assert.That(AttackDecision(policy, new NpcAddBuff { Buff = 24, Time = 30 }, PacketTypes.NpcAddBuff).Reason, Is.EqualTo("restriction.projectile"));
+            auth.Bypass = true;
+            Assert.That(AttackDecision(policy, new NpcStrike { Damage = 10 }, PacketTypes.NpcStrike).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+            auth.Bypass = false;
+            Assert.That(await store.SetAsync(RestrictedContentKind.Projectile, 1, false), Is.True);
+            Assert.That(Process(policy, useItem: true).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Test]
+    public async Task TileRestrictionIncludesContainerPlacements()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "vega-tile-restrictions", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new RestrictionStore(Path.Combine(root, "restrictions.json"), 100, 100, 500);
+            var auth = new Authorization();
+            var policy = new ContentRestrictionPolicy(store, auth, new Selection());
+            Assert.That(await store.SetAsync(RestrictedContentKind.Tile, global::Terraria.ID.TileID.Containers, true), Is.True);
+            var place = new PlaceChest { Action = PlaceChestAction.PlaceChest, TileX = 50, TileY = 50 };
+            Assert.That(AttackDecision(policy, place, PacketTypes.PlaceChest).Reason, Is.EqualTo("restriction.tile"));
+            auth.Bypass = true;
+            Assert.That(AttackDecision(policy, place, PacketTypes.PlaceChest).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Test]
+    public async Task TileRectangleAllowsExistingBannedTileButRejectsNewPlacement()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "vega-tile-rectangle", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new RestrictionStore(Path.Combine(root, "restrictions.json"), 100, 100, 500);
+            Assert.That(await store.SetAsync(RestrictedContentKind.Tile, global::Terraria.ID.TileID.Dirt, true), Is.True);
+            var world = new TileWorld();
+            var policy = new ContentRestrictionPolicy(store, new Authorization(), new Selection(), world);
+            // A single ordinary active dirt cell, no frame, wall or liquid data.
+            var square = new TileSendSquare { TileX = 50, TileY = 50, Width = 1, Height = 1, TilePayload = [1, 0, 0, 0, 0] };
+            Assert.That(AttackDecision(policy, square, PacketTypes.TileSendSquare).Reason, Is.EqualTo("restriction.tile"));
+            world.HasDirt = true;
+            Assert.That(AttackDecision(policy, square, PacketTypes.TileSendSquare).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
     [Test]
@@ -140,8 +204,22 @@ public sealed class ContentRestrictionTests
 
     private sealed class Selection : IPlayerItemSelection
     {
+        public int DirectProjectile { get; set; }
+        public int SuppressedProjectile { get; set; }
         public bool TryGetSelectedItemType(PlayerId player, out int type) { type = 7; return true; }
         public void SuppressItemUse(PlayerId player, int selectedSlot) { }
         public bool TryGetItemType(PlayerId player, int slot, out int type) { type = 7; return true; }
+        public bool TryGetDirectProjectileType(PlayerId player, int? slot, out int type) { type = DirectProjectile; return type > 0; }
+        public void SuppressProjectileUse(PlayerId player, int type, int? selectedSlot = null) => SuppressedProjectile = type;
+        public bool TryGetSuppressedProjectileType(PlayerId player, out int type) { type = SuppressedProjectile; return type > 0; }
+    }
+
+    private sealed class TileWorld : IWorldInteractionState
+    {
+        public bool HasDirt { get; set; }
+        public bool TryGetActiveTileType(int x, int y, out int type) { type = global::Terraria.ID.TileID.Dirt; return HasDirt; }
+        public bool TryGetActiveChest(PlayerId playerId, out int chestId) { chestId = 0; return false; }
+        public bool TryGetChestPosition(int chestId, out WorldTilePosition position) { position = default; return false; }
+        public bool TryGetTileEntityPosition(int tileEntityId, out WorldTilePosition position) { position = default; return false; }
     }
 }

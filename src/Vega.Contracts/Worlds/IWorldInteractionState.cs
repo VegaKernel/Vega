@@ -23,6 +23,8 @@ public interface IWorldInteractionState
     bool TryGetTileEntityPosition(int tileEntityId, out WorldTilePosition position);
     Scenes.SceneBounds? ExistingObjectBounds(int x, int y) => null;
     Scenes.SceneBounds? PlacementBounds(int x, int y, int type, int style, int alternate) => null;
+    bool TryGetActiveTileType(int x, int y, out int type) { type = 0; return false; }
+    bool IsFrameImportant(ushort type) => false;
 }
 
 public interface IWorldSignState

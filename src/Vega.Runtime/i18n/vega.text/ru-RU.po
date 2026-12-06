@@ -5783,3 +5783,171 @@ msgstr "Укажите точное название предмета в кав�
 
 msgid "Ordered TCP connection {0} closed after {1} failed."
 msgstr "TCP-соединение {0} закрыто после ошибки на этапе {1}."
+
+msgid "Client state correction failed for slot {0}; the prohibited action remains rejected."
+msgstr "Не удалось восстановить состояние клиента в слоте {0}. Запрещённое действие отклонено."
+
+msgid "No bots"
+msgstr "Нет ботов"
+
+msgid "No players"
+msgstr "Нет игроков"
+
+msgid "Manage bots"
+msgstr "Управление ботами"
+
+msgid "Manage bots…"
+msgstr "Управление ботами…"
+
+msgid "World: {0}"
+msgstr "Мир: {0}"
+
+msgid "Bot"
+msgstr "Бот"
+
+msgid "Name"
+msgstr "Имя"
+
+msgid "Tile position (X Y)"
+msgstr "Координаты тайлов (X Y)"
+
+msgid "Leave the position empty to create at world spawn."
+msgstr "Оставьте координаты пустыми, чтобы создать бота на спавне."
+
+msgid "Follow player"
+msgstr "Следовать за игроком"
+
+msgid "Move"
+msgstr "Движение"
+
+msgid "Follow"
+msgstr "Следовать"
+
+msgid "Remove"
+msgstr "Удалить"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "Bot list refreshed."
+msgstr "Список ботов обновлён."
+
+msgid "Enter a bot name from 1 to 20 characters."
+msgstr "Введите имя бота длиной от 1 до 20 символов."
+
+msgid "Bot created."
+msgstr "Бот создан."
+
+msgid "Bot could not be created."
+msgstr "Не удалось создать бота."
+
+msgid "Select a connected player."
+msgstr "Выберите подключённого игрока."
+
+msgid "Select a bot."
+msgstr "Выберите бота."
+
+msgid "Bot action applied."
+msgstr "Действие выполнено."
+
+msgid "Bot is unavailable or the action was rejected."
+msgstr "Бот недоступен или действие отклонено."
+
+msgid "State: {0} — tile {1:F1}, {2:F1}"
+msgstr "Состояние: {0} — тайл {1:F1}, {2:F1}"
+
+msgid "Moving"
+msgstr "Движение"
+
+msgid "Following"
+msgstr "Следует за игроком"
+
+msgid "Blocked"
+msgstr "Путь заблокирован"
+
+msgid "Dead"
+msgstr "Мёртв"
+
+msgid "Bot {0} retired after navigation failed."
+msgstr "Бот {0} удалён после ошибки навигации."
+
+msgid "Bot {0} could not be synchronized during removal."
+msgstr "Не удалось синхронизировать удаление бота {0}."
+
+msgid "Guard"
+msgstr "Охранять"
+
+msgid "Collect"
+msgstr "Собирать"
+
+msgid "Mine"
+msgstr "Добывать"
+
+msgid "Equip"
+msgstr "Снарядить"
+
+msgid "Mining area (X Y W H)"
+msgstr "Область добычи (X Y W H)"
+
+msgid "Equipment (slot item stack)"
+msgstr "Снаряжение (слот предмет количество)"
+
+msgid "Enter four non-negative integers."
+msgstr "Введите четыре неотрицательных целых числа."
+
+msgid "Enter three non-negative integers."
+msgstr "Введите три неотрицательных целых числа."
+
+msgid "Guarding"
+msgstr "Охраняет"
+
+msgid "Collecting"
+msgstr "Собирает предметы"
+
+msgid "Mining"
+msgstr "Добывает руду"
+
+msgid "Returning"
+msgstr "Возвращается"
+
+msgid "Healing"
+msgstr "Лечится"
+
+msgid "Automatic"
+msgstr "Авто"
+
+msgid "Melee"
+msgstr "Ближний бой"
+
+msgid "Bow"
+msgstr "Лук"
+
+msgid "Gun"
+msgstr "Огнестрельное"
+
+msgid "Weapon policy"
+msgstr "Выбор оружия"
+
+msgid "Return"
+msgstr "Вернуться"
+
+msgid "Duel opponent"
+msgstr "Соперник"
+
+msgid "Duel"
+msgstr "Дуэль"
+
+msgid "Dueling"
+msgstr "Дуэль"
+
+msgid "Select two different bots."
+msgstr "Выберите двух разных ботов."
+
+msgid "Magic"
+msgstr "Магия"
+
+msgid "Duel player"
+msgstr "Дуэль с игроком"
+
+msgid "Summon"
+msgstr "Призыв"

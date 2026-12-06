@@ -20,6 +20,9 @@ public interface IPluginWorldEvents
 
     /// <summary>Subscribes to observations of projectile removal.</summary>
     void OnProjectileRemoved(Action<ProjectileRemovedEvent> handler);
+
+    /// <summary>Observe completed damage to a server-owned bot with verified native duel attribution when available.</summary>
+    void OnBotHurtCompleted(Action<WorldBotHurtCompletedEvent> handler);
 }
 
 /// <summary>World-local Player notifications and policies, automatically detached on plugin unload.</summary>

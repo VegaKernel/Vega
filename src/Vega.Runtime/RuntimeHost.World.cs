@@ -60,7 +60,7 @@ internal static partial class RuntimeHost
             logger.Log(OperationsLogLevel.Critical, "restrictions", ServerText("Invalid content restriction configuration; refusing to start."), ex);
             return null;
         }
-        var restrictionPolicy = new ContentRestrictionPolicy(restrictions, foundation.PlayerAuthorization, playerBoundary);
+        var restrictionPolicy = new ContentRestrictionPolicy(restrictions, foundation.PlayerAuthorization, playerBoundary, playerBoundary);
         playerBoundary.ConfigureContentRestrictions(restrictionPolicy);
         SandboxOptions sandboxOptions = SandboxOptionsStore.Load(
             Path.Combine(AppContext.BaseDirectory, "config", "sandboxes.json"));

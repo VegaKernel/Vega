@@ -11,7 +11,57 @@ namespace Vega.Runtime.Tests.Worlds;
 public sealed class RejectedNpcStateCorrectionTests
 {
     [Test]
-    public void RejectedHitRestoresOnlyTheAttackingClientsAuthoritativeNpcState()
+    public void RejectedContentRestoresOnlyOriginatingClient()
+    {
+        const int slot = 2;
+        var requests = new List<(int Message, int Recipient, int Number, float Number2, float Number3, float Number4)>();
+        void Observe(object? _, Hooks.NetMessage.SendDataEventArgs e)
+        {
+            if (e.Event != HookEvent.Before) return;
+            requests.Add((e.MsgType, e.RemoteClient, e.Number, e.Number2, e.Number3, e.Number4));
+            e.Result = HookResult.Cancel;
+        }
+        int oldWidth = Main.maxTilesX, oldHeight = Main.maxTilesY;
+        const int localProjectileSlot = 1;
+        int serverProjectileSlot = NativeTestAccess.ProjectileIndex[slot, localProjectileSlot];
+        var oldProjectile = Main.projectile[serverProjectileSlot];
+        try
+        {
+            Main.maxTilesX = 4200;
+            Main.maxTilesY = 1200;
+            Main.projectile[serverProjectileSlot] = new global::Terraria.Projectile { whoAmI = serverProjectileSlot };
+            Hooks.NetMessage.SendData += Observe;
+            var correction = new RejectedContentStateCorrection();
+            using var bytes = new MemoryStream();
+            new Tile { Action = TileAction.PlaceTile, TileX = 50, TileY = 50, Value = (short)global::Terraria.ID.TileID.Dirt }.ToStream(bytes, includeHeader: false);
+            correction.Restore(PacketView.FromPayload(PacketTypes.Tile, bytes.ToArray()), slot, "restriction.tile");
+            var tile = requests.Single();
+            Assert.That(tile, Is.EqualTo(((int)PacketTypes.TileSendSquare, slot, 48, 48f, 5f, 5f)));
+            bytes.SetLength(0);
+            var key = new Multiplicity.Packets.Models.ProjectileKey(slot, localProjectileSlot, 1);
+            new ProjectileNew { Key = key, Type = global::Terraria.ID.ProjectileID.WoodenArrowFriendly }.ToStream(bytes, includeHeader: false);
+            correction.Restore(PacketView.FromPayload(PacketTypes.ProjectileNew, bytes.ToArray()), slot, "restriction.projectile");
+            var projectile = requests.Last();
+            Assert.Multiple(() =>
+            {
+                Assert.That(projectile.Message, Is.EqualTo((int)PacketTypes.ProjectileDestroy));
+                Assert.That(projectile.Recipient, Is.EqualTo(slot));
+                Assert.That(projectile.Number, Is.EqualTo(key.ToInt32()));
+                Assert.That(float.IsNaN(projectile.Number2) && float.IsNaN(projectile.Number3), Is.True);
+            });
+        }
+        finally
+        {
+            Hooks.NetMessage.SendData -= Observe;
+            Main.maxTilesX = oldWidth;
+            Main.maxTilesY = oldHeight;
+            Main.projectile[serverProjectileSlot] = oldProjectile;
+        }
+    }
+
+    [TestCase("restriction.item_use")]
+    [TestCase("restriction.projectile")]
+    public void RejectedHitRestoresOnlyTheAttackingClientsAuthoritativeNpcState(string reason)
     {
         const int npcSlot = 7, playerSlot = 2;
         var oldNpc = Main.npc[npcSlot];
@@ -30,9 +80,9 @@ public sealed class RejectedNpcStateCorrectionTests
             using var bytes = new MemoryStream();
             new NpcStrike { NpcSlot = npcSlot, Damage = 10 }.ToStream(bytes, includeHeader: false);
             var packet = PacketView.FromPayload(PacketTypes.NpcStrike, bytes.ToArray());
-            var correction = new RejectedNpcStateCorrection();
-            correction.TryRestore(packet, playerSlot);
-            correction.TryRestore(packet, playerSlot);
+            var correction = new RejectedContentStateCorrection();
+            correction.Restore(packet, playerSlot, reason);
+            correction.Restore(packet, playerSlot, reason);
             Assert.That(sent, Is.EqualTo(new[]
             {
                 ((int)PacketTypes.NpcUpdate, playerSlot, npcSlot),

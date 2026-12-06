@@ -96,7 +96,7 @@ internal static partial class RuntimeHost
         identity = identity with { UserCommands = RegisterAdministration(resources, foundation, admission, world, identity) };
         if (CreateOperations(resources, launch, foundation, admission, world, identity) is not { } operations) return 2;
         if (StartPlugins(resources, launch, foundation, world, identity, characters, operations, admission, softRestart, playerTransfer) is not { } plugins) return 2;
-        StartDashboard(resources, launch, foundation, admission, world, identity, operations, plugins, playerTransfer);
+        StartDashboard(resources, launch, foundation, admission, world, identity, operations, plugins, playerTransfer, characters.WorldBots);
         return RunNative(launch, foundation, admission, world, identity, characters, packetPolicies, operations, serverArgs, nativeNetwork);
     }
 

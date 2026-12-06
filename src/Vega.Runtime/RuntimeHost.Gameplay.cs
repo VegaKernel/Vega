@@ -21,6 +21,7 @@ using Vega.Modules.Navigation;
 using Vega.Modules.Restrictions;
 using Vega.Persistence;
 using Vega.Regions;
+using Vega.Contracts.Regions;
 using Vega.Sandboxes;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Players;
@@ -179,12 +180,21 @@ internal static partial class RuntimeHost
         var worldNpcActors = resources.Own(new TerrariaNpcActorService(foundation.GameThreadDispatcher, runtimeWorldId, playerBoundary, world.WorldEvents, logger,
             identity.AccountSessions, npcAccountStore, npcEconomy, authoritativeCharacters ? sandboxSscSessions.IsCharacterReady : null,
             sandboxSscSessions.CheckpointActorTransactionAsync));
+        var worldBots = resources.Own(new TerrariaBotService(foundation.GameThreadDispatcher, runtimeWorldId, playerBoundary, logger, admission.Restrictions.Contains, (x, y) =>
+            {
+                var protection = world.BuildProtection.Current;
+                if (protection.GlobalDisabled || protection.SpawnProtected &&
+                    Math.Abs(x - global::Terraria.Main.spawnTileX) <= protection.SpawnRadius &&
+                    Math.Abs(y - global::Terraria.Main.spawnTileY) <= protection.SpawnRadius) return false;
+                return identity.Database.Regions.TrySnapshotRegions(runtimeWorldId, out var regions) &&
+                    RegionSnapshot.TopAt(regions, x, y) is null;
+            }, admission.RestrictionPolicy));
         resources.Own(commandDispatcher.Register(new SaveSscCommand(sandboxSscSessions)));
         resources.Own(commandDispatcher.Register(new OverrideSscCommand(sandboxSscSessions, playerBoundary)));
         resources.Own(commandDispatcher.Register(new UploadSscCommand(sandboxSscSessions, playerBoundary)));
         resources.Own(commandDispatcher.Register(new LoadSscCommand(sandboxSscSessions, playerBoundary)));
 
-        return new(gameplayOptions, primaryCharacterOptions, authoritativeCharacters, sandboxSscSessions, npcEconomy, worldNpcActors);
+        return new(gameplayOptions, primaryCharacterOptions, authoritativeCharacters, sandboxSscSessions, npcEconomy, worldNpcActors, worldBots);
     }
 
     private static PacketPolicies CreatePacketPolicies(RuntimeResourceScope resources, Foundation foundation, Admission admission, World world, Identity identity, Characters characters)
@@ -356,7 +366,8 @@ internal static partial class RuntimeHost
         bool AuthoritativeCharacters,
         SandboxSscSessionCoordinator SandboxSscSessions,
         PluginNpcEconomyRegistry NpcEconomy,
-        TerrariaNpcActorService WorldNpcActors);
+        TerrariaNpcActorService WorldNpcActors,
+        TerrariaBotService WorldBots);
     private sealed record PacketPolicies(
         PlayerInventorySanityPolicy InventoryPolicy,
         PacketProcessorPipeline<PacketView> PlayerPacketPolicies);

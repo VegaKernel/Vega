@@ -8,6 +8,9 @@ param(
     [switch] $TestDeferredWake,
     [switch] $TestProducerBatching,
     [switch] $TestParityCommands,
+    [switch] $TestServerBots,
+    [int] $BotTrackTileX = 0,
+    [int] $BotTrackFloorY = 0,
     [switch] $KeepFixtureOnFailure
 )
 
@@ -16,6 +19,10 @@ $ErrorActionPreference = 'Stop'
 $smokePassed = $false
 if ($TestProducerBatching) { $TestDeferredWake = $true }
 if ($TestDeferredWake) { $TestOrderedTransport = $true }
+if (($BotTrackTileX -gt 0 -or $BotTrackFloorY -gt 0) -and
+    (!$TestServerBots -or !$WorldFile -or $BotTrackTileX -le 0 -or $BotTrackFloorY -le 0)) {
+    throw 'Bot navigation track requires TestServerBots, WorldFile and both track coordinates.'
+}
 $source = (Resolve-Path -LiteralPath $ServerRoot).Path
 $onWindows = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
 $serverHost = if ($onWindows) { 'Vega.Server.exe' } else { 'Vega.Server' }
@@ -33,6 +40,7 @@ $required = @(
     'licenses/FNA-monoxna.LICENSE',
     'ServerPlugins/Vega.Modules.Pvp.dll',
     'ServerPlugins/Vega.Modules.Navigation.dll',
+    'ServerPlugins/Vega.Modules.Bots.dll',
     'ServerPlugins/Vega.Modules.Restrictions.dll',
     'config/server.json',
     'config/network.json',
@@ -115,6 +123,17 @@ try {
         $moduleConfig.enabled = $true
         $moduleConfig | ConvertTo-Json | Set-Content -LiteralPath $moduleConfigPath -Encoding UTF8
     }
+    if ($TestServerBots) {
+        $sampleProject = Join-Path $PSScriptRoot '../samples/Vega.PluginSamples/Vega.PluginSamples.csproj'
+        $sampleOutput = Join-Path $smokeRoot 'bot-sample'
+        dotnet build $sampleProject -c Release -o $sampleOutput --nologo
+        if ($LASTEXITCODE -ne 0) { throw 'Could not build the bot SDK smoke plugin.' }
+        Copy-Item -LiteralPath (Join-Path $sampleOutput 'Vega.PluginSamples.dll') -Destination (Join-Path $deploy 'ServerPlugins')
+        $moduleConfigPath = Join-Path $deploy 'config/modules.json'
+        $moduleConfig = Get-Content -LiteralPath $moduleConfigPath -Raw | ConvertFrom-Json
+        $moduleConfig.enabled = $true
+        $moduleConfig | ConvertTo-Json | Set-Content -LiteralPath $moduleConfigPath -Encoding UTF8
+    }
     $world = Join-Path $deploy 'worlds/smoke.wld'
     New-Item -ItemType Directory -Path (Split-Path -Parent $world) -Force | Out-Null
     if ($WorldFile) { Copy-Item -LiteralPath (Resolve-Path -LiteralPath $WorldFile).Path -Destination $world }
@@ -190,6 +209,214 @@ try {
     Wait-SmokeText $operationsLog 'action=time status=204'
     Wait-SmokeText $operationsLog 'action=weather status=204'
     Write-Output 'Native loopback REST world read, time/weather mutation and operation audit passed.'
+
+    if ($TestServerBots) {
+        $track = $BotTrackTileX -gt 0
+        $botX = if ($track) { $BotTrackTileX * 16 + 8 } else { 1000 }
+        $botY = if ($track) { $BotTrackFloorY * 16 - 21 } else { 600 }
+        Send-SmokeCommand "samplebot create $botX $botY"
+        Wait-SmokeText $operationsLog 'Bot created\.'
+        Send-SmokeCommand 'samplebot god on'
+        Wait-SmokeText $operationsLog 'Bot god mode changed\.'
+        Send-SmokeCommand 'samplebot info'
+        Wait-SmokeText $operationsLog 'god=True'
+        Send-SmokeCommand 'samplebot god off'
+        Send-SmokeCommand 'samplebot info'
+        Wait-SmokeText $operationsLog 'god=False'
+        Send-SmokeCommand 'samplebot equip 0 3509 1'
+        Wait-SmokeText $operationsLog 'Equipped\.'
+        Send-SmokeCommand 'samplebot inventory'
+        Wait-SmokeText $operationsLog 'Bot inventory: 0:3509x1'
+        if ($track) {
+            $mineX = $BotTrackTileX - 2
+            $mineY = $BotTrackFloorY - 1
+            Send-SmokeCommand 'antibuild on'
+            Wait-SmokeText $operationsLog 'Global build protection: True\.'
+            Send-SmokeCommand "samplebot mine $mineX $mineY 1 1"
+            Wait-SmokeText $operationsLog 'Mining\.'
+            Start-Sleep -Milliseconds 1600
+            Send-SmokeCommand 'samplebot inventory'
+            Start-Sleep -Milliseconds 350
+            if ((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8) -match 'Bot inventory: [^"\r\n]*:\s*12x[1-9]') {
+                throw 'Native bot mined despite global building protection.'
+            }
+            Send-SmokeCommand 'antibuild off'
+            Wait-SmokeText $operationsLog 'Global build protection: False\.'
+            Send-SmokeCommand "samplebot mine $mineX $mineY 1 1"
+            Wait-SmokeText $operationsLog 'Mining\.'
+            $mined = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(12)
+            while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+                Send-SmokeCommand 'samplebot inventory'
+                Start-Sleep -Milliseconds 350
+                if ((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8) -match 'Bot inventory: [^"\r\n]*:\s*12x[1-9]') { $mined = $true; break }
+            }
+            if (!$mined) { throw 'Native bot did not mine and collect copper ore.' }
+            Send-SmokeCommand 'samplebot stop'
+            Wait-SmokeText $operationsLog 'Bot stopped\.'
+            Write-Output 'Native bot mining and pickup into authoritative inventory passed.'
+        }
+        Send-SmokeCommand 'samplebot info'
+        Wait-SmokeText $operationsLog 'SampleBot: slot='
+        Send-SmokeCommand 'playing'
+        Wait-SmokeText $operationsLog 'There are currently no players online\.'
+        $goalX = $botX + $(if ($track) { 256 } else { 128 })
+        Send-SmokeCommand "samplebot move $goalX $botY"
+        Wait-SmokeText $operationsLog 'Movement set\.'
+        if ($track) {
+            $reached = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(15)
+            while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+                Send-SmokeCommand 'samplebot info'
+                Start-Sleep -Milliseconds 350
+                $positions = [regex]::Matches((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8),
+                    'SampleBot: slot=\d+, position=\(([-\d.]+), ([-\d.]+)\), state=([^,]+)')
+                if ($positions.Count -gt 0) {
+                    $last = $positions[$positions.Count - 1]
+                    $x = [double]::Parse($last.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+                    if ([Math]::Abs($x - $goalX) -le 16 -and $last.Groups[3].Value -eq 'Idle') { $reached = $true; break }
+                }
+            }
+            if (!$reached) { throw 'Native bot did not traverse the obstacle track and reach its destination.' }
+            Write-Output 'Native bot obstacle and short-gap traversal and destination arrival passed.'
+            $blockedGoal = $botX + 480
+            Send-SmokeCommand "samplebot move $blockedGoal $botY"
+            $blocked = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(12)
+            while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+                Send-SmokeCommand 'samplebot info'
+                Start-Sleep -Milliseconds 350
+                $positions = [regex]::Matches((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8),
+                    'SampleBot: slot=\d+, position=\(([-\d.]+), ([-\d.]+)\), state=([^,]+)')
+                if ($positions.Count -gt 0) {
+                    $last = $positions[$positions.Count - 1]
+                    $x = [double]::Parse($last.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+                    $y = [double]::Parse($last.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture)
+                    if ($last.Groups[3].Value -eq 'Blocked' -and $x -lt $botX + 320 -and $y -lt $botY + 32) { $blocked = $true; break }
+                }
+            }
+            if (!$blocked) { throw 'Native bot did not stop before the wide gap.' }
+            Write-Output 'Native bot blocked route and ledge safety passed.'
+        }
+        Send-SmokeCommand 'samplebot stop'
+        Wait-SmokeText $operationsLog 'Bot stopped\.'
+        Send-SmokeCommand 'samplebot remove'
+        Wait-SmokeText $operationsLog 'Bot retired\.'
+        Write-Output 'SDK server actor lifecycle and human-player directory passed.'
+        if ($track) {
+            Start-Sleep -Milliseconds 500
+            Send-SmokeCommand "samplebot create $botX $botY"
+            Start-Sleep -Milliseconds 400
+            Send-SmokeCommand 'samplebot equip 62 761 1'
+            Start-Sleep -Milliseconds 400
+            Send-SmokeCommand 'samplebot inventory'
+            Wait-SmokeText $operationsLog '62:761x1'
+            Send-SmokeCommand "samplebot move $botX $($botY - 160)"
+            $lifted = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(10)
+            while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+                Send-SmokeCommand 'samplebot info'
+                Start-Sleep -Milliseconds 250
+                $positions = [regex]::Matches((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8),
+                    'SampleBot: slot=\d+, position=\(([-\d.]+), ([-\d.]+)\), state=([^,]+)')
+                if ($positions.Count -gt 0) {
+                    $last = $positions[$positions.Count - 1]
+                    $y = [double]::Parse($last.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture)
+                    if ($y -lt $botY - 95) { $lifted = $true; break }
+                }
+            }
+            if (!$lifted) { throw 'Native bot equipped with wings did not climb beyond an ordinary jump.' }
+            Send-SmokeCommand 'samplebot remove'
+            Write-Output 'Native wing-equipped actor ascent passed.'
+            Start-Sleep -Milliseconds 500
+            Send-SmokeCommand "samplebot create $($botX - 256) $botY"
+            Start-Sleep -Milliseconds 400
+            Send-SmokeCommand 'samplebot equip 5 50 1'
+            Start-Sleep -Milliseconds 400
+            Send-SmokeCommand "samplebot move $blockedGoal $botY"
+            $recalled = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(20)
+            while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+                Send-SmokeCommand 'samplebot info'
+                Start-Sleep -Milliseconds 250
+                $positions = [regex]::Matches((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8),
+                    'SampleBot: slot=\d+, position=\(([-\d.]+), ([-\d.]+)\), state=([^,]+)')
+                if ($positions.Count -gt 0) {
+                    $last = $positions[$positions.Count - 1]
+                    $x = [double]::Parse($last.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+                    if ([Math]::Abs($x - $blockedGoal) -le 16 -and $last.Groups[3].Value -eq 'Idle') { $recalled = $true; break }
+                }
+            }
+            if (!$recalled) { throw 'Native bot did not recover across the blocked route with an equipped mirror.' }
+            Send-SmokeCommand 'samplebot remove'
+            Write-Output 'Native mirror recovery to world spawn passed.'
+            Start-Sleep -Milliseconds 500
+            Send-SmokeCommand "sampleduel start $botX $botY"
+            Wait-SmokeText $operationsLog 'Duel started\.'
+            $duelHit = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(8)
+            while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+                Send-SmokeCommand 'sampleduel info'
+                Start-Sleep -Milliseconds 200
+                if ((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8) -match 'Duel hits=[1-9][0-9]*') { $duelHit = $true; break }
+            }
+            if (!$duelHit) { throw 'Native duel damage was not attributed to the exact bot identity through the SDK.' }
+            Send-SmokeCommand 'sampleduel stop'
+            Wait-SmokeText $operationsLog 'Duel retired\.'
+            Write-Output 'Native actor duel and SDK damage attribution passed.'
+            Start-Sleep -Milliseconds 500
+            Send-SmokeCommand "sampleduel start $botX $botY bow"
+            $rangedHit = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(10)
+            while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+                Send-SmokeCommand 'sampleduel info'
+                Start-Sleep -Milliseconds 200
+                if ((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8) -match 'Duel hits=\d+, projectile=[1-9][0-9]*') { $rangedHit = $true; break }
+            }
+            if (!$rangedHit) { throw 'Native ranged duel damage was not attributed through the SDK.' }
+            Send-SmokeCommand 'sampleduel stop'
+            Write-Output 'Native ranged duel and exact projectile damage attribution passed.'
+            Start-Sleep -Milliseconds 500
+            Send-SmokeCommand 'projban add 2'
+            Wait-SmokeText $operationsLog 'Projectile restriction 2 updated=True\.'
+            Send-SmokeCommand "sampleduel start $botX $botY fire"
+            Start-Sleep -Milliseconds 1800
+            Send-SmokeCommand 'sampleduel info'
+            Start-Sleep -Milliseconds 300
+            $duelResults = [regex]::Matches((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8), 'Duel hits=(\d+), projectile=(\d+)')
+            if ($duelResults.Count -eq 0 -or $duelResults[$duelResults.Count - 1].Groups[1].Value -ne '0') {
+                throw 'A restricted selected projectile caused native duel damage.'
+            }
+            Send-SmokeCommand 'projban del 2'
+            Start-Sleep -Milliseconds 400
+            $unbanned = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(10)
+            while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+                Send-SmokeCommand 'sampleduel info'
+                Start-Sleep -Milliseconds 200
+                $duelResults = [regex]::Matches((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8), 'Duel hits=(\d+), projectile=(\d+)')
+                if ($duelResults.Count -gt 0 -and [int]$duelResults[$duelResults.Count - 1].Groups[2].Value -gt 0) { $unbanned = $true; break }
+            }
+            if (!$unbanned) { throw 'Allowed native ammunition did not resume after the projectile restriction was removed.' }
+            Send-SmokeCommand 'sampleduel stop'
+            Write-Output 'Native selected ammunition restriction and live revocation passed.'
+            Start-Sleep -Milliseconds 500
+            Send-SmokeCommand "sampleduel start $botX $botY magic"
+            Start-Sleep -Milliseconds 500
+            $magicHit = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(12)
+            while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+                Send-SmokeCommand 'sampleduel info'
+                Start-Sleep -Milliseconds 200
+                $duelResults = [regex]::Matches((Get-Content -LiteralPath $operationsLog -Raw -Encoding UTF8), 'Duel hits=(\d+), projectile=(\d+)')
+                if ($duelResults.Count -gt 0 -and [int]$duelResults[$duelResults.Count - 1].Groups[2].Value -gt 0) { $magicHit = $true; break }
+            }
+            if (!$magicHit) { throw 'Native magic duel did not report attributed damage.' }
+            Send-SmokeCommand 'sampleduel stop'
+            Write-Output 'Native magic duel and SDK damage attribution passed.'
+
+        }
+    }
 
     Send-SmokeCommand 'schematic export smoke-region 10 10 3 2'
     $schematicPath = Join-Path $deploy 'schematics/smoke-region.trschem'

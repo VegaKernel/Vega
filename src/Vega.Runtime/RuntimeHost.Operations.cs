@@ -148,7 +148,7 @@ internal static partial class RuntimeHost
             identity.InventoryService,
             world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions,
             BossDamage: new TerrariaBossDamageHistory(foundation.GameThreadDispatcher, runtimeWorldId),
-            Map: new TerrariaWorldMapColors(foundation.GameThreadDispatcher, runtimeWorldId, foundation.Lifecycle));
+            Map: new TerrariaWorldMapColors(foundation.GameThreadDispatcher, runtimeWorldId, foundation.Lifecycle), Bots: characters.WorldBots);
         var windows = new PluginWindowRegistry(inspectionPages);
         var pluginServices = new ServerPluginHostServices(commandDispatcher, logger)
         {
@@ -188,7 +188,7 @@ internal static partial class RuntimeHost
         return new(clusterTransport, serverPlugins, modules, windows, sandboxTransport);
     }
 
-    private static void StartDashboard(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Operations operations, Plugins plugins, SandboxPlayerTransferCommand playerTransfer)
+    private static void StartDashboard(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Operations operations, Plugins plugins, SandboxPlayerTransferCommand playerTransfer, IWorldBotService bots)
     {
         var playerBoundary = foundation.PlayerBoundary;
         var operationsState = foundation.OperationsState;
@@ -245,7 +245,8 @@ internal static partial class RuntimeHost
                 admission.SandboxControl is { } supervisor ? port => supervisor.ChangePrimaryPort(port, TerrariaServerHost.ChangeListenerPort) : null,
                 static () => global::Terraria.Main.WorldPath)
             {
-                InspectSandbox = plugins.SandboxTransport.ReadInspectionAsync
+                InspectSandbox = plugins.SandboxTransport.ReadInspectionAsync,
+                Bots = bots
             }));
         startupProgress.Attach(() => terminalUi.IsRunning);
         terminalUi.Started += startupProgress.AcquireConsoleOwnership;

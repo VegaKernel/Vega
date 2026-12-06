@@ -5783,3 +5783,171 @@ msgstr "Gib den genauen Gegenstandsnamen in Anführungszeichen oder die numerisc
 
 msgid "Ordered TCP connection {0} closed after {1} failed."
 msgstr "TCP-Verbindung {0} nach einem Fehler bei {1} geschlossen."
+
+msgid "Client state correction failed for slot {0}; the prohibited action remains rejected."
+msgstr "Der Clientzustand in Slot {0} konnte nicht korrigiert werden. Die verbotene Aktion bleibt abgelehnt."
+
+msgid "No bots"
+msgstr "Keine Bots"
+
+msgid "No players"
+msgstr "Keine Spieler"
+
+msgid "Manage bots"
+msgstr "Bots verwalten"
+
+msgid "Manage bots…"
+msgstr "Bots verwalten…"
+
+msgid "World: {0}"
+msgstr "Welt: {0}"
+
+msgid "Bot"
+msgstr "Bot"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Tile position (X Y)"
+msgstr "Kachelposition (X Y)"
+
+msgid "Leave the position empty to create at world spawn."
+msgstr "Lass die Position leer, um den Bot am Weltspawn zu erstellen."
+
+msgid "Follow player"
+msgstr "Spieler folgen"
+
+msgid "Move"
+msgstr "Bewegen"
+
+msgid "Follow"
+msgstr "Folgen"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Refresh"
+msgstr "Aktualisieren"
+
+msgid "Bot list refreshed."
+msgstr "Botliste aktualisiert."
+
+msgid "Enter a bot name from 1 to 20 characters."
+msgstr "Gib einen Botnamen mit 1 bis 20 Zeichen ein."
+
+msgid "Bot created."
+msgstr "Bot erstellt."
+
+msgid "Bot could not be created."
+msgstr "Bot konnte nicht erstellt werden."
+
+msgid "Select a connected player."
+msgstr "Wähle einen verbundenen Spieler."
+
+msgid "Select a bot."
+msgstr "Wähle einen Bot."
+
+msgid "Bot action applied."
+msgstr "Botaktion ausgeführt."
+
+msgid "Bot is unavailable or the action was rejected."
+msgstr "Bot ist nicht verfügbar oder die Aktion wurde abgelehnt."
+
+msgid "State: {0} — tile {1:F1}, {2:F1}"
+msgstr "Status: {0} — Kachel {1:F1}, {2:F1}"
+
+msgid "Moving"
+msgstr "Unterwegs"
+
+msgid "Following"
+msgstr "Folgt einem Spieler"
+
+msgid "Blocked"
+msgstr "Weg blockiert"
+
+msgid "Dead"
+msgstr "Tot"
+
+msgid "Bot {0} retired after navigation failed."
+msgstr "Bot {0} wurde nach einem Navigationsfehler entfernt."
+
+msgid "Bot {0} could not be synchronized during removal."
+msgstr "Bot {0} konnte beim Entfernen nicht synchronisiert werden."
+
+msgid "Guard"
+msgstr "Bewachen"
+
+msgid "Collect"
+msgstr "Sammeln"
+
+msgid "Mine"
+msgstr "Abbauen"
+
+msgid "Equip"
+msgstr "Ausrüsten"
+
+msgid "Mining area (X Y W H)"
+msgstr "Abbaugebiet (X Y B H)"
+
+msgid "Equipment (slot item stack)"
+msgstr "Ausrüstung (Slot Gegenstand Anzahl)"
+
+msgid "Enter four non-negative integers."
+msgstr "Vier nichtnegative Ganzzahlen eingeben."
+
+msgid "Enter three non-negative integers."
+msgstr "Drei nichtnegative Ganzzahlen eingeben."
+
+msgid "Guarding"
+msgstr "Bewacht"
+
+msgid "Collecting"
+msgstr "Sammelt Gegenstände"
+
+msgid "Mining"
+msgstr "Baut Erz ab"
+
+msgid "Returning"
+msgstr "Kehrt zurück"
+
+msgid "Healing"
+msgstr "Heilt sich"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Melee"
+msgstr "Nahkampf"
+
+msgid "Bow"
+msgstr "Bogen"
+
+msgid "Gun"
+msgstr "Schusswaffe"
+
+msgid "Weapon policy"
+msgstr "Waffenwahl"
+
+msgid "Return"
+msgstr "Zurückkehren"
+
+msgid "Duel opponent"
+msgstr "Gegner"
+
+msgid "Duel"
+msgstr "Duell"
+
+msgid "Dueling"
+msgstr "Duelliert"
+
+msgid "Select two different bots."
+msgstr "Zwei verschiedene Bots auswählen."
+
+msgid "Magic"
+msgstr "Magie"
+
+msgid "Duel player"
+msgstr "Duell mit Spieler"
+
+msgid "Summon"
+msgstr "Beschwörung"

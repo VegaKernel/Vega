@@ -42,12 +42,19 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             Volatile.Write(ref active, 0);
             return ValueTask.FromResult(CommandExecutionResult.Failed("benchmark.invalid_player_count"));
         }
+        int botCount = 0;
+        if (Environment.GetEnvironmentVariable("VEGA_BENCH_BOT_COUNT") is { } bots &&
+            (!int.TryParse(bots, out botCount) || botCount is < 0 or > 32 || playerCount + botCount > 255))
+        {
+            Volatile.Write(ref active, 0);
+            return ValueTask.FromResult(CommandExecutionResult.Failed("benchmark.invalid_bot_count"));
+        }
         bool posted = plugin.Tasks.Post(() =>
         {
             Trial? trial = null;
             try
             {
-                trial = new(ticks, transport, playerCount, plugin, () => Volatile.Write(ref active, 0));
+                trial = new(ticks, transport, playerCount, botCount, plugin, () => Volatile.Write(ref active, 0));
                 trial.Start();
             }
             catch (Exception ex)
@@ -68,24 +75,54 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         public int Steps;
         public long Elapsed;
         public int ObservedDrains;
+        public int ActorUpdates, IntentUpdates;
+        public long Controls, PlayerUpdate, ProjectileCache, Replication, Intent;
+        public void ResetBotTick() => (ActorUpdates, IntentUpdates, Controls, PlayerUpdate, ProjectileCache, Replication, Intent) =
+            (0, 0, 0, 0, 0, 0, 0);
         protected override void OnEventSourceCreated(EventSource source)
         {
-            if (source.Name != "Vega-GameThread") return;
-            EnableEvents(source, EventLevel.Verbose);
+            if (source.Name == "Vega-GameThread" ||
+                Environment.GetEnvironmentVariable("VEGA_BENCH_PROFILE_BOTS") == "1" &&
+                source.Name is "TerrariaRuntime-ServerActors" or "Vega-Bots")
+                EnableEvents(source, EventLevel.Verbose);
         }
         protected override void OnEventWritten(EventWrittenEventArgs e)
         {
             if (e.EventId != 1) return;
-            ObservedDrains++;
-            Steps += (int)e.Payload![0]!;
-            Elapsed += (long)e.Payload[1]!;
+            switch (e.EventSource.Name)
+            {
+                case "Vega-GameThread":
+                    ObservedDrains++;
+                    Steps += (int)e.Payload![0]!;
+                    Elapsed += (long)e.Payload[1]!;
+                    break;
+                case "TerrariaRuntime-ServerActors":
+                    ActorUpdates++;
+                    Controls += (long)e.Payload![0]!;
+                    PlayerUpdate += (long)e.Payload[1]!;
+                    ProjectileCache += (long)e.Payload[2]!;
+                    Replication += (long)e.Payload[3]!;
+                    break;
+                case "Vega-Bots":
+                    IntentUpdates += (int)e.Payload![0]!;
+                    Intent += (long)e.Payload[1]!;
+                    break;
+            }
         }
     }
 
-    private sealed class Trial(int ticks, string transport, int playerCount, IVegaPluginContext plugin, Action finished) : IDisposable
+    private sealed class Trial(int ticks, string transport, int playerCount, int botCount, IVegaPluginContext plugin, Action finished) : IDisposable
     {
         private const int Warmup = 300;
         private int Players => playerCount;
+        private readonly List<(IPluginBot Bot, ServerPlayerActor Actor)> bots = [];
+        private readonly bool idleBots = Environment.GetEnvironmentVariable("VEGA_BENCH_IDLE_BOTS") == "1";
+        private readonly bool profileBots = Environment.GetEnvironmentVariable("VEGA_BENCH_PROFILE_BOTS") == "1";
+        private readonly double[] botControlsMs = new double[ticks], botPlayerMs = new double[ticks],
+            botProjectileCacheMs = new double[ticks], botReplicationMs = new double[ticks], botIntentMs = new double[ticks];
+        private long measuredActorUpdates, measuredIntentUpdates;
+        private static T Completed<T>(ValueTask<T> operation) => operation.IsCompletedSuccessfully
+            ? operation.Result : throw new InvalidOperationException("Expected synchronous game-thread SDK operation in fixture.");
         private readonly Player[] originalPlayers = (Player[])Main.player.Clone();
         private readonly RemoteClient[] originalClients = (RemoteClient[])Netplay.Clients.Clone();
         private readonly bool[] originalBroadcast = NetMessage.buffer.Take(playerCount).Select(b => b.broadcast).ToArray();
@@ -149,11 +186,26 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             attached = true;
         }
 
+        private void CreateGuard()
+        {
+            int i = bots.Count;
+            var bot = Completed(plugin.World.Bots.CreateAsync($"BenchBot{i:D2}", new(x + (i % 8) * 32, y)));
+            if (bot is null || Completed(bot.CaptureAsync()) is not { } captured ||
+                !ServerPlayerActors.TryGetActor(Main.player[captured.Slot], out var actor))
+                throw new InvalidOperationException("Native bot activation failed.");
+            bots.Add((bot, actor));
+            if (!Completed(bot.SetGodModeAsync(true)) || !idleBots && !Completed(bot.GuardAsync(weapon: BotWeaponPolicy.Melee)))
+                throw new InvalidOperationException("Native bot guard setup failed.");
+        }
+
         private void OnTick(TimeSpan nativeDuration)
         {
             try
             {
                 long now = Stopwatch.GetTimestamp();
+                // Spread initial profile replication over the warm-up; no setup work
+                // is included in the measured interval.
+                if (tick < 0 && tick % 4 == 0 && bots.Count < botCount) CreateGuard();
                 if (privatePlayers && tick == -Warmup / 2)
                 {
                     var online = plugin.Players.Snapshots.Select(SceneSessionObserver.From).ToArray();
@@ -182,12 +234,23 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                     flushMs[index] = previousFlush;
                     busyMs[index] = nativeMs[index] + previousInject;
                     wallPeriods[index] = Stopwatch.GetElapsedTime(lastInjection, now).TotalMilliseconds;
+                    if (profileBots)
+                    {
+                        measuredActorUpdates += dispatcher.ActorUpdates;
+                        measuredIntentUpdates += dispatcher.IntentUpdates;
+                        botControlsMs[index] = Stopwatch.GetElapsedTime(0, dispatcher.Controls).TotalMilliseconds;
+                        botPlayerMs[index] = Stopwatch.GetElapsedTime(0, dispatcher.PlayerUpdate).TotalMilliseconds;
+                        botProjectileCacheMs[index] = Stopwatch.GetElapsedTime(0, dispatcher.ProjectileCache).TotalMilliseconds;
+                        botReplicationMs[index] = Stopwatch.GetElapsedTime(0, dispatcher.Replication).TotalMilliseconds;
+                        botIntentMs[index] = Stopwatch.GetElapsedTime(0, dispatcher.Intent).TotalMilliseconds;
+                    }
                     completed++;
                 }
-                dispatcher.Steps = 0; dispatcher.Elapsed = 0;
+                dispatcher.Steps = 0; dispatcher.Elapsed = 0; dispatcher.ResetBotTick();
                 if (tick == ticks) { Finish(now); return; }
                 if (tick == 0)
                 {
+                    if (bots.Count != botCount) throw new InvalidOperationException("Incomplete bot warm-up.");
                     if (privateLayer is not null && plugin.Players.Online.Count != Players)
                         throw new InvalidOperationException("Scene broadcast fixture requires all fixture players in the directory.");
                     loopback?.ResetMeasurement();
@@ -296,7 +359,14 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 MovementSendMeanMs = Mean(movementSendMs), ChatSendMeanMs = Mean(chatSendMs),
                 NpcSyncMeanMs = Mean(syncMs), PumpMeanMs = Mean(pumpMs), FlushMeanMs = Mean(flushMs),
                 FixtureOtherMeanMs = Mean(injectMs) - Mean(movementMs) - Mean(combatMs) - Mean(chatMs) - Mean(syncMs) - Mean(pumpMs) - Mean(flushMs) };
-            object report = new { FullNativeWorldTicks = true, VerifiedWorldUpdates = verifiedWorldUpdates, Transport = transport, Players, WarmupTicks = Warmup, Ticks = ticks,
+            if (bots.Count != botCount || bots.Any(b => !b.Actor.IsCurrent || b.Actor.Player.dead))
+                throw new InvalidOperationException("Native bot lifetime was not preserved during the fixture.");
+            if (profileBots && (measuredActorUpdates != (long)botCount * ticks || measuredIntentUpdates != (long)botCount * ticks))
+                throw new InvalidOperationException($"Incomplete bot profile: native={measuredActorUpdates}, intent={measuredIntentUpdates}.");
+            object? botProfile = profileBots ? new { ActorUpdates = measuredActorUpdates, IntentUpdates = measuredIntentUpdates,
+                Controls = Stats(botControlsMs), PlayerUpdate = Stats(botPlayerMs), ProjectileCache = Stats(botProjectileCacheMs),
+                Replication = Stats(botReplicationMs), Intent = Stats(botIntentMs) } : null;
+            object report = new { BotProfile = botProfile, BotCount = botCount, IdleBots = idleBots, FullNativeWorldTicks = true, VerifiedWorldUpdates = verifiedWorldUpdates, Transport = transport, Players, WarmupTicks = Warmup, Ticks = ticks,
                 MeasurementStartedUtc = measurementStartedUtc, MeasurementFinishedUtc = measurementFinishedUtc,
                 WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = measuredCpu.TotalMilliseconds,
                 AllocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, GcPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds,
@@ -323,6 +393,12 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 if (initialized)
                 {
                     if ((uint)bossSlot < Main.npc.Length) Main.npc[bossSlot].active = false;
+                    foreach (var entry in bots)
+                    {
+                        entry.Bot.Dispose();
+                        entry.Actor.Remove();
+                    }
+                    bots.Clear();
                     MixedGameplayBenchmark.DetachFixtureClients(sockets);
                     Array.Copy(originalPlayers, Main.player, originalPlayers.Length);
                     Array.Copy(originalClients, Netplay.Clients, originalClients.Length);

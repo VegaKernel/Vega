@@ -711,6 +711,85 @@ public sealed class TerminalUiInteractionTests
 
     [Test]
     [NonParallelizable]
+    public void BotWindowCreatesFollowsAndRemovesTheExactActor()
+    {
+        var service = new BotWindowFixture();
+        var player = new PlayerSnapshot(new(5), "Alice", false, 100, 100, 20, 20, new(100, 100), false, 0)
+            { SessionId = PlayerSessionId.New(), WorldId = WorldId.Primary };
+        var snapshot = new SequencedSnapshotProvider().Capture() with { Players = [player] };
+        var launch = new Button("Open").Click(() =>
+        {
+            var window = new BotManagementWindow(service, CancellationToken.None);
+            window.Show();
+            window.Update(snapshot);
+        });
+        using var session = new ScreenSession(launch);
+        session.Click("Open");
+        void WaitFor(string text)
+        {
+            Assert.That(SpinWait.SpinUntil(() => { session.Driver.Tick(); return session.Driver.Screen.ToString().Contains(text, StringComparison.Ordinal); },
+                TimeSpan.FromSeconds(5)), Is.True, session.Driver.Screen.ToString());
+        }
+        WaitFor("Bot list refreshed.");
+        session.Click("Create");
+        WaitFor("Bot created.");
+        Assert.That(service.LastName, Is.EqualTo("Bot"));
+        Assert.That(service.LastPosition, Is.Null, "Blank position means world spawn.");
+        var (_, row) = session.Find("Create");
+        var line = session.Driver.Screen.ToString().Split('\n')[row];
+        session.Driver.Click(line.IndexOf("Follow", StringComparison.Ordinal) + 1, row);
+        WaitFor("Bot action applied.");
+        Assert.That(service.LastFollow?.SessionId, Is.EqualTo(player.SessionId));
+        Assert.That(service.LastFound, Is.EqualTo(service.Bot.Id));
+        session.Click("Duel player");
+        Assert.That(SpinWait.SpinUntil(() => { session.Driver.Tick(); return service.LastDuelPlayer is not null; }, TimeSpan.FromSeconds(5)), Is.True, session.Driver.Screen.ToString());
+        WaitFor("Bot action applied.");
+        Assert.That(service.LastDuelPlayer?.SessionId, Is.EqualTo(player.SessionId));
+        Assert.That(service.LastDuelWeapon, Is.EqualTo(BotWeaponPolicy.Automatic));
+        session.Click("Remove");
+        WaitFor("No bots");
+        Assert.That(service.Bot.IsRetired, Is.True);
+    }
+
+    private sealed class BotWindowFixture : IWorldBotService
+    {
+        public WorldId World => WorldId.Primary;
+        public string? LastName { get; private set; }
+        public PlayerPosition? LastPosition { get; private set; }
+        public PlayerSnapshot? LastFollow { get; private set; }
+        public PlayerSnapshot? LastDuelPlayer { get; private set; }
+        public BotWeaponPolicy LastDuelWeapon { get; private set; }
+        public Guid LastFound { get; private set; }
+        public FixtureBot Bot { get; }
+        public BotWindowFixture() => Bot = new FixtureBot(this);
+        public ValueTask<IWorldBot?> CreateAsync(string name, PlayerPosition? position = null, CancellationToken cancellationToken = default)
+        { LastName = name; LastPosition = position; return ValueTask.FromResult<IWorldBot?>(Bot); }
+        public ValueTask<IReadOnlyList<WorldBotSnapshot>> SnapshotAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<WorldBotSnapshot>>(LastName is null || Bot.IsRetired ? [] : [new(Bot.Id, World, 1, LastName, new(100, 100), false)]);
+        public ValueTask<IWorldBot?> FindAsync(Guid id, CancellationToken cancellationToken = default)
+        { LastFound = id; return ValueTask.FromResult<IWorldBot?>(id == Bot.Id && !Bot.IsRetired ? Bot : null); }
+        public sealed class FixtureBot(BotWindowFixture owner) : IWorldBot
+        {
+            public Guid Id { get; } = Guid.NewGuid();
+            public bool IsRetired { get; private set; }
+            public void Dispose() => IsRetired = true;
+            public ValueTask<WorldBotSnapshot?> CaptureAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<WorldBotSnapshot?>(null);
+            public ValueTask<bool> MoveAsync(PlayerPosition position, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
+            public ValueTask<bool> FollowAsync(PlayerSnapshot player, CancellationToken cancellationToken = default)
+            { owner.LastFollow = player; return ValueTask.FromResult(true); }
+            public ValueTask<bool> ConfigureAsync(WorldBotMode mode, PlayerSnapshot? target = null, BotMiningArea? area = null, BotWeaponPolicy weapon = BotWeaponPolicy.Automatic, CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+        public ValueTask<IReadOnlyList<BotInventoryItem>> InventoryAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<BotInventoryItem>>([]);
+        public ValueTask<bool> DuelAsync(Guid opponent, BotWeaponPolicy weapon = BotWeaponPolicy.Automatic, CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+        public ValueTask<bool> DuelPlayerAsync(PlayerSnapshot opponent, BotWeaponPolicy weapon = BotWeaponPolicy.Melee, CancellationToken cancellationToken = default)
+            { owner.LastDuelPlayer = opponent; owner.LastDuelWeapon = weapon; return ValueTask.FromResult(!IsRetired); }
+        public ValueTask<bool> SetGodModeAsync(bool enabled, CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+        public ValueTask<bool> EquipAsync(BotInventoryItem item, CancellationToken cancellationToken = default) => ValueTask.FromResult(!IsRetired);
+        public ValueTask<bool> StopAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
     public void SandboxIsolationSelectionChangesAvailableWorldSources()
     {
         var launch = new Button("Open").Click(() => new SandboxCreateWindow((_, _) =>

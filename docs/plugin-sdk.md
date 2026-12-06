@@ -748,3 +748,130 @@ in the sandbox's own persistent backend process. A normal restart loads its save
 
 The operator's terminal page API remains `Windows.Register` and `SetText`;
 diagnostics remain explicitly privileged and separate from ordinary plugin APIs.
+
+### Native server bots (MVP)
+
+`World.Bots.CreateAsync(name, position)` creates a server-owned player without
+a TCP connection; omit `position` to use the world spawn. Use `MoveAsync(position)`, `FollowAsync(player)`, `StopAsync()`
+and `CaptureAsync()` on the returned bot. Dispose it to retire its native slot;
+the plugin activation also owns and retires it automatically. The current
+movement implementation is bounded native obstacle/gap traversal, not full pathfinding. `CaptureAsync()` reports the actor health and current behavior, including `Blocked` when progress is impossible.
+
+The current capacity is 32 bots per native world and at most two creations per native tick.
+A creation can return null when either limit is exhausted; spread larger groups
+across ticks instead of creating them in one callback.
+
+The bot inventory is independent of SSC and human sessions. Equip a hotbar slot with an item (native item ID), then choose a goal:
+
+```csharp
+var bot = await World.Bots.CreateAsync("Miner");
+if (bot is null) return;
+await bot.EquipAsync(new(0, 3509, 1)); // Copper pickaxe
+await bot.MineAsync(new BotMiningArea(100, 200, 16, 16, OreType: 7));
+var inventory = await bot.InventoryAsync();
+```
+
+Use `GuardAsync(player, BotWeaponPolicy.Automatic)` for native hostile-NPC defense, `CollectAsync()` to gather nearby items, and `ReturnAsync(player)` for exact-session return. The supported weapon set is basic broadswords, bows with wooden arrows, and the musket, flintlock pistol and handgun with musket balls; ordinary potion healing uses native cooldown and inventory. A finite starter loadout is assigned at creation, without automatic replenishment. `SetGodModeAsync(true)` grants native invulnerability only for the bot lifetime. Mining is restricted to exposed ore inside the specified region (at most 64 x 64 tiles), respects world and region protection and content bans, and collects nearby drops. Bots do not gain a human account or SSC privileges. PvP requires an explicit scoped duel.
+
+
+### Bot flight and recovery
+
+```csharp
+await bot.EquipAsync(new(62, 761, 1)); // Fairy Wings, first accessory slot
+await bot.EquipAsync(new(5, 50, 1));   // Magic Mirror in the hotbar
+await bot.MoveAsync(new(1600, 1600));
+```
+
+Active armor slots are 59–61; slots 62–66 accept wings (only one pair).
+The native wing time limits ascent. Clearing the slot disables assisted
+flight. A blocked movement intention can recall to the current world's
+safe spawn only with an allowed mirror in the hotbar and only when
+recall materially improves progress. It is rate limited; it never
+teleports directly to the followed player. Route recovery searches
+a bounded local graph rather than scanning the entire world.
+
+
+### Native bot duels
+
+```csharp
+var a = await World.Bots.CreateAsync("DuelA", new(2000, 1000));
+var b = await World.Bots.CreateAsync("DuelB", new(2023, 1000));
+if (a is not null && b is not null)
+    await a.DuelAsync(b, BotWeaponPolicy.Melee);
+
+World.Events.OnBotHurtCompleted(hit =>
+{
+    // NativeAttacker is the verified bot GUID, not a network player slot.
+    if (hit.NativeAttacker is { } source)
+        Log.Write(OperationsLogLevel.Information, $"Bot {source} damaged {hit.Victim}");
+});
+```
+
+Both bots must belong to the same current plugin activation and world.
+Stopping either actor or changing its goal cancels the reciprocal duel;
+old projectiles are bound to the retired duel generation. Native actor-to-actor duels do not enable human network PvP, do not create a player session,
+and cannot hit bystanders. The supported equipment includes simple wood
+and metal swords/bows, cactus sword, musket, flintlock pistol, handgun,
+The Undertaker and revolver with ordinary arrows or musket balls.
+
+
+The supported ranged list additionally includes Phoenix Blaster, Shotgun,
+Boomstick and Tactical Shotgun with qualified bullet ammunition. Scatter
+weapons consume ammo once per trigger and use bounded native projectile
+creation for each pellet.
+
+### Experimental sparring with a connected player
+
+```csharp
+if (Players.TryFindExact("Alice", out var player))
+    await bot.DuelAsync(player, BotWeaponPolicy.Bow);
+```
+
+The player must already have enabled PvP, be alive and be in the same world.
+The weapon policy applies to the bot. Native bot melee and qualified
+projectile attacks target the exact current player session; the player's
+server-computed melee attacks can damage the bot. Client-reported damage
+and player projectile damage against the bot are not accepted. The duel ends when either participant
+leaves, dies, disables PvP or the actor changes its goal. No human session
+is fabricated for the actor, and client-reported damage against an actor
+is not accepted. Use supported melee, ranged or magic equipment on the bot. The operator bot window
+also exposes this action. Bot-to-player events provide `NativeBotAttacker`;
+player-to-bot events provide `NativePlayerAttacker` and
+`NativePlayerAttackerSession` when native provenance is verified.
+The native remote-player fixture exercises both melee directions, bot-to-player
+projectile damage, and retirement of old duel projectiles. Ordinary-client
+visual replication, prediction reconciliation and player-to-bot ranged
+damage remain unqualified.
+
+### Native summons and ammunition effects
+
+```csharp
+await bot.EquipAsync(new(0, 1309, 1)); // Slime Staff
+await bot.GuardAsync(weapon: BotWeaponPolicy.Summon);
+```
+
+Slime Staff, Finch Staff and Flinx Staff create one persistent native
+contact minion per bot. Its exact projectile generation and equipped
+staff are checked before damage; a new mode, changed equipment,
+retirement or a restriction dismisses it. Summons cannot participate in
+duels. Meteor Shot, Chlorophyte, Cursed, Ichor and Venom bullets are
+qualified with native projectile behavior. Multi-minion weapons and
+arbitrary chains of secondary projectiles remain unqualified.
+
+### Magic and ammunition
+
+```csharp
+await bot.EquipAsync(new(6, 739, 1)); // Amethyst Staff
+await bot.EquipAsync(new(7, 110, 4)); // Lesser Mana Potion
+await bot.GuardAsync(weapon: BotWeaponPolicy.Magic);
+```
+
+The native actor resolves the exact projectile/ammunition pair and checks
+the current restriction policy before use. Supported bows accept wooden,
+flaming, frostburn, unholy and jester arrows; basic guns accept musket balls,
+silver and tungsten bullets. Supported gem staves use native mana payment.
+If the first native-selected ammunition is restricted, the bot does not
+fire that shot. Change its inventory or remove the restriction. Bot snapshots
+include current/max mana. Extended route searches are sliced across native
+ticks, share a world-local cyclic budget, and can explore beyond the local
+window without a world-sized allocation.

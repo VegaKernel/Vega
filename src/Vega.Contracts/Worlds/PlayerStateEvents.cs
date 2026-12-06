@@ -39,7 +39,7 @@ public readonly record struct PlayerPvpChangeRequestedEvent(WorldId WorldId, Pla
 public readonly record struct PlayerBuffsChangedEvent(PlayerStateEventSnapshot Player, IReadOnlyList<int> Before, IReadOnlyList<int> After);
 
 /// <summary>Native execution provenance is distinct from any source declared in a death reason.</summary>
-public enum PlayerHurtSourceKind { Unverified, NativeMeleePlayer, NativeProjectile }
+public enum PlayerHurtSourceKind { Unverified, NativeMeleePlayer, NativeProjectile, NativeMeleeBot, NativeProjectileBot }
 
 /// <summary>Positive completed native Hurt invocation for one exact world/session. NativeDamage is the method's
 /// return, not necessarily the victim's actual life reduction. Pvp and requested damage are native arguments;
@@ -48,4 +48,10 @@ public enum PlayerHurtSourceKind { Unverified, NativeMeleePlayer, NativeProjecti
 public readonly record struct PlayerHurtCompletedEvent(WorldId WorldId, PlayerId Victim, PlayerSessionId VictimSession,
     bool Pvp, bool Critical, int RequestedDamage, double NativeDamage, int LifeBefore, int LifeAfter,
     PlayerHurtSourceKind SourceKind, PlayerId? NativeAttacker = null, PlayerSessionId? NativeAttackerSession = null,
-    ProjectileEventSnapshot? NativeProjectile = null, int? DeclaredPlayerSlot = null);
+    ProjectileEventSnapshot? NativeProjectile = null, int? DeclaredPlayerSlot = null, Guid? NativeBotAttacker = null);
+
+/// <summary>Completed native damage to an exact server-owned actor, without inventing a network session.</summary>
+public readonly record struct WorldBotHurtCompletedEvent(WorldId WorldId, Guid Victim, int VictimSlot,
+    bool Pvp, bool Critical, int RequestedDamage, double NativeDamage, int LifeBefore, int LifeAfter,
+    PlayerHurtSourceKind SourceKind, Guid? NativeAttacker = null, ProjectileEventSnapshot? NativeProjectile = null,
+    PlayerId? NativePlayerAttacker = null, PlayerSessionId? NativePlayerAttackerSession = null);

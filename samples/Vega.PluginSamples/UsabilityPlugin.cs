@@ -2,6 +2,7 @@ using Vega.Contracts.Commands;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Scenes;
+using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
 
 namespace Vega.PluginSamples;
@@ -12,6 +13,10 @@ public sealed class UsabilityPlugin : VegaPlugin
 
     private IPluginConfig<SampleSettings> settings = null!;
     private SampleState state = new(0);
+    private IPluginBot? bot;
+    private IPluginBot? duelA, duelB;
+    private int duelHits, duelProjectileHits;
+    private readonly SemaphoreSlim botCommands = new(1, 1);
 
     public override VegaModuleDescriptor Descriptor { get; } = new(
         "Vega.Samples.Usability",
@@ -28,6 +33,18 @@ public sealed class UsabilityPlugin : VegaPlugin
 
         Commands.Register("welcome", "vega.samples.welcome", Welcome, aliases: ["hello"], syntax: "welcome [player]");
         Commands.Register("sampleplayer", "vega.samples.player", PlayerActionAsync, syntax: "sampleplayer <name> <message|kick|teleport>");
+        Commands.Register("samplebot", "vega.samples.world", BotAsync, syntax: "samplebot create|move <pixelX> <pixelY> | follow <player> | spar <player> [melee|bow|gun|magic|automatic] | guard [melee|bow|gun|magic|summon|automatic] | collect | mine <x> <y> <w> <h> | equip <slot> <item> <stack> | god on|off | inventory | stop | info | remove");
+        Commands.Register("sampleduel", "vega.samples.world", DuelAsync, syntax: "sampleduel start <pixelX> <pixelY> [bow|fire|magic] | info | stop");
+        World.Events.OnBotHurtCompleted(hit =>
+        {
+            if (hit.SourceKind is PlayerHurtSourceKind.NativeMeleeBot or PlayerHurtSourceKind.NativeProjectileBot &&
+                ((hit.NativeAttacker == duelA?.Id && hit.Victim == duelB?.Id) ||
+                 (hit.NativeAttacker == duelB?.Id && hit.Victim == duelA?.Id)))
+            {
+                Interlocked.Increment(ref duelHits);
+                if (hit.SourceKind == PlayerHurtSourceKind.NativeProjectileBot) Interlocked.Increment(ref duelProjectileHits);
+            }
+        });
         plugin.Commands.Register(new WorldCopyCommand(plugin));
         plugin.Commands.Register(new FakePreviewCommand(plugin));
         plugin.Commands.Register(new VirtualChestPreviewCommand(plugin));
@@ -73,6 +90,110 @@ public sealed class UsabilityPlugin : VegaPlugin
 
         player.SendMessage("An operator sent you a welcome message.");
         return cmd.Success("Welcome message sent.");
+    }
+
+    private async ValueTask<CommandExecutionResult> DuelAsync(PluginCommandContext cmd, CancellationToken token)
+    {
+        await botCommands.WaitAsync(token);
+        try
+        {
+            var args = cmd.Arguments;
+            if (args.Count == 1 && args[0] == "stop")
+            {
+                duelA?.Dispose(); duelB?.Dispose();
+                duelA = duelB = null;
+                return cmd.Success("Duel retired.");
+            }
+            if (args.Count == 1 && args[0] == "info")
+            {
+                var a = duelA is null ? null : await duelA.CaptureAsync(token);
+                var b = duelB is null ? null : await duelB.CaptureAsync(token);
+                return cmd.Reply($"Duel hits={Volatile.Read(ref duelHits)}, projectile={Volatile.Read(ref duelProjectileHits)}, life={a?.Life}/{b?.Life}, mana={a?.Mana}/{b?.Mana}");
+            }
+            if (args.Count is not (3 or 4) || args[0] != "start" || (args.Count == 4 && args[3] is not ("bow" or "fire" or "magic")) ||
+                !float.TryParse(args[1], System.Globalization.CultureInfo.InvariantCulture, out float x) ||
+                !float.TryParse(args[2], System.Globalization.CultureInfo.InvariantCulture, out float y)) return cmd.Usage();
+            if (duelA is not null || duelB is not null) return cmd.Error("Stop the existing duel first.");
+            Volatile.Write(ref duelHits, 0);
+            Volatile.Write(ref duelProjectileHits, 0);
+            bool ranged = args.Count == 4;
+            bool magic = ranged && args[3] == "magic";
+            bool fire = ranged && args[3] == "fire";
+            duelA = await World.Bots.CreateAsync("DuelA", new(x, y), token);
+            duelB = await World.Bots.CreateAsync("DuelB", new(x + (ranged ? -100 : 23), y), token);
+            bool equipped = duelA is not null && duelB is not null;
+            if (equipped && magic)
+                equipped = await duelA!.EquipAsync(new(6, 739, 1), token) &&
+                    await duelB!.EquipAsync(new(6, 739, 1), token) &&
+                    await duelA.EquipAsync(new(7, 110, 4), token) && await duelB.EquipAsync(new(7, 110, 4), token);
+            if (equipped && fire)
+                equipped = await duelA!.EquipAsync(new(54, 41, 40), token) && await duelB!.EquipAsync(new(54, 41, 40), token);
+            if (equipped && await duelA!.DuelAsync(duelB!, magic ? BotWeaponPolicy.Magic :
+                ranged ? BotWeaponPolicy.Bow : BotWeaponPolicy.Melee, token))
+                return cmd.Success("Duel started.");
+            duelA?.Dispose(); duelB?.Dispose(); duelA = duelB = null;
+            return cmd.Error("Duel unavailable.");
+        }
+        finally { botCommands.Release(); }
+    }
+    private async ValueTask<CommandExecutionResult> BotAsync(PluginCommandContext cmd, CancellationToken token)
+    {
+        await botCommands.WaitAsync(token);
+        try
+        {
+            var args = cmd.Arguments;
+            if (args.Count == 3 && int.TryParse(args[1], out int x) && int.TryParse(args[2], out int y))
+            {
+                if (args[0] == "create")
+                {
+                    if (bot is not null) return cmd.Error("Remove the existing bot first.");
+                    bot = await World.Bots.CreateAsync("SampleBot", new(x, y), token);
+                    return bot is not null ? cmd.Success("Bot created.") : cmd.Error("Bot unavailable.");
+                }
+                if (args[0] == "move" && bot is not null)
+                    return await bot.MoveAsync(new(x, y), token) ? cmd.Success("Movement set.") : cmd.Error("Bot unavailable.");
+            }
+            if (bot is null) return cmd.Error("Create a bot first.");
+            if (args.Count == 2 && args[0] == "follow" && Players.TryFindExact(args[1], out var player))
+                return await bot.FollowAsync(player, token) ? cmd.Success("Following player.") : cmd.Error("Bot unavailable.");
+            if (args.Count is 1 or 2 && args[0] == "guard")
+            {
+                var weapon = BotWeaponPolicy.Automatic;
+                if (args.Count == 2 && (!Enum.TryParse<BotWeaponPolicy>(args[1], true, out weapon) || !Enum.IsDefined(weapon))) return cmd.Usage();
+                return await bot.GuardAsync(weapon: weapon, cancellationToken: token) ? cmd.Success("Guarding.") : cmd.Error("Bot unavailable.");
+            }
+            if (args.Count == 1 && args[0] == "collect")
+                return await bot.CollectAsync(token) ? cmd.Success("Collecting.") : cmd.Error("Bot unavailable.");
+            if (args.Count is 2 or 3 && args[0] == "spar")
+            {
+                if (!Players.TryFindExact(args[1], out var duelPlayer)) return cmd.Error("Player not found.");
+                var weapon = BotWeaponPolicy.Melee;
+                if (args.Count == 3 && (!Enum.TryParse<BotWeaponPolicy>(args[2], true, out weapon) || !Enum.IsDefined(weapon))) return cmd.Usage();
+                return await bot.DuelAsync(duelPlayer, weapon, token) ? cmd.Success("Player sparring started.") : cmd.Error("Player sparring unavailable.");
+            }
+            if (args.Count == 5 && args[0] == "mine" && int.TryParse(args[1], out int tx) && int.TryParse(args[2], out int ty)
+                && int.TryParse(args[3], out int w) && int.TryParse(args[4], out int h))
+                return await bot.MineAsync(new(tx, ty, w, h), token) ? cmd.Success("Mining.") : cmd.Error("Bot unavailable.");
+            if (args.Count == 4 && args[0] == "equip" && int.TryParse(args[1], out int slot) &&
+                int.TryParse(args[2], out int type) && int.TryParse(args[3], out int stack))
+                return await bot.EquipAsync(new(slot, type, stack), token) ? cmd.Success("Equipped.") : cmd.Error("Bot unavailable.");
+            if (args.Count == 2 && args[0] == "god" && args[1] is "on" or "off")
+                return await bot.SetGodModeAsync(args[1] == "on", token) ? cmd.Success("Bot god mode changed.") : cmd.Error("Bot unavailable.");
+            if (args.Count == 1 && args[0] == "inventory")
+            {
+                var items = await bot.InventoryAsync(token);
+                return cmd.Reply("Bot inventory: " + string.Join(", ", items.Select(item => $"{item.Slot}:{item.Type}x{item.Stack}")));
+            }
+            if (args.Count == 1 && args[0] == "stop")
+                return await bot.StopAsync(token) ? cmd.Success("Bot stopped.") : cmd.Error("Bot unavailable.");
+            if (args.Count == 1 && args[0] == "info")
+                return await bot.CaptureAsync(token) is { } snapshot
+                    ? cmd.Reply(FormattableString.Invariant($"{snapshot.Name}: slot={snapshot.Slot}, position=({snapshot.Position.X:F1}, {snapshot.Position.Y:F1}), state={snapshot.Behavior}, dead={snapshot.Dead}, god={snapshot.GodMode}")) : cmd.Error("Bot unavailable.");
+            if (args.Count == 1 && args[0] == "remove")
+            { bot.Dispose(); bot = null; return cmd.Success("Bot retired."); }
+            return cmd.Usage();
+        }
+        finally { botCommands.Release(); }
     }
 
     private async ValueTask<CommandExecutionResult> PlayerActionAsync(PluginCommandContext cmd, CancellationToken token)

@@ -21,7 +21,8 @@ internal sealed record VegaPluginRuntimeServices(
     IWorldNpcActorService? NpcActors = null,
     IRegionService? Regions = null,
     IBossDamageHistory? BossDamage = null,
-    IWorldMapColors? Map = null)
+    IWorldMapColors? Map = null,
+    IWorldBotService? Bots = null)
 {
     public static VegaPluginRuntimeServices Empty { get; } = new(
         WorldId.Primary,
@@ -66,6 +67,7 @@ internal static partial class VegaPluginRuntime
         public IPluginWorldMap Map { get; } = new PluginMap(context);
         public IPluginWorldChests Chests { get; } = new PluginChests(context);
         public IPluginWorldNpcs Npcs { get; } = new PluginNpcs(context);
+        public IPluginWorldBots Bots { get; } = new PluginBots(context);
         public IPluginWorldScenes Scenes { get; } = new PluginScenes(context);
         public IPluginWorldSchematics Schematics { get; } = new PluginSchematics(context);
         public IPluginFakeProvider FakeProvider { get; } = new PluginFakeProvider(context);

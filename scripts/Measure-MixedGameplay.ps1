@@ -5,6 +5,9 @@ param(
     [string]$BenchmarkPlugin,
     [ValidateRange(120,3600)][int]$Ticks = 1800,
     [ValidateRange(1,255)][int]$PlayerCount = 255,
+    [ValidateRange(0,32)][int[]]$BotCounts = @(0),
+    [switch]$IdleBots,
+    [switch]$ProfileBots,
     [ValidateSet('legacy','optimized')][string[]]$Modes = @('legacy','optimized','optimized','legacy'),
     [ValidateSet('recording','native','ordered')][string[]]$TransportModes = @('recording'),
     [switch]$DeferredWake,
@@ -23,6 +26,10 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Get-VegaSessionLog.ps1"
 $effectiveTransferableTcp = $TransferableTcp -or $ServerTransportDefaults
+if (@($BotCounts | Where-Object { $_ -gt 0 -and (!$FullWorld -or $_ + $PlayerCount -gt 255 -or $PrivateLayer -or $PrivatePlayerLayer -or $MeasureMovementStages) }).Count -gt 0) {
+    throw 'Native bots require an unrestricted full-world fixture and available player slots.'
+}
+if ($ProfileBots -and (!$FullWorld -or $BotCounts -contains 0)) { throw 'ProfileBots requires a full-world fixture with native bots.' }
 if ($PlayerCount -ne 255 -and (!$FullWorld -or $MeasureMovementStages)) {
     throw 'Variable player count is supported only by the full-world fixture without the fixed 255-slot movement probe.'
 }
@@ -54,12 +61,13 @@ function Send-Console($process, [string]$command) {
 }
 
 $runs = @(foreach ($transport in $TransportModes) {
-    foreach ($mode in $Modes) { [pscustomobject]@{ Mode = $mode; Transport = $transport } }
+    foreach ($mode in $Modes) { foreach ($bots in $BotCounts) { [pscustomobject]@{ Mode = $mode; Transport = $transport; Bots = $bots } } }
 })
 for ($i = 0; $i -lt $runs.Count; $i++) {
     $mode = $runs[$i].Mode
     $transport = $runs[$i].Transport
     $label = if ($transport -eq 'recording') { $mode } else { "$mode-$transport" }
+    if ($runs[$i].Bots) { $label += "-bots$($runs[$i].Bots)" }
     if ($effectiveTransferableTcp) { $label += '-transferable' }
     $deploy = Join-Path $output ('{0:D2}-{1}-{2}' -f $i,$label,[Guid]::NewGuid().ToString('N').Substring(0,8))
     New-Item -ItemType Directory -Path $deploy | Out-Null
@@ -104,6 +112,9 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
     else { $start.EnvironmentVariables.Remove('VEGA_BENCH_BATCH_REQUESTS') }
     $start.EnvironmentVariables['VEGA_SYNTHETIC_BENCHMARK'] = '1'
     $start.EnvironmentVariables['VEGA_BENCH_PLAYER_COUNT'] = [string]$PlayerCount
+    $start.EnvironmentVariables['VEGA_BENCH_BOT_COUNT'] = [string]$runs[$i].Bots
+    $start.EnvironmentVariables['VEGA_BENCH_IDLE_BOTS'] = if ($IdleBots) { '1' } else { '0' }
+    $start.EnvironmentVariables['VEGA_BENCH_PROFILE_BOTS'] = if ($ProfileBots) { '1' } else { '0' }
     $start.EnvironmentVariables['VEGA_BENCH_SERVER_DEFAULTS'] = if ($ServerTransportDefaults) { '1' } else { '0' }
     $start.EnvironmentVariables['VEGA_BENCH_TRANSFERABLE_TCP'] = if ($effectiveTransferableTcp) { '1' } else { '0' }
     $start.EnvironmentVariables['VEGA_BENCH_PRODUCER_BATCHING'] = if ($ProducerBatching) { '1' } else { '0' }
@@ -112,7 +123,7 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
         $start.EnvironmentVariables['VEGA_BENCH_DEFER_MS'] = $DeferredWakeMilliseconds.ToString([Globalization.CultureInfo]::InvariantCulture)
     }
     $password = [Guid]::NewGuid().ToString('N')
-    $start.Arguments = "--vega-ui=plain -world `"$world`" -ip 127.0.0.1 -port $port -maxplayers $PlayerCount -password $password -noupnp"
+    $start.Arguments = "--vega-ui=plain -world `"$world`" -ip 127.0.0.1 -port $port -maxplayers $($PlayerCount + $runs[$i].Bots) -password $password -noupnp"
     $process = [Diagnostics.Process]::new()
     $process.StartInfo = $start
     $stdout = $null
@@ -147,7 +158,8 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
         }
         if ($null -eq $result) { throw "No result from $mode fixture. See $deploy." }
         if ($result.Error) { throw $result.Error }
-        if ($FullWorld -and $result.Players -ne $PlayerCount) { throw 'The fixture did not use the requested player count.' }
+        if ($ProfileBots -and $null -eq $result.BotProfile) { throw 'Bot profile instrumentation is unavailable.' }
+        if ($FullWorld -and ($result.Players -ne $PlayerCount -or [int]$result.BotCount -ne $runs[$i].Bots -or [bool]$result.IdleBots -ne [bool]$IdleBots)) { throw 'The fixture did not use the requested player/bot count.' }
         if ($effectiveTransferableTcp -and $result.Loopback.TransferableTcp -ne $true) {
             throw 'Benchmark result did not confirm transferable TCP. Build the current benchmark plugin.'
         }

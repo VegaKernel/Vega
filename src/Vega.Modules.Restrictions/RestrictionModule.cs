@@ -8,6 +8,7 @@ using Vega.Contracts.Items;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
+using Vega.Contracts.Worlds;
 
 namespace Vega.Modules.Restrictions;
 
@@ -39,6 +40,12 @@ public sealed class RestrictionStore
 
     public bool IsValid(RestrictedContentKind kind, int type) => (uint)kind < limits.Length && type >= (kind == RestrictedContentKind.Tile ? 0 : 1) && type < limits[(int)kind];
     public bool HasRestrictions => Volatile.Read(ref current).Count != 0;
+    public bool HasRestrictionsOfKind(RestrictedContentKind kind)
+    {
+        foreach (var restriction in Volatile.Read(ref current))
+            if (restriction.Kind == kind) return true;
+        return false;
+    }
     public bool Contains(RestrictedContentKind kind, int type) => Volatile.Read(ref current).Contains(new(kind, type));
     public IReadOnlyList<int> List(RestrictedContentKind kind) => Volatile.Read(ref current).Where(x => x.Kind == kind).Select(x => x.Type).Order().ToArray();
 
@@ -87,7 +94,8 @@ public sealed class RestrictionStore
     }
 }
 
-public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuthorizationService authorization, IPlayerItemSelection selection)
+public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuthorizationService authorization, IPlayerItemSelection selection,
+    IWorldInteractionState? world = null)
     : IPacketProcessor<PacketView>, IContentRestrictionPolicy
 {
     public bool HasRestrictions => store.HasRestrictions;
@@ -110,6 +118,7 @@ public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuth
         if (!store.HasRestrictions || context.Direction != PacketDirection.Inbound || context.PlayerId is not { } player)
             return PacketProcessingDecision.Allow;
         var packet = context.Packet;
+        bool combatEffect = packet.PacketType is PacketTypes.NpcStrike or PacketTypes.NpcItemStrike or PacketTypes.NpcAddBuff;
         bool usesHeldItem = packet.PacketType is PacketTypes.ProjectileNew or PacketTypes.NpcStrike or PacketTypes.NpcItemStrike or
             PacketTypes.NpcAddBuff or PacketTypes.Tile or PacketTypes.PlaceObject or PacketTypes.PlaceChest or PacketTypes.PaintTile or
             PacketTypes.PaintWall or PacketTypes.LiquidSet or PacketTypes.PlayerAnimation;
@@ -119,6 +128,28 @@ public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuth
             // A receiving player must still be able to report legitimate
             // environmental/NPC damage while holding a restricted weapon.
             usesHeldItem = hit.FromPlayerIndex == player.Slot && hit.PlayerId != player.Slot;
+            combatEffect = usesHeldItem;
+        }
+        // NPC damage reports do not identify the projectile that caused them.
+        // Match the TShock disable window after a denied projectile, rather than
+        // letting the locally predicted projectile continue to affect gameplay.
+        if (combatEffect && selection.TryGetSuppressedProjectileType(player, out int suppressed) &&
+            !IsAllowed(player, RestrictedContentKind.Projectile, suppressed))
+            return PacketProcessingDecision.Reject("restriction.projectile");
+        if (combatEffect && selection.TryGetDirectProjectileType(player, null, out int direct) &&
+            !IsAllowed(player, RestrictedContentKind.Projectile, direct))
+        {
+            selection.SuppressProjectileUse(player, direct);
+            return PacketProcessingDecision.Reject("restriction.projectile");
+        }
+        if (packet.PacketType == PacketTypes.ProjectileNew)
+        {
+            int type = packet.AsProjectileNewView().Type;
+            if (!IsAllowed(player, RestrictedContentKind.Projectile, type))
+            {
+                selection.SuppressProjectileUse(player, type);
+                return PacketProcessingDecision.Reject("restriction.projectile");
+            }
         }
         if (usesHeldItem &&
             selection.TryGetSelectedItemType(player, out int held) && !IsAllowed(player, RestrictedContentKind.Item, held))
@@ -134,10 +165,13 @@ public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuth
                     // must not restore animation/control state for a prohibited selection.
                     return PacketProcessingDecision.Reject("restriction.item_use");
                 }
-                break;
-            case PacketTypes.ProjectileNew:
-                if (!IsAllowed(player, RestrictedContentKind.Projectile, packet.AsProjectileNewView().Type))
+                if ((update.ControlFlags & UpdatePlayerControlFlags.ControlUseItem) != 0 &&
+                    selection.TryGetDirectProjectileType(player, update.SelectedItem, out int projectile) &&
+                    !IsAllowed(player, RestrictedContentKind.Projectile, projectile))
+                {
+                    selection.SuppressProjectileUse(player, projectile, update.SelectedItem);
                     return PacketProcessingDecision.Reject("restriction.projectile");
+                }
                 break;
             case PacketTypes.Tile:
                 var tile = packet.AsTileView();
@@ -147,6 +181,36 @@ public sealed class ContentRestrictionPolicy(RestrictionStore store, IPlayerAuth
             case PacketTypes.PlaceObject:
                 if (!IsAllowed(player, RestrictedContentKind.Tile, packet.AsPlaceObjectView().Type))
                     return PacketProcessingDecision.Reject("restriction.tile");
+                break;
+            case PacketTypes.PlaceChest:
+                // Stable Terraria tile IDs corresponding to native container placement actions.
+                int container = packet.AsPlaceChestView().Action switch
+                {
+                    PlaceChestAction.PlaceChest => 21,
+                    PlaceChestAction.PlaceDresser => 88,
+                    PlaceChestAction.PlaceChest2 => 467,
+                    _ => -1
+                };
+                if (container >= 0 && !IsAllowed(player, RestrictedContentKind.Tile, container))
+                    return PacketProcessingDecision.Reject("restriction.tile");
+                break;
+            case PacketTypes.TileSendSquare:
+                if (world is not null && store.HasRestrictionsOfKind(RestrictedContentKind.Tile) &&
+                    !authorization.HasPermission(player, BypassPermission(RestrictedContentKind.Tile)))
+                {
+                    var square = packet.AsTileSendSquareView();
+                    var reader = square.CreateTilePayloadReader();
+                    Func<ushort, bool> frameImportant = world.IsFrameImportant;
+                    for (int x = 0; x < square.Width; x++)
+                        for (int y = 0; y < square.Height; y++)
+                        {
+                            var entry = Multiplicity.Packets.Models.TilePayloadReader.Read(ref reader, frameImportant);
+                            if (entry.IsActive && !IsAllowed(player, RestrictedContentKind.Tile, entry.Type) &&
+                                (!world.TryGetActiveTileType(square.TileX + x, square.TileY + y, out int existing) || existing != entry.Type))
+                                return PacketProcessingDecision.Reject("restriction.tile");
+                        }
+                    reader.EnsureEnd();
+                }
                 break;
         }
         return PacketProcessingDecision.Allow;

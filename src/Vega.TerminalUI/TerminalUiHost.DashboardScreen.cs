@@ -78,6 +78,7 @@ public sealed partial class TerminalUiHost
                 new MenuItem(GetText("Actions")).Items(new MenuItem(GetText("Command palette"), FocusCommandLine),
                     new MenuItem(GetText("Save world checkpoint"), () => Execute("save")),
                     new MenuItem(GetText("Create sandbox…"), CreateSandbox) { IsEnabled = host.operators?.Sandboxes is not null },
+                    new MenuItem(GetText("Manage bots…"), OpenBots) { IsEnabled = host.operators?.Bots is not null },
                     new MenuItem(GetText("Modules"), () => { workspace.Close(); dashboard.Desktop.SetVisible("modules", true); })),
                 workspace.Menu,
                 new MenuItem(GetText("Settings")).Items(new MenuItem(GetText("Runtime settings…"), OpenSettings)),
@@ -91,6 +92,11 @@ public sealed partial class TerminalUiHost
         }
 
         private void OpenLogFilter() => OpenDialog(new LogFilterWindow(host.viewModel));
+
+        private void OpenBots()
+        {
+            if (host.operators?.Bots is { } bots) OpenDialog(new BotManagementWindow(bots, serverStopping));
+        }
 
         private void BindShortcuts()
         {

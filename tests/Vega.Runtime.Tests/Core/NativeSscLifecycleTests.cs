@@ -28,6 +28,30 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class NativeSscLifecycleTests
 {
     [Test]
+    public void ProjectileSuppressionBelongsToTheExactConnectionAndExpires()
+    {
+        using var native = new NativeFixture(false);
+        using var boundary = new TerrariaPlayerBoundary(native.Dispatcher);
+        boundary.Attach();
+        var player = native.Open(boundary);
+        uint tick = global::Terraria.Main.GameUpdateCount;
+        try
+        {
+            boundary.SuppressProjectileUse(player.Id, ProjectileID.WoodenArrowFriendly);
+            Assert.That(boundary.TryGetSuppressedProjectileType(player.Id, out int type), Is.True);
+            Assert.That(type, Is.EqualTo(ProjectileID.WoodenArrowFriendly));
+            Assert.That(native.Socket.BuffTypes, Does.Contain(BuffID.Webbed).And.Contain(BuffID.Cursed));
+            NativeTestAccess.GameUpdateCount = unchecked(tick + 330);
+            Assert.That(boundary.TryGetSuppressedProjectileType(player.Id, out _), Is.False);
+            boundary.SuppressProjectileUse(player.Id, ProjectileID.WoodenArrowFriendly);
+            var replacement = native.Reconnect(boundary);
+            Assert.That(replacement.SessionId, Is.Not.EqualTo(player.SessionId));
+            Assert.That(boundary.TryGetSuppressedProjectileType(replacement.Id, out _), Is.False);
+        }
+        finally { NativeTestAccess.GameUpdateCount = tick; }
+    }
+
+    [Test]
     public void RestrictedSelectionClearsNativeUseAndSendsBothControlDebuffsToOwner()
     {
         using var native = new NativeFixture(false);

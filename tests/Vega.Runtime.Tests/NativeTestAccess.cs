@@ -21,6 +21,7 @@ internal static class NativeTestAccess
     internal static List<TileObjectData> TileData { get => Read<List<TileObjectData>>(typeof(TileObjectData), "_data"); set => Write(typeof(TileObjectData), "_data", value); }
     internal static int WorldVersion { get => Read<int>(typeof(WorldFile), "_versionNumber"); set => Write(typeof(WorldFile), "_versionNumber", value); }
     internal static int[,] ProjectileIndex => Read<int[,]>(typeof(Projectile), "keyToIndex");
+    internal static uint GameUpdateCount { get => Main.GameUpdateCount; set => Write(typeof(Main), "_gameUpdateCount", value); }
     internal static int[] GlowTime { get => Read<int[]>(typeof(ItemSlot), "inventoryGlowTimeChest"); set => Write(typeof(ItemSlot), "inventoryGlowTimeChest", value); }
     internal static float[] GlowHue { get => Read<float[]>(typeof(ItemSlot), "inventoryGlowHueChest"); set => Write(typeof(ItemSlot), "inventoryGlowHueChest", value); }
     internal static Array CoinEntries { get => Read<Array>(typeof(CoinSlot), "ChestEntries"); set => Write(typeof(CoinSlot), "ChestEntries", value); }

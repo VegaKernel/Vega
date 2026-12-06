@@ -13,6 +13,7 @@ public sealed record TerminalUiOperatorServices(IPlayerGodModeOperations Players
     Func<int, int, string>? SaveListenerDefaults, Func<int, string>? ChangeListenerPort, Func<string> GetWorldDirectory)
 {
     public Func<WorldId, Guid, SandboxInspectionRequest, CancellationToken, ValueTask<SandboxInspectionSnapshot?>>? InspectSandbox { get; init; }
+    public IWorldBotService? Bots { get; init; }
 }
 
 public sealed partial class TerminalUiHost : IDisposable

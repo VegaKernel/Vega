@@ -446,7 +446,62 @@ var panel = World.FakeProvider.ShowPersonalPanel("dialog", x, y, layout, player)
 
 - `World.FakeProvider.CreatePersonal(name, bounds, tiles, player)` — один игрок; для группы доступен `player.Observer`.
 - `IPluginNpcActor` принимает игрока непосредственно в методах магазина, диалога, заданий и валюты. `MoveToAsync(position)`, `FollowAsync(player)` и `StopAsync()` задают обычное поведение NPC.
+- `World.Bots.CreateAsync(name, position)` создаёт серверного игрока без TCP-сессии; если позиция не указана, используется спавн. `bot.MoveAsync(position)`, `bot.FollowAsync(player)`, `bot.StopAsync()` управляют движением; `CaptureAsync()` возвращает снимок со статусом, `Dispose()` удаляет бота. При выгрузке плагина бот удаляется автоматически. Поддерживаются бой, добыча, локальный обход препятствий и ограниченный пошаговый поиск дальнего маршрута.
 - `CustomItems.Register(recipe)` регистрирует рецепт. `player.GiveCustomAsync(name)` выдаёт предмет. `CustomItems.Instances` хранит виртуальные экземпляры с сохранением ревизий.
 - `var topic = Cluster.Topic<int>("status");` связывает имя, версию и тип. Затем `topic.Subscribe(handler)`, `topic.SendAsync(peer, value)`, `topic.BroadcastAsync(value)`. Для собственного DTO передайте source-generated метаданные один раз.
 - `Rest.RegisterQuery<T>(name, handler)` и `RegisterAction<TRequest,TResponse>(name, handler)` используют тот же принцип метаданных. Авторизация операций REST не изменена.
 - `Sandboxes.CreateAsync(id, access, playerCapacity: 8)` только создаёт определение песочницы; запуск отдельным вызовом. Полный запрос остаётся для схем, SSC, защиты строительства и других параметров. Для генерации укажите `Generation = new SandboxWorldGeneration(size, difficulty, evil, seed)` и `SourceWorldPath: null`. Создание сохраняет план без генерации; первый `StartAsync` генерирует карту непосредственно в процессе песочницы. Перезапуск загружает сохранённую карту, а сброс без файла замены подготовит новую генерацию по сохранённому плану.
+
+
+### Поведение серверного бота
+
+```csharp
+var bot = await World.Bots.CreateAsync("Miner");
+if (bot is null) return;
+await bot.EquipAsync(new(0, 3509, 1));
+await bot.MineAsync(new BotMiningArea(100, 200, 16, 16, OreType: 7));
+var inventory = await bot.InventoryAsync();
+```
+
+`GuardAsync(player, BotWeaponPolicy.Automatic)` охраняет выбранную сессию;
+вместо игрока можно оставить текущую позицию бота.
+`CollectAsync()` собирает ближайшие доступные предметы,
+`ReturnAsync(player)` возвращается к указанному игроку,
+`SetGodModeAsync(true)` включает нативную неуязвимость до удаления бота.
+`CaptureAsync()` возвращает здоровье и текущее поведение. Добыча ограничена
+заданной областью до 64×64, разрешениями мира, регионами и запретами контента.
+Начальный инвентарь конечный, без SSC и автоматического пополнения.
+Поддерживаются простые мечи, луки с деревянными стрелами, мушкет и два
+простых пистолета с мушкетными пулями. Это не универсальный эмулятор клиента.
+
+
+### Дуэли серверных ботов
+
+`await bot.DuelAsync(otherBot, BotWeaponPolicy.Melee)` запускает нативный
+поединок двух ботов одной активации плагина. Для экспериментального
+боя с подключённым игроком:
+
+```csharp
+if (Players.TryFindExact("Alice", out var player))
+    await bot.DuelAsync(player, BotWeaponPolicy.Bow);
+```
+
+Игрок должен находиться в том же мире и включить PvP. При отключении,
+смерти, смене сессии или цели бота поединок прекращается.
+Бот может применять проверенное стрелковое, магическое или ближнее оружие;
+игрок пока наносит боту только нативный серверный ближний урон.
+Урон рассчитывается сервером, а не по заявке клиента. SDK передаёт
+точный GUID бота или идентификатор актуальной сессии игрока в событиях
+урона. Графический клиент и дальние попадания игрока по боту ещё требуют проверки.
+
+
+### Призывы
+
+```csharp
+await bot.EquipAsync(new(0, 1309, 1)); // Slime Staff
+await bot.GuardAsync(weapon: BotWeaponPolicy.Summon);
+```
+
+Поддерживаются Slime Staff, Finch Staff и Flinx Staff, один нативный
+контактный миньон на бота. Запрет контента, смена экипировки, режима
+или удаление бота завершают призыв. В дуэлях призывы не используются.

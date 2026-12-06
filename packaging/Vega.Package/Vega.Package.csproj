@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\src\Vega.Operations\Vega.Operations.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Vega.Modules.Mentions\Vega.Modules.Mentions.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Vega.Modules.Navigation\Vega.Modules.Navigation.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\..\src\Vega.Modules.Bots\Vega.Modules.Bots.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Vega.Modules.Restrictions\Vega.Modules.Restrictions.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Vega.Modules.Pvp\Vega.Modules.Pvp.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Vega.Modules.Scenes\Vega.Modules.Scenes.csproj" PrivateAssets="all" />
@@ -43,7 +44,7 @@
     <PackageReference Include="Multiplicity" Version="4.0.2" />
     <PackageReference Include="MySqlConnector" Version="3.0.0" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
-    <PackageReference Include="TerrariaRuntime" Version="2.0.0-rc.4" />
+    <PackageReference Include="TerrariaRuntime" Version="2.0.0-rc.5" />
     <PackageReference Include="XenoAtom.Terminal.UI" Version="3.12.0" />
   </ItemGroup>
 

@@ -77,7 +77,7 @@ public sealed class PluginCallbackBoundaryTests
             "IPluginNpcEvents.OnNpcCreating", "IPluginNpcEvents.OnNpcKilled", "IPluginNpcEvents.OnNpcTransforming",
             "IPluginNpcEvents.AllowNpcSpawn", "IPluginNpcEvents.OnNpcKillCredited", "IPluginNpcEvents.SetNpcScalingPlayerCount",
             "IPluginNpcEvents.OnNpcStrikeCompleted", "IPluginNpcEvents.OnNpcStrikeCompletedWithSource",
-            "IPluginNpcEvents.OnNpcLootDropped", "IPluginWorldEvents.OnProjectileSynchronized", "IPluginWorldEvents.OnProjectileRemoved",
+            "IPluginNpcEvents.OnNpcLootDropped", "IPluginWorldEvents.OnProjectileSynchronized", "IPluginWorldEvents.OnProjectileRemoved", "IPluginWorldEvents.OnBotHurtCompleted",
             "IPluginNpcEvents.AllowNpcTransform", "IPluginNpcEvents.AllowNpcLoot", "IPluginNpcEvents.OnNpcActorInteracted",
             "IPluginNpcEvents.OnNpcActorPurchased", "IPluginNpcEvents.OnNpcActorDialogueChoice",
             "IPluginNpcEvents.OnNpcActorQuest", "IPluginNpcEvents.OnNpcActorThink"

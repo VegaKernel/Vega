@@ -154,28 +154,29 @@ internal sealed class NativeLocalSessionHandoff(IGameThreadDispatcher dispatcher
             string.IsNullOrWhiteSpace(name) || targets.Count >= 2) return null;
         // Prefer the original slot but allow the native packet-3 slot change.
         // A reserved Active slot cannot be reused by the normal native listener.
-        int capacity = Math.Min(Native.Main.maxNetPlayers, Native.Main.maxPlayers);
-        int slot = preferred < capacity && Native.Netplay.Clients[preferred].Status == Native.RemoteClient.ConnStatus.Free ? preferred : -1;
-        if (slot < 0)
-            for (int i = 0; i < capacity; i++)
-                if (Native.Netplay.Clients[i].Status == Native.RemoteClient.ConnStatus.Free) { slot = i; break; }
-        if (slot < 0 || targets.Values.Any(t => t.AccountId == accountId || string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase))) return null;
+        if (targets.Values.Any(t => t.AccountId == accountId || string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase))) return null;
         foreach (var live in players.SnapshotOnlinePlayers())
         {
             if (string.Equals(live.Name, name, StringComparison.OrdinalIgnoreCase) ||
                 accounts.TryGetBinding(live, out var bound) &&
                 bound.AccountId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) == accountId) return null;
         }
-        NativeTcpConnection? connection = host.CreateAccepted(socket);
-        if (connection is null) return null;
-        if (!connection.TryPauseForHandoff()) { connection.Close(); return null; }
-        var target = new Target(slot, connection, name, uuid, accountId);
-        var native = Native.Netplay.Clients[slot];
-        native.Reset();
-        native.Activate(connection);
-        Hooks.Netplay.NotifyServerConnectionActivated(native, connection);
-        targets.Add(slot, target);
-        return target;
+        int slot = ServerPlayerActors.ClaimConnectionSlot(preferred);
+        if (slot < 0) return null;
+        try
+        {
+            NativeTcpConnection? connection = host.CreateAccepted(socket);
+            if (connection is null) return null;
+            if (!connection.TryPauseForHandoff()) { connection.Close(); return null; }
+            var target = new Target(slot, connection, name, uuid, accountId);
+            var native = Native.Netplay.Clients[slot];
+            native.Reset();
+            native.Activate(connection);
+            Hooks.Netplay.NotifyServerConnectionActivated(native, connection);
+            targets.Add(slot, target);
+            return target;
+        }
+        finally { ServerPlayerActors.ReleaseConnectionClaim(slot); }
     }
 
     internal bool Activate(Target target, ClientPlatformInfo platform)

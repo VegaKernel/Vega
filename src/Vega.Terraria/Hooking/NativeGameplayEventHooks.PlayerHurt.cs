@@ -1,6 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using Microsoft.Xna.Framework;
 using Terraria.DataStructures;
+using TerrariaRuntime;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
@@ -17,7 +18,8 @@ internal sealed partial class NativeGameplayEventHooks
     private bool meleeAttached;
     private bool projectileAttached;
     internal bool PlayerHurtObservationAvailable => hurtAttached && meleeAttached && projectileAttached;
-    private readonly record struct HurtOrigin(PlayerSnapshot? Melee, ProjectileEventSnapshot? Projectile);
+    private readonly record struct HurtOrigin(PlayerSnapshot? Melee, ProjectileEventSnapshot? Projectile, ServerPlayerActor? Bot = null,
+        global::Terraria.Player? BotHumanTarget = null);
 
     private void AttachPlayerHurtHooks()
     {
@@ -52,7 +54,7 @@ internal sealed partial class NativeGameplayEventHooks
         catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Unable to detach native gameplay hook."), ex); }
     }
 
-    private bool IsHurtObserved() => Volatile.Read(ref attached) && Observed<PlayerHurtCompletedEvent>();
+    private bool IsHurtObserved() => Volatile.Read(ref attached) && (Observed<PlayerHurtCompletedEvent>() || Observed<WorldBotHurtCompletedEvent>());
 
     private PlayerSnapshot? ExactPlayer(global::Terraria.Player player) =>
         players is not null && players.TryGet(new PlayerId(player.whoAmI), out var snapshot) &&
@@ -67,7 +69,7 @@ internal sealed partial class NativeGameplayEventHooks
         try
         {
             hurtOrigin = default;
-            try { hurtOrigin = new(ExactPlayer(player), null); }
+            try { hurtOrigin = ServerPlayerActors.TryGetActor(player, out var bot) ? new(null, null, bot, bot.HumanDuelOpponent) : new(ExactPlayer(player), null); }
             catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Native melee context unavailable."), ex); }
             orig(player, item, hitbox, damage, knockback);
         }
@@ -85,9 +87,14 @@ internal sealed partial class NativeGameplayEventHooks
             try
             {
                 int slot = projectile.whoAmI;
-                hurtOrigin = projectile.active && (uint)slot < (uint)global::Terraria.Main.projectile.Length &&
-                    ReferenceEquals(global::Terraria.Main.projectile[slot], projectile)
-                    ? new(null, Snapshot(projectile)) : default;
+                if (projectile.active && (uint)slot < (uint)global::Terraria.Main.projectile.Length &&
+                    ReferenceEquals(global::Terraria.Main.projectile[slot], projectile))
+                {
+                    ServerPlayerActors.TryGetProjectileActor(projectile, out var bot);
+                    global::Terraria.Player? humanTarget = null;
+                    if (bot is not null) ServerPlayerActors.TryGetHumanDuelProjectileTarget(projectile, out humanTarget);
+                    hurtOrigin = new(null, Snapshot(projectile), bot, humanTarget);
+                }
             }
             catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Native projectile context unavailable."), ex); }
             orig(projectile, hitbox, knockback);
@@ -101,6 +108,8 @@ internal sealed partial class NativeGameplayEventHooks
         bool observeHurt = IsHurtObserved();
         bool observeMiss = damage > 0 && victim.creativeGodMode && dispatcher.IsGameThread;
         if (!observeHurt && !observeMiss) return orig(victim, reason, damage, direction, pvp, quiet, critical, cooldown, dodgeable);
+        if (observeHurt && ServerPlayerActors.TryGetActor(victim, out var botVictim))
+            return CompleteBotHurt(orig, botVictim, reason, damage, direction, pvp, quiet, critical, cooldown, dodgeable);
         PlayerSnapshot? before = null;
         try { before = ExactPlayer(victim); }
         catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "world-events", ServerText("Native hurt victim unavailable."), ex); }
@@ -116,6 +125,7 @@ internal sealed partial class NativeGameplayEventHooks
             if (ExactPlayer(victim)?.SessionId != session || !IsHurtObserved()) return result;
             PlayerId? attacker = null;
             PlayerSessionId? attackerSession = null;
+            Guid? botAttacker = null;
             ProjectileEventSnapshot? projectile = null;
             var kind = PlayerHurtSourceKind.Unverified;
             if (pvp && origin.Melee is { SessionId: { } sourceSession } melee && melee.Id != before.Id &&
@@ -124,6 +134,21 @@ internal sealed partial class NativeGameplayEventHooks
                 kind = PlayerHurtSourceKind.NativeMeleePlayer;
                 attacker = melee.Id;
                 attackerSession = sourceSession;
+            }
+            else if (pvp && origin.Bot is { IsCurrent: true } nativeBot &&
+                ReferenceEquals(origin.BotHumanTarget, victim) && reason._sourcePlayerIndex == nativeBot.Slot)
+            {
+                if (origin.Projectile is not { } botShot)
+                {
+                    kind = PlayerHurtSourceKind.NativeMeleeBot;
+                    botAttacker = nativeBot.Id;
+                }
+                else if (reason._sourceProjectileLocalIndex == botShot.Slot && reason._sourceProjectileType == botShot.Type)
+                {
+                    kind = PlayerHurtSourceKind.NativeProjectileBot;
+                    botAttacker = nativeBot.Id;
+                    projectile = botShot;
+                }
             }
             else if (pvp && origin.Projectile is { } shot && reason._sourceProjectileLocalIndex == shot.Slot &&
                 reason._sourceProjectileType == shot.Type)
@@ -138,11 +163,57 @@ internal sealed partial class NativeGameplayEventHooks
             {
                 Publish(new PlayerHurtCompletedEvent(world, before.Id, session, pvp, critical, damage, result,
                     life, victim.statLife, kind, attacker, attackerSession, projectile,
-                    reason._sourcePlayerIndex >= 0 ? reason._sourcePlayerIndex : null));
+                    reason._sourcePlayerIndex >= 0 ? reason._sourcePlayerIndex : null, botAttacker));
             }
             finally { hurtOrigin = prior; }
         }
         catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", ServerText("Native player hurt observation failed."), ex); }
+        return result;
+    }
+    private double CompleteBotHurt(NativePlayerHooks.orig_Hurt orig, ServerPlayerActor victim,
+        PlayerDeathReason reason, int damage, int direction, bool pvp, bool quiet, bool critical, int cooldown, bool dodgeable)
+    {
+        var origin = hurtOrigin;
+        int life = victim.Player.statLife;
+        double result = orig(victim.Player, reason, damage, direction, pvp, quiet, critical, cooldown, dodgeable);
+        if (!victim.IsCurrent || !double.IsFinite(result) || result <= 0 || !Observed<WorldBotHurtCompletedEvent>()) return result;
+        var kind = PlayerHurtSourceKind.Unverified;
+        Guid? attacker = null;
+        PlayerId? playerAttacker = null;
+        PlayerSessionId? playerAttackerSession = null;
+        ProjectileEventSnapshot? projectile = null;
+        if (pvp && origin.Bot is { IsCurrent: true } bot && ReferenceEquals(bot.DuelOpponent, victim) &&
+            reason._sourcePlayerIndex == bot.Slot)
+        {
+            if (origin.Projectile is not { } shot)
+            {
+                kind = PlayerHurtSourceKind.NativeMeleeBot;
+                attacker = bot.Id;
+            }
+            else if (reason._sourceProjectileLocalIndex == shot.Slot && reason._sourceProjectileType == shot.Type)
+            {
+                kind = PlayerHurtSourceKind.NativeProjectileBot;
+                attacker = bot.Id;
+                projectile = shot;
+            }
+        }
+        else if (pvp && origin.Melee is { SessionId: { } sourceSession } melee &&
+            reason._sourcePlayerIndex == melee.Id.Slot &&
+            players!.TryGetSessionPlayer(melee, out var live) &&
+            ServerPlayerActors.TryGetHumanDuelActor(live, out var pair) && ReferenceEquals(pair, victim))
+        {
+            kind = PlayerHurtSourceKind.NativeMeleePlayer;
+            playerAttacker = melee.Id;
+            playerAttackerSession = sourceSession;
+        }
+        HurtOrigin prior = hurtOrigin;
+        hurtOrigin = default;
+        try
+        {
+            Publish(new WorldBotHurtCompletedEvent(world, victim.Id, victim.Slot, pvp, critical, damage, result,
+                life, victim.Player.statLife, kind, attacker, projectile, playerAttacker, playerAttackerSession));
+        }
+        finally { hurtOrigin = prior; }
         return result;
     }
 }
