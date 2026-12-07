@@ -5951,3 +5951,6 @@ msgstr "Duell mit Spieler"
 
 msgid "Summon"
 msgstr "Beschwörung"
+
+msgid "+ Bot"
+msgstr "+ Bot"

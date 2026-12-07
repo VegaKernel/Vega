@@ -12,17 +12,14 @@ internal readonly record struct NetworkTrafficSample(
     double OutboundPacketsPerSecond);
 
 /// <summary>
-/// Overlayed inbound/outbound network packet-rate bars with independent vertical scales.
-/// The left scale belongs to inbound traffic and the right scale belongs to outbound traffic, so a quiet direction
-/// remains visible even when the opposite direction is orders of magnitude larger.
+/// Two side-by-side packet-rate histories, with the same time window and independent labelled scales.
+/// No series paints over the other series, including on monochrome terminals.
 /// </summary>
 internal sealed class NetworkTrafficChartView
 {
-    private const int AxisWidth = 8;
-    private static readonly Style InboundAttribute = Style.None.WithForeground(Color.Rgb(87, 223, 226));
-    private static readonly Style OutboundAttribute = Style.None.WithForeground(Color.Rgb(247, 223, 91));
-    private static readonly Style OverlapAttribute = OutboundAttribute.WithBackground(Color.Rgb(44, 125, 140));
-    private static readonly Style GridAttribute = Style.None.WithForeground(Color.Rgb(111, 167, 129));
+    private static readonly Color InboundColor = Color.Rgb(87, 223, 226);
+    private static readonly Color OutboundColor = Color.Rgb(247, 223, 91);
+    private static readonly Style Divider = Style.None.WithForeground(Color.Rgb(111, 167, 129));
     private readonly State<int> revision = new(0);
     internal Canvas View { get; }
     internal NetworkTrafficChartView() => View = new Canvas(Draw);
@@ -32,7 +29,6 @@ internal sealed class NetworkTrafficChartView
 
     internal double InboundScaleMaximumForSmoke => inboundScaleMaximum;
     internal double OutboundScaleMaximumForSmoke => outboundScaleMaximum;
-    internal int PlotWidthForSmoke => Math.Max(0, View.Bounds.Width - AxisWidth * 2);
 
     internal void SetSamples(NetworkTrafficSample[] value)
     {
@@ -60,97 +56,43 @@ internal sealed class NetworkTrafficChartView
     private void Draw(CanvasContext context)
     {
         _ = revision.Value;
-
-        int width = View.Bounds.Width;
+        int width = (View.Bounds.Width - 1) / 2;
         int height = View.Bounds.Height;
-        if (width <= AxisWidth * 2 || height <= 0)
-            return;
+        if (width < 2 || height <= 0) return;
 
-        int plotX = AxisWidth;
-        int plotWidth = width - AxisWidth * 2;
-        int rightAxisX = plotX + plotWidth;
+        DrawSeries(context, 0, width, height, GetText("IN"), inboundScaleMaximum, InboundColor,
+            static sample => sample.InboundPacketsPerSecond);
+        for (int row = 0; row < height; row++)
+            context.SetPixel(width, row, new Rune('|'), Divider);
+        DrawSeries(context, width + 1, width, height, GetText("OUT"), outboundScaleMaximum, OutboundColor,
+            static sample => sample.OutboundPacketsPerSecond);
+    }
 
-        DrawAxisLabels(context, height, rightAxisX);
-        if (samples.Length == 0 || plotWidth <= 0)
-            return;
-
-        for (int column = 0; column < plotWidth; column++)
+    private void DrawSeries(CanvasContext context, int x, int width, int height, string title,
+        double scale, Color color, Func<NetworkTrafficSample, double> selector)
+    {
+        string label = $"{title} {FormatScale(scale)}";
+        context.WriteText(x, 0, label.AsSpan(0, Math.Min(width, label.Length)), Style.None.WithForeground(color));
+        int plotHeight = height - 1;
+        if (plotHeight <= 0 || samples.Length == 0) return;
+        var fill = Style.None.WithForeground(color).WithBackground(color);
+        int columns = Math.Min(width, samples.Length);
+        for (int column = 0; column < columns; column++)
         {
-            int sampleIndex = MapSampleIndex(column, plotWidth, samples.Length);
-            NetworkTrafficSample sample = samples[sampleIndex];
-            int inboundHeight = ScaleHeight(sample.InboundPacketsPerSecond, inboundScaleMaximum, height);
-            int outboundHeight = ScaleHeight(sample.OutboundPacketsPerSecond, outboundScaleMaximum, height);
-
-            for (int row = 0; row < height; row++)
+            // Both plots share the exact same time bins. Peak aggregation
+            // preserves bursts when history is wider than the terminal.
+            int first = column * samples.Length / columns;
+            int end = (column + 1) * samples.Length / columns;
+            double peak = 0;
+            for (int i = first; i < end; i++)
             {
-                int level = height - row;
-                bool inbound = inboundHeight >= level;
-                bool outbound = outboundHeight >= level;
-                if (!inbound && !outbound)
-                    continue;
-
-                if (inbound && outbound)
-                {
-                    context.SetPixel(plotX + column, row, new Rune('▒'), OverlapAttribute);
-                }
-                else if (inbound)
-                {
-                    context.SetPixel(plotX + column, row, new Rune('█'), InboundAttribute);
-                }
-                else
-                {
-                    context.SetPixel(plotX + column, row, new Rune('▓'), OutboundAttribute);
-                }
+                double value = selector(samples[i]);
+                if (double.IsFinite(value)) peak = Math.Max(peak, value);
             }
+            int rows = ScaleHeight(peak, scale, plotHeight);
+            if (rows > 0)
+                context.FillRect(x + width - columns + column, height - rows, 1, rows, new Rune('#'), fill);
         }
-
-        return;
-    }
-
-    private void DrawAxisLabels(CanvasContext context, int height, int rightAxisX)
-    {
-        int middleRow = (height - 1) / 2;
-        int bottomRow = height - 1;
-
-        DrawLeftAxisRow(context, 0, FormatScale(inboundScaleMaximum), GetText("IN"));
-        if (middleRow > 0 && middleRow < bottomRow)
-            DrawLeftAxisRow(context, middleRow, FormatScale(inboundScaleMaximum * 0.5d), null);
-        if (bottomRow > 0)
-            DrawLeftAxisRow(context, bottomRow, "0", null);
-
-        DrawRightAxisRow(context, rightAxisX, 0, FormatScale(outboundScaleMaximum), GetText("OUT"));
-        if (middleRow > 0 && middleRow < bottomRow)
-            DrawRightAxisRow(context, rightAxisX, middleRow, FormatScale(outboundScaleMaximum * 0.5d), null);
-        if (bottomRow > 0)
-            DrawRightAxisRow(context, rightAxisX, bottomRow, "0", null);
-    }
-
-    private void DrawLeftAxisRow(CanvasContext context, int row, string value, string? title)
-    {
-        string label = title is null ? value : $"{title} {value}";
-        if (label.Length > AxisWidth - 1)
-            label = label[^Math.Min(label.Length, AxisWidth - 1)..];
-        context.WriteText(0, row, label.PadLeft(AxisWidth - 1), InboundAttribute);
-        context.SetPixel(AxisWidth - 1, row, new Rune('│'), GridAttribute);
-    }
-
-    private void DrawRightAxisRow(CanvasContext context, int x, int row, string value, string? title)
-    {
-        context.SetPixel(x, row, new Rune('│'), GridAttribute);
-        string label = title is null ? value : $"{value} {title}";
-        if (label.Length > AxisWidth - 1)
-            label = label[..Math.Min(label.Length, AxisWidth - 1)];
-        context.WriteText(x + 1, row, label.PadRight(AxisWidth - 1), OutboundAttribute);
-    }
-
-    private static int MapSampleIndex(int column, int plotWidth, int sampleCount)
-    {
-        if (sampleCount <= 1 || plotWidth <= 1)
-            return 0;
-        return Math.Clamp(
-            (int)Math.Round(column * (sampleCount - 1d) / (plotWidth - 1d), MidpointRounding.AwayFromZero),
-            0,
-            sampleCount - 1);
     }
 
     private static int ScaleHeight(double value, double maximum, int height)
@@ -183,7 +125,7 @@ internal sealed class NetworkTrafficChartView
         return Math.Max(1d, nice * power);
     }
 
-    private static string FormatScale(double packetsPerSecond)
+    internal static string FormatScale(double packetsPerSecond)
     {
         if (!double.IsFinite(packetsPerSecond) || packetsPerSecond <= 0d)
             return "0";

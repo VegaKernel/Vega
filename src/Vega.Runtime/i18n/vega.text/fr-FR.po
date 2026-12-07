@@ -5951,3 +5951,6 @@ msgstr "Duel avec un joueur"
 
 msgid "Summon"
 msgstr "Invocation"
+
+msgid "+ Bot"
+msgstr "+ Bot"

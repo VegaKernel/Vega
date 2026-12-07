@@ -5951,3 +5951,6 @@ msgstr "Duelo con jugador"
 
 msgid "Summon"
 msgstr "Invocación"
+
+msgid "+ Bot"
+msgstr "+ Bot"

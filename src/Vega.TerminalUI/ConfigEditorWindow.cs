@@ -65,7 +65,7 @@ internal sealed class ConfigEditorWindow
         });
     }
 
-    internal void Show() => dialog.Show();
+    internal void Show() { dialog.Style(OperatorTheme.DialogSurface); dialog.Show(); }
 
     private static bool IsLink(string path) => File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
     private static bool FileError(Exception ex) => ex is IOException or UnauthorizedAccessException;

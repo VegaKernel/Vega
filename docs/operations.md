@@ -56,7 +56,7 @@ used by running sandbox worlds. **Save for restart** stores the startup
 defaults in `config/server.json`. CLI and environment overrides take
 precedence at the next launch.
 
-The default desktop uses TerraRuntime's green terminal palette and three panels. The console takes the left 64% of the workspace, with log and chat selectors above the feed and the command line at the bottom. Network traffic occupies the top eight rows on the right. Worlds and connected players fill the remaining space below it.
+The default desktop uses TerraRuntime's green terminal palette and three panels. The console takes the left 64% of the workspace, with log and chat selectors above the feed and the command line at the bottom. Network traffic occupies the top eight rows on the right. Worlds and connected players fill the remaining space below it. Use **+ Bot** beside **+ Sandbox** to open bot management for the local world. Enter a name and optionally a tile position, then select **Create**.
 
 Press **F10** or click a heading to open the menu. **Details** focuses a panel and keeps it open on repeated selection. **Settings → Runtime settings** opens the listener and configuration dialog. **Actions** includes saving the world and creating a sandbox. **View** toggles panels, including performance, memory, modules, regions, moderation and chat. Use **View → Reset layout** or `:layout reset` to apply the default to an existing saved desktop.
 
@@ -76,6 +76,8 @@ If direct login succeeds and the backend logs `Invalid operation at this state` 
 
 ### Window layout
 
+Opening an additional panel uses its free saved position or divides an existing tile instead of covering other panels. If the terminal is too small, the new panel temporarily occupies the entire workspace; double-click its title to return to the tiled desktop without changing the saved layout. Closing a panel expands an adjacent tile when their edges permit it. Panel and dialog backgrounds are opaque, including for older overlapping layouts.
+
 The desktop stays tiled: drag a shared border to grow one window while shrinking its adjacent window or windows, and drag a title over another tile to exchange their places. A rejected resize restores the prior geometry rather than overlapping panels; every tile keeps a usable minimum size. Double-click a title to maximize or restore that tile. With a panel focused, Ctrl+F5 enters keyboard arrangement. Arrows swap neighbouring panels, Shift+arrows resize a shared edge, Enter accepts and Escape restores the previous layout. The following local palette commands manage the desktop:
 
 ```text
@@ -89,6 +91,8 @@ The desktop stays tiled: drag a shared border to grow one window while shrinking
 Layout is loaded from `config/tui.json`. `refreshIntervalMilliseconds` is clamped to 250–5000 ms, `historySamples` to 20–600, and unsafe window geometry is normalized. A missing or malformed file falls back to the built-in layout and produces a structured warning instead of preventing startup. The file is included in development and published server layouts.
 
 On Windows, hiding or minimizing the classic console or a recognized Windows Terminal window pauses periodic dashboard snapshots. Restoring the window refreshes the dashboard on its next configured interval. Visible background windows keep refreshing. Other terminal hosts retain normal sampling when their window visibility is unavailable.
+
+The network window displays incoming and outgoing packet rates in separate, filled charts with a common time window and individually labelled vertical scales. Each graph uses peak aggregation of samples when the history is wider than its plot.
 
 The current network window intentionally exposes only counters that exist in the operations contract. Packet-type, handler-latency and security-action breakdowns will be added with the packet observability work in Phase 13; the TUI does not fabricate them from unavailable data.
 

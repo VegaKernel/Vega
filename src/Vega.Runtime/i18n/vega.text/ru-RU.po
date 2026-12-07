@@ -5951,3 +5951,6 @@ msgstr "Дуэль с игроком"
 
 msgid "Summon"
 msgstr "Призыв"
+
+msgid "+ Bot"
+msgstr "+ Бот"

@@ -27,7 +27,7 @@ internal sealed partial class OperationsDashboardView
     private readonly OperationsMetricHistory history;
     private readonly State<IReadOnlyList<OperationsMetricSample>> graphSamples = new(Array.Empty<OperationsMetricSample>());
     private readonly HashSet<WorldId> collapsedWorlds = [];
-    private readonly Button addSandbox;
+    private readonly Button addSandbox, addBot;
     private PlayerListRow[] rows = [];
     private SandboxPlayerPresence? pressed;
     private bool activateOnRelease;
@@ -41,6 +41,7 @@ internal sealed partial class OperationsDashboardView
         Desktop = new(layout);
         history = new(layout.HistorySamples);
         addSandbox = new Button(GetText("+ Sandbox")).Click(() => SandboxCreateRequested?.Invoke());
+        addBot = new Button(GetText("+ Bot")).Click(() => BotManagementRequested?.Invoke());
         Desktop.Add("overview", GetText("Server"), new ScrollViewer(overview));
         Desktop.Add("performance", GetText("TPS / CPU"), Charts(
             Chart("TPS", s => s.TicksPerSecond, Color.Rgb(82, 229, 132), 60),
@@ -50,7 +51,7 @@ internal sealed partial class OperationsDashboardView
             Chart(GetText("GC heap MiB"), s => s.GcHeapMiB, Color.Rgb(87, 223, 226))));
         Desktop.Add("network", GetText("Network"), new DockLayout(rates, traffic.View, null));
         var roster = new ScrollViewer(players);
-        Desktop.Add("players", GetText("Worlds / Players"), new DockLayout(addSandbox, roster, null));
+        Desktop.Add("players", GetText("Worlds / Players"), new DockLayout(new HStack(addSandbox, addBot), roster, null));
         Desktop.Add("modules", GetText("Modules"), new DockLayout(null, new ScrollViewer(modules), moduleNotice));
         Desktop.Add("regions", GetText("Regions"), new ScrollViewer(regions));
         Desktop.Add("moderation", GetText("Moderation"), new ScrollViewer(moderation));
@@ -99,6 +100,7 @@ internal sealed partial class OperationsDashboardView
     }
 
     internal event Action? SandboxCreateRequested;
+    internal event Action? BotManagementRequested;
     internal event Action<WorldId, bool>? SandboxStartRequested;
     internal event Action<SandboxStatus>? SandboxDeleteRequested;
     internal event Action<OperationsLogLevel?>? ConsoleLogLevelChanged;
@@ -107,6 +109,7 @@ internal sealed partial class OperationsDashboardView
     internal event Action<PlayerSnapshot>? PlayerDetailsRequested;
     internal event Action<SandboxPlayerPresence, WorldId>? PlayerMoveRequested;
     internal void EnableSandboxCreation(bool enabled) => addSandbox.IsEnabled = enabled;
+    internal void EnableBotManagement(bool enabled) => addBot.IsEnabled = enabled;
 
     internal void ShowCommandResult(string result)
     {
@@ -363,7 +366,7 @@ internal sealed partial class OperationsDashboardView
         switch (parts.FirstOrDefault())
         {
             case ":windows":
-                message = string.Join(" · ", TerminalUiLayoutOptions.WindowNames.Select(n => $"{n}={(Desktop.Layout.GetWindow(n).Visible ? "on" : "off")}"));
+                message = string.Join(" · ", TerminalUiLayoutOptions.WindowNames.Select(n => $"{n}={(Desktop.IsWindowEnabled(n) ? "on" : "off")}"));
                 break;
             case ":show": case ":hide":
                 bool show = parts[0] == ":show";

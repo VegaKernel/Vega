@@ -83,7 +83,7 @@ public sealed partial class TerminalUiHost
                 workspace.Menu,
                 new MenuItem(GetText("Settings")).Items(new MenuItem(GetText("Runtime settings…"), OpenSettings)),
                 new MenuItem(GetText("View")).Items(TerminalUiLayoutOptions.WindowNames.Select(name =>
-                    new MenuItem(WindowTitle(name), () => { workspace.Close(); dashboard.Desktop.SetVisible(name, !dashboard.Desktop.Layout.GetWindow(name).Visible); }))
+                    new MenuItem(WindowTitle(name), () => { workspace.Close(); dashboard.Desktop.SetVisible(name, !dashboard.Desktop.IsWindowEnabled(name)); }))
                     .Concat([MenuItem.Separator(), new MenuItem(GetText("Save layout"), SaveLayout), new MenuItem(GetText("Reset layout"), () => { dashboard.Desktop.Reset(); SaveLayout(); })]).ToArray()),
                 new MenuItem(GetText("Help")).Items(new MenuItem(GetText("Keyboard"), ShowKeyboardHelp), new MenuItem(GetText("About"), () =>
                     OperatorWindow.Message("Vega", GetText("Vega is a Terraria server with plugins and isolated worlds.")))),
@@ -133,6 +133,8 @@ public sealed partial class TerminalUiHost
             dashboard.CommandRequested += Execute;
             dashboard.EnableSandboxCreation(host.operators?.Sandboxes is not null);
             dashboard.SandboxCreateRequested += CreateSandbox;
+            dashboard.EnableBotManagement(host.operators?.Bots is not null);
+            dashboard.BotManagementRequested += OpenBots;
             if (host.operators?.Sandboxes is { } control)
             {
                 dashboard.SandboxStartRequested += (id, restart) => RunAction(async () =>

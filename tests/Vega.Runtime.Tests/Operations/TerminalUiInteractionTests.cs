@@ -367,6 +367,88 @@ public sealed class TerminalUiInteractionTests
         Assert.That(panels["Worlds / Players"].Bounds.Y, Is.EqualTo(8));
         Assert.That(dashboard.CommandLine.Bounds.Bottom, Is.LessThanOrEqualTo(height));
         Assert.That(session.Find("+ Sandbox").X, Is.GreaterThan(width / 2));
+        Assert.That(session.Find("+ Bot").X, Is.GreaterThan(session.Find("+ Sandbox").X));
+    }
+
+    [Test]
+    public void OpeningAndClosingPanelsTilesTheDesktopWithoutOverlap()
+    {
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        var desktop = dashboard.Desktop;
+        var original = desktop.Layout.GetWindow("logs");
+        desktop.SetVisible("performance", true);
+        session.Driver.Tick();
+        AssertTiles(4);
+        desktop.SetVisible("performance", false);
+        session.Driver.Tick();
+        AssertTiles(3);
+        Assert.That(desktop.Layout.GetWindow("logs"), Is.EqualTo(original));
+        desktop.SetVisible("performance", true);
+        session.Driver.Tick();
+        desktop.SetVisible("modules", true);
+        session.Driver.Tick();
+        AssertTiles(5);
+        session.Driver.Resize(123, 48);
+        session.Driver.Tick();
+        AssertTiles(5);
+
+        void AssertTiles(int count)
+        {
+            var rectangles = desktop.Children.OfType<Group>().Where(group => group.IsVisible)
+                .Select(group => new System.Drawing.Rectangle(group.Bounds.X, group.Bounds.Y, group.Bounds.Width, group.Bounds.Height)).ToArray();
+            Assert.That(rectangles, Has.Length.EqualTo(count));
+            for (int i = 0; i < rectangles.Length; i++)
+                for (int j = i + 1; j < rectangles.Length; j++)
+                    Assert.That(rectangles[i].IntersectsWith(rectangles[j]), Is.False);
+        }
+    }
+
+    [TestCase(40, 12)]
+    [TestCase(80, 20)]
+    public void SmallDesktopOpensTemporaryFullWorkspaceWithoutChangingSavedTiles(int width, int height)
+    {
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop);
+        session.Driver.Resize(width, height);
+        session.Driver.Tick();
+        var desktop = dashboard.Desktop;
+        foreach (string name in TerminalUiLayoutOptions.WindowNames.Where(name => !desktop.IsWindowEnabled(name)))
+        {
+            var before = desktop.Layout.Windows.ToArray();
+            int count = desktop.Children.OfType<Group>().Count(group => group.IsVisible);
+            desktop.SetVisible(name, true);
+            session.Driver.Tick();
+            if (desktop.Layout.GetWindow(name).Visible) continue;
+            Assert.That(desktop.Children.OfType<Group>().Count(group => group.IsVisible), Is.EqualTo(1));
+            Assert.That(desktop.Visible(name), Is.True);
+            Assert.That(desktop.IsWindowEnabled(name), Is.True);
+            Assert.That(desktop.Layout.Windows, Is.EquivalentTo(before));
+            desktop.SetVisible(name, false);
+            session.Driver.Tick();
+            Assert.That(desktop.Children.OfType<Group>().Count(group => group.IsVisible), Is.EqualTo(count));
+            Assert.That(desktop.IsWindowEnabled(name), Is.False);
+            Assert.That(desktop.Layout.Windows, Is.EquivalentTo(before));
+            return;
+        }
+        Assert.Fail("Opening every panel should eventually require a full-workspace view.");
+    }
+
+    [Test]
+    public void FrontPanelCoversContentInPreviouslySavedOverlappingLayout()
+    {
+        var options = TerminalUiLayoutOptions.Default;
+        var panels = options.Windows.ToDictionary(p => p.Key, p => p.Value with { Visible = false });
+        panels["logs"] = panels["logs"] with { Visible = true };
+        panels["modules"] = panels["logs"];
+        var desktop = new OperatorDesktop(options with { Windows = panels });
+        desktop.Add("logs", "Back", new TextBlock("BACKGROUND_MARKER"));
+        desktop.Add("modules", "Front", new TextBlock("front"));
+        using var session = new ScreenSession(desktop, operatorTheme: true);
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("Front").And.Not.Contain("BACKGROUND_MARKER"));
+        desktop.SetVisible("modules", false);
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("BACKGROUND_MARKER"));
     }
 
     [Test]
@@ -449,6 +531,54 @@ public sealed class TerminalUiInteractionTests
         Assert.That(inbound, Is.GreaterThan(0).And.EqualTo(outbound));
         chart.SetSamples([new NetworkTrafficSample(0, 0)]);
         Assert.That(chart.GetBarHeightsForSmoke(0, 4), Is.EqualTo((0, 0)));
+    }
+
+    [Test]
+    public void NetworkChartUsesSeparateFilledPlotsAndRetainsBurstsOnNarrowScreens()
+    {
+        var chart = new NetworkTrafficChartView();
+        var samples = new NetworkTrafficSample[100];
+        samples[1] = new(20, 10000);
+        samples[99] = new(0, 20000);
+        chart.SetSamples(samples);
+        using var session = new ScreenSession(chart.View);
+        session.Driver.Resize(41, 8);
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("IN 50").And.Contain("OUT 50k"));
+        AssertPlots();
+        session.Driver.Resize(25, 5);
+        session.Driver.Tick();
+        AssertPlots();
+        chart.SetSamples([new(0, 0)]);
+        session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("#"));
+
+        void AssertPlots()
+        {
+            var screen = session.Driver.Screen;
+            int middle = (screen.Width - 1) / 2;
+            int incoming = 0, outgoing = 0;
+            for (int y = 1; y < screen.Height; y++)
+                for (int x = 0; x < screen.Width; x++)
+                {
+                    var cell = screen[x, y];
+                    if (cell.Text != "#") continue;
+                    Assert.That(cell.Style.TryGetBackground(out var background), Is.True);
+                    if (x < middle)
+                    {
+                        Assert.That(background, Is.EqualTo(Color.Rgb(87, 223, 226)));
+                        incoming++;
+                    }
+                    else
+                    {
+                        Assert.That(x, Is.GreaterThan(middle));
+                        Assert.That(background, Is.EqualTo(Color.Rgb(247, 223, 91)));
+                        outgoing++;
+                    }
+                }
+            Assert.That(incoming, Is.GreaterThan(0));
+            Assert.That(outgoing, Is.GreaterThan(0));
+        }
     }
 
     [Test]
@@ -717,14 +847,15 @@ public sealed class TerminalUiInteractionTests
         var player = new PlayerSnapshot(new(5), "Alice", false, 100, 100, 20, 20, new(100, 100), false, 0)
             { SessionId = PlayerSessionId.New(), WorldId = WorldId.Primary };
         var snapshot = new SequencedSnapshotProvider().Capture() with { Players = [player] };
-        var launch = new Button("Open").Click(() =>
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        dashboard.BotManagementRequested += () =>
         {
             var window = new BotManagementWindow(service, CancellationToken.None);
             window.Show();
             window.Update(snapshot);
-        });
-        using var session = new ScreenSession(launch);
-        session.Click("Open");
+        };
+        using var session = new ScreenSession(dashboard.Desktop);
+        session.Click("+ Bot");
         void WaitFor(string text)
         {
             Assert.That(SpinWait.SpinUntil(() => { session.Driver.Tick(); return session.Driver.Screen.ToString().Contains(text, StringComparison.Ordinal); },

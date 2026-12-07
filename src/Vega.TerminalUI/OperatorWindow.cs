@@ -17,6 +17,7 @@ internal class OperatorWindow
 
     internal OperatorWindow(string title, int width = 74)
     {
+        Dialog.Style(OperatorTheme.DialogSurface);
         Dialog.Title = new TextBlock(title);
         Dialog.Width = width;
         Dialog.Content = new VStack(new ScrollViewer(Body) { HorizontalScrollEnabled = false }, Feedback, Actions);

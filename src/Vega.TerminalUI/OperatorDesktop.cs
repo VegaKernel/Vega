@@ -25,10 +25,12 @@ internal sealed class OperatorDesktop : Panel
     }
     internal TerminalUiLayoutOptions Layout => layout.Value;
     internal bool Visible(string name) => windows[name].IsVisible;
+    internal bool IsWindowEnabled(string name) => maximized == name || Layout.GetWindow(name).Visible;
 
     internal void Add(string name, string title, Visual content)
     {
         var frame = new Group(title) { Content = content, HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
+        frame.Style(OperatorTheme.Panel);
         windows.Add(name, frame);
         Children.Add(frame);
         frame.IsVisible = Layout.GetWindow(name).Visible;
@@ -38,9 +40,20 @@ internal sealed class OperatorDesktop : Panel
     {
         if (!windows.TryGetValue(name, out var frame)) return false;
         if (maximized != null && (maximized == name || show)) Maximize(maximized);
-        frame.IsVisible = show;
         var panels = Layout.Windows.ToDictionary();
+        if (show && !panels[name].Visible &&
+            !TerminalUiTiling.MakeRoom(name, panels, new Drawing.Size(Bounds.Width, Bounds.Height)))
+        {
+            // Do not save an overlapping tile simply because the current
+            // terminal is too small. Double-click restores the tiled desktop.
+            BringForward(frame);
+            Maximize(name);
+            return true;
+        }
+        if (!show && panels[name].Visible)
+            TerminalUiTiling.FillVacancy(name, panels, new Drawing.Size(Bounds.Width, Bounds.Height));
         panels[name] = panels[name] with { Visible = show };
+        frame.IsVisible = show;
         layout.Value = Layout with { Windows = panels };
         if (show)
         {
@@ -78,12 +91,8 @@ internal sealed class OperatorDesktop : Panel
         foreach (var (name, frame) in windows)
         {
             if (!frame.IsVisible) continue;
-            var panel = Layout.GetWindow(name);
-            int x = bounds.Width * panel.XPercent / 100;
-            int y = panel.YRows ?? bounds.Height * panel.YPercent / 100;
-            int w = Math.Min(bounds.Width - x, bounds.Width * (panel.XPercent + panel.WidthPercent) / 100 - x);
-            int h = Math.Min(bounds.Height - y, panel.HeightRows ?? (panel.YRows == null ? bounds.Height * (panel.YPercent + panel.HeightPercent) / 100 - y : bounds.Height * panel.HeightPercent / 100));
-            var slot = name == maximized ? bounds : new Rectangle(bounds.X + x, bounds.Y + y, Math.Max(0, w), Math.Max(0, h));
+            var r = TerminalUiTiling.Resolve(Layout.GetWindow(name), new Drawing.Size(bounds.Width, bounds.Height));
+            var slot = name == maximized ? bounds : new Rectangle(bounds.X + r.X, bounds.Y + r.Y, r.Width, r.Height);
             frame.Measure(new Size(slot.Width, slot.Height));
             frame.Arrange(slot);
         }
@@ -96,6 +105,7 @@ internal sealed class OperatorDesktop : Panel
         {
             if (current is not Group frame || !windows.ContainsValue(frame)) continue;
             if (maximized != null) Maximize(maximized);
+            if (!frame.IsVisible) return;
             arranging = windows.First(pair => pair.Value == frame).Key;
             beforeArrangement = Layout;
             frame.TopRightText = new TextBlock(GetText("Arrange"));
@@ -154,7 +164,8 @@ internal sealed class OperatorDesktop : Panel
             frame.IsVisible = maximized == null ? Layout.GetWindow(key).Visible : key == maximized;
         // A single visible window also needs a new arrangement.
         layout.Value = Layout with { Windows = Layout.Windows.ToDictionary() };
-        FocusPanel(windows[name]);
+        var target = windows[name].IsVisible ? windows[name] : windows.Values.FirstOrDefault(frame => frame.IsVisible);
+        if (target != null) FocusPanel(target);
     }
 
     protected override void OnPointerPressed(PointerEventArgs e)
@@ -210,7 +221,8 @@ internal sealed class OperatorDesktop : Panel
             foreach (var (key, r) in resized)
                 if (r != frames[key])
                     panels[key] = new(true, Percent(r.X, Bounds.Width), Percent(r.Y, Bounds.Height),
-                        Percent(r.Width, Bounds.Width), Percent(r.Height, Bounds.Height));
+                        Percent(r.Right, Bounds.Width) - Percent(r.X, Bounds.Width),
+                        Percent(r.Bottom, Bounds.Height) - Percent(r.Y, Bounds.Height));
         }
         layout.Value = Layout with { Windows = panels };
     }

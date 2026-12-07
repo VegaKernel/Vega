@@ -117,7 +117,9 @@ internal sealed partial class OperationsDashboardView
         string inbound = GetText($"IN {sample.InboundPacketsPerSecond:F0} p/s");
         string outbound = GetText($"OUT {sample.OutboundPacketsPerSecond:F0} p/s");
         string rates = GetText($"{inbound} {sample.InboundKiBPerSecond:F1} KiB/s  {outbound} {sample.OutboundKiBPerSecond:F1} KiB/s");
-        return rates.Length <= width ? rates : $"{inbound}  {outbound}";
+        if (rates.Length <= width) return rates;
+        return $"{GetText("IN")} {NetworkTrafficChartView.FormatScale(sample.InboundPacketsPerSecond)}/s  " +
+            $"{GetText("OUT")} {NetworkTrafficChartView.FormatScale(sample.OutboundPacketsPerSecond)}/s";
     }
 
     private static string RenderPlayer(PlayerSnapshot player)
