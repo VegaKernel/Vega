@@ -19,7 +19,11 @@ public sealed partial class TerrariaNpcActorService
         scoped = default;
         if (name is null || !IsCurrent(actor) || (conversation ? !TryConversation(actor, player, out _) : !HasLiveSession(player)) ||
             accounts?.TryGetBinding(player, out var binding) != true) return false;
-        var scope = new NpcAccountScope(ownedWorld, name, binding.AccountId) { EconomyProvider = economyProviderAddress };
+        var scope = new NpcAccountScope(ownedWorld, name, binding.AccountId)
+        {
+            EconomyProvider = economyProviderAddress,
+            CallerPlugin = economyProviderAddress is null ? null : actor.Definition.OwnerPlugin
+        };
         if (!scope.IsValid) return false;
         scoped = new(scope, binding);
         return true;

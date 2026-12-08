@@ -199,6 +199,43 @@ public sealed class PluginSdkServicesTests
             registry);
 
     [Test]
+    public async Task NamedNpcEconomyChecksActorOwnerBeforeCallingProvider()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "vega-npc-owner-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var builtin = new FileNpcAccountStore(Path.Combine(root, "builtin"));
+            var external = new FileNpcAccountStore(Path.Combine(root, "external"));
+            var router = new PluginNpcEconomyRegistry(builtin);
+            await using var plugin = new HotModuleRegistrationScope(
+                new(new CommandDispatcher([]), new Logger()) { Extensions = new(NpcEconomy: router) },
+                new("Wallet", root));
+            var names = new List<string> { "Shop" };
+            plugin.NpcEconomy.RegisterAuthorized("wallet", 1, external,
+                new Dictionary<NpcEconomyCapability, IReadOnlyCollection<string>>
+                {
+                    [NpcEconomyCapability.Read] = names,
+                    [NpcEconomyCapability.Debit] = names,
+                    [NpcEconomyCapability.Credit] = new[] { "Rewards" }
+                });
+            names.Add("Intruder");
+            var scope = new NpcAccountScope(WorldId.Primary, "merchant", new AccountId(5))
+                { EconomyProvider = new("Wallet", "wallet", 1), CallerPlugin = "Shop" };
+            var grant = new NpcEconomyPrice("coins", 100);
+            Assert.That((await router.CreditAsync(scope, grant, Guid.NewGuid())).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
+            Assert.That((await router.CreditAsync(scope with { CallerPlugin = null }, grant, Guid.NewGuid())).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
+            Assert.That((await router.CreditAsync(scope with { CallerPlugin = "Rewards" }, grant, Guid.NewGuid())).Status, Is.EqualTo(NpcEconomyStatus.Applied));
+            Assert.That((await router.ReadBalanceAsync(scope, "coins")).Balance, Is.EqualTo(100));
+            var op = Guid.NewGuid();
+            Assert.That((await router.ReserveDebitAsync(scope with { CallerPlugin = "Intruder" }, grant, op)).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
+            Assert.That((await router.ReserveDebitAsync(scope, grant, op)).Status, Is.EqualTo(NpcEconomyStatus.Applied));
+            Assert.That(await router.FinalizeDebitAsync(scope with { CallerPlugin = "Intruder" }, op, true), Is.False);
+            Assert.That(await router.FinalizeDebitAsync(scope, op, true), Is.True);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    [Test]
     public async Task NamedNpcEconomyRetirementNeverFallsBackAndPendingReservationSurvivesReplacement()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-named-npc-wallet-" + Guid.NewGuid().ToString("N"));

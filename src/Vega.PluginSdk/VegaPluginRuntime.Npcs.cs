@@ -42,7 +42,9 @@ internal static partial class VegaPluginRuntime
             VegaPluginRuntimeServices current = context.WorldServices;
             if (current.NpcActors is null)
                 return new(NpcOperationStatus.DispatcherUnavailable, ErrorCode: "npc.actors_unavailable");
-            var result = await context.RunWorldOperation(bound => current.NpcActors.CreateAsync(current.WorldId, definition, position, bound), cancellationToken).ConfigureAwait(false);
+            ArgumentNullException.ThrowIfNull(definition);
+            var ownedDefinition = definition with { OwnerPlugin = context.PluginName };
+            var result = await context.RunWorldOperation(bound => current.NpcActors.CreateAsync(current.WorldId, ownedDefinition, position, bound), cancellationToken).ConfigureAwait(false);
             if (result.Actor is { } actor)
             {
                 try

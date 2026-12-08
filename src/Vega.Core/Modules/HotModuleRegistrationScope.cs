@@ -16,6 +16,8 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
 
     private VegaPluginRuntimeServices worldServices;
     bool IPluginWorldContext.IsActive => executionGuard.AcceptsCallbacks;
+    string IPluginWorldContext.PluginName => pluginName;
+    private readonly string pluginName;
     VegaPluginRuntimeServices IPluginWorldContext.WorldServices => executionGuard.AcceptsCallbacks
         ? Volatile.Read(ref worldServices) : VegaPluginRuntimeServices.Empty;
 
@@ -37,6 +39,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         ArgumentNullException.ThrowIfNull(host.Commands);
         logger = host.Logger ?? throw new ArgumentNullException(nameof(host.Logger));
         string pluginName = activation.Name;
+        this.pluginName = pluginName;
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginName);
         ArgumentException.ThrowIfNullOrWhiteSpace(activation.DataDirectory);
         logSource = $"plugin:{pluginName}";

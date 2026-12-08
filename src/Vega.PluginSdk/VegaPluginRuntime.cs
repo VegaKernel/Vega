@@ -37,6 +37,7 @@ internal sealed record VegaPluginRuntimeServices(
 internal interface IPluginWorldContext : IVegaPluginContext, IHotModuleContext
 {
     bool IsActive { get; }
+    string PluginName { get; }
     VegaPluginRuntimeServices WorldServices { get; }
     ValueTask<T> RunWorldOperation<TState, T>(TState state, Func<TState, CancellationToken, ValueTask<T>> operation, CancellationToken caller);
     ValueTask<T> RunWorldOperation<T>(Func<CancellationToken, ValueTask<T>> operation, CancellationToken caller) =>

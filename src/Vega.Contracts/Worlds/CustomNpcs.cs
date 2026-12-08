@@ -45,6 +45,8 @@ public sealed record NpcActorDefinition(int BaseType, string Name, bool Friendly
     public string? EconomyScope { get; init; }
     /// <summary>Optional external economy address. A missing external provider never falls back to another ledger.</summary>
     public NpcEconomyProviderAddress? EconomyProvider { get; init; }
+    /// <summary>Host-stamped actor owner. The ordinary SDK always overwrites caller-supplied values.</summary>
+    public string? OwnerPlugin { get; init; }
 }
 
 public enum NpcActorIntentKind { Vanilla, Stop, MoveTo, FollowPlayer, Patrol }

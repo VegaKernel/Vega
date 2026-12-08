@@ -14,12 +14,22 @@ internal sealed partial class HotModuleRegistrationScope
     {
         public IReadOnlyList<NpcEconomyProviderAddress> Snapshot() => owner.executionGuard.AcceptsCallbacks && registry is not null ? registry.Snapshot() : [];
 
-        public void Register(string name, int version, INpcEconomyProvider provider)
+        public void Register(string name, int version, INpcEconomyProvider provider) => RegisterCore(name, version, provider, null);
+
+        public void RegisterAuthorized(string name, int version, INpcEconomyProvider provider,
+            IReadOnlyDictionary<NpcEconomyCapability, IReadOnlyCollection<string>> grants)
+        {
+            ArgumentNullException.ThrowIfNull(grants);
+            RegisterCore(name, version, provider, grants);
+        }
+
+        private void RegisterCore(string name, int version, INpcEconomyProvider provider,
+            IReadOnlyDictionary<NpcEconomyCapability, IReadOnlyCollection<string>>? grants)
         {
             ArgumentNullException.ThrowIfNull(provider);
             if (registry is null) throw new NotSupportedException(GetText("Named NPC economy providers are unavailable in this host."));
             var address = new NpcEconomyProviderAddress(pluginName, name, version);
-            owner.RegisterOwned(() => registry.Register(address, new GuardedProvider(owner, provider, name), () => owner.executionGuard.AcceptsCallbacks));
+            owner.RegisterOwned(() => registry.Register(address, new GuardedProvider(owner, provider, name), () => owner.executionGuard.AcceptsCallbacks, grants));
         }
     }
 

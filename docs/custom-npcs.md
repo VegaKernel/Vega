@@ -184,6 +184,8 @@ debit reservation, `RecoveryRequired` for a pending operation and
 `AlreadyApplied` for one already committed. Finalize must be idempotent;
 never expire/refund an uncertain reservation automatically.
 
+For privileged providers use `plugin.NpcEconomy.RegisterAuthorized("wallet", 1, provider, grants)` with explicit `NpcEconomyCapability.Read`, `Credit`, and `Debit` allowlists. The SDK overwrites `NpcActorDefinition.OwnerPlugin` with the actual descriptor name; the native actor propagates this as `NpcAccountScope.CallerPlugin` for named providers. The router denies missing/unauthorized callers before invoking the provider. The provider should additionally bind reservations to the caller and enforce scope permissions. The old `Register` API remains unrestricted for compatibility and must not be used for shared financial ledgers. Built-in world-local storage and persistent quests are unchanged. A denied finalization requires manual reconciliation; never automatically refund an uncertain grant.
+
 Named addresses include the provider plugin descriptor name, service name and
 explicit version. `plugin.NpcEconomy.Snapshot()` discovers active addresses.
 When an explicitly selected provider is unavailable, Vega never switches the
