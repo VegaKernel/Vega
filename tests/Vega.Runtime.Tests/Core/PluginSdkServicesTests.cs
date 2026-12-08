@@ -201,38 +201,51 @@ public sealed class PluginSdkServicesTests
     [Test]
     public async Task NamedNpcEconomyChecksActorOwnerBeforeCallingProvider()
     {
-        string root = Path.Combine(Path.GetTempPath(), "vega-npc-owner-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var builtin = new FileNpcAccountStore(Path.Combine(root, "builtin"));
-            var external = new FileNpcAccountStore(Path.Combine(root, "external"));
-            var router = new PluginNpcEconomyRegistry(builtin);
-            await using var plugin = new HotModuleRegistrationScope(
-                new(new CommandDispatcher([]), new Logger()) { Extensions = new(NpcEconomy: router) },
-                new("Wallet", root));
-            var names = new List<string> { "Shop" };
-            plugin.NpcEconomy.RegisterAuthorized("wallet", 1, external,
-                new Dictionary<NpcEconomyCapability, IReadOnlyCollection<string>>
-                {
-                    [NpcEconomyCapability.Read] = names,
-                    [NpcEconomyCapability.Debit] = names,
-                    [NpcEconomyCapability.Credit] = new[] { "Rewards" }
-                });
-            names.Add("Intruder");
-            var scope = new NpcAccountScope(WorldId.Primary, "merchant", new AccountId(5))
-                { EconomyProvider = new("Wallet", "wallet", 1), CallerPlugin = "Shop" };
-            var grant = new NpcEconomyPrice("coins", 100);
-            Assert.That((await router.CreditAsync(scope, grant, Guid.NewGuid())).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
-            Assert.That((await router.CreditAsync(scope with { CallerPlugin = null }, grant, Guid.NewGuid())).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
-            Assert.That((await router.CreditAsync(scope with { CallerPlugin = "Rewards" }, grant, Guid.NewGuid())).Status, Is.EqualTo(NpcEconomyStatus.Applied));
-            Assert.That((await router.ReadBalanceAsync(scope, "coins")).Balance, Is.EqualTo(100));
-            var op = Guid.NewGuid();
-            Assert.That((await router.ReserveDebitAsync(scope with { CallerPlugin = "Intruder" }, grant, op)).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
-            Assert.That((await router.ReserveDebitAsync(scope, grant, op)).Status, Is.EqualTo(NpcEconomyStatus.Applied));
-            Assert.That(await router.FinalizeDebitAsync(scope with { CallerPlugin = "Intruder" }, op, true), Is.False);
-            Assert.That(await router.FinalizeDebitAsync(scope, op, true), Is.True);
-        }
-        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        var provider = new NpcCallerProbe();
+        var router = new PluginNpcEconomyRegistry(new NpcCallerProbe());
+        await using var plugin = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new Logger()) { Extensions = new(NpcEconomy: router) },
+            new("Wallet", Path.GetTempPath()));
+        var names = new List<string> { "Shop" };
+        plugin.NpcEconomy.RegisterAuthorized("wallet", 1, provider,
+            new Dictionary<NpcEconomyCapability, IReadOnlyCollection<string>>
+            {
+                [NpcEconomyCapability.Read] = names,
+                [NpcEconomyCapability.Debit] = names,
+                [NpcEconomyCapability.Credit] = new[] { "Rewards" }
+            });
+        names.Add("Intruder");
+        var scope = new NpcAccountScope(WorldId.Primary, "merchant", new AccountId(5))
+            { EconomyProvider = new("Wallet", "wallet", 1), CallerPlugin = "Shop" };
+        var grant = new NpcEconomyPrice("coins", 100);
+        Assert.That((await router.CreditAsync(scope, grant, Guid.NewGuid())).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
+        Assert.That((await router.CreditAsync(scope with { CallerPlugin = null }, grant, Guid.NewGuid())).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
+        Assert.That(provider.Calls, Is.Zero);
+        Assert.That((await router.CreditAsync(scope with { CallerPlugin = "Rewards" }, grant, Guid.NewGuid())).Status, Is.EqualTo(NpcEconomyStatus.Applied));
+        Assert.That(provider.LastCaller, Is.EqualTo("Rewards"));
+        Assert.That((await router.ReadBalanceAsync(scope, "coins")).Balance, Is.EqualTo(100));
+        Assert.That(provider.LastCaller, Is.EqualTo("Shop"));
+        var op = Guid.NewGuid();
+        Assert.That((await router.ReserveDebitAsync(scope with { CallerPlugin = "Intruder" }, grant, op)).Status, Is.EqualTo(NpcEconomyStatus.Unavailable));
+        Assert.That((await router.ReserveDebitAsync(scope, grant, op)).Status, Is.EqualTo(NpcEconomyStatus.Applied));
+        Assert.That(await router.FinalizeDebitAsync(scope with { CallerPlugin = "Intruder" }, op, true), Is.False);
+        Assert.That(await router.FinalizeDebitAsync(scope, op, true), Is.True);
+        Assert.That(provider.Calls, Is.EqualTo(4));
+    }
+
+    private sealed class NpcCallerProbe : INpcEconomyProvider
+    {
+        public int Calls { get; private set; }
+        public string? LastCaller { get; private set; }
+        private void Observe(NpcAccountScope scope) { Calls++; LastCaller = scope.CallerPlugin; }
+        public ValueTask<NpcEconomyBalanceResult> ReadBalanceAsync(NpcAccountScope scope, string currencyId, CancellationToken ct = default)
+        { Observe(scope); return ValueTask.FromResult(new NpcEconomyBalanceResult(NpcEconomyStatus.Applied, 100)); }
+        public ValueTask<NpcEconomyBalanceResult> CreditAsync(NpcAccountScope scope, NpcEconomyPrice credit, Guid operationId, CancellationToken ct = default)
+        { Observe(scope); return ValueTask.FromResult(new NpcEconomyBalanceResult(NpcEconomyStatus.Applied, 100)); }
+        public ValueTask<NpcEconomyReservationResult> ReserveDebitAsync(NpcAccountScope scope, NpcEconomyPrice price, Guid operationId, CancellationToken ct = default)
+        { Observe(scope); return ValueTask.FromResult(new NpcEconomyReservationResult(NpcEconomyStatus.Applied, operationId)); }
+        public ValueTask<bool> FinalizeDebitAsync(NpcAccountScope scope, Guid operationId, bool committed, CancellationToken ct = default)
+        { Observe(scope); return ValueTask.FromResult(true); }
     }
 
     [Test]
