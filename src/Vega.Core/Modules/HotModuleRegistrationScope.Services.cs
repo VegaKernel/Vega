@@ -1,5 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Modules;
+using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
 
 namespace Vega.Core.Modules;
@@ -8,9 +9,9 @@ internal sealed partial class HotModuleRegistrationScope
 {
     public IPluginServices Services { get; private set; } = null!;
     public IPluginData Data { get; private set; } = null!;
-    private void InitializePluginServices(string pluginName, PluginServiceRegistry? registry, IPluginDocumentStore? store)
+    private void InitializePluginServices(string pluginName, PluginServiceRegistry? registry, IPluginDocumentStore? store, WorldId? world)
     {
-        Services = new PluginServices(this, pluginName, registry ?? new PluginServiceRegistry());
+        Services = new PluginServices(this, pluginName, registry ?? new PluginServiceRegistry(), world);
         Data = new PluginData(this, pluginName, store);
     }
 
@@ -53,7 +54,7 @@ internal sealed partial class HotModuleRegistrationScope
         }
     }
 
-    private sealed class PluginServices(HotModuleRegistrationScope owner, string pluginName, PluginServiceRegistry registry) : IPluginServices
+    private sealed class PluginServices(HotModuleRegistrationScope owner, string pluginName, PluginServiceRegistry registry, WorldId? world) : IPluginServices
     {
         private const int MaximumPayload = 64 * 1024;
 
@@ -65,10 +66,24 @@ internal sealed partial class HotModuleRegistrationScope
         public void Register<TRequest, TResponse>(string name, int version, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler)
         {
             ArgumentNullException.ThrowIfNull(handler);
-            var address = new PluginServiceAddress(pluginName, name, version);
-            owner.RegisterOwned(() => registry.Register(address, () => owner.executionGuard.AcceptsCallbacks, Invoke));
+            RegisterCore<TRequest, TResponse>(name, version, null, (_, request, token) => handler(request, token));
+        }
 
-            async ValueTask<PluginServiceRegistry.Response> Invoke(byte[] payload, CancellationToken callerToken)
+        public void RegisterAuthorized<TRequest, TResponse>(string name, int version, IReadOnlyCollection<string> allowedPlugins,
+            Func<PluginServiceCaller, TRequest, CancellationToken, ValueTask<TResponse>> handler)
+        {
+            ArgumentNullException.ThrowIfNull(allowedPlugins);
+            RegisterCore(name, version, allowedPlugins, handler);
+        }
+
+        private void RegisterCore<TRequest, TResponse>(string name, int version, IReadOnlyCollection<string>? allowedPlugins,
+            Func<PluginServiceCaller, TRequest, CancellationToken, ValueTask<TResponse>> handler)
+        {
+            ArgumentNullException.ThrowIfNull(handler);
+            var address = new PluginServiceAddress(pluginName, name, version);
+            owner.RegisterOwned(() => registry.Register(address, () => owner.executionGuard.AcceptsCallbacks, Invoke, allowedPlugins));
+
+            async ValueTask<PluginServiceRegistry.Response> Invoke(PluginServiceCaller caller, byte[] payload, CancellationToken callerToken)
             {
                 try
                 {
@@ -81,7 +96,7 @@ internal sealed partial class HotModuleRegistrationScope
                         { return new PluginServiceRegistry.Response(PluginServiceStatus.Failed); }
                         var result = await owner.executionGuard.InvokeServiceAsync($"service:{name}:v{version}", async ct =>
                         {
-                            TResponse response = await handler(request!, ct).ConfigureAwait(false);
+                            TResponse response = await handler(caller, request!, ct).ConfigureAwait(false);
                             byte[] bytes = owner.json.SerializeBytes(response);
                             if (bytes.Length > MaximumPayload) throw new InvalidOperationException(GetText("Plugin service response exceeds 64 KiB."));
                             return bytes;
@@ -102,7 +117,7 @@ internal sealed partial class HotModuleRegistrationScope
             {
                 byte[] payload = owner.json.SerializeBytes(request);
                 if (payload.Length > MaximumPayload) throw new ArgumentException(GetText("Plugin service request exceeds 64 KiB."), nameof(request));
-                PluginServiceRegistry.Response response = await registry.InvokeAsync(address, payload, token).ConfigureAwait(false);
+                PluginServiceRegistry.Response response = await registry.InvokeAsync(address, new PluginServiceCaller(pluginName, owner.ActivationId, world?.Value), payload, token).ConfigureAwait(false);
                 if (response.Status != PluginServiceStatus.Success || response.Payload is null) return new PluginServiceResult<TResponse>(response.Status, default);
                 try { return new(PluginServiceStatus.Success, owner.json.DeserializeBytes<TResponse>(response.Payload)); }
                 catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or InvalidOperationException)

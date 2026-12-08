@@ -56,7 +56,7 @@ public sealed class PluginCallbackBoundaryTests
             "IPluginIdentity.OnAccountChanged", "IPluginIdentity.OnGroupChanged", "IPluginIdentity.OnTemporaryGroupChanged",
             "IPluginResources.OnCleanup", "IPluginTasks.Post", "IPluginTasks.Every", "IPluginTasks.WhenReady", "IPluginTasks.EveryAsync",
             "IPluginCommands.Register", "IPluginTasks.TryRunIo", "IPluginTasks.TryRunCpu", "IPluginTasks.RunIoAsync", "IPluginTasks.RunIoAsync", "IPluginTasks.TryRunIo", "IPluginTasks.RunCpuAsync", "IPluginConfiguration.Use", "IPluginConfiguration.Use", "IPluginStorage.LoadJson",
-            "IPluginServices.Register",
+            "IPluginServices.Register", "IPluginServices.RegisterAuthorized",
             "IPluginPackets.AllowInbound", "IPluginPackets.AllowInbound",
             "PluginClusterTopic`1.Subscribe",
             "TileUiLayout.Button", "TileUiLayout.Drag", "TileUiLayout.Container",

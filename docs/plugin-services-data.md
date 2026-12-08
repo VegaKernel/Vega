@@ -30,7 +30,20 @@ if (!result.Succeeded) { /* provider unavailable or call failed */ }
 - Do not assume a provider is started ahead of the consumer. A missing service/version, a retired provider or a full provider work queue returns `Unavailable`. A provider handler fault or incompatible reply returns `Failed`; faults are recorded against the provider. Caller cancellation is propagated.
 - Vega serializes ordinary DTOs in an activation-local context, avoiding shared reflection caches. Use an explicit wire version for incompatible request/response changes. No exception, provider object or delegate crosses into the consumer.
 - Each request and response is limited to 64 KiB of UTF-8 JSON. Calls run in host-tracked background work and are canceled and joined during activation retirement. Handlers must honor their token and use the existing dispatched world/player APIs instead of mutating native state directly. Endpoints are process-local; cluster-wide transport is not implied.
-- Other installed plugins may call a published endpoint. A provider must enforce its own business rules and authorization semantics. This is typed capability integration, not an authorization grant or a sandbox for arbitrary plugin code.
+- Ordinary Register endpoints remain open to other installed plugins. Use RegisterAuthorized for privileged endpoints: the host checks an explicit case-insensitive allowlist before deserialization or invocation and supplies the immediate caller's stable descriptor name, activation ID and hosted world. Empty grants deny all; grants are copied at registration. This is a cooperative capability boundary for installed trusted code, not a security sandbox or end-user authentication. A provider still validates business rules and account/scope authorization. AccessDenied is distinct from Unavailable and Failed.
+
+## Provider-neutral virtual economy
+
+Plugins can depend solely on Vega's SDK. A provider registers `Context.Economy.Register(1, provider, grants)` with an `IPluginEconomyProvider`. Grants are per capability (Read, Transfer, Execute, Reserve, Settle, Cancel, ReadOperation), default deny. Configure them explicitly in the provider; Execute can issue/burn money and must not be granted just for transfers. The consumer chooses a stable provider address; no fallback or automatic provider selection.
+
+```csharp
+var wallet = EconomyWalletRef.ForAccount("global", "gold", accountId);
+var economy = Economy.Bind(new("WalletService"));
+var balance = await economy.GetBalanceAsync(wallet, token);
+var reservation = await economy.ReserveAsync(new("order:42", wallet, 50m), token);
+```
+
+The provider owns its database, currencies, account mapping, scope isolation, atomic transactions, durable operation receipts and exact decimal arithmetic. Use authenticated caller plugin name plus stable operation ID as a durable namespace, never the activation ID. Validate all wallet references, positive amounts, precision, authorization and replay fingerprints. Transfer must conserve one currency/scope; settlement consumes caller-owned reservations and conserves per-currency amounts. Signed Execute is privileged. Failed/cancelled writes can be uncertain: query or retry with the same ID, never create another ID blindly. An unavailable provider never switches to another ledger. The existing INpcEconomyProvider remains independent; a provider may register both adapters over the same storage. This SDK does not implement a ledger, database migration, cross-process transport or automatic user authorization.
 
 ## Persistent documents
 

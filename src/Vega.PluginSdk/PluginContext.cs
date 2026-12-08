@@ -52,6 +52,8 @@ public interface IVegaPluginContext
 
     /// <summary>Publishes and calls versioned services shared between plugins.</summary>
     IPluginServices Services { get; }
+    /// <summary>Provider-neutral, explicitly addressed virtual economy services.</summary>
+    IPluginEconomy Economy => new PluginEconomy(Services);
     /// <summary>Reads and conditionally writes database documents owned by this plugin.</summary>
     IPluginData Data { get; }
     /// <summary>Registers or discovers currency providers used by NPC shops.</summary>

@@ -15,7 +15,9 @@ public enum PluginServiceStatus
     /// <summary>The requested service could not be reached or resolved.</summary>
     Unavailable,
     /// <summary>The service call failed.</summary>
-    Failed
+    Failed,
+    /// <summary>The host rejected the authenticated caller before invoking the provider.</summary>
+    AccessDenied
 }
 
 /// <summary>Contains the status and optional typed response of a plugin service call.</summary>
@@ -26,6 +28,10 @@ public readonly record struct PluginServiceResult<T>(PluginServiceStatus Status,
     /// <summary>Returns true when the service returned successfully.</summary>
     public bool Succeeded => Status == PluginServiceStatus.Success;
 }
+
+/// <summary>Immediate caller identity supplied by the host, not by the request payload.
+/// ActivationId is diagnostic; use the stable plugin name for durable operation namespaces.</summary>
+public sealed record PluginServiceCaller(string Plugin, Guid ActivationId, string? World);
 
 /// <summary>Versioned request/reply services, isolated from collectible plugin assembly identities.</summary>
 public interface IPluginServices
@@ -38,6 +44,11 @@ public interface IPluginServices
 
     /// <summary>Publishes a versioned endpoint using activation-local JSON serialization.</summary>
     void Register<TRequest, TResponse>(string name, int version, Func<TRequest, CancellationToken, ValueTask<TResponse>> handler);
+
+    /// <summary>Publishes a restricted endpoint. Only explicitly allowed plugin descriptor names may invoke it.
+    /// An empty list denies all calls. The host supplies the immediate caller identity.</summary>
+    void RegisterAuthorized<TRequest, TResponse>(string name, int version, IReadOnlyCollection<string> allowedPlugins,
+        Func<PluginServiceCaller, TRequest, CancellationToken, ValueTask<TResponse>> handler);
 
     /// <summary>Resolve at call time; no reference to another plugin instance survives reload.</summary>
     internal ValueTask<PluginServiceResult<TResponse>> CallAsync<TRequest, TResponse>(PluginServiceAddress address, TRequest request,

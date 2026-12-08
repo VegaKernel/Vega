@@ -72,6 +72,78 @@ public sealed class PluginSdkServicesTests
     }
 
     [Test]
+    public async Task AuthorizedServicesUseHostCallerIdentityAndDetachedGrants()
+    {
+        var registry = new PluginServiceRegistry();
+        await using var consumer = Scope("Shop", registry);
+        await using var other = Scope("Other", registry);
+        await using var provider = Scope("Wallet", registry);
+        var allowed = new List<string> { "shop" };
+        int invoked = 0;
+        provider.Services.RegisterAuthorized<string, string>("restricted", 1, allowed, (caller, payload, _) =>
+        {
+            invoked++;
+            Assert.That(caller.ActivationId, Is.EqualTo(consumer.ActivationId));
+            return ValueTask.FromResult(caller.Plugin);
+        });
+        allowed.Add("Other");
+        var address = new PluginServiceAddress("Wallet", "restricted", 1);
+        Assert.That((await other.Services.CallAsync<string, string>(address, "Shop")).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
+        Assert.That(invoked, Is.Zero);
+        Assert.That((await consumer.Services.CallAsync<string, string>(address, "Other")).Value, Is.EqualTo("Shop"));
+        Assert.That(invoked, Is.EqualTo(1));
+        provider.Services.RegisterAuthorized<int, int>("closed", 1, [], (_, value, _) => ValueTask.FromResult(value));
+        Assert.That((await consumer.Services.CallAsync<int, int>(new("Wallet", "closed", 1), 1)).Status,
+            Is.EqualTo(PluginServiceStatus.AccessDenied));
+    }
+
+    [Test]
+    public async Task EconomyCapabilitiesAreSeparatedAndNeverFallback()
+    {
+        var registry = new PluginServiceRegistry();
+        await using var consumer = Scope("Shop", registry);
+        await using var other = Scope("Other", registry);
+        var client = ((IVegaPluginContext)consumer).Economy.Bind(new("Wallet"));
+        var wallet = EconomyWalletRef.ForAccount("global", "gold", new AccountId(5));
+        var request = new EconomyReserveRequest("purchase:1", wallet, 10.25m);
+        Assert.That((await client.GetBalanceAsync(wallet)).Status, Is.EqualTo(PluginServiceStatus.Unavailable));
+        await using (var provider = Scope("Wallet", registry))
+        {
+            var implementation = new EconomyFixture();
+            ((IVegaPluginContext)provider).Economy.Register(1, implementation,
+                new Dictionary<EconomyCapability, IReadOnlyCollection<string>>
+                {
+                    [EconomyCapability.Read] = new[] { "Shop" },
+                    [EconomyCapability.Reserve] = new[] { "Shop" }
+                });
+            Assert.That((await client.GetBalanceAsync(wallet)).Value?.Balance?.Available, Is.EqualTo(100m));
+            Assert.That((await client.ReserveAsync(request)).Value?.Receipt?.OperationId, Is.EqualTo(request.OperationId));
+            Assert.That(implementation.LastCaller, Is.EqualTo("Shop"));
+            Assert.That((await client.ExecuteAsync(new("mint:1", [new(wallet, 100m)]))).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
+            Assert.That((await ((IVegaPluginContext)other).Economy.Bind(new("Wallet")).ReserveAsync(request)).Status,
+                Is.EqualTo(PluginServiceStatus.AccessDenied));
+        }
+        Assert.That((await client.ReserveAsync(request)).Status, Is.EqualTo(PluginServiceStatus.Unavailable));
+    }
+
+    private sealed class EconomyFixture : IPluginEconomyProvider
+    {
+        public string? LastCaller { get; private set; }
+        public ValueTask<EconomyBalanceResult> GetBalanceAsync(PluginServiceCaller caller, EconomyWalletRef wallet, CancellationToken ct) =>
+            ValueTask.FromResult(new EconomyBalanceResult(EconomyStatus.Applied, new(110m, 10m)));
+        public ValueTask<EconomyResult> ReserveAsync(PluginServiceCaller caller, EconomyReserveRequest request, CancellationToken ct)
+        {
+            LastCaller = caller.Plugin;
+            return ValueTask.FromResult(new EconomyResult(EconomyStatus.Applied, new(request.OperationId, EconomyOperationState.Reserved)));
+        }
+        public ValueTask<EconomyResult> TransferAsync(PluginServiceCaller caller, EconomyTransferRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public ValueTask<EconomyResult> ExecuteAsync(PluginServiceCaller caller, EconomyExecuteRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public ValueTask<EconomyResult> SettleAsync(PluginServiceCaller caller, EconomySettleRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public ValueTask<EconomyResult> CancelAsync(PluginServiceCaller caller, EconomyCancelRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public ValueTask<EconomyResult> GetOperationAsync(PluginServiceCaller caller, EconomyOperationQuery request, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    [Test]
     public async Task DurableDocumentsAreOwnerScopedAndBatchCasSurvivesReopen()
     {
         string path = Path.Combine(Path.GetTempPath(), "vega-plugin-documents-" + Guid.NewGuid().ToString("N"));

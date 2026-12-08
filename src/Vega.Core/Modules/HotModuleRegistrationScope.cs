@@ -68,7 +68,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
             identity.Groups, identity.Permissions, players.GameThread, identity.RoleLeases, activation.AssignableGroups);
         Statistics = new PluginStatistics(this, world.Id, players.Directory, world.Playtime);
         Warps = new PluginWarps(this, world.Id, world.Warps);
-        InitializePluginServices(pluginName, serviceRegistry, extensions.Documents);
+        InitializePluginServices(pluginName, serviceRegistry, extensions.Documents, world.Id);
         InitializeItemInstances(pluginName, extensions.Documents, identity.Sessions, players.Directory, world.Id);
         InitializeNpcEconomy(pluginName, extensions.NpcEconomy);
         InitializePluginRest(pluginName, extensions.Rest);

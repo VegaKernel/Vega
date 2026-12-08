@@ -39,6 +39,8 @@ public abstract class VegaPlugin : IHotReloadableVegaModule
     protected IPluginStorage Storage => Context.Storage;
     /// <summary>Publishes and consumes versioned plugin services.</summary>
     protected IPluginServices Services => Context.Services;
+    /// <summary>Registers and consumes explicitly addressed virtual economy providers.</summary>
+    protected IPluginEconomy Economy => Context.Economy;
 
     /// <summary>Defines native custom item recipes and manages persistent virtual items.</summary>
     protected IPluginCustomItems CustomItems => Context.CustomItems;
