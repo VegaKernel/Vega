@@ -25,6 +25,10 @@ jobs:
         with:
           dotnet-version: 11.0.100
 
+      - name: Wait for TerrariaRuntime on NuGet.org
+        shell: pwsh
+        run: ./scripts/Wait-TerrariaRuntime.ps1
+
       - name: Restore runtime
         shell: pwsh
         run: dotnet restore src/Vega.Runtime/Vega.Runtime.csproj

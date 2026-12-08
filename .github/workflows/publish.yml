@@ -64,26 +64,12 @@ jobs:
           Invoke-WebRequest "$base/GeoIP2-Country-Test.mmdb" -OutFile "$target/GeoIP2-Country-Test.mmdb"
           Invoke-WebRequest "$base/GeoLite2-ASN-Test.mmdb" -OutFile "$target/GeoLite2-ASN-Test.mmdb"
 
-      - name: Restore
+      - name: Wait for TerrariaRuntime on NuGet.org
         shell: pwsh
-        run: |
-          # A newly published TerrariaRuntime can take several minutes to reach the public feed.
-          [xml] $adapter = Get-Content -LiteralPath src/Vega.Terraria/Vega.Terraria.csproj -Raw
-          $runtime = @($adapter.Project.ItemGroup.PackageReference | Where-Object { $_.Include -eq 'TerrariaRuntime' })
-          if ($runtime.Count -ne 1) { throw 'Expected one pinned TerrariaRuntime package reference.' }
-          $required = [string] $runtime[0].Version
-          $available = $false
-          for ($attempt = 0; $attempt -lt 30; $attempt++) {
-            try {
-              $versions = (Invoke-RestMethod 'https://api.nuget.org/v3-flatcontainer/terrariaruntime/index.json' -TimeoutSec 15).versions
-              if ($versions -contains $required) { $available = $true; break }
-            } catch { Write-Warning $_.Exception.Message }
-            Write-Host "Waiting for TerrariaRuntime $required in the public feed."
-            Start-Sleep -Seconds 30
-          }
-          if (!$available) { throw "TerrariaRuntime $required has not reached NuGet.org yet." }
-          dotnet restore src/Vega.sln
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: ./scripts/Wait-TerrariaRuntime.ps1
+
+      - name: Restore
+        run: dotnet restore src/Vega.sln
 
       - name: Build
         run: dotnet build src/Vega.sln --configuration Release --no-restore
@@ -272,4 +258,4 @@ jobs:
         env:
           VERSION: ${{ needs.release.outputs.version }}
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push "verified/VegaKernel.Vega.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
+        run: dotnet nuget push "verified/VegaKernel.Vega.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate

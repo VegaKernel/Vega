@@ -30,6 +30,9 @@ jobs:
           New-Item -ItemType Directory -Force -Path $target | Out-Null
           Invoke-WebRequest "$base/GeoIP2-Country-Test.mmdb" -OutFile "$target/GeoIP2-Country-Test.mmdb"
           Invoke-WebRequest "$base/GeoLite2-ASN-Test.mmdb" -OutFile "$target/GeoLite2-ASN-Test.mmdb"
+      - name: Wait for TerrariaRuntime on NuGet.org
+        shell: pwsh
+        run: ./scripts/Wait-TerrariaRuntime.ps1
       - name: Restore Vega
         run: dotnet restore src/Vega.sln
       - name: Restore unified package project
@@ -104,6 +107,10 @@ jobs:
           dotnet-version: 11.0.100
       - name: Qualify rollback and bidirectional descriptor transfer
         run: dotnet run --project benchmarks/Vega.SocketHandoff.Probe -c Release -- --ownership
+      - name: Wait for TerrariaRuntime on NuGet.org
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./scripts/Wait-TerrariaRuntime.ps1
       - name: Verify authenticated local handoff and durable tickets on Linux
         if: runner.os == 'Linux'
         run: dotnet test tests/Vega.Runtime.Tests -c Release --filter "FullyQualifiedName~LocalSessionHandoffTests"
@@ -117,6 +124,9 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 11.0.100
+      - name: Wait for TerrariaRuntime on NuGet.org
+        shell: pwsh
+        run: ./scripts/Wait-TerrariaRuntime.ps1
       - name: Restore benchmark
         run: dotnet restore benchmarks/Vega.PacketPipeline.Benchmarks/Vega.PacketPipeline.Benchmarks.csproj
       - name: Build benchmark
@@ -202,6 +212,9 @@ jobs:
           sudo apt-get install -y postgresql-client-17 default-mysql-client
           pg_dump --version
           mysqldump --version
+      - name: Wait for TerrariaRuntime on NuGet.org
+        shell: pwsh
+        run: ./scripts/Wait-TerrariaRuntime.ps1
       - name: Restore persistence contracts
         run: dotnet restore tests/Vega.Runtime.Tests/Vega.Runtime.Tests.csproj
       - name: Prepare separate synthetic TShock source and Vega import databases
