@@ -767,6 +767,61 @@ public sealed class PluginSdkContextTests
         Assert.That(players.EnteredSubscribers + players.ClosingSubscribers, Is.Zero);
     }
 
+    [TestCase("192.0.2.10:7777", "192.0.2.10")]
+    [TestCase("192.0.2.10", "192.0.2.10")]
+    [TestCase("[2001:db8::1]:7777", "2001:db8::1")]
+    [TestCase("2001:db8::1", "2001:db8::1")]
+    [TestCase("[::ffff:192.0.2.10]:7777", "192.0.2.10")]
+    [TestCase("not-an-address", null)]
+    [TestCase(null, null)]
+    public async Task PlayerIpDoesNotRequireGeoIpDatabases(string? endpoint, string? expected)
+    {
+        var world = new WorldId("ip-test");
+        var snapshot = new PlayerSnapshot(new(1), "fixture", false, 100, 100, 20, 20, default, false, 0)
+        { WorldId = world, SessionId = PlayerSessionId.New(), RemoteEndpoint = endpoint };
+        var players = new RecordingPlayers { Current = snapshot };
+        await using var scope = new HotModuleRegistrationScope(new(new RecordingCommandRegistry(), new RecordingLogger())
+        { Players = new(Directory: players), World = new(Id: world) }, new("IpTest", Path.GetTempPath()));
+        Assert.That(scope.GeoIp.IsAvailable, Is.False);
+        Assert.That(scope.Players.TryGet(snapshot.Id, out var player), Is.True);
+        Assert.That(player!.GetIpAddress(), Is.EqualTo(expected));
+
+        players.Current = snapshot with { RemoteEndpoint = "198.51.100.1:7777" };
+        Assert.That(player.GetIpAddress(), Is.EqualTo("198.51.100.1"));
+        players.Current = snapshot with { SessionId = PlayerSessionId.New(), RemoteEndpoint = "203.0.113.2" };
+        Assert.That(player.GetIpAddress(), Is.Null);
+        players.Current = snapshot with { WorldId = WorldId.Primary };
+        Assert.That(player.GetIpAddress(), Is.Null);
+        players.Current = null;
+        Assert.That(player.GetIpAddress(), Is.Null);
+        players.Current = snapshot with { SessionId = null };
+        Assert.That(scope.Players.TryGet(snapshot.Id, out var sessionless), Is.True);
+        Assert.That(sessionless!.GetIpAddress(), Is.Null);
+        players.Current = snapshot with { RemoteEndpoint = "198.51.100.1" };
+        await scope.DisposeAsync();
+        Assert.That(player.GetIpAddress(), Is.Null);
+    }
+
+    [TestCase(ConnectionForwardingProvenance.TrustedForwarder, "198.51.100.42")]
+    [TestCase(ConnectionForwardingProvenance.Direct, "192.0.2.1")]
+    [TestCase(ConnectionForwardingProvenance.UntrustedForwardingMetadata, "192.0.2.1")]
+    public async Task PlayerIpOnlyUsesForwardedAddressFromTrustedForwarders(ConnectionForwardingProvenance provenance, string expected)
+    {
+        var snapshot = new PlayerSnapshot(new(1), "fixture", false, 100, 100, 20, 20, default, false, 0)
+        {
+            SessionId = PlayerSessionId.New(), RemoteEndpoint = "198.51.100.42",
+            Connection = new(new(1), "192.0.2.1:7777", "[::ffff:198.51.100.42]:7777",
+                provenance, ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected)
+        };
+        var players = new RecordingPlayers { Current = snapshot };
+        await using var scope = new HotModuleRegistrationScope(new(new RecordingCommandRegistry(), new RecordingLogger())
+        { Players = new(Directory: players), World = new(Id: WorldId.Primary) }, new("IpTest", Path.GetTempPath()));
+        Assert.That(scope.Players.TryGet(snapshot.Id, out var player), Is.True);
+        Assert.That(player!.GetIpAddress(), Is.EqualTo(expected));
+        players.Current = snapshot with { Connection = snapshot.Connection! with { TransportEndpoint = null, EffectiveEndpoint = null }, RemoteEndpoint = null };
+        Assert.That(player.GetIpAddress(), Is.Null);
+    }
+
     [Test]
     public async Task GeoIpUsesSharedDatabasesAndExactCurrentSession()
     {

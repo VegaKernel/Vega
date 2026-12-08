@@ -129,6 +129,8 @@ public interface IPluginPlayers
 
     /// <summary>Looks up the current effective address of the exact observed player session.</summary>
     internal IpMetadata? LookupGeoIp(PlayerSnapshot player);
+    /// <summary>Reads the current effective IP (without port) for the exact observed session.</summary>
+    internal string? LookupIpAddress(PlayerSnapshot player);
     /// <summary>Finds the session currently occupying a player slot.</summary>
     bool TryGet(PlayerId id, [NotNullWhen(true)] out PluginPlayer? player);
 

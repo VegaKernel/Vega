@@ -41,6 +41,10 @@ public sealed class PluginPlayer
     public bool IsDead => Snapshot.IsDead;
     /// <summary>Redacted current connection metadata, or null for a retired session.</summary>
     public PlayerConnectionSummary? ConnectionSummary => players.TryGetConnectionSummary(Snapshot, out var summary) ? summary : null;
+    /// <summary>Returns the current effective IP address of this exact session, without a port.
+    /// IPv4-mapped IPv6 is normalized to IPv4. Returns null if unavailable, disconnected or retired.
+    /// This is sensitive connection metadata; enforce appropriate permissions before exposing it.</summary>
+    public string? GetIpAddress() => players.LookupIpAddress(Snapshot);
     /// <summary>Looks up country and ASN data for the current effective address of this exact session. Returns null if unavailable, disconnected or retired.</summary>
     public IpMetadata? GetGeoIp() => players.LookupGeoIp(Snapshot);
     /// <summary>Gets the authenticated account, or null if the session is no longer authenticated.</summary>

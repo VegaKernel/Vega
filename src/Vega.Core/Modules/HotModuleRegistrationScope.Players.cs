@@ -21,6 +21,18 @@ internal sealed partial class HotModuleRegistrationScope
         public IReadOnlyList<PlayerSnapshot> Snapshots => owner.executionGuard.AcceptsCallbacks && directory is not null ? directory.SnapshotOnlinePlayers() : [];
         public IPluginPlayerEvents Events => owner.WorldEvents;
         public IpMetadata? LookupGeoIp(PlayerSnapshot player) => owner.geoIp.LookupPlayer(player);
+        public string? LookupIpAddress(PlayerSnapshot player)
+        {
+            if (!owner.executionGuard.AcceptsCallbacks) return null;
+            string? result = null;
+            owner.executionGuard.TryInvoke("players.ip-address", () =>
+            {
+                var address = CurrentPlayerIpAddress(directory, worldId, player);
+                if (address is not null && CurrentPlayerIpAddress(directory, worldId, player) == address)
+                    result = address;
+            });
+            return owner.executionGuard.AcceptsCallbacks ? result : null;
+        }
         public IPluginPlayerInventory Inventory { get; } = VegaPluginRuntime.CreateInventory(owner);
         public IPluginPlayerActions Actions { get; } = new PluginPlayerActions(owner, directory, worldId, operations);
 

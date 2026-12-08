@@ -111,6 +111,18 @@ is wall-clock connection age, not authenticated or active game time.
 `Players.SnapshotPlatformCounts(worldId)` returns read-only online counts per
 reported platform, including `Unknown`. Neither API attests the device or OS.
 
+For IP-based moderation, `player.GetIpAddress()` reads the **current** effective
+address of that exact session, without the port. It works independently of
+GeoIP databases, normalizes IPv4-mapped IPv6 to IPv4, uses forwarded addresses
+only from trusted forwarders, and returns null for an unavailable address,
+stale session, different world or retired activation. This is sensitive
+metadata for trusted server plugins; do not expose it in chat or logs without
+appropriate authorization. An IP is not a unique player identity.
+
+```csharp
+string? ip = player.GetIpAddress();
+```
+
 GeoIP uses the same locally configured country and ASN databases as `/ui`:
 
 ```csharp

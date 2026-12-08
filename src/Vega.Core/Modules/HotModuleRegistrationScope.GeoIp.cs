@@ -37,15 +37,30 @@ internal sealed partial class HotModuleRegistrationScope
 
         private IpMetadata? Read(string address) => provider!.TryLookup(address, out var metadata) ? metadata : null;
 
-        private string? CurrentAddress(PlayerSnapshot expected)
+        private string? CurrentAddress(PlayerSnapshot expected) => CurrentPlayerIpAddress(players, world, expected);
+    }
+
+    // Shared by the explicit address API and GeoIP, so forwarding and session rules cannot drift.
+    private static string? CurrentPlayerIpAddress(IPlayerDirectory? players, WorldId? hostedWorld, PlayerSnapshot expected)
+    {
+        if (expected.SessionId is not { } session ||
+            (hostedWorld is { } world && expected.WorldId != world) || players is null ||
+            !players.TryGet(expected.Id, out var current) || current is null ||
+            current.SessionId != session || current.WorldId != expected.WorldId)
+            return null;
+
+        var connection = current.Connection;
+        string? endpoint = connection is null ? current.RemoteEndpoint :
+            connection.ForwardingProvenance == ConnectionForwardingProvenance.TrustedForwarder
+                ? connection.EffectiveEndpoint
+                : connection.TransportEndpoint ?? (connection.ForwardingProvenance == ConnectionForwardingProvenance.Direct
+                    ? connection.EffectiveEndpoint ?? current.RemoteEndpoint : null);
+
+        if (!IPAddress.TryParse(endpoint, out var address))
         {
-            if (expected.SessionId is null || expected.WorldId != world || players is null ||
-                !players.TryGet(expected.Id, out var current) || current is null ||
-                current.SessionId != expected.SessionId || current.WorldId != world)
-                return null;
-            var endpoint = current.Connection?.EffectiveEndpoint ?? current.RemoteEndpoint;
-            if (IPAddress.TryParse(endpoint, out var address)) return address.ToString();
-            return endpoint is not null && IPEndPoint.TryParse(endpoint, out var parsed) ? parsed.Address.ToString() : null;
+            if (endpoint is null || !IPEndPoint.TryParse(endpoint, out var parsed)) return null;
+            address = parsed.Address;
         }
+        return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
     }
 }
