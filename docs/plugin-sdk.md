@@ -2,7 +2,7 @@
 
 An ordinary plugin needs one NuGet package, one base class and no knowledge of Terraria, TerrariaRuntime, packet buffers, worker lanes or collectible load contexts.
 
-For typed cross-plugin endpoints and durable SQLite/MySQL/PostgreSQL documents, see [Services and persistent data](plugin-services-data.md).
+For typed cross-plugin endpoints, authorized services, provider-neutral economy and durable SQLite/MySQL/PostgreSQL documents, see [Services and persistent data](plugin-services-data.md). A runnable read-only [economy provider and consumer sample](../samples/Vega.EconomyProviderSample/README.md) demonstrates the access boundary.
 For extending the authenticated loopback operator API without a separate HTTP server, see [Plugin REST operations](plugin-rest.md).
 
 For account lifecycle and delegated group assignments see [Identity](plugin-identity-sdk.md). Region APIs, committed bounded player tile-cell differences and exact tile editing/undo are documented in [Region SDK](plugin-region-sdk.md) and [World editing](plugin-world-edit-sdk.md). `World.Events.OnHardmodeChanged` observes the before/after native hardmode flag after a tick; loading an already-hardmode world establishes a baseline rather than firing a new progression event.
@@ -83,7 +83,7 @@ The fixed context exposes these discoverable facets:
 - `World.Events`, `World.Tiles.Events`, `World.Npcs.Events`, `World.Regions.Events` and `Players.Events` group gameplay notifications and restrictive policies;
 - `Authentication`, `Chat` and `Commands.Events` observe exact authentication tenures, accepted ordinary public chat and completed authorized commands, including deny/transform policies, without obtaining credentials or command arguments;
 - `Identity` provides minimal account identity, group snapshots, effective permission queries, committed changes and explicitly delegated group assignments;
-- `Services`, `Data`, `Rest`, `Cluster` and `NpcEconomy` provide isolated typed service calls, durable documents, authenticated operator routes, peer notifications and wallet providers, respectively;
+- `Services`, `Data`, `Rest`, `Cluster` and `NpcEconomy` provide isolated typed service calls, durable documents, authenticated operator routes, peer notifications and NPC wallet providers, respectively; `Economy` binds generic financial providers independently of NPC shops;
 - `Statistics.ReadPlaytimeAsync(player)` reads authenticated entered-world playtime for the exact current player; unavailable or replaced sessions cannot expose another account's data;
 - `Warps` reads public navigation points in the hosted persistent world, not hidden warps or other worlds;
 - `Tasks` posts to the game thread, schedules repeating game-thread work and runs async I/O with a game-thread apply callback;

@@ -45,6 +45,8 @@ var reservation = await economy.ReserveAsync(new("order:42", wallet, 50m), token
 
 The provider owns its database, currencies, account mapping, scope isolation, atomic transactions, durable operation receipts and exact decimal arithmetic. Use authenticated caller plugin name plus stable operation ID as a durable namespace, never the activation ID. Validate all wallet references, positive amounts, precision, authorization and replay fingerprints. Transfer must conserve one currency/scope; settlement consumes caller-owned reservations and conserves per-currency amounts. Signed Execute is privileged. Failed/cancelled writes can be uncertain: query or retry with the same ID, never create another ID blindly. An unavailable provider never switches to another ledger. The existing INpcEconomyProvider remains independent; a provider may register both adapters over the same storage. This SDK does not implement a ledger, database migration, cross-process transport or automatic user authorization.
 
+The [runnable read-only provider and consumer sample](../samples/Vega.EconomyProviderSample/README.md) demonstrates registration, explicit grants, balance queries and provider retirement without a production ledger.
+
 ## Persistent documents
 
 `plugin.Storage` remains the file-based JSON mechanism. `plugin.Data` is backed by the server's configured SQLite, MySQL or PostgreSQL database. It is automatically isolated by the plugin's descriptor name. There is no raw SQL or database connection in the ordinary SDK. Changing the descriptor name changes the owning namespace; keep it stable across releases. Data is shared with the same plugin in processes connected to the same Vega database; include world identity in the collection/key if the records should be world-local.

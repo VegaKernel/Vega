@@ -38,6 +38,11 @@ jobs:
         run: dotnet restore benchmarks/Vega.WorldImage.Benchmarks/Vega.WorldImage.Benchmarks.csproj
       - name: Build Vega
         run: dotnet build src/Vega.sln --configuration Release --no-restore
+      - name: Build economy samples
+        run: |
+          dotnet build samples/Vega.EconomyProviderSample/Vega.EconomyProviderSample.csproj --configuration Release
+          dotnet build samples/Vega.PluginSamples/Vega.PluginSamples.csproj --configuration Release
+
       - name: Test Vega
         run: dotnet test src/Vega.sln --configuration Release --no-build --verbosity normal
       - name: Run plugin SDK facade baseline

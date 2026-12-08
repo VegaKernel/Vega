@@ -517,3 +517,22 @@ await bot.GuardAsync(weapon: BotWeaponPolicy.Summon);
 Поддерживаются Slime Staff, Finch Staff и Flinx Staff, один нативный
 контактный миньон на бота. Запрет контента, смена экипировки, режима
 или удаление бота завершают призыв. В дуэлях призывы не используются.
+
+
+## Универсальная экономика и защищённые сервисы
+
+`Services.RegisterAuthorized<TRequest, TResponse>(name, version, allowedPlugins, handler)` проверяет имя вызывающего плагина на стороне хоста до вызова обработчика. Обработчик получает `PluginServiceCaller` с именем модуля, ID активации и миром. Пустой список запрещает доступ всем; обычный `Register` остаётся открытым. `AccessDenied` отличается от отсутствия сервиса и ошибки обработчика. Это разграничение доверенных плагинов, а не песочница для произвольного кода.
+
+Потребитель зависит только от SDK Vega:
+
+```csharp
+var economy = Economy.Bind(new("WalletService"));
+var wallet = EconomyWalletRef.ForAccount("global", "gold", accountId);
+var result = await economy.GetBalanceAsync(wallet, token);
+if (result.Succeeded && result.Value is { Status: EconomyStatus.Applied, Balance: { } balance })
+    Log.Info($"Available: {balance.Available}");
+```
+
+Поставщик реализует `IPluginEconomyProvider` и регистрирует его через `Economy.Register(1, provider, grants)`. Разрешения Read, Transfer, Execute, Reserve, Settle, Cancel и ReadOperation выдаются отдельно; по умолчанию запрещены. Execute допускает эмиссию/списание и требует отдельного доверия. Провайдер сам отвечает за атомарность, точную десятичную арифметику, изоляцию областей, авторизацию владельцев и устойчивые идентификаторы операций. Используйте имя вызывающего модуля и стабильный ID операции; после неопределённого результата не повторяйте запись с новым ID. Транспортный Success не означает успешную финансовую операцию: проверяйте EconomyStatus. Нет автоматической подмены провайдера, межпроцессного транспорта или миграции базы. NPC Economy остаётся отдельным адаптером.
+
+[Подробный контракт](../plugin-services-data.md) · [Рабочий демонстрационный пример](../../samples/Vega.EconomyProviderSample/README.md). Команда `/samplewallet Vega.Samples.EconomyProvider demo gold` читает фиксированные тестовые данные, не изменяя баланс.

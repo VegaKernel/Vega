@@ -51,6 +51,8 @@ public sealed class UsabilityPlugin : VegaPlugin
         plugin.Commands.Register(new VirtualSignPreviewCommand(plugin));
         plugin.Commands.Register(new ChestRefillCommand(plugin));
         plugin.Commands.Register(new CustomNpcCommand(plugin));
+        Commands.Register("samplewallet", "vega.samples.wallet", SampleEconomyCommand.RunAsync(Economy),
+            syntax: "samplewallet <provider> <scope> <currency>");
         Players.OnJoined(_ => state = state with { JoinCount = state.JoinCount + 1 });
         Players.OnEnteredWorld(player => player.SendMessage(settings.Current.WelcomeMessage));
         Players.OnLeft(_ => SaveState());
