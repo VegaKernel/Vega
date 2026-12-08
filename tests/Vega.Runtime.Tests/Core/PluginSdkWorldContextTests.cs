@@ -29,6 +29,29 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class PluginSdkWorldContextTests
 {
     [Test]
+    public async Task NpcActorOwnerIsStampedFromActivationNotDefinition()
+    {
+        var service = new NpcOwnerCapture();
+        var native = new VegaPluginRuntimeServices(WorldId.Primary, null, null, null, null, null, null, NpcActors: service);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new NullLogger()) { NativeWorld = native },
+            new("Actual.Shop", Path.GetTempPath()));
+        await scope.World.Npcs.CreateActorAsync(new NpcActorDefinition(17, "Test") { OwnerPlugin = "Forged.Shop" }, new(100, 200));
+        Assert.That(service.Definition?.OwnerPlugin, Is.EqualTo("Actual.Shop"));
+    }
+
+    private sealed class NpcOwnerCapture : IWorldNpcActorService
+    {
+        public NpcActorDefinition? Definition { get; private set; }
+        public ValueTask<NpcActorCreationResult> CreateAsync(WorldId worldId, NpcActorDefinition definition, PlayerPosition position,
+            CancellationToken cancellationToken = default)
+        {
+            Definition = definition;
+            return ValueTask.FromResult(new NpcActorCreationResult(NpcOperationStatus.Invalid));
+        }
+    }
+
+    [Test]
     public async Task BotsBelongToPluginActivationAndRetireOnUnload()
     {
         var service = new FakeBotService();
