@@ -15,6 +15,53 @@ public sealed class NativeTcpTransportTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     [Test]
+    public async Task IndependentReactorWritesPreservePayloadsAndPermitQuiescentDetach()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var reactor = new TransferableSocketReactor();
+        using var deadline = new CancellationTokenSource(Timeout);
+        async Task CheckPeer(TcpClient peer, Socket raw, int index)
+        {
+            using var registration = reactor.Register(raw);
+            byte[] expected = new byte[64 * 1024];
+            new Random(index).NextBytes(expected);
+            byte[] received = new byte[expected.Length];
+            var read = peer.GetStream().ReadExactlyAsync(received, deadline.Token);
+            for (int offset = 0; offset < expected.Length;)
+            {
+                int length = Math.Min(257, expected.Length - offset);
+                int written = await registration.SendAsync(expected.AsMemory(offset, length), deadline.Token);
+                Assert.That(written, Is.GreaterThan(0));
+                offset += written;
+            }
+            await read;
+            Assert.That(received, Is.EqualTo(expected));
+            Assert.That(registration.TryDetach(), Is.SameAs(raw));
+            Assert.That(raw.Connected, Is.True);
+        }
+        var pairs = new List<(TcpClient Peer, Socket Socket)>();
+        try
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                var peer = new TcpClient();
+                try
+                {
+                    await peer.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, deadline.Token);
+                    pairs.Add((peer, await listener.AcceptSocketAsync(deadline.Token)));
+                }
+                catch { peer.Dispose(); throw; }
+            }
+            await Task.WhenAll(pairs.Select((pair, i) => Task.Run(() => CheckPeer(pair.Peer, pair.Socket, i)))).WaitAsync(Timeout);
+        }
+        finally
+        {
+            foreach (var pair in pairs) { pair.Peer.Dispose(); pair.Socket.Dispose(); }
+        }
+    }
+
+    [Test]
     public async Task HandoffCancelsIdleReadWithoutEofRollsBackAndCommitsOnlyAfterSendCompletions()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);

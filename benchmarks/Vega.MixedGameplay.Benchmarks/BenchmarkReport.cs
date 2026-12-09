@@ -13,6 +13,14 @@ internal static class BenchmarkReport
     private static JsonNode? ToNode(object? value)
     {
         if (value is null) return null;
+        // Arrays of benchmark-owned records must be detached element by element;
+        // their reflected SyncRoot would otherwise point back to the array.
+        if (value is Array items)
+        {
+            var array = new JsonArray();
+            foreach (object? item in items) array.Add(ToNode(item));
+            return array;
+        }
         Type type = value.GetType();
         if (type.Assembly != typeof(BenchmarkReport).Assembly)
             return JsonSerializer.SerializeToNode(value, type);

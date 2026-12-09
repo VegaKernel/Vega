@@ -129,6 +129,7 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
     $stdout = $null
     $stderr = $null
     try {
+        $startupClock = [Diagnostics.Stopwatch]::StartNew()
         if (-not $process.Start()) { throw 'Server did not start.' }
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
@@ -140,6 +141,8 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
             Start-Sleep -Milliseconds 200
         }
         if ($process.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw 'Server failed to become ready.' }
+        $startupClock.Stop()
+        @{ NetworkReadyMs = $startupClock.Elapsed.TotalMilliseconds } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $deploy 'startup.json')
         Start-Sleep -Seconds 5
         if ($FullWorld) {
             Send-Console $process "fullworldbench $Ticks $transport"

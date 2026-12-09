@@ -17,7 +17,7 @@ internal sealed class TransferableSocketReactor : IDisposable
     private readonly byte[] wakeByte = [1];
     private readonly Task worker;
     private bool wakePending;
-    private bool disposed;
+    private volatile bool disposed;
 
     public TransferableSocketReactor()
     {
@@ -51,29 +51,46 @@ internal sealed class TransferableSocketReactor : IDisposable
         }
     }
 
-    private ValueTask<int> Submit(Registration registration, Memory<byte> read, ReadOnlyMemory<byte> write,
-        bool writing, CancellationToken token)
+    private ValueTask<int> SubmitReceive(Registration registration, Memory<byte> read)
     {
-        if (token.IsCancellationRequested) return ValueTask.FromCanceled<int>(token);
         lock (gate)
         {
             if (disposed || registration.Closed) return ValueTask.FromException<int>(new ObjectDisposedException(nameof(Registration)));
-            ref Operation? pending = ref (writing ? ref registration.Write : ref registration.Read);
-            if (pending is not null) return ValueTask.FromException<int>(new InvalidOperationException("A socket operation is already pending."));
-            // A writable connected socket normally accepts the next owned block
-            // immediately. Only queue readiness when the kernel applies backpressure.
-            // This is still nonblocking native I/O; no IOCP registration is created.
-            if (writing)
-            {
-                try { return ValueTask.FromResult(registration.Socket.Send(write.Span, SocketFlags.None)); }
-                catch (SocketException ex) when (ex.SocketErrorCode == SocketError.WouldBlock) { }
-                catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
-                {
-                    return ValueTask.FromException<int>(ex);
-                }
-            }
-            var operation = new Operation(read, write, token);
-            pending = operation;
+            if (registration.Read is not null) return ValueTask.FromException<int>(new InvalidOperationException("A socket operation is already pending."));
+            var operation = new Operation(read, default, default);
+            registration.Read = operation;
+            WakeLocked();
+            return new(operation.Completion.Task);
+        }
+    }
+
+    private ValueTask<int> SubmitWrite(Registration registration, ReadOnlyMemory<byte> write, CancellationToken token)
+    {
+        if (token.IsCancellationRequested) return ValueTask.FromCanceled<int>(token);
+        // Independent writable sockets need not serialize their nonblocking
+        // system calls behind the readiness registry. Closing/detaching a socket
+        // still serializes against that socket's current write.
+        lock (registration.WriteGate)
+        {
+            if (disposed || registration.Closed) return ValueTask.FromException<int>(new ObjectDisposedException(nameof(Registration)));
+            if (registration.Write is not null || registration.ReservingWrite)
+                return ValueTask.FromException<int>(new InvalidOperationException("A socket operation is already pending."));
+            try { return ValueTask.FromResult(registration.Socket.Send(write.Span, SocketFlags.None)); }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.WouldBlock) { registration.ReservingWrite = true; }
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { return ValueTask.FromException<int>(ex); }
+        }
+
+        // Never acquire the registry gate while holding WriteGate. Reserve the
+        // pending write across this lock transition so detach or another writer
+        // cannot overtake a backpressured submission.
+        lock (gate)
+        lock (registration.WriteGate)
+        {
+            registration.ReservingWrite = false;
+            if (disposed || registration.Closed) return ValueTask.FromException<int>(new ObjectDisposedException(nameof(Registration)));
+            if (token.IsCancellationRequested) return ValueTask.FromCanceled<int>(token);
+            var operation = new Operation(default, write, token);
+            registration.Write = operation;
             WakeLocked();
             return new(operation.Completion.Task);
         }
@@ -106,7 +123,8 @@ internal sealed class TransferableSocketReactor : IDisposable
                     foreach (var registration in registrations.Values)
                     {
                         CancelIfRequested(ref registration.Read);
-                        CancelIfRequested(ref registration.Write);
+                        if (registration.Write is { Token.IsCancellationRequested: true })
+                            lock (registration.WriteGate) CancelIfRequested(ref registration.Write);
                         if (registration.Read is not null) read.Add(registration.Socket);
                         if (registration.Write is not null) write.Add(registration.Socket);
                     }
@@ -150,28 +168,36 @@ internal sealed class TransferableSocketReactor : IDisposable
         lock (gate)
         {
             if (disposed || !registrations.TryGetValue(socket, out var registration) || registration.Closed) return;
-            ref Operation? pending = ref (writing ? ref registration.Write : ref registration.Read);
-            if (pending is not { } operation) return;
-            if (operation.Token.IsCancellationRequested)
+            if (writing)
             {
-                pending = null;
-                operation.Completion.TrySetCanceled(operation.Token);
-                return;
+                lock (registration.WriteGate) CompleteReadyLocked(socket, ref registration.Write, writing: true);
             }
-            try
-            {
-                int count = writing
-                    ? socket.Send(operation.Write.Span, SocketFlags.None)
-                    : socket.Receive(operation.Read.Span, SocketFlags.None);
-                pending = null;
-                operation.Completion.TrySetResult(count);
-            }
-            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.WouldBlock) { }
-            catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
-            {
-                pending = null;
-                operation.Completion.TrySetException(ex);
-            }
+            else CompleteReadyLocked(socket, ref registration.Read, writing: false);
+        }
+    }
+
+    private static void CompleteReadyLocked(Socket socket, ref Operation? pending, bool writing)
+    {
+        if (pending is not { } operation) return;
+        if (operation.Token.IsCancellationRequested)
+        {
+            pending = null;
+            operation.Completion.TrySetCanceled(operation.Token);
+            return;
+        }
+        try
+        {
+            int count = writing
+                ? socket.Send(operation.Write.Span, SocketFlags.None)
+                : socket.Receive(operation.Read.Span, SocketFlags.None);
+            pending = null;
+            operation.Completion.TrySetResult(count);
+        }
+        catch (SocketException ex) when (ex.SocketErrorCode == SocketError.WouldBlock) { }
+        catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+        {
+            pending = null;
+            operation.Completion.TrySetException(ex);
         }
     }
 
@@ -196,8 +222,9 @@ internal sealed class TransferableSocketReactor : IDisposable
     private Socket? TryDetach(Registration registration)
     {
         lock (gate)
+        lock (registration.WriteGate)
         {
-            if (disposed || registration.Closed || registration.Read is not null || registration.Write is not null)
+            if (disposed || registration.Closed || registration.Read is not null || registration.Write is not null || registration.ReservingWrite)
                 return null;
             registrations.Remove(registration.Socket);
             registration.Closed = true;
@@ -219,12 +246,15 @@ internal sealed class TransferableSocketReactor : IDisposable
 
     private static void CloseLocked(Registration registration)
     {
-        registration.Closed = true;
-        registration.Socket.Dispose();
-        var failure = new ObjectDisposedException(nameof(Registration));
-        registration.Read?.Completion.TrySetException(failure);
-        registration.Write?.Completion.TrySetException(failure);
-        registration.Read = registration.Write = null;
+        lock (registration.WriteGate)
+        {
+            registration.Closed = true;
+            registration.Socket.Dispose();
+            var failure = new ObjectDisposedException(nameof(Registration));
+            registration.Read?.Completion.TrySetException(failure);
+            registration.Write?.Completion.TrySetException(failure);
+            registration.Read = registration.Write = null;
+        }
     }
 
     public void Dispose()
@@ -240,13 +270,15 @@ internal sealed class TransferableSocketReactor : IDisposable
     internal sealed class Registration(TransferableSocketReactor owner, Socket socket) : IDisposable
     {
         internal readonly Socket Socket = socket;
+        internal readonly object WriteGate = new();
         internal bool Closed;
+        internal bool ReservingWrite;
         internal Operation? Read;
         internal Operation? Write;
         internal bool CancelPendingReceive() => owner.CancelPendingReceive(this);
-        public ValueTask<int> ReceiveAsync(Memory<byte> bytes) => owner.Submit(this, bytes, default, false, default);
+        public ValueTask<int> ReceiveAsync(Memory<byte> bytes) => owner.SubmitReceive(this, bytes);
         public ValueTask<int> SendAsync(ReadOnlyMemory<byte> bytes, CancellationToken token) =>
-            owner.Submit(this, default, bytes, true, token);
+            owner.SubmitWrite(this, bytes, token);
         /// <summary>Relinquish a quiescent socket without disposing it; the caller becomes its owner.</summary>
         internal Socket? TryDetach() => owner.TryDetach(this);
         public void Dispose() => owner.Close(this);

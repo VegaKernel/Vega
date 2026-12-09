@@ -287,6 +287,37 @@ public sealed class NativeOutboundQueueTests
     }
 
     [Test]
+    public async Task RepeatedIdleWakeCyclesRetainNoCreditsAndCancellationWakesWriter()
+    {
+        var queue = new NativeOutboundQueue(4, 256, 16);
+        using var stopping = new CancellationTokenSource();
+        var received = new List<byte>();
+        var writer = queue.RunWriterAsync((bytes, _) =>
+        {
+            received.AddRange(bytes.ToArray());
+            return ValueTask.FromResult(bytes.Length);
+        }, stopping.Token);
+        try
+        {
+            for (int i = 0; i < 128; i++)
+            {
+                Assert.That(SpinWait.SpinUntil(() => queue.IsWriterWaiting, Timeout), Is.True);
+                Assert.That(queue.TryEnqueue(new byte[] { (byte)i }, 1, deferWake: true), Is.EqualTo(NativeOutboundEnqueueResult.Accepted));
+                queue.FlushDeferredWake();
+                Assert.That(SpinWait.SpinUntil(() => queue.IsWriterWaiting, Timeout), Is.True);
+                Assert.That(queue.TryReadCompletion(out var completion), Is.True);
+                Assert.That(completion.Sequence, Is.EqualTo(i + 1));
+                Assert.That(queue.Snapshot.OutstandingRequests, Is.Zero);
+                Assert.That(queue.Snapshot.RetainedBytes, Is.Zero);
+            }
+            stopping.Cancel();
+            Assert.That((await writer.WaitAsync(Timeout)).Status, Is.EqualTo(NativeOutboundWriterStatus.Cancelled));
+            Assert.That(received, Is.EqualTo(Enumerable.Range(0, 128).Select(i => (byte)i)));
+        }
+        finally { queue.Abort(); await writer.WaitAsync(Timeout); }
+    }
+
+    [Test]
     public async Task AbortRetiresDeferredRequestsAndReleasesSleepingWriter()
     {
         var pool = new TrackingPool();

@@ -8,6 +8,7 @@ using Terraria.ID;
 using Terraria.Localization;
 using Terraria.Net;
 using Terraria.Net.Sockets;
+using Terraria.Utilities;
 using TerrariaRuntime;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
@@ -114,6 +115,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
     private sealed class Trial(int ticks, string transport, int playerCount, int botCount, IVegaPluginContext plugin, Action finished) : IDisposable
     {
         private const int Warmup = 300;
+        private const int RandomSeed = 20261209;
+        private UnifiedRandom? originalRandom;
         private int Players => playerCount;
         private readonly List<(IPluginBot Bot, ServerPlayerActor Actor)> bots = [];
         private readonly bool idleBots = Environment.GetEnvironmentVariable("VEGA_BENCH_IDLE_BOTS") == "1";
@@ -135,6 +138,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private readonly double[] movementMs = new double[ticks], combatMs = new double[ticks], chatMs = new double[ticks], syncMs = new double[ticks];
         private readonly DrainProbe dispatcher = new();
         private readonly int[] dispatched = new int[ticks];
+        private readonly long[] completionStamps = new long[ticks];
         private readonly double[] dispatchMs = new double[ticks];
         private readonly double[] movementSendMs = new double[ticks], chatSendMs = new double[ticks];
         private readonly Process process = Process.GetCurrentProcess();
@@ -159,6 +163,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             if (!Main.dedServ || Main.netMode != 2 || Netplay.Clients.Any(c => c?.IsActive == true))
                 throw new InvalidOperationException("A fresh disposable server without real clients is required.");
             initialized = true;
+            originalRandom = Main.rand;
+            Main.rand = new UnifiedRandom(RandomSeed);
             if (Environment.GetEnvironmentVariable("VEGA_BENCH_PRIVATE_LAYER") == "1")
             {
                 privateLayer = plugin.World.FakeProvider.CreateVisibilityLayer("benchmark", []);
@@ -228,6 +234,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                     previousPause = currentPause;
                     dispatched[index] = dispatcher.Steps;
                     dispatchMs[index] = Stopwatch.GetElapsedTime(0, dispatcher.Elapsed).TotalMilliseconds;
+                    completionStamps[index] = now;
                     nativeMs[index] = nativeDuration.TotalMilliseconds;
                     injectMs[index] = previousInject;
                     pumpMs[index] = previousPump;
@@ -359,6 +366,11 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 MovementSendMeanMs = Mean(movementSendMs), ChatSendMeanMs = Mean(chatSendMs),
                 NpcSyncMeanMs = Mean(syncMs), PumpMeanMs = Mean(pumpMs), FlushMeanMs = Mean(flushMs),
                 FixtureOtherMeanMs = Mean(injectMs) - Mean(movementMs) - Mean(combatMs) - Mean(chatMs) - Mean(syncMs) - Mean(pumpMs) - Mean(flushMs) };
+            var worstTicks = Enumerable.Range(0, completed).OrderByDescending(i => busyMs[i]).Take(10)
+                .Select(i => new { Tick = i + 1, EndUtc = measurementStartedUtc + Stopwatch.GetElapsedTime(startedAt, completionStamps[i]), BusyMs = busyMs[i], NativeMs = nativeMs[i], InjectionMs = injectMs[i],
+                    CadenceMs = wallPeriods[i], GcPauseMs = tickGcPauseMs[i], DispatcherMs = dispatchMs[i],
+                    MovementSendMs = movementSendMs[i], CombatMs = combatMs[i], ChatMs = chatMs[i],
+                    CompletionPumpMs = pumpMs[i], WriterFlushMs = flushMs[i] }).ToArray();
             if (bots.Count != botCount || bots.Any(b => !b.Actor.IsCurrent || b.Actor.Player.dead))
                 throw new InvalidOperationException("Native bot lifetime was not preserved during the fixture.");
             if (profileBots && (measuredActorUpdates != (long)botCount * ticks || measuredIntentUpdates != (long)botCount * ticks))
@@ -366,7 +378,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             object? botProfile = profileBots ? new { ActorUpdates = measuredActorUpdates, IntentUpdates = measuredIntentUpdates,
                 Controls = Stats(botControlsMs), PlayerUpdate = Stats(botPlayerMs), ProjectileCache = Stats(botProjectileCacheMs),
                 Replication = Stats(botReplicationMs), Intent = Stats(botIntentMs) } : null;
-            object report = new { BotProfile = botProfile, BotCount = botCount, IdleBots = idleBots, FullNativeWorldTicks = true, VerifiedWorldUpdates = verifiedWorldUpdates, Transport = transport, Players, WarmupTicks = Warmup, Ticks = ticks,
+            object report = new { BotProfile = botProfile, BotCount = botCount, IdleBots = idleBots, FullNativeWorldTicks = true, VerifiedWorldUpdates = verifiedWorldUpdates, Transport = transport, Players, WarmupTicks = Warmup, Ticks = ticks, RandomSeed,
+                NativeVersion = Main.versionNumber, JitWarmup = ReadJitWarmup(),
                 MeasurementStartedUtc = measurementStartedUtc, MeasurementFinishedUtc = measurementFinishedUtc,
                 WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = measuredCpu.TotalMilliseconds,
                 AllocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, GcPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds,
@@ -377,7 +390,7 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
                 PrivateLayer = privateLayer is not null, PrivatePlayers = privatePlayers, MovementStages = probe?.Report(), MovementSend = Stats(movementSendMs),
                 Sends = sends, OutputBytes = bytes, BorrowedSends = sockets.Sum(s => s.Borrowed), Loopback = result,
-                DispatcherSteps = dispatched.Sum(), DispatcherTotalMs = dispatchMs.Sum(), SlowTicks = slowTicks, BusyOverruns = slow.Length, CadenceOverruns = wallPeriods.Count(ms => ms > tickBudgetMs), Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
+                DispatcherSteps = dispatched.Sum(), DispatcherTotalMs = dispatchMs.Sum(), SlowTicks = slowTicks, WorstTicks = worstTicks, BusyOverruns = slow.Length, CadenceOverruns = wallPeriods.Count(ms => ms > tickBudgetMs), Native = Stats(nativeMs), Injection = Stats(injectMs), CompletionPump = Stats(pumpMs), WriterFlush = Stats(flushMs), Busy = Stats(busyMs), Cadence = Stats(wallPeriods) };
             if (Environment.GetEnvironmentVariable("VEGA_BENCH_TILE_CODECS") == "1")
                 BenchmarkReport.Write("tile-codecs.json", MeasureTileCodecs());
             Dispose(); Write(report);
@@ -404,10 +417,24 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                     Array.Copy(originalClients, Netplay.Clients, originalClients.Length);
                     for (int i = 0; i < Players; i++) NetMessage.buffer[i].broadcast = originalBroadcast[i];
                     Main.dayTime = day; Main.time = time;
+                    if (originalRandom is not null) Main.rand = originalRandom;
                 }
                 privateLayer?.Dispose(); dispatcher.Dispose(); process.Dispose(); finished();
             }
         }
+    }
+
+    private static object? ReadJitWarmup()
+    {
+        var type = typeof(Main).Assembly.GetType("TerrariaRuntime.DedicatedJitWarmup");
+        if (type is null) return null;
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        return new
+        {
+            Prepared = type.GetProperty("PreparedMethods", flags)?.GetValue(null),
+            Skipped = type.GetProperty("SkippedMethods", flags)?.GetValue(null),
+            ElapsedMs = type.GetProperty("ElapsedMilliseconds", flags)?.GetValue(null)
+        };
     }
 
     // Run after taking all gameplay measurements. The native codecs write into memory,

@@ -50,7 +50,8 @@ public sealed class NativeMovementInterestHooksTests
                 Hooks.NetMessage.InvokeSendBytes(remote.Socket, bytes, 0, bytes.Length, remote.ServerWriteCallBack, null, target);
                 return suppressed;
             }
-            Assert.That(Suppressed(0), Is.False);
+            for (int i = 0; i < 120; i++)
+                Assert.That(Suppressed(i * 16), Is.False, "A nearby player must receive every movement update, even within one rate window.");
             Assert.That(Suppressed(4000), Is.False);
             Assert.That(Suppressed(4000), Is.True);
             Assert.That(buffer.spamCount, Is.EqualTo(-1));

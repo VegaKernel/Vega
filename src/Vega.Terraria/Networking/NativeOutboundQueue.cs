@@ -1,6 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Buffers;
 using System.Diagnostics;
+using System.Threading.Channels;
 using Terraria.Net.Sockets;
 
 namespace Vega.Terraria.Networking;
@@ -42,7 +43,8 @@ internal sealed class NativeOutboundQueue
     private readonly object completionGate = new();
     private readonly Queue<OwnedSend> pending = new();
     private readonly Queue<NativeSendCompletion> completions = new();
-    private readonly SemaphoreSlim available;
+    private readonly SemaphoreSlim? available;
+    private readonly Channel<byte>? edgeWake;
     private readonly CancellationTokenSource abort = new();
     private readonly ArrayPool<byte> pool;
     private readonly NativeOutboundBudget? sharedBudget;
@@ -93,7 +95,13 @@ internal sealed class NativeOutboundQueue
         this.singleCancellationWake = singleCancellationWake;
         this.skipEmptyCompletionGate = skipEmptyCompletionGate;
         this.producerBatching = producerBatching && maxBatchRequests > 1;
-        available = new(0, edgeTriggeredWake ? 1 : int.MaxValue);
+        if (edgeTriggeredWake)
+            edgeWake = Channel.CreateBounded<byte>(new BoundedChannelOptions(1)
+            {
+                SingleReader = true,
+                AllowSynchronousContinuations = false
+            });
+        else available = new(0, int.MaxValue);
     }
 
     public NativeOutboundQueueAge ReadAge()
@@ -309,7 +317,8 @@ internal sealed class NativeOutboundQueue
             while (true)
             {
                 if (singleCancellationWake) token.ThrowIfCancellationRequested();
-                if (!edgeTriggeredWake) await WaitForSignalAsync(token).ConfigureAwait(false);
+                if (!edgeTriggeredWake)
+                    await (singleCancellationWake ? available!.WaitAsync() : available!.WaitAsync(token)).ConfigureAwait(false);
                 OwnedSend request;
                 WriteBatch write = default;
                 lock (gate)
@@ -333,7 +342,10 @@ internal sealed class NativeOutboundQueue
                 }
                 if (write.RequestCount == 0)
                 {
-                    if (edgeTriggeredWake) await WaitForSignalAsync(token).ConfigureAwait(false);
+                    // The single reader's uncancellable channel wait can be reused;
+                    // the lifetime cancellation registration wakes it explicitly.
+                    if (edgeTriggeredWake)
+                        await edgeWake!.Reader.ReadAsync(singleCancellationWake ? default : token).ConfigureAwait(false);
                     continue;
                 }
 
@@ -441,7 +453,7 @@ internal sealed class NativeOutboundQueue
             if (i > 0)
             {
                 // Counted mode: every additional pending request owns a credit; no second reader can consume it.
-                if (!edgeTriggeredWake) _ = available.Wait(0);
+                if (!edgeTriggeredWake) _ = available!.Wait(0);
                 current = pending.Dequeue();
             }
             current.Buffer.AsSpan(0, current.Completion.Length).CopyTo(merged.AsSpan(offset));
@@ -466,7 +478,7 @@ internal sealed class NativeOutboundQueue
         int count = 1;
         while (pending.TryPeek(out OwnedSend next) && ReferenceEquals(next.Buffer, first.Buffer))
         {
-            if (!edgeTriggeredWake) _ = available.Wait(0);
+            if (!edgeTriggeredWake) _ = available!.Wait(0);
             pending.Dequeue();
             if (count == 1) batch[0] = first.Completion;
             batch[count++] = next.Completion;
@@ -478,11 +490,11 @@ internal sealed class NativeOutboundQueue
     private void WakeWriterLocked()
     {
         if (writerWakeDeferred) Volatile.Write(ref writerWakeDeferred, false);
-        if (!edgeTriggeredWake) available.Release();
+        if (!edgeTriggeredWake) available!.Release();
         else if (writerWaiting)
         {
             writerWaiting = false;
-            available.Release();
+            edgeWake!.Writer.TryWrite(0);
         }
     }
 
@@ -496,9 +508,6 @@ internal sealed class NativeOutboundQueue
     }
 
     internal bool IsWriterWaiting { get { lock (gate) return writerWaiting; } }
-
-    private Task WaitForSignalAsync(CancellationToken token) => singleCancellationWake
-        ? available.WaitAsync() : available.WaitAsync(token);
 
     private void WakeCancelledWriter()
     {

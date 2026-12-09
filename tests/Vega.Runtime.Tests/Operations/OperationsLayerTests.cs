@@ -301,6 +301,23 @@ public sealed class OperationsReadModelTests
     }
 
     [Test]
+    public void OutboundCountersPreserveEveryPacketWithConcurrentSenders()
+    {
+        var metrics = new NetworkMetricsCounter();
+        const int writers = 8, packets = 20000;
+        metrics.RecordOutbound(7);
+        Parallel.For(0, writers, writer =>
+        {
+            for (int i = 0; i < packets; i++) metrics.RecordOutbound(writer + 1);
+        });
+        var snapshot = metrics.Read();
+        Assert.That(snapshot.OutboundPackets, Is.EqualTo(1L + writers * packets));
+        Assert.That(snapshot.OutboundBytes, Is.EqualTo(7L + (long)packets * writers * (writers + 1) / 2));
+        metrics.RecordOutbound(11);
+        Assert.That(metrics.Read().OutboundBytes, Is.EqualTo(snapshot.OutboundBytes + 11));
+    }
+
+    [Test]
     public void SecurityRuleCountersStayBounded()
     {
         var metrics = new NetworkMetricsCounter();
