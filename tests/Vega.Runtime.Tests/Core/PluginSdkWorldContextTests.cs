@@ -1574,14 +1574,24 @@ public sealed class PluginSdkWorldContextTests
             Assert.That(chest.TryTakeOpenRequest(out var request), Is.True);
             Assert.That(request!.Value.Chest.Definition.Id, Is.EqualTo(chest.Id));
             Assert.That(request.Value.Chest.Definition.Revision, Is.EqualTo(2));
-            for (int i = 0; i < 100; i++) { chest.TryTakeOpenRequest(out _); sign.TryTakeReadRequest(out _); }
-            long beforePolls = GC.GetAllocatedBytesForCurrentThread();
             bool unexpected = false;
-            for (int i = 0; i < 10_000; i++)
-                unexpected |= chest.TryTakeOpenRequest(out _) | sign.TryTakeReadRequest(out _);
-            long pollAllocations = GC.GetAllocatedBytesForCurrentThread() - beforePolls;
+            // Tiered JIT can still transition after a short warm-up on a slow CI
+            // runner. Require two consecutive steady-state windows under the
+            // original limit; a per-poll allocation fails every window.
+            var pollAllocations = new long[4];
+            int stableWindows = 0, measuredWindows = 0;
+            for (; measuredWindows < pollAllocations.Length && stableWindows < 2; measuredWindows++)
+            {
+                long beforePolls = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 10_000; i++)
+                    unexpected |= chest.TryTakeOpenRequest(out _) | sign.TryTakeReadRequest(out _);
+                long allocated = GC.GetAllocatedBytesForCurrentThread() - beforePolls;
+                pollAllocations[measuredWindows] = allocated;
+                stableWindows = allocated <= 4096 ? stableWindows + 1 : 0;
+            }
             Assert.That(unexpected, Is.False);
-            Assert.That(pollAllocations, Is.LessThanOrEqualTo(4096), "Empty SDK polling must not allocate a closure or enumerator per call.");
+            Assert.That(stableWindows, Is.EqualTo(2),
+                $"Empty SDK polling must not allocate a closure or enumerator per call. Samples: {string.Join(", ", pollAllocations.Take(measuredWindows))} bytes.");
             provider.Move(5, 0);
             Assert.That(scenes.TryResolveVirtualChest(world, SceneSessionObserver.From(opened), 15, 10, out _), Is.True);
             Assert.That(scenes.TryResolveVirtualSign(world, SceneSessionObserver.From(opened), 17, 10, out _), Is.True);
