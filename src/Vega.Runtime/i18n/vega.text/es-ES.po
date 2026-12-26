@@ -2076,6 +2076,12 @@ msgstr "Modo de personajes almacenados en el servidor (SSC) activado."
 msgid "Native sign registration failed."
 msgstr "No se pudo registrar el cartel."
 
+msgid "Native styled tile placement failed."
+msgstr "No se pudo colocar el bloque con el estilo seleccionado."
+
+msgid "{0} changed {1} offline inventory slots for account {2} at revision {3}."
+msgstr "{0} modificó {1} casillas del inventario de la cuenta {2} mientras el jugador estaba desconectado. Revisión {3}."
+
 msgid "Native styled tile placement failed: {0}"
 msgstr "No se pudo colocar el bloque con el estilo indicado: {0}"
 
@@ -4275,8 +4281,8 @@ msgstr "Sintaxis: bt listrange [page number]."
 msgid "Usage: chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"
 msgstr "Sintaxis: chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"
 
-msgid "Usage: invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
-msgstr "Sintaxis: invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
+msgid "Usage: inventory <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
+msgstr "Sintaxis: inventory <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
 
 msgid "Usage: kick <player> [reason]."
 msgstr "Sintaxis: kick <player> [reason]."
@@ -5109,8 +5115,8 @@ msgstr "No se pudo importar {0}: "
 msgid "{0} inventory revision={1}: "
 msgstr "Inventario de {0}, revisión={1}: "
 
-msgid "{0} inventory slot {1} updated; revision={2}."
-msgstr "Slot {1} del inventario de {0} actualizado; revisión={2}."
+msgid "{0} inventory slot {1} updated, revision={2}."
+msgstr "Se actualizó la casilla {1} del inventario de {0}, revisión {2}."
 
 msgid "{0} is at tile ({1}, {2})."
 msgstr "{0} está en las coordenadas ({1}, {2})."

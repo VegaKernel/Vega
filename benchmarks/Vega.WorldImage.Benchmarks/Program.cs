@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Text.Json;
 using Vega.Terraria.Worlds;
 
+if (args is ["--section-packets"]) return SectionPacketBenchmark.Run();
+
 if (args is ["--runtime", .. var worlds])
 {
     return RuntimeImageBenchmark.Run(worlds);

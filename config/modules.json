@@ -4,5 +4,6 @@
   "startupTimeoutMilliseconds": 5000,
   "unloadTimeoutMilliseconds": 5000,
   "faultThreshold": 5,
-  "faultWindowSeconds": 60
+  "faultWindowSeconds": 60,
+  "offlineInventoryPlugins": []
 }

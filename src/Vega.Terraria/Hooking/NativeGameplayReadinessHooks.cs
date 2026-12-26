@@ -74,8 +74,8 @@ internal sealed class NativeGameplayReadinessHooks(
 
         return packetType is PacketTypes.NpcStrike or PacketTypes.NpcItemStrike or PacketTypes.NpcTalk or PacketTypes.NpcSpecial or
             PacketTypes.CatchNPC or PacketTypes.ReleaseNPC or PacketTypes.CompleteAnglerQuest or PacketTypes.NpcShopItem or
-            PacketTypes.HitSwitch or PacketTypes.SpawnBossorInvasion or PacketTypes.CrystalInvasionStart or PacketTypes.ToggleParty or
-            PacketTypes.WiredCannonShot or PacketTypes.WeaponsRackTryPlacing or PacketTypes.ItemOwner or PacketTypes.TogglePvp or
+            PacketTypes.SpawnBossorInvasion or PacketTypes.CrystalInvasionStart or PacketTypes.ToggleParty or
+            PacketTypes.WiredCannonShot or PacketTypes.ItemOwner or PacketTypes.TogglePvp or
             PacketTypes.PlayerTeam or PacketTypes.TeamChangeFromUI or PacketTypes.TeleportationPotion or PacketTypes.PlayerTeleportPortal or
             PacketTypes.PlayerHealOther;
     }

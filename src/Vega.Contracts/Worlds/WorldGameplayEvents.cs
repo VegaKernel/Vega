@@ -30,7 +30,7 @@ public readonly record struct NpcStrikeCompletedEvent(NpcEventSnapshot Npc, int 
 public enum NpcStrikeSourceKind { Unknown, Player, Projectile, Other }
 
 /// <summary>Detached native caller context. PlayerId and SessionId are populated together only for an exact
-/// active local player session. Projectile owner is observed native metadata, never resolved to a session.
+/// active local player session acting directly. For a projectile, inspect <see cref="ProjectileEventSnapshot.OwnerSessionId"/>.
 /// A caller context does not establish who caused, authorized or owns the damage.</summary>
 public readonly record struct NpcStrikeSourceSnapshot(NpcStrikeSourceKind Kind, PlayerId? PlayerId = null,
     PlayerSessionId? SessionId = null, ProjectileEventSnapshot? Projectile = null);
@@ -41,9 +41,17 @@ public readonly record struct NpcLootCreatingEvent(NpcEventSnapshot Npc, int Ite
     PlayerPosition RequestedPosition);
 public readonly record struct NpcLootDroppedEvent(NpcEventSnapshot Npc, int ItemSlot, int ItemType, int Stack, byte Prefix);
 
-/// <summary>Snapshot of a projectile at the native ingress synchronization/removal boundary.</summary>
+/// <summary>Detached native projectile at synchronization, removal or impact. Owner is a reusable player slot.</summary>
 public readonly record struct ProjectileEventSnapshot(WorldId WorldId, int Slot, int Key, int Type, int Owner,
-    PlayerPosition Position);
+    PlayerPosition Position)
+{
+    /// <summary>
+    /// Network player session observed at allocation and confirmed by the first accepted synchronization.
+    /// Absent for a replaced or disconnected player, server-spawned effects and unobserved allocations.
+    /// The binding identifies the projectile's owner, not the weapon, parent effect or validity of a hit.
+    /// </summary>
+    public PlayerSessionId? OwnerSessionId { get; init; }
+}
 public readonly record struct ProjectileSynchronizedEvent(PlayerId Sender, ProjectileEventSnapshot Projectile);
 public readonly record struct ProjectileRemovedEvent(PlayerId Sender, ProjectileEventSnapshot Projectile);
 

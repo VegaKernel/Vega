@@ -72,7 +72,7 @@ public sealed class UserCommand(AccountCommand accounts) : ICommandHandler, IUse
 
     private static CommandExecutionResult? CheckPolicy(Func<UserCommandContext, CommandPolicyDecision> policies, UserCommandContext context)
     {
-        foreach (Func<UserCommandContext, CommandPolicyDecision> policy in policies.GetInvocationList())
+        foreach (var policy in Delegate.EnumerateInvocationList(policies))
         {
             CommandPolicyDecision decision;
             try { decision = policy(context); }
@@ -91,7 +91,7 @@ public sealed class UserCommand(AccountCommand accounts) : ICommandHandler, IUse
         if (Completed is { } observers)
         {
             var observation = new UserCommandCompleted(context, result.Status, result.ErrorCode);
-            foreach (Action<UserCommandCompleted> observer in observers.GetInvocationList())
+            foreach (var observer in Delegate.EnumerateInvocationList(observers))
             {
                 try { observer(observation); }
                 catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Command observation callback failed.")); }

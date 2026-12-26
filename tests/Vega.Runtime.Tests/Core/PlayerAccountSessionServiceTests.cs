@@ -6,6 +6,9 @@ using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Localization;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
+using Vega.Contracts.Sandboxes;
+using Vega.Sandboxes;
+using Vega.Terraria.Players;
 using Vega.Contracts.Worlds;
 using Vega.Core.Authorization;
 using Vega.Core.Bans;
@@ -279,6 +282,9 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That(accountEvents.Single().Actor, Is.EqualTo("plugin:Plugin.Donations"));
         Assert.That(groupEvents.Single().After!.Name, Is.EqualTo("extra"));
         Assert.That(leases, Has.Count.EqualTo(3));
+        var elevated = await db.RoleLeases.GrantAsync(account, "extra", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1), "Server");
+        Assert.That(elevated.Succeeded, Is.True);
+        Assert.That((await identity.AssignGroupAsync(account, "default")).Code, Is.EqualTo("plugin.identity.group-denied"));
         await db.Authorization.CreateGroupAsync("later", "default", "Server");
         await scope.DisposeAsync();
         dispatcher.Drain();
@@ -310,6 +316,92 @@ public sealed class PlayerAccountSessionServiceTests
         {
             Directory.Delete(testDirectory, recursive: true);
         }
+    }
+
+    [Test, NonParallelizable]
+    public async Task OfflineInventoryRequiresDelegationRejectsStaleOrOnlineWritesAndRetiresWithItsScope()
+    {
+        var options = ServerPluginHotReloadOptions.Normalize(ServerPluginHotReloadOptions.Default with
+            { OfflineInventoryPlugins = ["InvSee", "*", " invsee ", "", "invalid\n"] });
+        Assert.That(options.OfflineInventoryPlugins, Is.EqualTo(new[] { "InvSee" }));
+        var db = await OpenAsync();
+        var id = (await db.Accounts.CreateAsync("Alice", "fixture password", "default", "Server")).After!.Id;
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        var directory = new IdentityDirectory();
+        var store = (ISandboxSscAdmissionStore)db.SandboxCharacters;
+        string key = id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var handles = new SscAccountAccess(Path.Combine(testDirectory, "access"));
+        var logger = new IdentityLogger();
+        var dispatcher = new InventoryDispatcher();
+        var adapter = new TerrariaSandboxSscCharacterAdapter(dispatcher, isItemBanned: type => type == global::Terraria.ID.ItemID.Gel);
+        var service = new OfflineInventoryService(db.Accounts, directory, sessions, store, handles, adapter, logger);
+        var host = new ServerPluginHostServices(new CommandDispatcher([]), logger)
+            { World = new(Id: WorldId.Primary), Identity = new() { OfflineInventory = service } };
+        var activation = new PluginActivation("InvSee", testDirectory);
+        await using var denied = new HotModuleRegistrationScope(host, activation);
+        Assert.That(denied.Identity.OfflineInventoryAvailable, Is.False);
+        Assert.Throws<NotSupportedException>(() => { _ = denied.Identity.CaptureOfflineInventoryAsync(id); });
+        activation = activation with { AllowOfflineInventory = true };
+        await using var backend = new HotModuleRegistrationScope(host with { World = new(Id: new("arena")) }, activation);
+        Assert.That(backend.Identity.OfflineInventoryAvailable, Is.False);
+        await using var scope = new HotModuleRegistrationScope(host, activation);
+        var identity = scope.Identity;
+        Assert.That(identity.OfflineInventoryAvailable, Is.True);
+        Assert.That((await identity.CaptureOfflineInventoryAsync(id)).Status, Is.EqualTo(OfflineInventoryStatus.NotFound));
+        store.Save(key, WorldId.Primary, SandboxSscMode.Inherit, TerrariaSandboxSscCharacterAdapter.CreateStarterPayload(false), 0, DateTimeOffset.UtcNow);
+        var before = (await identity.CaptureOfflineInventoryAsync(id)).Snapshot!;
+        Assert.That(before.Items, Has.Count.EqualTo(59));
+        var clear = new InventorySlotReplacement(0, 0, 0);
+        var invalid = await identity.ReplaceOfflineInventorySlotsAsync(before, [clear, new(1, global::Terraria.ID.ItemID.Gel, 2)]);
+        Assert.That(invalid.Status, Is.EqualTo(OfflineInventoryStatus.InvalidItem));
+        Assert.That((await identity.CaptureOfflineInventoryAsync(id)).Snapshot!.Revision, Is.EqualTo(before.Revision));
+        using (handles.TryEnterOffline(id))
+            Assert.That((await identity.ReplaceOfflineInventorySlotsAsync(before, [clear])).Status, Is.EqualTo(OfflineInventoryStatus.AccountBusy));
+        var slot = new PlayerId(7);
+        var player = new PlayerSnapshot(slot, "Alice", false, 100, 100, 20, 20, new(0, 0), false, 0)
+            { SessionId = lifecycle.Open(slot), WorldId = WorldId.Primary };
+        Assert.That((await sessions.LoginAsync(slot, "Alice", "fixture password", expectedSession: player.SessionId)).Succeeded, Is.True);
+        // The session becomes visible while the game thread validates the proposed items.
+        dispatcher.OnValidate = () => directory.Current = player;
+        var busy = await identity.ReplaceOfflineInventorySlotsAsync(before, [clear]);
+        Assert.That(busy.Status, Is.EqualTo(OfflineInventoryStatus.AccountBusy));
+        Assert.That((await identity.CaptureOfflineInventoryAsync(id)).Status, Is.EqualTo(OfflineInventoryStatus.AccountBusy));
+        dispatcher.OnValidate = null;
+        directory.Current = null;
+        var result = await identity.ReplaceOfflineInventorySlotsAsync(before, [clear, new(1, 0, 0)]);
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Snapshot!.Revision, Is.GreaterThan(before.Revision));
+        Assert.That(result.Snapshot.Items[0].ItemType, Is.Zero);
+        Assert.That(result.Snapshot.Items[1].ItemType, Is.Zero);
+        Assert.That((await identity.ReplaceOfflineInventorySlotsAsync(before, [clear])).Status, Is.EqualTo(OfflineInventoryStatus.RevisionConflict));
+        var full = (await identity.CaptureOfflineInventoryAsync(id, scope: InventoryScope.Character)).Snapshot!;
+        Assert.That(full.Scope, Is.EqualTo(InventoryScope.Character));
+        Assert.That(full.Items, Has.Count.EqualTo(CharacterInventorySlots.Count));
+        Assert.That(full.CurrentLoadoutIndex, Is.EqualTo(0));
+        InventorySlotReplacement[] deposit = [new(CharacterInventorySlots.Forge, global::Terraria.ID.ItemID.Wood, 7)];
+        Assert.That((await identity.ReplaceOfflineInventorySlotsAsync(result.Snapshot, deposit)).Status, Is.EqualTo(OfflineInventoryStatus.InvalidItem));
+        var deposited = await identity.ReplaceOfflineInventorySlotsAsync(full, deposit);
+        Assert.That(deposited.Status, Is.EqualTo(OfflineInventoryStatus.Success));
+        var stored = (await identity.CaptureOfflineInventoryAsync(id, scope: InventoryScope.Character)).Snapshot!;
+        Assert.That(stored.Items[CharacterInventorySlots.Forge].Stack, Is.EqualTo(7));
+        Assert.That(stored.Items[CharacterInventorySlots.Trash].ItemType, Is.Zero);
+        Assert.That(stored.Revision, Is.EqualTo(deposited.Snapshot!.Revision));
+        Assert.That((await identity.ReplaceOfflineInventorySlotsAsync(result.Snapshot, [clear])).Status, Is.EqualTo(OfflineInventoryStatus.RevisionConflict));
+        await scope.DisposeAsync();
+        await Assert.CatchAsync<OperationCanceledException>(async () => await identity.CaptureOfflineInventoryAsync(id));
+        await Assert.CatchAsync<OperationCanceledException>(async () => await identity.ReplaceOfflineInventorySlotsAsync(result.Snapshot, [clear]));
+    }
+
+    private sealed class InventoryDispatcher : Vega.Contracts.Threading.IGameThreadDispatcher
+    {
+        public Action? OnValidate { get; set; }
+        public bool IsGameThreadKnown => true;
+        public bool IsGameThread => true;
+        public void AssertGameThread() => OnValidate?.Invoke();
+        public bool TryPost(string name, Action action) => throw new NotSupportedException();
+        public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
     }
 
     [Test]
@@ -589,6 +681,7 @@ public sealed class PlayerAccountSessionServiceTests
         var playerId = new PlayerId(4);
         var sessionId = lifecycle.Open(playerId);
         var player = new PlayerSnapshot(playerId, "alice", false, 100, 100, 20, 20, new(0, 0), false, 0) { SessionId = sessionId };
+        long guestEpoch = sessions.GetAuthenticationEpoch(player)!.Value;
         var established = new List<PlayerAccountBinding>();
         sessions.BindingEstablished += binding =>
         {
@@ -596,6 +689,8 @@ public sealed class PlayerAccountSessionServiceTests
         };
         Assert.That((await sessions.LoginAsync(playerId, "alice", "correct horse battery staple", expectedSession: sessionId)).Succeeded, Is.True);
         Assert.That(sessions.TryGetBinding(player, out PlayerAccountBinding before), Is.True);
+        long loginEpoch = sessions.GetAuthenticationEpoch(player)!.Value;
+        Assert.That(loginEpoch, Is.Not.EqualTo(guestEpoch));
         Assert.That(established, Is.EqualTo(new[] { before }));
         Assert.That(sessions.TryRunWithBinding(before, () => 17, out int value), Is.True);
         Assert.That(value, Is.EqualTo(17));
@@ -613,11 +708,17 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That(endedBinding, Is.EqualTo(before));
         Assert.That(endedBindingRevoked, Is.True);
         Assert.That(sessions.TryGetBinding(player, out _), Is.False);
+        Assert.That(sessions.TryRunWithAuthenticationEpoch(player, guestEpoch, () => Assert.Fail("stale guest")), Is.False);
         Assert.That((await sessions.LoginAsync(playerId, "alice", "correct horse battery staple", expectedSession: sessionId)).Succeeded, Is.True);
         Assert.That(sessions.TryGetBinding(player, out PlayerAccountBinding after), Is.True);
         Assert.That(established, Is.EqualTo(new[] { before, after }));
         Assert.That(after.AccountId, Is.EqualTo(before.AccountId));
         Assert.That(after.AuthenticationId, Is.Not.EqualTo(before.AuthenticationId));
+        Assert.That(sessions.TryRunWithAuthenticationEpoch(player, loginEpoch, () => Assert.Fail("stale account")), Is.False);
+        bool committed = false;
+        Assert.That(sessions.TryRunWithAuthenticationEpoch(player, sessions.GetAuthenticationEpoch(player)!.Value,
+            () => committed = true), Is.True);
+        Assert.That(committed, Is.True);
         Assert.That(sessions.TryRunWithBinding(before, () => throw new AssertionException("Retired binding executed."), out int _), Is.False);
         Assert.That(sessions.TryRunWithBinding(after, () => 42, out value), Is.True);
         Assert.That(value, Is.EqualTo(42));

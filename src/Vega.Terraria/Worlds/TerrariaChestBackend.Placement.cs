@@ -64,10 +64,8 @@ public sealed partial class TerrariaChestBackend
                     return Rollback();
             if (!ValidItems(request.Items!, chest.item.Length)) return Rollback();
             ApplyContents(chest, request.Items!, request.Name);
-            long fingerprint = Fingerprint(chest);
             // A re-created chest at identical coordinates/content must not reuse the previous revision.
-            var version = Remember(identity, chest, fingerprint, forceRevision: true);
-            after = Snapshot(identity, chest, version.Revision);
+            after = Snapshot(identity, chest, forceRevision: true);
         }
         catch
         {

@@ -443,7 +443,8 @@ public sealed class ServerPluginHotReloadHost :
             FaultThreshold = options.FaultThreshold,
             FaultWindow = TimeSpan.FromSeconds(options.FaultWindowSeconds),
             OnQuarantine = () => QueueFaultRetirement(assemblyPath, activationId),
-            AssignableGroups = options.IdentityGroupAssignments.GetValueOrDefault(name)
+            AssignableGroups = options.IdentityGroupAssignments.GetValueOrDefault(name),
+            AllowOfflineInventory = options.OfflineInventoryPlugins.Contains(name, StringComparer.OrdinalIgnoreCase)
         };
         return new HotModuleRegistrationScope(services, activation, pluginServices, loadContext);
     }

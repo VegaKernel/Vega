@@ -35,20 +35,18 @@ public sealed partial class TerrariaChestBackend(
             return null;
         }
 
-        long fingerprint = Fingerprint(chest);
-        VersionState state = Remember(identity, chest, fingerprint);
-        return Snapshot(identity, chest, state.Revision);
+        return Snapshot(identity, chest);
     }
 
     private ChestMutationResult Replace(ChestMutationRequest request)
     {
         dispatcher.AssertGameThread();
-        ChestSnapshot? before = Capture(request.Identity);
-        if (before is null || !TryFind(request.Identity, out int chestIndex, out global::Terraria.Chest? chest) || chest is null)
+        if (request.Identity.WorldId != worldId || !TryFind(request.Identity, out int chestIndex, out var chest) || chest is null)
         {
             return new ChestMutationResult(ChestMutationStatus.NotFound, ErrorCode: "chest.not_found");
         }
 
+        var before = Snapshot(request.Identity, chest);
         if (before.Revision != request.ExpectedRevision)
         {
             return new ChestMutationResult(
@@ -67,16 +65,13 @@ public sealed partial class TerrariaChestBackend(
 
         ApplyContents(chest, request.Items, request.Name);
 
-        VersionState state = Remember(request.Identity, chest, Fingerprint(chest), forceRevision: true);
+        var after = Snapshot(request.Identity, chest, forceRevision: true);
         for (var slot = 0; slot < chest.item.Length; slot++)
         {
             global::Terraria.NetMessage.SendData(32, -1, -1, null, chestIndex, slot);
         }
 
-        return new ChestMutationResult(
-            ChestMutationStatus.Applied,
-            before,
-            Snapshot(request.Identity, chest, state.Revision));
+        return new ChestMutationResult(ChestMutationStatus.Applied, before, after);
     }
 
     private static bool ValidItems(IReadOnlyList<ChestItemSnapshot> items, int capacity) =>
@@ -98,19 +93,6 @@ public sealed partial class TerrariaChestBackend(
         if (name is not null) chest.name = name.Trim();
     }
 
-    private static ChestSnapshot Snapshot(
-        ChestIdentity identity,
-        global::Terraria.Chest chest,
-        long revision) =>
-        new(
-            identity,
-            chest.name ?? string.Empty,
-            revision,
-            Array.AsReadOnly(chest.item
-                .Select((item, slot) => new ChestItemSnapshot(slot, item?.type ?? 0, item?.stack ?? 0, item?.prefix ?? 0))
-                .ToArray()),
-            DateTimeOffset.UtcNow);
-
     private static bool TryFind(
         ChestIdentity identity,
         out int index,
@@ -120,18 +102,29 @@ public sealed partial class TerrariaChestBackend(
             NativeContainerRegistry.ValidStorage(chest);
     }
 
-    private static long Fingerprint(global::Terraria.Chest chest)
+    private ChestSnapshot Snapshot(ChestIdentity identity, global::Terraria.Chest chest, bool forceRevision = false)
     {
+        var (type, style) = NativeContainerRegistry.AppearanceAtOrigin(identity.X, identity.Y);
         var hash = new HashCode();
         hash.Add(chest.name, StringComparer.Ordinal);
-        foreach (global::Terraria.Item item in chest.item)
+        hash.Add(type);
+        hash.Add(style);
+        var items = new ChestItemSnapshot[chest.item.Length];
+        for (int slot = 0; slot < items.Length; slot++)
         {
-            hash.Add(item?.type ?? 0);
-            hash.Add(item?.stack ?? 0);
-            hash.Add(item?.prefix ?? 0);
+            var item = chest.item[slot];
+            items[slot] = new(slot, item?.type ?? 0, item?.stack ?? 0, item?.prefix ?? 0);
+            hash.Add(items[slot].ItemType);
+            hash.Add(items[slot].Stack);
+            hash.Add(items[slot].Prefix);
         }
 
-        return hash.ToHashCode();
+        var state = Remember(identity, chest, hash.ToHashCode(), forceRevision);
+        return new(identity, chest.name ?? string.Empty, state.Revision, Array.AsReadOnly(items), DateTimeOffset.UtcNow)
+        {
+            TileType = type,
+            Style = style
+        };
     }
 
     private ValueTask<T> DispatchAsync<T>(
@@ -171,7 +164,7 @@ public sealed partial class TerrariaChestBackend(
         return new ValueTask<T>(completion.Task);
     }
 
-    private VersionState Remember(ChestIdentity identity, global::Terraria.Chest chest, long fingerprint, bool forceRevision = false) =>
+    private VersionState Remember(ChestIdentity identity, global::Terraria.Chest chest, long fingerprint, bool forceRevision) =>
         versions.AddOrUpdate(identity, static (_, value) => new(1, value.Fingerprint, new(value.Chest)),
             static (_, current, value) => !value.ForceRevision && current.Fingerprint == value.Fingerprint &&
                 current.Registration.TryGetTarget(out var previous) && ReferenceEquals(previous, value.Chest)

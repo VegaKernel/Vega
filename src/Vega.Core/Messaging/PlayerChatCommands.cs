@@ -75,12 +75,12 @@ public sealed partial class PlayerChatCommands : IDisposable
         var result = chat.Process(new(sender.WorldId, sender, content, audience)
             { IsCommandMessage = true, Kind = party ? ChatMessageKind.Party : ChatMessageKind.Emote });
         if (!result.Allowed) return Failure("chat.rejected", result.RejectionReason ?? "Chat rejected.");
-        var byId = audience.ToDictionary(p => p.Id);
-        foreach (var delivery in result.Deliveries)
+        for (int i = 0; i < result.Deliveries.Count; i++)
         {
+            var delivery = result.Deliveries[i];
             if (!IsCurrent(sender) || party && (!players.TryGet(sender.Id, out var currentSender) || currentSender?.Team != sender.Team))
                 return Unavailable();
-            if (!byId.TryGetValue(delivery.RecipientId, out var recipient) || !IsCurrent(recipient) ||
+            if (delivery.ResolveRecipient(audience, i) is not { } recipient || !IsCurrent(recipient) ||
                 party && (!players.TryGet(recipient.Id, out var current) || current?.Team != sender.Team)) continue;
             string displayName = delivery.SenderDisplayName ?? sender.Name;
             string prefix = $"{displayName}: ";

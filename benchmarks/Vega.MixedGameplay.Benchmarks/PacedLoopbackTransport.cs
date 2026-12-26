@@ -369,7 +369,9 @@ internal sealed class PacedLoopbackTransport : IDisposable
                 NetworkStream stream = Receiver.GetStream();
                 while (true)
                 {
-                    int count = await stream.ReadAsync(buffer, token).ConfigureAwait(false);
+                    // Dispose closes each receiver after signalling shutdown. Registering
+                    // all 255 reads on the same token adds a client-side lock to every I/O.
+                    int count = await stream.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
                     if (count == 0) throw new EndOfStreamException("Passive fixture peer closed before benchmark completion.");
                     runningReceiveHash = Append(runningReceiveHash, buffer.AsSpan(0, count));
                     Volatile.Write(ref receivedHash, runningReceiveHash);

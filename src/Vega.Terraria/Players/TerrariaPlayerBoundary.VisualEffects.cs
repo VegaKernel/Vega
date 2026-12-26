@@ -1,13 +1,47 @@
 using Microsoft.Xna.Framework;
 using Terraria.DataStructures;
 using Terraria.ID;
+using Terraria.Localization;
 using Vega.Contracts.Accounts;
+using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
+using Vega.Contracts.Scenes;
+using Vega.Terraria.Networking;
 
 namespace Vega.Terraria.Players;
 
 public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IPlayerGodModeOperations
 {
+    public ValueTask<PlayerOperationResult> ShowCombatTextAsync(PlayerSnapshot recipient, string text, PlayerSnapshot subject,
+        ChatColor color, ISceneVisibilityRuntime visibility, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(recipient);
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(visibility);
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Length > 256 || string.IsNullOrWhiteSpace(text))
+            return ValueTask.FromResult(PlayerOperationResult.Failed("player.invalid_combat_text"));
+        foreach (char c in text)
+            if (char.IsControl(c) || c is '\u2028' or '\u2029')
+                return ValueTask.FromResult(PlayerOperationResult.Failed("player.invalid_combat_text"));
+
+        return DispatchAsync("player.combat-text", () =>
+        {
+            if (!TryGetSessionPlayer(recipient, out _) || !TryGetSessionPlayer(subject, out var live) ||
+                global::Terraria.Netplay.Clients[recipient.Id.Slot].State != (int)TerrariaConnectionState.FullyConnected ||
+                global::Terraria.Netplay.Clients[subject.Id.Slot].State != (int)TerrariaConnectionState.FullyConnected ||
+                !visibility.CanObserve(worldId, recipient.Id, new(SceneEntityKind.Player, subject.Id.Slot)))
+                return PlayerOperationResult.NotFound();
+            var position = live.position;
+            if (!float.IsFinite(position.X) || !float.IsFinite(position.Y))
+                return PlayerOperationResult.Failed("player.invalid_combat_text_position");
+            global::Terraria.NetMessage.SendData(MessageID.CombatTextString, recipient.Id.Slot,
+                text: NetworkText.FromLiteral(text), number: color.Red | (color.Green << 8) | (color.Blue << 16),
+                number2: position.X, number3: position.Y + 32f);
+            return PlayerOperationResult.Applied();
+        }, "player.combat_text_failed", cancellationToken);
+    }
+
     public async ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGodModeAsync(PlayerSnapshot player, bool? enabled,
         CancellationToken cancellationToken = default)
     {

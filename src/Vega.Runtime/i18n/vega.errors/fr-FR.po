@@ -318,8 +318,8 @@ msgstr "Syntaxe : /help [command or page]."
 msgid "command.invalid_usage"
 msgstr "Syntaxe de commande incorrecte."
 
-msgid "command.invsee.updated"
-msgstr "Mise à jour."
+msgid "command.inventory.updated"
+msgstr "Case {1} de l’inventaire de {0} mise à jour, révision {2}."
 
 msgid "command.kick.failed"
 msgstr "L'opération a échoué."
@@ -651,6 +651,9 @@ msgstr "Syntaxe invalide ! Syntaxe correcte : {0}"
 msgid "homes.world"
 msgstr "Le monde n'a pas encore d'identifiant persistant."
 
+msgid "inventory.authentication_changed"
+msgstr "Cet inventaire appartient à un autre joueur ou à une autre session. Rouvrez-le avant de le modifier."
+
 msgid "inventory.cancelled"
 msgstr "Annulé."
 
@@ -668,6 +671,12 @@ msgstr "Quantité ou préfixe invalide."
 
 msgid "inventory.replace-slot"
 msgstr "Remplacer un emplacement."
+
+msgid "inventory.revision_conflict"
+msgstr "L’inventaire a changé. Rouvrez-le avant de le modifier."
+
+msgid "inventory.snapshot_unavailable"
+msgstr "Inventaire indisponible. Vérifiez que le joueur est en ligne et que son personnage a fini de charger."
 
 msgid "inventory.unavailable"
 msgstr "Cette opération n'est pas disponible."

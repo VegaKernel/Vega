@@ -19,7 +19,7 @@ public sealed class GlobalBanService(
     private static void Notify(Action? listeners)
     {
         if (listeners is null) return;
-        foreach (Action listener in listeners.GetInvocationList())
+        foreach (var listener in Delegate.EnumerateInvocationList(listeners))
             try { listener(); } catch (Exception) { System.Diagnostics.Trace.TraceWarning("Ban change observer failed."); }
     }
 

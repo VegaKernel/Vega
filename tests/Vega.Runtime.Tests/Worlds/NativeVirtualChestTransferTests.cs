@@ -238,6 +238,7 @@ public sealed class NativeVirtualChestTransferTests
                 return request!.Value;
             }
 
+            global::Terraria.Main.ServerSideCharacter = false;
             var initial = await inventory.CaptureAsync(snapshot);
             Assert.That(initial, Is.Not.Null);
             var replacement = new InventorySlotReplacement(0, ItemID.Torch, 1);
@@ -246,9 +247,13 @@ public sealed class NativeVirtualChestTransferTests
             Assert.That((await inventory.ReplaceSlotAsync(initial! with { WorldId = new("elsewhere") }, replacement)).Status,
                 Is.EqualTo(InventoryMutationStatus.RevisionConflict));
             var first = new SceneVirtualChestTransferRequest(Open(), initial!.Revision, 0, 0, 4, VirtualChestTransferDirection.Withdraw);
-            global::Terraria.Main.ServerSideCharacter = false;
             Assert.That(chest.Transfer(first).Status, Is.EqualTo(VirtualChestTransferStatus.AuthorityRequired));
             global::Terraria.Main.ServerSideCharacter = true;
+            // The old revision came from a client-owned inventory. Re-read it after switching authority.
+            Assert.That(chest.Transfer(first).Status, Is.EqualTo(VirtualChestTransferStatus.RevisionConflict));
+            var authorized = await inventory.CaptureAsync(snapshot);
+            Assert.That(authorized!.IsServerAuthoritative, Is.True);
+            first = first with { InventoryRevision = authorized.Revision };
             Assert.That(chest.Transfer(first with { Open = first.Open with { RequestedAt = DateTimeOffset.UtcNow.AddMinutes(-1) } }).Status,
                 Is.EqualTo(VirtualChestTransferStatus.StaleInteraction));
             var withdrawn = chest.Transfer(first);

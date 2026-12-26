@@ -62,7 +62,7 @@ public sealed partial class PlayerChatCommands
             var result = chat.Process(new(sender.WorldId, sender, content, [partner])
                 { IsCommandMessage = true, Kind = newConversation ? ChatMessageKind.Whisper : ChatMessageKind.Reply });
             if (!result.Allowed) return Failure("chat.rejected", result.RejectionReason ?? "Chat rejected.");
-            if (result.Deliveries.SingleOrDefault(d => d.RecipientId == partner.Id) is not { } delivery) return Unavailable();
+            if (result.Deliveries is not [var delivery] || delivery.RecipientId != partner.Id) return Unavailable();
             string prefix = $"{delivery.SenderDisplayName ?? sender.Name}: ";
             rendered = delivery.Content.StartsWith(prefix, StringComparison.Ordinal) ? delivery.Content[prefix.Length..] : delivery.Content;
         }

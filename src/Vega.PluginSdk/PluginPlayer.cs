@@ -74,6 +74,24 @@ public sealed class PluginPlayer
     /// <summary>Sets localized client status text.</summary>
     public ValueTask<PlayerOperationResult> SetStatusTextAsync(MessageDescriptor text, bool shadows = true, CancellationToken cancellationToken = default) =>
         players.SetStatusTextAsync(Snapshot, text, shadows, cancellationToken);
+    /// <summary>Shows floating text over a visible player from the same activation to this viewer only.
+    /// Supply a nonblank line of at most 256 UTF-16 code units without control characters.</summary>
+    public void ShowCombatText(string text, PluginPlayer subject, ChatColor color) =>
+        players.ShowCombatText(Snapshot, text, CombatTextSubject(subject), color);
+    /// <summary>Shows floating text over a visible player from the same activation to this viewer only and reports whether the server applied it.
+    /// The host rechecks both sessions and scene visibility at delivery. The text must be a nonblank line of at most
+    /// 256 UTF-16 code units without control characters.</summary>
+    public ValueTask<PlayerOperationResult> ShowCombatTextAsync(string text, PluginPlayer subject, ChatColor color,
+        CancellationToken cancellationToken = default) => players.ShowCombatTextAsync(Snapshot, text, CombatTextSubject(subject), color, cancellationToken);
+
+    private PlayerSnapshot CombatTextSubject(PluginPlayer subject)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        if (!ReferenceEquals(players, subject.players))
+            throw new ArgumentException("The subject belongs to another plugin activation.", nameof(subject));
+        return subject.Snapshot;
+    }
+
     /// <summary>Disconnects this session.</summary>
     public ValueTask<PlayerOperationResult> KickAsync(string reason, CancellationToken cancellationToken = default) =>
         players.KickAsync(Snapshot, reason, cancellationToken);
@@ -104,15 +122,25 @@ public sealed class PluginPlayer
     /// <summary>Delivers a custom item recipe owned by this activation.</summary>
     public ValueTask<PlayerOperationResult> GiveCustomAsync(string name, CancellationToken cancellationToken = default) =>
         players.CustomItems.GiveAsync(Snapshot, name, cancellationToken);
-    /// <summary>Captures the current inventory of this exact session.</summary>
-    public ValueTask<PlayerInventorySnapshot?> CaptureInventoryAsync(CancellationToken cancellationToken = default) =>
-        players.Inventory.CaptureAsync(Snapshot, cancellationToken);
+    /// <summary>Captures the 59 main slots of this session by default. For private banks, equipment and loadouts
+    /// request <see cref="InventoryScope.Character"/> and index the result with <see cref="CharacterInventorySlots"/>.</summary>
+    public ValueTask<PlayerInventorySnapshot?> CaptureInventoryAsync(CancellationToken cancellationToken = default,
+        InventoryScope scope = InventoryScope.Main) => players.Inventory.CaptureAsync(Snapshot, cancellationToken, scope);
     /// <summary>Conditionally changes an inventory slot using a snapshot of this session.</summary>
     public ValueTask<InventoryMutationResult> ReplaceInventorySlotAsync(PlayerInventorySnapshot expected,
-        InventorySlotReplacement replacement, CancellationToken cancellationToken = default)
+        InventorySlotReplacement replacement, CancellationToken cancellationToken = default) =>
+        ReplaceInventorySlotsAsync(expected, [replacement], cancellationToken);
+
+    /// <summary>Replaces distinct slots together, advancing the live inventory revision once.
+    /// Supply a nonempty list and a snapshot from <see cref="CaptureInventoryAsync"/>. A stale revision,
+    /// duplicate slot or invalid item leaves every slot unchanged. Check <see cref="PlayerInventorySnapshot.IsServerAuthoritative"/>
+    /// before an exchange that requires SSC. An applied edit is already committed even if client sync reports an error.</summary>
+    public ValueTask<InventoryMutationResult> ReplaceInventorySlotsAsync(PlayerInventorySnapshot expected,
+        IReadOnlyList<InventorySlotReplacement> replacements, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(expected);
         if (expected.SessionId != SessionId || expected.WorldId != WorldId || expected.PlayerId != Id)
             throw new ArgumentException("Inventory snapshot belongs to a different player session.", nameof(expected));
-        return players.Inventory.ReplaceSlotAsync(expected, replacement, cancellationToken);
+        return players.Inventory.ReplaceSlotsAsync(expected, replacements, cancellationToken);
     }
 }

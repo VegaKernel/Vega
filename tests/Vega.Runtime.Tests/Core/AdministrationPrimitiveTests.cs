@@ -13,6 +13,7 @@ using Vega.Core.Events;
 using Vega.Core.Commands;
 using Vega.Core.Localization;
 using Vega.Core.Messaging;
+using Vega.Core.Modules;
 using Vega.Core.Players;
 using Vega.Core.Worlds;
 using Vega.Modules.Mentions;
@@ -24,6 +25,35 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class AdministrationPrimitiveTests
 {
     private static MentionRenderer Mentions() => new((_, _) => true, _ => "default", _ => { });
+
+    [Test]
+    public async Task InventoryLeavesInvSeeForPluginsAndKeepsMutationSeparateFromInspection()
+    {
+        var alice = Player(1, "Alice");
+        var dispatcher = new CommandDispatcher([new InventoryCommand(new StubPlayers(alice), new StubInventory(alice.Id))]);
+        var inspect = new CommandInvocation("inventory", ["Alice"], new InspectPrincipal(), new SilentOutput());
+
+        Assert.That(dispatcher.CanDispatch("invsee"), Is.False);
+        Assert.That((await dispatcher.DispatchAsync(inspect)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        var edit = inspect with { Arguments = ["Alice", "set", "1", "0", "2", "1"] };
+        Assert.That((await dispatcher.DispatchAsync(edit)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+
+        var localization = new LocalizationService("en-US");
+        using var catalogs = new Vega.Runtime.RuntimeResourceScope();
+        Vega.Runtime.RuntimeCompositionSupport.RegisterBuiltInCatalogs(localization, catalogs);
+        var result = await dispatcher.DispatchAsync(edit with
+        {
+            Principal = new InspectPrincipal(mutate: true),
+            Arguments = ["Alice", "set", "500000000000000", "7", "2", "1"]
+        });
+        Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
+        var message = result.Messages!.Single();
+        Assert.That(localization.Format(message, new PlayerCulture("en-US")),
+            Is.EqualTo("Alice inventory slot 7 updated, revision=500000000000001."));
+        foreach (var culture in new[] { "ru-RU", "de-DE", "es-ES", "fr-FR" })
+            Assert.That(localization.Format(message, new PlayerCulture(culture)),
+                Does.Contain("Alice").And.Contain("7").And.Contain("500000000000001"), culture);
+    }
 
     [Test]
     public void WipeAcceptsOriginalKeyValueFormsAndKeepsUnspecifiedSize()
@@ -300,6 +330,37 @@ public sealed class AdministrationPrimitiveTests
     }
 
     [Test]
+    public async Task PluginPlayerLookupPreservesAmbiguityWorldAndObservedSession()
+    {
+        var original = Player(1, "7Alice") with { SessionId = PlayerSessionId.New() };
+        var directory = new StubPlayers(original) { Additional = [
+            Player(7, "7Bob") with { SessionId = PlayerSessionId.New() },
+            Player(8, "7Guest") with { SessionId = PlayerSessionId.New(), WorldId = new("sandbox") },
+            Player(9, "7Pending"),
+            Player(10, "7Empty") with { SessionId = default(PlayerSessionId) }
+        ] };
+        await using var scope = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new RecordingLogger())
+        { Players = new(Directory: directory), World = new(Id: WorldId.Primary) }, new("Lookup", Path.GetTempPath()));
+        var players = scope.Players;
+        Assert.That(players.FindByNameOrSlot(" 7 ").Select(p => p.Name), Is.EqualTo(new[] { "7Bob", "7Alice" }));
+        Assert.That(players.FindByNameOrSlot("tsi:7").Single().Id.Slot, Is.EqualTo(7));
+        Assert.That(players.FindByNameOrSlot("tsi:8"), Is.Empty);
+        Assert.That(players.FindByNameOrSlot("tsi:9"), Is.Empty);
+        Assert.That(players.FindByNameOrSlot("tsi:10"), Is.Empty);
+        Assert.That(players.FindByNameOrSlot("tsi:7Bob"), Is.Empty);
+        Assert.That(players.FindByNameOrSlot("tsn:7a"), Is.Empty);
+        Assert.That(players.FindByNameOrSlot("tsn:7alice").Single().Id.Slot, Is.EqualTo(1));
+        Assert.That(players.FindByNameOrSlot("tsi:"), Is.Empty);
+
+        directory.DuringSnapshot = () => directory.Current = original with { SessionId = PlayerSessionId.New() };
+        var match = players.FindByNameOrSlot("7AL").Single();
+        Assert.That(match.SessionId, Is.EqualTo(original.SessionId));
+        Assert.That(match.Refresh(), Is.Null);
+        await scope.DisposeAsync();
+        Assert.That(players.FindByNameOrSlot("7"), Is.Empty);
+    }
+
+    [Test]
     public async Task UserInfoDoesNotExposeReplacementSlotAfterTargetLookup()
     {
         var alice = Player(1, "Alice") with { SessionId = PlayerSessionId.New(), RemoteEndpoint = "203.0.113.1" };
@@ -442,11 +503,12 @@ public sealed class AdministrationPrimitiveTests
         }
     }
 
-    private sealed class InspectPrincipal(bool sensitive = false) : ICommandPrincipal
+    private sealed class InspectPrincipal(bool sensitive = false, bool mutate = false) : ICommandPrincipal
     {
         public string Name => "Inspector";
         public bool IsServer => false;
-        public bool HasPermission(string permission) => permission == "vega.players.inspect" || sensitive && permission == "vega.players.sensitive";
+        public bool HasPermission(string permission) => permission is "vega.players.inspect" or "vega.inventory.inspect" ||
+            sensitive && permission == "vega.players.sensitive" || mutate && permission == "vega.inventory.mutate";
     }
 
     private sealed class StubAccountSession(PlayerSnapshot player) : IPlayerAccountSessionService
@@ -487,9 +549,13 @@ public sealed class AdministrationPrimitiveTests
 
     private sealed class StubInventory(PlayerId playerId, Action? duringCapture = null) : IPlayerInventoryService
     {
+        public ValueTask<InventoryMutationResult> ReplaceSlotsAsync(PlayerInventorySnapshot expected,
+            IReadOnlyList<InventorySlotReplacement> replacements, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public ValueTask<PlayerInventorySnapshot?> CaptureAsync(
             PlayerId requested,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, InventoryScope scope = InventoryScope.Main)
         {
             duringCapture?.Invoke();
             return ValueTask.FromResult<PlayerInventorySnapshot?>(requested == playerId
@@ -502,7 +568,8 @@ public sealed class AdministrationPrimitiveTests
             long expectedRevision,
             InventorySlotReplacement replacement,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.Applied,
+                new PlayerInventorySnapshot(playerId, "Alice", expectedRevision + 1, [], DateTimeOffset.UtcNow)));
     }
 
     private sealed class RejectChestMutation : IAsyncEventHandler<ChestChanging>

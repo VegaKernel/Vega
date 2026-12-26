@@ -6,7 +6,14 @@ public static class WorldTileOperationLimits
 {
     public const int MaximumTiles = 1_048_576;
     public const int MaximumJournalArea = 16_384;
+    /// <summary>Maximum cells in one atomic section, including the framing border.</summary>
+    public const int MaximumSectionArea = 65_536;
+    /// <summary>Maximum native placement operations per edit.</summary>
+    public const int MaximumStyledPlacements = 1_024;
 }
+
+/// <summary>A native platform, vine or track to place at a section-local coordinate in the supplied image.</summary>
+public readonly record struct WorldTilePlacement(int X, int Y, int TileType, int Style = 0);
 
 /// <summary>Detached ordinary cell changes from a single edit in one persistent world.</summary>
 public sealed record WorldTileJournalEdit(WorldId WorldId, Guid WorldFileId, SceneBounds Bounds,
@@ -62,13 +69,27 @@ public sealed record WorldTileMutationResult(
 /// </summary>
 public interface IWorldTileService
 {
+    /// <summary>The immutable material definitions for this host, published at world readiness.</summary>
+    WorldMaterialCatalog Materials { get; }
+
+    ValueTask<WorldObjectRepairResult> RepairObjectsAsync(Players.PlayerSnapshot editor, SceneBounds bounds,
+        WorldObjectRepairMode mode, WorldObjectKind kind = WorldObjectKind.All, CancellationToken token = default);
+    ValueTask<WorldObjectRepairResult> RepairObjectsAsServerAsync(SceneBounds bounds, WorldObjectRepairMode mode,
+        WorldObjectKind kind = WorldObjectKind.All, CancellationToken token = default);
+
+    /// <summary>Checks the current session and built-in build protections on the game thread, without issuing an edit intent.</summary>
+    ValueTask<bool> CanBuildAsync(Players.PlayerSnapshot editor, SceneBounds bounds, CancellationToken cancellationToken = default);
+
     ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(Players.PlayerSnapshot editor, WorldTileAreaSnapshot expected,
         int tileType, int style, CancellationToken token = default) =>
         ValueTask.FromResult(new WorldTileMutationResult(WorldTileMutationStatus.Failed, ErrorCode: "world.tiles.unavailable"));
     ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(WorldId world, SceneBounds bounds, CancellationToken token = default) =>
         ValueTask.FromResult<WorldSectionSnapshot?>(null);
     ValueTask<WorldSectionEditResult> ReplaceSectionAsync(Players.PlayerSnapshot editor, WorldSectionSnapshot expected,
-        WorldSectionImage replacement, CancellationToken token = default) =>
+        WorldSectionImage replacement, CancellationToken token = default, IReadOnlyList<WorldTilePlacement>? placements = null) =>
+        ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
+    ValueTask<WorldSectionEditResult> ReplaceSectionAsServerAsync(WorldSectionSnapshot expected,
+        WorldSectionImage replacement, CancellationToken token = default, IReadOnlyList<WorldTilePlacement>? placements = null) =>
         ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
 
     ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo,

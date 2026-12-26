@@ -40,9 +40,11 @@ public sealed class SscTransferRecoveryTests
             var world = new WorldId("handoff-arena");
             var now = DateTimeOffset.UtcNow;
             var source = await Open();
+            Assert.That(source.SaveOffline(account, "no new profiles", 0, now).Status, Is.EqualTo(SandboxSscWriteStatus.Rejected));
             var original = source.Save(account, WorldId.Primary, SandboxSscMode.Inherit, "original", 0, now).State!;
             var lost = source.PrepareTransfer(account, WorldId.Primary, world, SandboxSscMode.Inherit,
                 SandboxSscMode.CopyOnEnter, now, TimeSpan.FromSeconds(1)).Lease!;
+            Assert.That(source.SaveOffline(account, "racing handoff", original.Revision, now).Status, Is.EqualTo(SandboxSscWriteStatus.Rejected));
             Assert.That(source.StageTransferState(lost.LeaseId, account, "checkpoint", now).Accepted, Is.True);
             var saved = source.SaveCheckpoint(account, WorldId.Primary, SandboxSscMode.Inherit, "checkpoint", original.Revision, now).State!;
             // The receiver disappears before it can commit; the origin state is
@@ -65,6 +67,15 @@ public sealed class SscTransferRecoveryTests
                 new SandboxTransferTicketService(Path.Combine(root.FullName, "key")), await Open());
             Assert.That(restarted.ConsumeDirect(grant, world, DateTimeOffset.UtcNow).Accepted, Is.False);
             Assert.That(reopened.Read(account, world, SandboxSscMode.CopyOnEnter)?.Payload, Is.EqualTo("next"));
+            var current = reopened.Read(account, WorldId.Primary, SandboxSscMode.Inherit)!;
+            Assert.That(reopened.SaveOffline(account, "in transit", current.Revision, now).Status, Is.EqualTo(SandboxSscWriteStatus.Rejected));
+            var later = now.AddMinutes(2);
+            var changed = reopened.SaveOffline(account, "offline", current.Revision, later);
+            Assert.That(changed.IsSuccess, Is.True);
+            Assert.That(changed.State!.Revision, Is.GreaterThan(current.Revision));
+            Assert.That(source.SaveOffline(account, "stale", current.Revision, later).Status, Is.EqualTo(SandboxSscWriteStatus.Conflict));
+            Assert.That(source.Read(account, WorldId.Primary, SandboxSscMode.Inherit)?.Payload, Is.EqualTo("offline"));
+            Assert.That(source.Read(account, world, SandboxSscMode.CopyOnEnter)?.Payload, Is.EqualTo("next"));
         }
         finally
         {

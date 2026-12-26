@@ -2076,6 +2076,12 @@ msgstr "Serverseitige Charaktere (SSC) aktiviert."
 msgid "Native sign registration failed."
 msgstr "Schild konnte nicht in der Welt registriert werden."
 
+msgid "Native styled tile placement failed."
+msgstr "Der Block konnte mit dem gewählten Stil nicht platziert werden."
+
+msgid "{0} changed {1} offline inventory slots for account {2} at revision {3}."
+msgstr "{0} hat im Offline-Inventar von Konto {2} insgesamt {1} Plätze geändert. Neue Revision {3}."
+
 msgid "Native styled tile placement failed: {0}"
 msgstr "Block mit dem angegebenen Stil konnte nicht platziert werden: {0}"
 
@@ -4275,8 +4281,8 @@ msgstr "Syntax: bt listrange [page number]."
 msgid "Usage: chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"
 msgstr "Syntax: chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"
 
-msgid "Usage: invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
-msgstr "Syntax: invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
+msgid "Usage: inventory <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
+msgstr "Syntax: inventory <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
 
 msgid "Usage: kick <player> [reason]."
 msgstr "Syntax: kick <player> [reason]."
@@ -5109,8 +5115,8 @@ msgstr "{0}-Import fehlgeschlagen: "
 msgid "{0} inventory revision={1}: "
 msgstr "Inventar von {0}, Revision={1}: "
 
-msgid "{0} inventory slot {1} updated; revision={2}."
-msgstr "Inventarslot {1} von {0} aktualisiert; Revision={2}."
+msgid "{0} inventory slot {1} updated, revision={2}."
+msgstr "Inventar von {0} aktualisiert. Platz {1}, Revision {2}."
 
 msgid "{0} is at tile ({1}, {2})."
 msgstr "{0} befindet sich bei Block ({1}, {2})."

@@ -10,7 +10,7 @@ public sealed class CharacterNamePolicy : ICharacterNamePolicyEvents
     public CharacterNameDecision Evaluate(string name)
     {
         if (BeforeCharacterName is not { } handlers) return CharacterNameDecision.Allow;
-        foreach (Func<string, CharacterNameDecision> handler in handlers.GetInvocationList())
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             CharacterNameDecision result;
             try { result = handler(name); }

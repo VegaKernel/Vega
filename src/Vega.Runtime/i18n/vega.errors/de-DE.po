@@ -318,8 +318,8 @@ msgstr "Syntax: /help [command or page]."
 msgid "command.invalid_usage"
 msgstr "Ungültige Befehlssyntax."
 
-msgid "command.invsee.updated"
-msgstr "Inventar aktualisiert."
+msgid "command.inventory.updated"
+msgstr "Inventar von {0} aktualisiert. Platz {1}, Revision {2}."
 
 msgid "command.kick.failed"
 msgstr "Operation fehlgeschlagen."
@@ -651,6 +651,9 @@ msgstr "Ungültige Syntax! Verwende: {0}"
 msgid "homes.world"
 msgstr "Die Welt hat noch keine dauerhafte ID."
 
+msgid "inventory.authentication_changed"
+msgstr "Das Inventar gehört zu einem anderen Spieler oder einer anderen Sitzung. Öffne es erneut."
+
 msgid "inventory.cancelled"
 msgstr "Abgebrochen."
 
@@ -668,6 +671,12 @@ msgstr "Ungültige Stapelgröße oder ungültiger Modifikator."
 
 msgid "inventory.replace-slot"
 msgstr "Slot ersetzen."
+
+msgid "inventory.revision_conflict"
+msgstr "Das Inventar hat sich geändert. Öffne es erneut."
+
+msgid "inventory.snapshot_unavailable"
+msgstr "Inventar nicht verfügbar. Prüfe, ob der Spieler online und sein Charakter vollständig geladen ist."
 
 msgid "inventory.unavailable"
 msgstr "Diese Operation ist nicht verfügbar."

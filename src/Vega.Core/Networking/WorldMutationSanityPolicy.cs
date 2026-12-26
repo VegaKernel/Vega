@@ -49,6 +49,8 @@ public sealed class WorldMutationSanityPolicy(
                 context.Packet.AsSignNewView().Y,
                 "packet.sign.position_out_of_world"),
             PacketTypes.PlaceItemFrame => ValidateItemFrame(context.Packet.AsPlaceItemFrameView()),
+            PacketTypes.WeaponsRackTryPlacing => ValidateWeaponsRack(context.Packet.AsWeaponsRackTryPlacingView()),
+            PacketTypes.HitSwitch => ValidateSwitch(context.Packet.AsHitSwitchView()),
             PacketTypes.ChestGetContents => ValidateCoordinates(
                 context.Packet.AsChestGetContentsView().TileX,
                 context.Packet.AsChestGetContentsView().TileY,
@@ -317,6 +319,12 @@ public sealed class WorldMutationSanityPolicy(
             ? start
             : ValidateCoordinates(value.EndX, value.EndY, "packet.mass_wire.position_out_of_world");
     }
+
+    private PacketProcessingDecision ValidateSwitch(HitSwitchView value) =>
+        ValidateCoordinates(value.X, value.Y, "packet.switch.position_out_of_world");
+
+    private PacketProcessingDecision ValidateWeaponsRack(WeaponsRackTryPlacingView value) =>
+        ValidatePlacedItem(value.TileX, value.TileY, value.ItemType, value.Prefix, value.Stack, "packet.weapons_rack");
 
     private PacketProcessingDecision ValidatePlacedItem(
         int x,

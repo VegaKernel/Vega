@@ -44,6 +44,7 @@ public sealed record TerrariaServerHostServices(
         TerrariaWorldMaintenanceService Maintenance,
         IWorldClockController Clock,
         IChestInteractionPolicy ChestPolicy,
+        Func<PlayerSnapshot, WorldTilePosition, string, bool> CanUseNearbyChest,
         IWorldGameplayEvents? Events = null,
         WorldSpawnDefaults? SpawnDefaults = null,
         bool DisableHardmode = false,
@@ -104,6 +105,7 @@ public sealed record TerrariaServerHostServices(
         ArgumentNullException.ThrowIfNull(World.Maintenance);
         ArgumentNullException.ThrowIfNull(World.Clock);
         ArgumentNullException.ThrowIfNull(World.ChestPolicy);
+        ArgumentNullException.ThrowIfNull(World.CanUseNearbyChest);
 
         ArgumentNullException.ThrowIfNull(Network);
         ArgumentNullException.ThrowIfNull(Network.Connections);

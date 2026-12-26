@@ -318,8 +318,8 @@ msgstr "Sintaxis: /help [command or page]."
 msgid "command.invalid_usage"
 msgstr "Sintaxis del comando incorrecta."
 
-msgid "command.invsee.updated"
-msgstr "Actualizado."
+msgid "command.inventory.updated"
+msgstr "Se actualizó la casilla {1} del inventario de {0}, revisión {2}."
 
 msgid "command.kick.failed"
 msgstr "No se pudo completar la operación."
@@ -651,6 +651,9 @@ msgstr "Sintaxis incorrecta. Utiliza: {0}"
 msgid "homes.world"
 msgstr "No se ha podido determinar el identificador permanente del mundo."
 
+msgid "inventory.authentication_changed"
+msgstr "El inventario pertenece a otro jugador o a otra sesión. Vuelve a abrirlo antes de editarlo."
+
 msgid "inventory.cancelled"
 msgstr "Cancelado."
 
@@ -668,6 +671,12 @@ msgstr "Cantidad o modificador del objeto no válidos."
 
 msgid "inventory.replace-slot"
 msgstr "Sustitución de un objeto del inventario."
+
+msgid "inventory.revision_conflict"
+msgstr "El inventario ha cambiado. Vuelve a abrirlo antes de editarlo."
+
+msgid "inventory.snapshot_unavailable"
+msgstr "Inventario no disponible. Comprueba que el jugador esté conectado y que su personaje haya terminado de cargarse."
 
 msgid "inventory.unavailable"
 msgstr "Esta operación no está disponible."

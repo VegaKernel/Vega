@@ -15,6 +15,26 @@ namespace Vega.Runtime.Tests;
 public sealed class InboundPacketRateTests
 {
     [Test]
+    public async Task PacketConfigKeysResolveOnlySingleNamesForTheActivePlugin()
+    {
+        await using var plugin = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new StructuredOperationsLogger([])),
+            new("Fixture.PacketNames", Path.GetTempPath()));
+        var packets = plugin.Packets;
+        Assert.That(packets.TryGetId(" playerUPDATE ", out byte movement), Is.True);
+        Assert.That(movement, Is.EqualTo(global::Terraria.ID.MessageID.PlayerControls));
+        Assert.That(packets.GetName(movement), Is.EqualTo("PlayerUpdate"));
+        Assert.That(packets.TryGetId("PlayerSlot", out byte slot), Is.True);
+        Assert.That(slot, Is.EqualTo(5));
+        foreach (string? key in new[] { null, "", "Missing", "13", "PlayerInfo,PlayerSlot", "PlayerSlot\0" })
+            Assert.That(packets.TryGetId(key, out _), Is.False);
+        Assert.That(packets.GetName(255), Is.Null);
+        await plugin.DisposeAsync();
+        Assert.That(packets.GetName(movement), Is.Null);
+        Assert.That(packets.TryGetId("PlayerUpdate", out _), Is.False);
+    }
+
+    [Test]
     public void MessageIdFiltersAreWorldLocalAndCanOnlyRestrict()
     {
         var world = new WorldGameplayEventHub();

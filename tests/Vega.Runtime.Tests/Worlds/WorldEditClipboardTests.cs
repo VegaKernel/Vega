@@ -46,7 +46,7 @@ public sealed class WorldEditClipboardTests
 
     [TestCase(3)]
     [TestCase(4)]
-    public void ReadsLegacyColumnOrderAndRegisteredObjects(int version)
+    public async Task ReadsLegacyColumnOrderAndRegisteredObjects(int version)
     {
         using var data = new MemoryStream();
         using var header = new BinaryWriter(data, System.Text.Encoding.UTF8, true);
@@ -77,9 +77,13 @@ public sealed class WorldEditClipboardTests
         Assert.That(doc.TileEntities, Is.EqualTo(new SchematicTileEntity[] {
             new SchematicDisplayJar(1,0,new(8,1)), new SchematicLeashAnchor(2,0,true,0), new SchematicLeashAnchor(4,0,false,0) }));
         var encoded = SchematicBinary.Serialize(doc);
+        var service = new SchematicSnapshotService(Vega.Contracts.Worlds.WorldId.Primary, null!, null!, readWorldEdit: WorldEditClipboardReader.Read);
+        await Assert.CatchAsync<OperationCanceledException>(async () => await service.ImportWorldEditAsync(bytes, new(true)));
+        Assert.That(await service.ImportWorldEditAsync(bytes), Is.EqualTo(encoded));
         Assert.That(BinaryPrimitives.ReadUInt16LittleEndian(encoded.AsSpan(4)), Is.EqualTo(3));
         Assert.That(SchematicBinary.Deserialize(encoded).TileEntities, Is.EqualTo(doc.TileEntities));
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16), int.MaxValue);
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await service.ImportWorldEditAsync(bytes));
         Assert.Throws<InvalidDataException>(() => WorldEditClipboardReader.Read(bytes, default));
     }
 }

@@ -334,6 +334,9 @@ public interface ISandboxSscStore
 /// Implementations must commit the receipt and both character revisions in one transaction.</summary>
 public interface ISandboxSscAdmissionStore : ISandboxSscStore
 {
+    /// <summary>Update an existing primary profile by revision, rejecting unexpired handoffs in the same transaction.</summary>
+    SandboxSscWriteResult SaveOffline(string accountId, string payload, long expectedRevision, DateTimeOffset now);
+
     SandboxSscTransferPreparation CommitTransfer(
         Guid leaseId,
         string accountId,

@@ -13,7 +13,10 @@ using Vega.Core.Commands;
 using Vega.Core.Events;
 using Vega.Core.Modules;
 using Vega.Core.Networking;
+using Vega.PluginSdk;
 using Vega.Regions;
+using Vega.Terraria.Worlds;
+using Main = Terraria.Main;
 
 namespace Vega.Runtime.Tests;
 
@@ -271,6 +274,58 @@ public sealed class RegionBuildAuthorizationPolicyTests
         Assert.That(policy.CanEditSection(editor with { SessionId = PlayerSessionId.New() }, new(4,4,2,2)), Is.False);
     }
 
+    [Test, NonParallelizable]
+    public async Task PluginBuildPreviewUsesLiveProtectionWithoutTriggeringEditPolicies()
+    {
+        var grid = Main.tile;
+        int width = Main.maxTilesX, height = Main.maxTilesY;
+        try
+        {
+            Main.maxTilesX = Main.maxTilesY = 48;
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(48, 48));
+            var editor = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, default, false, 0)
+                { SessionId = PlayerSessionId.New() };
+            var regions = new FakeRegions(Region() with { Width = 1, Height = 1 });
+            var permissions = new FakeAuthorization([]);
+            var protection = new WorldBuildProtection(() => new(SpawnProtected: true, SpawnRadius: 2),
+                _ => { }, WorldId.Primary, permissions, () => new(35, 35));
+            var directory = new FakeDirectory(editor);
+            var policy = new RegionBuildAuthorizationPolicy(regions, directory, permissions, worldProtection: protection);
+            var events = new WorldGameplayEventHub();
+            using var tiles = new TerrariaWorldTileService(new TilePolicyThread(), WorldId.Primary);
+            tiles.ConfigureSectionEditing(policy.CanEditSection, events);
+            await using var scope = new HotModuleRegistrationScope(
+                new(new CommandDispatcher([]), new TilePolicyLogger())
+                {
+                    NativeWorld = new(WorldId.Primary, null, tiles, null, null, null, null, Regions: regions),
+                    World = new(Events: events)
+                }, new("Plugin.RegionPreview", Path.GetTempPath()));
+            var player = new PluginPlayer(editor, scope.Players, scope.Identity);
+            var checks = scope.World.Regions;
+            int attempts = 0;
+            scope.World.Tiles.Events.AllowTileInteraction(_ => { attempts++; return false; });
+            Assert.That(await checks.CanBuildAsync(player, 4, 4), Is.True);
+            Assert.That(await checks.CanBuildAsync(player, new(9, 9, 3, 3)), Is.False);
+            Assert.That(await checks.CanBuildAsync(player, 35, 35), Is.False);
+            Assert.That(await checks.CanBuildAsync(player, int.MaxValue, 0), Is.False);
+            Assert.That(await checks.CanBuildAsync(new(editor with { SessionId = PlayerSessionId.New() }, scope.Players, scope.Identity), 4, 4), Is.False);
+            Assert.That(await checks.CanBuildAsync(new(editor with { WorldId = new("other") }, scope.Players, scope.Identity), 4, 4), Is.False);
+            Assert.That(attempts, Is.Zero);
+            Assert.That(tiles.CanEditSection(editor, new(4, 4, 1, 1)), Is.False);
+            Assert.That(attempts, Is.EqualTo(1));
+
+            var denied = new RegionBuildAuthorizationPolicy(regions, directory, new FakeAuthorization([], canBuild: false));
+            tiles.ConfigureSectionEditing(denied.CanEditSection, events);
+            Assert.That(await checks.CanBuildAsync(player, 4, 4), Is.False);
+        }
+        finally
+        {
+            NativeTileTestGrid.Set(grid);
+            Main.maxTilesX = width;
+            Main.maxTilesY = height;
+        }
+    }
+
     [Test]
     public void UnavailableRegionSnapshotRejectsEditsEvenOutsidePreviouslyKnownRegions()
     {
@@ -308,6 +363,65 @@ public sealed class RegionBuildAuthorizationPolicyTests
         Assert.That(Process(policy, new Tile { Action = TileAction.KillTile, TileX = 14, TileY = 15 }).Kind, Is.EqualTo(PacketDecisionKind.Allow));
         var denied = new RegionBuildAuthorizationPolicy(new FakeRegions(region), new FakeDirectory(), new FakeAuthorization([], canBuild: false));
         Assert.That(Process(denied, new Tile { Action = TileAction.KillTile, TileX = 14, TileY = 15 }).Reason, Is.EqualTo("packet.build.permission"));
+    }
+
+    [Test]
+    public void NearbyChestChecksMatchDirectUseAtTheChestAndRejectStaleSessions()
+    {
+        var player = new FakeDirectory().SnapshotOnlinePlayers().Single() with { SessionId = PlayerSessionId.New() };
+        var players = new FakeDirectory(player);
+        var origin = new WorldTilePosition(12, 14);
+        var open = new ChestGetContents { TileX = 12, TileY = 14 };
+        var region = Region() with { Owner = "alice" };
+        void Check(RegionSnapshot rules, bool expected, bool authenticated = true, bool available = true,
+            string? permission = null)
+        {
+            var policy = new RegionBuildAuthorizationPolicy(new FakeRegions(rules, available), players,
+                new FakeAuthorization(permission is null ? [] : [permission], canBuild: false), new FakeAccountSessions(authenticated));
+            Assert.That(Process(policy, open).Kind == PacketDecisionKind.Allow, Is.EqualTo(expected));
+            Assert.That(policy.CanUseChest(player, origin), Is.EqualTo(expected));
+            Assert.That(policy.CanUseChest(player with { SessionId = PlayerSessionId.New() }, origin), Is.False);
+            Assert.That(policy.CanUseChest(player with { SessionId = null }, origin), Is.False);
+            if (available) Assert.That(policy.CanUseChest(player, new(9, 14)), Is.True);
+        }
+
+        Check(Region(), false);
+        Check(region, false, authenticated: false);
+        Check(region, true);
+        Check(Region() with { Members = Set("alice") }, true);
+        Check(Region() with { Groups = Set("friends") }, true, permission: "vega.group.friends");
+        Check(Region() with { Flags = new Dictionary<string, bool> { ["use"] = true } }, true, authenticated: false);
+        Check(Region() with { Flags = new Dictionary<string, bool> { ["build"] = true } }, false);
+        Check(Region(), false, authenticated: false, permission: RegionBuildAuthorizationPolicy.BypassPermission);
+        Check(Region(), true, permission: RegionBuildAuthorizationPolicy.BypassPermission);
+        Check(region, false, available: false);
+    }
+
+    [Test]
+    public void NearbyChestPluginVetoIsPerCandidateAndDetachedWithThePolicy()
+    {
+        var player = new FakeDirectory().SnapshotOnlinePlayers().Single() with { SessionId = PlayerSessionId.New() };
+        var events = new WorldGameplayEventHub();
+        var thread = new TilePolicyThread();
+        var intents = new PlayerGameplayIntentPolicy(new FakeDirectory(player), new FakeWorldInteractions(new(12, 14)),
+            events, thread, WorldId.Primary, p => new(p.Position, p.IsHostile, p.Team), new TilePolicyLogger());
+        var origin = new WorldTilePosition(12, 14);
+        var seen = new List<PlayerTileInteractionEvent>();
+        using var subscription = events.Subscribe<PlayerTileInteractionEvent>(seen.Add);
+        using (events.SubscribePolicy<PlayerTileInteractionEvent>(e => e.Start != origin))
+        {
+            foreach (string action in new[] { "CraftFromChest", "QuickStack", "SmartStack" })
+            {
+                Assert.That(intents.AllowsNearbyChest(player, origin, action), Is.False);
+                Assert.That(seen[^1], Is.EqualTo(new PlayerTileInteractionEvent(WorldId.Primary, player.Id,
+                    player.SessionId!.Value, TileInteractionKind.Container, TileInteractionAccess.Use, origin, origin)
+                    { Details = new(action) }));
+                Assert.That(intents.AllowsNearbyChest(player, new(14, 14), action), Is.True);
+            }
+        }
+        Assert.That(intents.AllowsNearbyChest(player, origin, "QuickStack"), Is.True);
+        thread.OnThread = false;
+        Assert.That(intents.AllowsNearbyChest(player, origin, "QuickStack"), Is.False);
     }
 
     [Test]

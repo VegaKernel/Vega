@@ -505,7 +505,7 @@ internal sealed class RelationalRegionService(
         // Commit is already durable; an observer cannot roll back a mutation or hold its lock.
         if (Changed is not { } handlers) return;
         change = change with { Before = Freeze(change.Before), After = Freeze(change.After) };
-        foreach (Action<RegionChangedEvent> handler in handlers.GetInvocationList())
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             try { handler(change); }
             catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Region change observer failed.")); }

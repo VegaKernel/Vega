@@ -13,6 +13,8 @@ public sealed class PacketPipelineClassificationTests
     [TestCase(PacketTypes.PlayerBuff, "PlayerState", true)]
     [TestCase(PacketTypes.ProjectileNew, "Projectile", true)]
     [TestCase(PacketTypes.Tile, "WorldInteraction", false)]
+    [TestCase(PacketTypes.HitSwitch, "WorldInteraction", false)]
+    [TestCase(PacketTypes.WeaponsRackTryPlacing, "WorldInteraction", false)]
     [TestCase(PacketTypes.ChestItem, "Chest", false)]
     [TestCase(PacketTypes.RequestTileEntityInteraction, "TileEntity", false)]
     public void CurrentSecurityFamiliesAreOnlyPartiallyOffloadable(

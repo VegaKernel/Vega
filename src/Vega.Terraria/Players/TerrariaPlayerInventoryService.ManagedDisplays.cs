@@ -45,8 +45,7 @@ public sealed partial class TerrariaPlayerInventoryService : IManagedDisplayInve
         if (next.stack == 0) next.TurnToAir();
         if (!authority.TryCommitManagedDisplayTransfer(expected,intent,() => player.inventory[slot] = next,out var result))
             return Reject(ManagedDisplayTransferStatus.StaleInteraction);
-        fingerprints[expected.Id.Slot] = Fingerprint(player);
-        revision = ++revisions[expected.Id.Slot];
+        revision = RefreshRevision(expected, player, committed: true);
         try
         {
             global::Terraria.NetMessage.SendData(MessageID.SyncEquipment,expected.Id.Slot,-1,null,expected.Id.Slot,slot,next.prefix);

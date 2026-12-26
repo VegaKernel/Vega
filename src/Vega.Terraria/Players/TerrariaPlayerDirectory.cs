@@ -12,11 +12,13 @@ namespace Vega.Terraria.Players;
 internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry connectionMetadata, WorldId worldId)
     : IPlayerDirectory, IPlayerCombatDirectory, IPlayerSessionLifecycle
 {
-    private sealed class Session(ISocket socket, string name, DateTimeOffset startedAt)
+    private sealed class Session(ISocket socket, global::Terraria.Player player, DateTimeOffset startedAt)
     {
         public PlayerSessionId Id { get; } = PlayerSessionId.New();
         public ISocket Socket { get; } = socket;
-        public string Name { get; } = name;
+        public string Name { get; } = player.name;
+        public global::Terraria.Player Character { get; } = player;
+        public bool ClosingIssued { get; set; }
         public DateTimeOffset StartedAt { get; } = startedAt;
         public string? TransportEndpoint { get; set; }
 
@@ -24,6 +26,7 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
     }
 
     private Session?[] sessions = [];
+    private Session? capturing;
     // Only the game thread reads the backing array. SDK readers receive a read-only wrapper.
     private PlayerSnapshot[] projectedPlayers = [];
     private IReadOnlyList<PlayerSnapshot> onlinePlayers = Array.Empty<PlayerSnapshot>();
@@ -100,9 +103,43 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
         return false;
     }
 
-    internal PlayerSessionClosed? ClosingSession(int slot, ISocket? socket) =>
-        (uint)slot < (uint)sessions.Length && sessions[slot] is { } current && ReferenceEquals(current.Socket, socket)
-            ? current.Close(slot, DateTimeOffset.UtcNow) : null;
+    internal event Action<PlayerSessionClosed>? Closing;
+
+    internal void BeginClosing(int slot, ISocket? socket)
+    {
+        if ((uint)slot < (uint)sessions.Length && sessions[slot] is { } current && ReferenceEquals(current.Socket, socket))
+            NotifyClosing(current, current.Close(slot, DateTimeOffset.UtcNow));
+    }
+
+    private void NotifyClosing(Session session, PlayerSessionClosed closed)
+    {
+        if (session.ClosingIssued) return;
+        session.ClosingIssued = true;
+        var previous = capturing;
+        capturing = session;
+        try { Closing?.Invoke(closed); }
+        finally { capturing = previous; }
+    }
+
+    // RemoteClient.Reset can replace Main.player[slot] on a network worker.
+    // Only a synchronous final SSC capture may see the retiring object.
+    internal bool TryGetCharacterForCapture(PlayerSnapshot expected, out global::Terraria.Player player)
+    {
+        if (capturing is { } retiring && retiring.Id == expected.SessionId && expected.WorldId == worldId &&
+            (uint)expected.Id.Slot < (uint)sessions.Length && ReferenceEquals(sessions[expected.Id.Slot], retiring))
+        {
+            player = retiring.Character;
+            return true;
+        }
+        return TryGetSessionPlayer(expected, out player);
+    }
+
+    private void Retire(Session session, int slot, DateTimeOffset timestamp)
+    {
+        var closed = session.Close(slot, timestamp);
+        if (!session.Character.active) NotifyClosing(session, closed);
+        Closed?.Invoke(closed);
+    }
 
     internal void Clear()
     {
@@ -252,7 +289,7 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
         if (sessions.Length != players.Length)
         {
             for (int slot = players.Length; slot < sessions.Length; slot++)
-                if (sessions[slot] is { } removed) Closed?.Invoke(removed.Close(slot, timestamp));
+                if (sessions[slot] is { } removed) Retire(removed, slot, timestamp);
             Array.Resize(ref sessions, players.Length);
         }
 
@@ -270,13 +307,13 @@ internal sealed class TerrariaPlayerDirectory(TerrariaConnectionMetadataRegistry
             {
                 if (active && ReferenceEquals(current.Socket, socket)) continue;
                 sessionsChanged = true;
-                Closed?.Invoke(current.Close(slot, timestamp));
+                Retire(current, slot, timestamp);
                 sessions[slot] = null;
             }
 
             if (active && socket is not null)
             {
-                var next = new Session(socket, player.name, timestamp);
+                var next = new Session(socket, player, timestamp);
                 sessions[slot] = next;
                 sessionsChanged = true;
                 Opened?.Invoke(new PlayerSessionOpened(next.Id, new PlayerId(slot), player.name, timestamp));

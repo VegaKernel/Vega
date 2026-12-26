@@ -1,5 +1,19 @@
 # Plugin world-edit SDK
 
+Read `World.Materials` after world readiness. Test `IsAvailable` before use. `Tiles` and `Walls` are indexed by numeric type. `Items` is a filtered list of placement and paint items. Use symbolic names for persistent rules and localized display names for output.
+
+For one atomic edit, pass a section-local list of up to 1,024 `WorldTilePlacement` values to `ReplaceSectionAsync`. Each center must be empty in the proposed image and have a one-cell border inside it. The receipt includes native frames. Use a fresh receipt from `ReverseSectionAsync` for each subsequent undo or redo.
+
+```csharp
+var area = await World.Tiles.CaptureSectionAsync(bounds, token);
+if (area is null) return;
+var result = await World.Tiles.ReplaceSectionAsync(player.Snapshot, area, area.Image, token,
+    placements: [new(1, 1, platformType), new(2, 1, platformType)]);
+if (result.Status != WorldTileMutationStatus.Applied) return;
+```
+
+Use `ReplaceSectionAsServerAsync` only for an authorized console or plugin operation. A missing player session must terminate a player command. `RepairObjectsAsync` checks the complete footprint in at most 16,384 cells. It can register missing objects or remove empty orphan registrations. Busy, nonempty, ambiguous and partial objects are protected. `RepairObjectsAsServerAsync` has the same data checks under server authority. `World.Schematics.ImportWorldEditAsync` converts supported version 3 and 4 WorldEdit clipboards to portable schematic bytes.
+
 `World.Tiles.PlaceStyledTileAsync(editor, observed3x3, tileType, style)` covers the three
 frame-important types used by WorldEdit's `BlockPlaceID`: platforms, vines and minecart
 tracks. Capture a 3×3 area centered on an empty cell. The server checks the editor's
@@ -12,7 +26,7 @@ Check the returned result and use its receipt with the normal tile undo path.
 
 ### Live clipboard with chests, signs and tile entities
 
-`CaptureSectionAsync` captures a rectangle of up to 16,384 tiles and up to 4 MiB of encoded registrations. It returns a detached image with object coordinates relative to the selection. Include the whole footprint of every registered object in the selection. An incomplete footprint, orphaned registration or training dummy tied to a live NPC makes capture unavailable.
+`CaptureSectionAsync` captures a rectangle of up to 65,536 tiles and up to 4 MiB of encoded registrations. It returns a detached image with object coordinates relative to the selection. Include the whole footprint of every registered object in the selection. An incomplete footprint, orphaned registration or training dummy tied to a live NPC makes capture unavailable. After a verified edit, sections without objects send only changed chunks to clients observing them. A registration change can affect an object without changing its tiles, so sections with objects retain full synchronization.
 
 ```csharp
 var tiles = context.World.Tiles;

@@ -81,7 +81,8 @@ internal static partial class RuntimeHost
         {
             primaryCharacterOptions = PrimaryCharacterPersistenceOptions.Load(Path.Combine(AppContext.BaseDirectory, "config", "primary-character-persistence.json"));
             sandboxCharacterAdapter = new(foundation.GameThreadDispatcher, playerBoundary, primaryCharacterOptions.Starter,
-                primaryCharacterOptions.KeepPlayerAppearance, allowTeams: launch.GameplayRules.PvpMode != WorldPvpMode.PvpWithNoTeam);
+                primaryCharacterOptions.KeepPlayerAppearance, allowTeams: launch.GameplayRules.PvpMode != WorldPvpMode.PvpWithNoTeam,
+                isItemBanned: id => restrictions.Contains(Vega.Contracts.Items.RestrictedContentKind.Item, id));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
         {
@@ -108,7 +109,13 @@ internal static partial class RuntimeHost
             () => new SandboxEndpoint("127.0.0.1", SandboxControlService.ReadPrimaryPort(sandboxDataRoot, primaryPort)),
             sandboxSscStore, primaryCharacterOptions.Enabled ? SandboxSscMode.Inherit : SandboxSscMode.Disabled,
             primaryCharacterOptions.RequireLogin);
-        return new(whitelist, restrictions, restrictionPolicy, sandboxDataRoot, sandboxSscStore, sandboxCharacterAdapter, primaryCharacterOptions, sandboxControl, sandboxDirectory, sandboxAdmissions, sandboxRouting);
+        return new(whitelist, restrictions, restrictionPolicy, sandboxDataRoot, sandboxSscStore, sandboxCharacterAdapter, primaryCharacterOptions, sandboxControl, sandboxDirectory, sandboxAdmissions, sandboxRouting)
+        {
+            // Backends must protect active accounts even if the operator edits modules.json
+            // between launching the primary process and starting this sandbox.
+            SscAccess = backendLaunch.IsBackend || primaryCharacterOptions.Enabled && foundation.PluginOptions.OfflineInventoryPlugins.Length > 0
+                ? new(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sandboxSscPath))!, "ssc-active")) : null
+        };
     }
 
     private static World? CreateWorld(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission)
@@ -322,6 +329,7 @@ internal static partial class RuntimeHost
         SandboxRoutingService SandboxRouting)
     {
         public CharacterNamePolicy CharacterNames { get; } = new();
+        public SscAccountAccess? SscAccess { get; init; }
     }
     private sealed record World(
         TerrariaSceneRenderSink SceneRenderer,

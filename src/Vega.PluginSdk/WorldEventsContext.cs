@@ -15,10 +15,11 @@ public interface IPluginWorldEvents
 
     /// <summary>Read-only native save result, delivered on the owning game thread. Off-thread save notifications use bounded dispatch.</summary>
     void OnSaveCompleted(Action<WorldSaveCompletedEvent> handler);
-    /// <summary>Subscribes to projectile synchronization observations.</summary>
+    /// <summary>Observe newly synchronized projectiles. Use <see cref="ProjectileEventSnapshot.OwnerSessionId"/>
+    /// to distinguish a verified network owner from a reused slot.</summary>
     void OnProjectileSynchronized(Action<ProjectileSynchronizedEvent> handler);
 
-    /// <summary>Subscribes to observations of projectile removal.</summary>
+    /// <summary>Observe network removals. The original owner's session is present only while still current.</summary>
     void OnProjectileRemoved(Action<ProjectileRemovedEvent> handler);
 
     /// <summary>Observe completed damage to a server-owned bot with verified native duel attribution when available.</summary>
@@ -133,7 +134,9 @@ public interface IPluginTileEvents
     /// <summary>Detached actual changed tile cells within the observed native interaction bounds; not a complete world-edit journal.</summary>
     void OnPlayerTileChangesCommitted(Action<PlayerTileChangesCommittedEvent> handler);
 
-    /// <summary>Additional restriction after built-in checks. Returning false denies; true does not override any built-in protection.</summary>
+    /// <summary>Restrict an action after built-in checks. For nearby chests, Details.Action is
+    /// CraftFromChest, QuickStack or SmartStack. Returning false excludes that chest only.
+    /// Returning true cannot override a built-in restriction.</summary>
     void AllowTileInteraction(Func<PlayerTileInteractionEvent, bool> allow);
 
     /// <summary>Consumes the next validated single-tile build interaction from this exact session, refreshes the predicted cell and invokes the callback on the game thread. Replaces an earlier selection owned by this plugin; cleared on disconnect or unload.</summary>

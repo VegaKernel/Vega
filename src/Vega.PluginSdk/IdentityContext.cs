@@ -47,6 +47,14 @@ public interface IPluginIdentity
     bool TemporaryGroupChangesAvailable { get; }
     /// <summary>Explicit per-plugin server configuration permits assignment of specific groups.</summary>
     bool GroupAssignmentsAvailable { get; }
+    /// <summary>True in the primary SSC process for plugins explicitly listed in modules.json.</summary>
+    bool OfflineInventoryAvailable { get; }
+    /// <summary>Reads the existing primary SSC inventory by account ID. An active account cannot be edited offline.</summary>
+    ValueTask<OfflineInventoryResult> CaptureOfflineInventoryAsync(AccountId account, CancellationToken cancellationToken = default,
+        InventoryScope scope = InventoryScope.Main);
+    /// <summary>Replaces all requested slots or none. A login, handoff or changed character revision may prevent the write.</summary>
+    ValueTask<OfflineInventoryResult> ReplaceOfflineInventorySlotsAsync(OfflineInventorySnapshot expected,
+        IReadOnlyList<InventorySlotReplacement> replacements, CancellationToken cancellationToken = default);
     /// <summary>Requests a permanent group assignment within this plugin's delegated permissions.</summary>
     ValueTask<PluginIdentityMutationResult> AssignGroupAsync(AccountId account, string group, CancellationToken cancellationToken = default);
     /// <summary>Requests a group assignment for the account until the specified expiry time.</summary>

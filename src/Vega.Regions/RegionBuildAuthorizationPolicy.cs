@@ -25,6 +25,16 @@ public sealed class RegionBuildAuthorizationPolicy(
     public const string BuildPermission = "vega.world.modify";
     private readonly Dictionary<PlayerId, (PlayerSessionId? Session, long At)> warnings = [];
 
+    /// <summary>Check the native chest origin using the same region rules as a direct open.</summary>
+    public bool CanUseChest(PlayerSnapshot player, WorldTilePosition origin)
+    {
+        if (player.SessionId is null || !players.TryGet(player.Id, out var current) ||
+            current?.SessionId != player.SessionId || current.WorldId != player.WorldId) return false;
+        return BypassesRegions(current.Id) ||
+            regions.TrySnapshotRegions(current.WorldId, out var snapshot) &&
+            IsAllowed(RegionSnapshot.TopAt(snapshot, origin.X, origin.Y), current, current.Id, TileInteractionAccess.Use);
+    }
+
     public bool CanEditSection(PlayerSnapshot editor, SceneBounds bounds)
     {
         if (editor.SessionId is null || !players.TryGet(editor.Id, out var current) || current?.SessionId != editor.SessionId ||

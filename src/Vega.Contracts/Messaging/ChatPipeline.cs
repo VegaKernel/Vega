@@ -45,10 +45,24 @@ public readonly record struct ChatColor(byte Red, byte Green, byte Blue)
     };
 }
 
-public sealed record ChatDelivery(PlayerId RecipientId, string Content)
+/// <summary>One rendered message. All recipients of the same text can share its string.</summary>
+public readonly record struct ChatDelivery(PlayerId RecipientId, string Content)
 {
     public ChatColor? Color { get; init; }
     public string? SenderDisplayName { get; init; }
+
+    /// <summary>Resolves the original session in the captured audience, even if a pipeline filtered or reordered messages.</summary>
+    public PlayerSnapshot? ResolveRecipient(IReadOnlyList<PlayerSnapshot> audience, int index)
+    {
+        if ((uint)index < (uint)audience.Count)
+        {
+            var recipient = audience[index];
+            if (recipient.Id == RecipientId) return recipient;
+        }
+        for (int i = 0; i < audience.Count; i++)
+            if (audience[i].Id == RecipientId) return audience[i];
+        return null;
+    }
 }
 
 public sealed record ChatPipelineResult(
@@ -67,6 +81,8 @@ public readonly record struct ChatRecipientSession(PlayerId PlayerId, PlayerSess
 public readonly record struct PublicChatAcceptedObservation(WorldId WorldId, PlayerId PlayerId,
     PlayerSessionId SessionId, string Content, int RecipientCount, bool RequiresCustomDelivery)
 {
+    /// <summary>Effective chat color after presentation hooks. Null when no common color was set.</summary>
+    public ChatColor? Color { get; init; }
     public IReadOnlyList<ChatRecipientSession> Recipients { get; init; } = [];
 }
 

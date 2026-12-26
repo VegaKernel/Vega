@@ -19,6 +19,101 @@ namespace Vega.Runtime.Tests.Worlds;
 public sealed class ObjectHistoryTests
 {
     [Test]
+    public async Task ObjectRepairHonorsCompleteFootprintsSessionsStoredDataAndOpenContainers()
+    {
+        var grid = Main.tile;
+        int width = Main.maxTilesX, height = Main.maxTilesY, mode = Main.netMode;
+        var chests = Main.chest; var coords = Chest._chestsByCoords; var signs = Main.sign;
+        var byId = TileEntity.ByID; var byPosition = TileEntity.ByPosition; var updates = TileEntity.UpdateEntities;
+        var manager = TileEntity.manager; int oldNext = TileEntity.TileEntitiesNextID;
+        var data = NativeTestAccess.TileData; byte frameType = TEItemFrame.EntityTypeID;
+        bool isSign = Main.tileSign[TileID.Signs], isChest = Main.tileContainer[TileID.Containers];
+        const int slot = 224;
+        var previous = Main.player[slot];
+        try
+        {
+            Main.maxTilesX = Main.maxTilesY = 20;
+            Main.netMode = 0;
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(20,20));
+            Main.chest = new Chest[chests.Length]; Chest._chestsByCoords = [];
+            Main.sign = new Sign[signs.Length];
+            Main.sign[11] = new Sign { x = 2, y = 10, text = string.Empty };
+            TileEntity.ByID = []; TileEntity.ByPosition = []; TileEntity.UpdateEntities = [];
+            TileEntity.manager = new TileEntitiesManager();
+            TileEntity.manager.Register(new TEItemFrame());
+            Main.tileSign[TileID.Signs] = Main.tileContainer[TileID.Containers] = true;
+            NativeTestAccess.TileData = Enumerable.Repeat<TileObjectData>(null!, TileID.Count).ToList();
+            var area = new SceneBounds(2, 2, 10, 3);
+            foreach (var (left, type) in new[] { (2, TileID.Signs), (5, TileID.Containers), (9, TileID.ItemFrame) })
+            {
+                NativeTestAccess.TileData[type] = ObjectTemplate(new(left, 2, 2, 2));
+                for (int y = 0; y < 2; y++)
+                for (int x = 0; x < 2; x++)
+                    TerrariaWorldTileService.Apply(Main.tile[left+x,2+y],
+                        new SceneTile(type, FrameX: (short)(x*18), FrameY: (short)(y*18), Flags: SceneTileFlags.Active));
+            }
+            using var service = new TerrariaWorldTileService(new InlineGameThread(), WorldId.Primary);
+            var editor = new PlayerSnapshot(new(slot), "editor", false, 100, 100, 20, 20, default, false, 0)
+                { SessionId = PlayerSessionId.New(), WorldId = WorldId.Primary };
+            const WorldObjectRepairMode activate = WorldObjectRepairMode.RegisterMissing;
+            const WorldObjectRepairMode cleanup = WorldObjectRepairMode.RemoveEmptyOrphans;
+            Assert.That((await service.RepairObjectsAsync(editor, area, activate)).ErrorCode, Is.EqualTo("world.sections.build_denied"));
+            service.ConfigureSectionEditing((actor, region) => actor == editor && area == region);
+            Assert.That((await service.RepairObjectsAsync(editor with { SessionId = PlayerSessionId.New() }, area, activate)).Status,
+                Is.EqualTo(WorldTileMutationStatus.Invalid));
+            Assert.That((await service.RepairObjectsAsServerAsync(new(2, 2, 1, 2), activate)).Changed, Is.Zero);
+            // The first two objects have been installed by the time the invalid entity type is reached.
+            byte validType = TEItemFrame.EntityTypeID;
+            TEItemFrame.EntityTypeID = byte.MaxValue;
+            Assert.That((await service.RepairObjectsAsync(editor, area, activate)).Status, Is.EqualTo(WorldTileMutationStatus.Failed));
+            Assert.That(Main.sign[0], Is.Null);
+            Assert.That(Chest.FindChest(5, 2), Is.EqualTo(-1));
+            TEItemFrame.EntityTypeID = validType;
+            Assert.That((await service.RepairObjectsAsync(editor, area, activate, WorldObjectKind.Sign)).Changed, Is.EqualTo(1));
+            Assert.That((await service.RepairObjectsAsync(editor, area, activate)).Changed, Is.EqualTo(2));
+            Assert.That((await service.RepairObjectsAsync(editor, area, activate)).Changed, Is.Zero);
+            var captured = (await service.CaptureSectionAsync(WorldId.Primary, area))!;
+            Assert.That(captured.Image.Objects.Select(o => o.IsEmptyContainerOrSign), Is.EqualTo(new[] { true, true, false }));
+            var sign = Main.sign[0];
+            var chest = Main.chest[Chest.FindChest(5,2)];
+            var frame = (TEItemFrame)TileEntity.ByPosition[new(9,2)];
+            sign.text = " ";
+            chest.Resize(80);
+            chest.item[79].SetDefaults(ItemID.Torch);
+            frame.item.SetDefaults(ItemID.Torch);
+            for (int y = area.Y; y < area.Bottom; y++)
+            for (int x = area.X; x < area.Right; x++) Main.tile[x,y].active(false);
+            Assert.That((await service.RepairObjectsAsync(editor, area, cleanup)).Skipped, Is.EqualTo(3));
+            Assert.That(chest.item[79].type, Is.EqualTo(ItemID.Torch));
+            Assert.That(Main.sign[0], Is.SameAs(sign));
+            Assert.That(TileEntity.ByPosition[new(9,2)], Is.SameAs(frame));
+            chest.item[79] = new();
+            chest.name = "saved name";
+            Assert.That((await service.RepairObjectsAsync(editor, area, cleanup)).Changed, Is.Zero);
+            chest.name = sign.text = string.Empty;
+            Main.player[slot] = new global::Terraria.Player { active = true, chest = chest.index, sign = -1 };
+            Assert.That((await service.RepairObjectsAsync(editor, area, cleanup)).Changed, Is.EqualTo(1));
+            Assert.That(Main.chest[chest.index], Is.SameAs(chest));
+            Assert.That(Main.sign[0], Is.Null);
+            Main.player[slot].chest = -1;
+            frame.item.TurnToAir();
+            Assert.That((await service.RepairObjectsAsServerAsync(area, cleanup)).Changed, Is.EqualTo(2));
+            Assert.That(Chest.FindChest(5,2), Is.EqualTo(-1));
+            Assert.That(TileEntity.ByPosition, Is.Empty);
+            Assert.That(Main.sign[11], Is.Not.Null);
+        }
+        finally
+        {
+            NativeTileTestGrid.Set(grid); Main.maxTilesX = width; Main.maxTilesY = height; Main.netMode = mode;
+            Main.chest = chests; Chest._chestsByCoords = coords; Main.sign = signs; Main.player[slot] = previous;
+            Main.tileSign[TileID.Signs] = isSign; Main.tileContainer[TileID.Containers] = isChest;
+            TileEntity.manager = manager; TileEntity.ByID = byId; TileEntity.ByPosition = byPosition;
+            TileEntity.UpdateEntities = updates; TileEntity.TileEntitiesNextID = oldNext;
+            TEItemFrame.EntityTypeID = frameType; NativeTestAccess.TileData = data;
+        }
+    }
+
+    [Test]
     public async Task NativeChestRegenerationCreatesRegistrationAndContentsAndFindsAllFourCells()
     {
         var grid = Main.tile;
@@ -49,6 +144,8 @@ public sealed class ObjectHistoryTests
             var placed = await backend.PlaceAsync(WorldId.Primary, request);
             Assert.That(placed.Status, Is.EqualTo(ChestMutationStatus.Applied), placed.ErrorCode);
             Assert.That(placed.After!.Items[3], Is.EqualTo(request.Items![0]));
+            Assert.That(placed.After.TileType, Is.EqualTo(request.TileType));
+            Assert.That(placed.After.Style, Is.EqualTo(request.Style));
             var identity = placed.After.Identity;
             for (int y = 10; y < 12; y++)
             for (int x = 10; x < 12; x++)
@@ -62,14 +159,28 @@ public sealed class ObjectHistoryTests
             Assert.That(restocked.Status, Is.EqualTo(ChestMutationStatus.Applied));
             Assert.That(restocked.After!.Items[0].Stack, Is.EqualTo(20));
             Assert.That(restocked.After.Items[3].ItemType, Is.Zero);
+            Assert.That(restocked.After.TileType, Is.EqualTo(request.TileType));
+            Assert.That(restocked.After.Style, Is.EqualTo(request.Style));
             Assert.That((await backend.ReplaceAsync(new(identity, placed.After.Revision, [], "stale"))).Status, Is.EqualTo(ChestMutationStatus.RevisionConflict));
             Chest.RemoveChest(Chest.FindChest(10,10));
             for (int y = 10; y < 12; y++)
             for (int x = 10; x < 12; x++) Main.tile[x,y].active(false);
-            var restored = await backend.PlaceAsync(WorldId.Primary, request);
+            var saved = placed.After;
+            var restored = await backend.PlaceAsync(WorldId.Primary, new(identity.X, identity.Y, saved.TileType!.Value,
+                saved.Style!.Value, saved.Name, saved.Items));
             Assert.That(restored.Status, Is.EqualTo(ChestMutationStatus.Applied), restored.ErrorCode);
             Assert.That(restored.After!.Revision, Is.GreaterThan(restocked.After.Revision));
             Assert.That(restored.After.Items[3], Is.EqualTo(request.Items[0]));
+            Assert.That(restored.After.Name, Is.EqualTo(saved.Name));
+            Assert.That(restored.After.TileType, Is.EqualTo(saved.TileType));
+            Assert.That(restored.After.Style, Is.EqualTo(saved.Style));
+            for (int y = 10; y < 12; y++)
+            for (int x = 10; x < 12; x++) Main.tile[x,y].frameX += 36;
+            var restyled = await backend.CaptureAsync(identity);
+            Assert.That(restyled!.Style, Is.EqualTo(1));
+            Assert.That(restyled.Revision, Is.GreaterThan(restored.After.Revision));
+            Assert.That((await backend.ReplaceAsync(new(identity, restored.After.Revision, [], "stale"))).Status,
+                Is.EqualTo(ChestMutationStatus.RevisionConflict));
         }
         finally
         {

@@ -33,7 +33,7 @@ internal sealed class RelationalRoleLeaseService(
     private void Publish(RoleLeaseChange change)
     {
         if (RoleLeaseChanged is not { } callbacks) return;
-        foreach (Action<RoleLeaseChange> callback in callbacks.GetInvocationList())
+        foreach (var callback in Delegate.EnumerateInvocationList(callbacks))
             try { callback(change); } catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Role lease observation callback failed.")); }
     }
 
@@ -98,10 +98,9 @@ internal sealed class RelationalRoleLeaseService(
             await using (DbConnection connection = await openAsync(cancellationToken).ConfigureAwait(false))
             await using (DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
             {
-                await using var accountLock = CreateCommand(connection, transaction, "UPDATE vega_accounts SET revision = revision WHERE id = @account;");
+                await LockAccountAsync(connection, transaction, accountId, cancellationToken).ConfigureAwait(false);
+                await using var accountLock = CreateCommand(connection, transaction, "SELECT revision FROM vega_accounts WHERE id = @account;");
                 accountLock.AddParameter("@account", accountId.Value);
-                await accountLock.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-                accountLock.CommandText = "SELECT revision FROM vega_accounts WHERE id = @account;";
                 object? revision = await accountLock.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
                 if (revision is null || revision == DBNull.Value)
                 {
@@ -118,8 +117,8 @@ internal sealed class RelationalRoleLeaseService(
 
                 before = await FindCurrentAsync(
                     connection, transaction, accountId, cancellationToken).ConfigureAwait(false);
-                var active = before?.IsActive(issuedAt) == true ? before : null;
-                if (expectedAccountRevision.HasValue && (active?.Id != expectedActiveLeaseId || active?.Revision != expectedActiveLeaseRevision))
+                if (expectedAccountRevision.HasValue &&
+                    !Matches(before, new(accountId, issuedAt, expectedActiveLeaseId, expectedActiveLeaseRevision)))
                     return new RoleLeaseMutationResult(false, "role-lease.revision-conflict", before);
                 await using (DbCommand revoke = CreateCommand(connection, transaction,
                     "UPDATE vega_role_leases SET revoked = @revoked, revision = revision + 1 " +
@@ -306,7 +305,22 @@ internal sealed class RelationalRoleLeaseService(
         return refreshed;
     }
 
-    private static async ValueTask<RoleLeaseSnapshot?> FindCurrentAsync(
+    internal static async ValueTask LockAccountAsync(DbConnection connection, DbTransaction transaction, AccountId id, CancellationToken token)
+    {
+        await using var command = CreateCommand(connection, transaction, "UPDATE vega_accounts SET revision = revision WHERE id = @account;");
+        command.AddParameter("@account", id.Value);
+        await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+    }
+
+    internal static bool Matches(RoleLeaseSnapshot? current, AccountGroupCheck check)
+    {
+        // A concurrent grant can start AFTER the caller's observation. Never treat it as an absent lease.
+        if (current is null || current.ExpiresAt <= check.ObservedAt)
+            return check.LeaseId is null && check.LeaseRevision is null;
+        return current.Id == check.LeaseId && current.Revision == check.LeaseRevision;
+    }
+
+    internal static async ValueTask<RoleLeaseSnapshot?> FindCurrentAsync(
         DbConnection connection,
         DbTransaction transaction,
         AccountId accountId,

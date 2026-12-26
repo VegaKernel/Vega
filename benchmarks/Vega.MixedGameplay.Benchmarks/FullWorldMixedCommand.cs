@@ -139,6 +139,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private readonly DrainProbe dispatcher = new();
         private readonly int[] dispatched = new int[ticks];
         private readonly long[] completionStamps = new long[ticks];
+        private const int WindowSize = 60;
+        private readonly TimeSpan[] windowCpu = new TimeSpan[(ticks + WindowSize - 1) / WindowSize];
         private readonly double[] dispatchMs = new double[ticks];
         private readonly double[] movementSendMs = new double[ticks], chatSendMs = new double[ticks];
         private readonly Process process = Process.GetCurrentProcess();
@@ -252,6 +254,8 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                         botIntentMs[index] = Stopwatch.GetElapsedTime(0, dispatcher.Intent).TotalMilliseconds;
                     }
                     completed++;
+                    if (completed % WindowSize == 0 && completed < ticks)
+                        windowCpu[completed / WindowSize - 1] = process.TotalProcessorTime - cpu;
                 }
                 dispatcher.Steps = 0; dispatcher.Elapsed = 0; dispatcher.ResetBotTick();
                 if (tick == ticks) { Finish(now); return; }
@@ -348,7 +352,14 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         private void Finish(long now)
         {
             DateTimeOffset measurementFinishedUtc = DateTimeOffset.UtcNow;
+            // Stop all counters at the last world update. Draining sockets, checking
+            // payloads and constructing the report are outside the measured interval.
+            long measuredAllocated = GC.GetTotalAllocatedBytes(true) - allocated;
+            double measuredPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds;
+            int collections0 = GC.CollectionCount(0) - gen0, collections1 = GC.CollectionCount(1) - gen1,
+                collections2 = GC.CollectionCount(2) - gen2;
             var measuredCpu = process.TotalProcessorTime - cpu;
+            long privateBytes = process.PrivateMemorySize64, workingSetBytes = process.WorkingSet64;
             if (dispatcher.ObservedDrains == 0) throw new InvalidOperationException("Dispatcher instrumentation is unavailable.");
             var result = loopback?.Finish();
             long sends = sockets.Sum(s => s.Sends), bytes = sockets.Sum(s => s.Bytes);
@@ -357,9 +368,12 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 throw new InvalidOperationException("Full-world fixture did not complete its expected native workload/output.");
             // Capture correlated phases before Stats sorts individual samples.
             const double tickBudgetMs = 1000d / 60;
+            windowCpu[^1] = measuredCpu;
+            var windows = SummarizeWindows(tickBudgetMs);
             int[] slow = Enumerable.Range(0, completed).Where(i => busyMs[i] > tickBudgetMs).ToArray();
             double? Mean(double[] values) => slow.Length == 0 ? null : slow.Average(i => values[i]);
             var slowTicks = new { Count = slow.Length, BudgetMs = tickBudgetMs, BusyMeanMs = Mean(busyMs), NativeMeanMs = Mean(nativeMs),
+                Worst60Ticks = WorstWindow(slow, completed),
                 WithGcPause = slow.Count(i => tickGcPauseMs[i] > 0), IntervalGcPauseMs = slow.Sum(i => tickGcPauseMs[i]),
                 DispatcherSteps = slow.Sum(i => dispatched[i]), DispatcherMeanMs = Mean(dispatchMs),
                 MovementMeanMs = Mean(movementMs), CombatMeanMs = Mean(combatMs), ChatMeanMs = Mean(chatMs),
@@ -380,13 +394,13 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
                 Replication = Stats(botReplicationMs), Intent = Stats(botIntentMs) } : null;
             object report = new { BotProfile = botProfile, BotCount = botCount, IdleBots = idleBots, FullNativeWorldTicks = true, VerifiedWorldUpdates = verifiedWorldUpdates, Transport = transport, Players, WarmupTicks = Warmup, Ticks = ticks, RandomSeed,
                 NativeVersion = Main.versionNumber, JitWarmup = ReadJitWarmup(),
-                MeasurementStartedUtc = measurementStartedUtc, MeasurementFinishedUtc = measurementFinishedUtc,
+                MeasurementStartedUtc = measurementStartedUtc, MeasurementFinishedUtc = measurementFinishedUtc, Windows = windows,
                 WallMs = Stopwatch.GetElapsedTime(startedAt, now).TotalMilliseconds, CpuMs = measuredCpu.TotalMilliseconds,
-                AllocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, GcPauseMs = (GC.GetTotalPauseDuration() - pause).TotalMilliseconds,
-                Gen0Collections = GC.CollectionCount(0) - gen0, Gen1Collections = GC.CollectionCount(1) - gen1,
-                Gen2Collections = GC.CollectionCount(2) - gen2, ServerGc = System.Runtime.GCSettings.IsServerGC,
+                AllocatedBytes = measuredAllocated, GcPauseMs = measuredPauseMs,
+                Gen0Collections = collections0, Gen1Collections = collections1, Gen2Collections = collections2,
+                ServerGc = System.Runtime.GCSettings.IsServerGC,
                 GcLatency = System.Runtime.GCSettings.LatencyMode.ToString(),
-                PrivateBytes = process.PrivateMemorySize64, WorkingSetBytes = process.WorkingSet64,
+                PrivateBytes = privateBytes, WorkingSetBytes = workingSetBytes,
                 MovementUpdates = movements, Hits = attacks, Damage = damage, Messages = messages,
                 PrivateLayer = privateLayer is not null, PrivatePlayers = privatePlayers, MovementStages = probe?.Report(), MovementSend = Stats(movementSendMs),
                 Sends = sends, OutputBytes = bytes, BorrowedSends = sockets.Sum(s => s.Borrowed), Loopback = result,
@@ -394,6 +408,33 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
             if (Environment.GetEnvironmentVariable("VEGA_BENCH_TILE_CODECS") == "1")
                 BenchmarkReport.Write("tile-codecs.json", MeasureTileCodecs());
             Dispose(); Write(report);
+        }
+
+        // Keep the original tick order and exact elapsed time. A slow group of 60
+        // updates can span much longer than a second when the host is saturated.
+        private object[] SummarizeWindows(double budgetMs)
+        {
+            var windows = new object[windowCpu.Length];
+            for (int i = 0; i < windows.Length; i++)
+            {
+                int start = i * WindowSize, count = Math.Min(WindowSize, completed - start);
+                long from = start == 0 ? startedAt : completionStamps[start - 1];
+                long to = completionStamps[start + count - 1];
+                var range = Enumerable.Range(start, count);
+                windows[i] = new
+                {
+                    FirstTick = start + 1, Ticks = count,
+                    WallMs = Stopwatch.GetElapsedTime(from, to).TotalMilliseconds,
+                    CpuMs = (windowCpu[i] - (i == 0 ? TimeSpan.Zero : windowCpu[i - 1])).TotalMilliseconds,
+                    BusyMeanMs = range.Average(j => busyMs[j]), BusyMaxMs = range.Max(j => busyMs[j]),
+                    BusyOverruns = range.Count(j => busyMs[j] > budgetMs),
+                    NativeMeanMs = range.Average(j => nativeMs[j]),
+                    MovementSendMeanMs = range.Average(j => movementSendMs[j]),
+                    CompletionPumpMeanMs = range.Average(j => pumpMs[j]),
+                    GcPauseMs = range.Sum(j => tickGcPauseMs[j])
+                };
+            }
+            return windows;
         }
 
         public void Dispose()
@@ -462,6 +503,23 @@ internal sealed class FullWorldMixedCommand(IVegaPluginContext plugin) : IComman
         }
         return new { SaveTileSectionMs = saveTileSectionMs, WorldTileBytes = worldTileBytes, Sections = sections,
             NetworkSectionsMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds, NetworkSectionBytes = sectionBytes };
+    }
+
+    // A group of consecutive slow updates can be visible even with a good overall p99.
+    // Input is the ordered list of zero-based overrun indices. Report one-based ticks.
+    private static object? WorstWindow(int[] slow, int completed)
+    {
+        if (slow.Length == 0) return null;
+        int first = 0, start = 0, peak = 0;
+        for (int last = 0; last < slow.Length; last++)
+        {
+            while (slow[last] - slow[first] >= 60) first++;
+            int count = last - first + 1;
+            if (count <= peak) continue;
+            peak = count;
+            start = Math.Max(0, slow[last] - 59);
+        }
+        return new { FirstTick = start + 1, LastTick = Math.Min(start + 60, completed), Overruns = peak };
     }
 
     private static object Stats(double[] values)

@@ -1,34 +1,89 @@
 using Terraria.ID;
+using Vega.Contracts.Accounts;
 using Vega.Contracts.Players;
 using Vega.Contracts.Threading;
+using Game = Terraria.Main;
+using Item = Terraria.Item;
+using Player = Terraria.Player;
+using Slots = Vega.Contracts.Players.CharacterInventorySlots;
 
 namespace Vega.Terraria.Players;
 
-public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher dispatcher, TerrariaPlayerBoundary players) : IPlayerInventoryService
+public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher dispatcher, TerrariaPlayerBoundary players,
+    IPlayerAccountSessionService? accounts = null, Func<PlayerSnapshot, bool>? characterReady = null) : IPlayerInventoryService
 {
-    private readonly long[] revisions = new long[global::Terraria.Main.maxPlayers];
-    private readonly long[] fingerprints = new long[global::Terraria.Main.maxPlayers];
-    private readonly bool[] initialized = new bool[global::Terraria.Main.maxPlayers];
-    private readonly PlayerSessionId?[] generations = new PlayerSessionId?[global::Terraria.Main.maxPlayers];
+    private readonly InventoryRevision[] revisions = new InventoryRevision[Game.maxPlayers];
+    private InventoryRevision[]? characterRevisions;
+
+    private struct InventoryRevision
+    {
+        public long Number;
+        public long AuthenticationEpoch;
+        public long FirstRevision;
+        public PlayerSessionId? Session;
+        public int Selection;
+        public bool Authoritative;
+        public int Loadout;
+        public bool ExtraAccessory;
+        public bool Invalidated;
+        public InventorySlotReplacement[]? Items;
+    }
 
     public ValueTask<PlayerInventorySnapshot?> CaptureAsync(
         PlayerId playerId,
-        CancellationToken cancellationToken = default) => players.TryGet(playerId, out var player) && player is not null
-        ? CaptureAsync(player, cancellationToken) : ValueTask.FromResult<PlayerInventorySnapshot?>(null);
+        CancellationToken cancellationToken = default, InventoryScope scope = InventoryScope.Main) =>
+        players.TryGet(playerId, out var player) && player is not null
+        ? CaptureAsync(player, cancellationToken, scope) : ValueTask.FromResult<PlayerInventorySnapshot?>(null);
 
-    public ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
-        DispatchAsync(
-            "inventory.capture",
-            () => Capture(player),
-            cancellationToken);
+    private long? Epoch(PlayerSnapshot player) => accounts is null ? 0 : accounts.GetAuthenticationEpoch(player);
+
+    public ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default,
+        InventoryScope scope = InventoryScope.Main) =>
+        Epoch(player) is { } epoch
+            ? DispatchAsync("inventory.capture", () => Capture(player, scope, epoch), cancellationToken)
+            : ValueTask.FromResult<PlayerInventorySnapshot?>(null);
 
     public ValueTask<InventoryMutationResult> ReplaceSlotAsync(PlayerInventorySnapshot expected, InventorySlotReplacement replacement,
+        CancellationToken cancellationToken = default) => ReplaceSlotsAsync(expected, [replacement], cancellationToken);
+
+    public ValueTask<InventoryMutationResult> ReplaceSlotsAsync(PlayerInventorySnapshot expected, IReadOnlyList<InventorySlotReplacement> replacements,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(replacements);
         if (expected.SessionId is null || !players.TryGet(expected.PlayerId, out var current) || current is null ||
             current.SessionId != expected.SessionId || current.WorldId != expected.WorldId)
             return ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.RevisionConflict));
-        return ReplaceSlotAsync(current, expected.Revision, replacement, cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.Cancelled, ErrorCode: "inventory.cancelled"));
+
+        var changes = CopyReplacements(replacements, out var error, expected.Scope);
+        return changes is null
+            ? ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.InvalidItem, ErrorCode: error))
+            : DispatchReplacements(current, expected.Revision, changes, cancellationToken, expected.Scope);
+    }
+
+    // Read plugin-owned data once, before queuing work. Never run its collection code on the game thread later.
+    internal static InventorySlotReplacement[]? CopyReplacements(IReadOnlyList<InventorySlotReplacement> replacements, out string? error,
+        InventoryScope scope = InventoryScope.Main)
+    {
+        int capacity = scope switch { InventoryScope.Main => Slots.MainCount, InventoryScope.Character => Slots.Count, _ => 0 };
+        int count = replacements.Count;
+        error = "inventory.invalid_batch_size";
+        if (count < 1 || count > capacity) return null;
+        Span<bool> seen = stackalloc bool[capacity];
+        seen.Clear();
+        var changes = new InventorySlotReplacement[count];
+        error = "inventory.invalid_or_duplicate_slot";
+        for (int i = 0; i < count; i++)
+        {
+            var change = replacements[i];
+            if ((uint)change.Slot >= (uint)capacity || seen[change.Slot]) return null;
+            seen[change.Slot] = true;
+            changes[i] = change;
+        }
+        error = null;
+        return changes;
     }
 
     public ValueTask<InventoryMutationResult> ReplaceSlotAsync(
@@ -40,10 +95,13 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
         : ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.PlayerNotFound, ErrorCode: "player.not_found"));
 
     public ValueTask<InventoryMutationResult> ReplaceSlotAsync(PlayerSnapshot player, long expectedRevision, InventorySlotReplacement replacement,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default) => DispatchReplacements(player, expectedRevision, [replacement], cancellationToken);
+
+    private ValueTask<InventoryMutationResult> DispatchReplacements(PlayerSnapshot player, long expectedRevision,
+        InventorySlotReplacement[] replacements, CancellationToken cancellationToken, InventoryScope scope = InventoryScope.Main) =>
         DispatchAsync(
-            "inventory.replace-slot",
-            () => ReplaceSlot(player, expectedRevision, replacement),
+            "inventory.replace-slots",
+            () => ReplaceSlots(player, expectedRevision, replacements, cancellationToken, scope),
             cancellationToken,
             new InventoryMutationResult(
                 InventoryMutationStatus.DispatcherUnavailable,
@@ -52,7 +110,7 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
                 InventoryMutationStatus.Cancelled,
                 ErrorCode: "inventory.cancelled"));
 
-    private PlayerInventorySnapshot? Capture(PlayerSnapshot expected)
+    private PlayerInventorySnapshot? Capture(PlayerSnapshot expected, InventoryScope scope = InventoryScope.Main, long? requestedEpoch = null)
     {
         dispatcher.AssertGameThread();
         if (!players.TryGetSessionPlayer(expected, out var player))
@@ -60,13 +118,35 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
             return null;
         }
 
-        return CreateSnapshot(expected, player, RefreshRevision(expected, player));
+        if (Epoch(expected) is not { } epoch || requestedEpoch is not null && requestedEpoch != epoch) return null;
+        if (characterReady?.Invoke(expected) == false) return null;
+        var inventory = ReadSlots(player, scope);
+        if (inventory is null) return null;
+        long revision = RefreshRevision(expected, player, inventory: inventory, scope: scope, epoch: epoch);
+        var snapshot = CreateSnapshot(expected, player, revision, inventory, scope);
+        return Epoch(expected) == epoch && characterReady?.Invoke(expected) != false ? snapshot : null;
     }
 
-    private InventoryMutationResult ReplaceSlot(
+    private static InventoryMutationResult IdentityChanged() =>
+        new(InventoryMutationStatus.RevisionConflict, ErrorCode: "inventory.authentication_changed");
+
+    private static InventoryMutationResult CharacterUnavailable() =>
+        new(InventoryMutationStatus.Failed, ErrorCode: "ssc.authenticated_session_not_ready");
+
+    private InventoryMutationResult Conflict(PlayerSnapshot expected, Player player, long revision, Item[] inventory,
+        InventoryScope scope, long epoch)
+    {
+        var current = CreateSnapshot(expected, player, revision, inventory, scope);
+        if (characterReady?.Invoke(expected) == false) return CharacterUnavailable();
+        return Epoch(expected) == epoch ? new(InventoryMutationStatus.RevisionConflict, current, "inventory.revision_conflict")
+            : IdentityChanged();
+    }
+
+    private InventoryMutationResult ReplaceSlots(
         PlayerSnapshot expected,
         long expectedRevision,
-        InventorySlotReplacement replacement)
+        InventorySlotReplacement[] replacements,
+        CancellationToken cancellationToken, InventoryScope scope)
     {
         dispatcher.AssertGameThread();
         if (!players.TryGetSessionPlayer(expected, out var player))
@@ -76,101 +156,154 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
                 ErrorCode: "player.not_found");
         }
 
-        if ((uint)replacement.Slot >= (uint)player.inventory.Length ||
-            replacement.ItemType < 0 || replacement.ItemType >= ItemID.Count ||
-            replacement.Stack < 0 || replacement.Prefix >= PrefixID.Count)
-        {
-            return new InventoryMutationResult(
-                InventoryMutationStatus.InvalidItem,
-                ErrorCode: "inventory.invalid_item");
-        }
-
-        long currentRevision = RefreshRevision(expected, player);
+        if (Epoch(expected) is not { } epoch) return IdentityChanged();
+        if (characterReady?.Invoke(expected) == false) return CharacterUnavailable();
+        var inventory = ReadSlots(player, scope);
+        if (inventory is null) return new(InventoryMutationStatus.Failed, ErrorCode: "inventory.invalid_layout");
+        long currentRevision = RefreshRevision(expected, player, inventory: inventory, scope: scope, epoch: epoch);
+        var states = scope == InventoryScope.Character ? characterRevisions! : revisions;
+        // Only a conflict from this exact identity may return a more recent snapshot.
+        if (expectedRevision < states[expected.Id.Slot].FirstRevision || expectedRevision > currentRevision)
+            return IdentityChanged();
         if (currentRevision != expectedRevision)
-        {
-            return new InventoryMutationResult(
-                InventoryMutationStatus.RevisionConflict,
-                CreateSnapshot(expected, player, currentRevision),
-                "inventory.revision_conflict");
-        }
+            return Conflict(expected, player, currentRevision, inventory, scope, epoch);
 
-        var item = new global::Terraria.Item();
-        item.SetDefaults(replacement.ItemType);
-        if (replacement.ItemType == 0 ? replacement.Stack != 0 || replacement.Prefix != 0 :
-            replacement.Stack < 1 || replacement.Stack > item.maxStack || replacement.Prefix != 0 && !item.Prefix(replacement.Prefix))
+        // Stage detached items and the entire result first. No callbacks can observe a partially written live inventory.
+        var staged = (Item[])inventory.Clone();
+        foreach (var change in replacements)
         {
-            return new InventoryMutationResult(InventoryMutationStatus.InvalidItem, ErrorCode: "inventory.invalid_stack_or_prefix");
+            if ((uint)change.Slot >= (uint)staged.Length || !TryPrepareReplacement(change, out var item))
+                return new(InventoryMutationStatus.InvalidItem, ErrorCode: "inventory.invalid_item");
+            if (item.type != 0 && !players.CanGiveItem(expected.Id, item.type))
+                return new(InventoryMutationStatus.InvalidItem, ErrorCode: "restriction.item_give");
+            staged[change.Slot] = item;
         }
+        if (scope == InventoryScope.Character && !CheckLoadouts(player, inventory, replacements))
+            return new(InventoryMutationStatus.InvalidItem, ErrorCode: "inventory.invalid_equipment");
+        var snapshot = CreateSnapshot(expected, player, checked(currentRevision + 1), staged, scope);
+        if (cancellationToken.IsCancellationRequested)
+            return new(InventoryMutationStatus.Cancelled, ErrorCode: "inventory.cancelled");
+        if (!players.TryGetSessionPlayer(expected, out var current) || !ReferenceEquals(current, player))
+            return new(InventoryMutationStatus.PlayerNotFound, ErrorCode: "player.not_found");
+        var latest = ReadSlots(player, scope);
+        if (latest is null) return new(InventoryMutationStatus.Failed, ErrorCode: "inventory.invalid_layout");
+        if (Epoch(expected) != epoch) return IdentityChanged();
+        if (characterReady?.Invoke(expected) == false) return CharacterUnavailable();
+        long verified = RefreshRevision(expected, player, inventory: latest, scope: scope, epoch: epoch);
+        if (verified != expectedRevision)
+            return Conflict(expected, player, verified, latest, scope, epoch);
+
+        void Commit()
+        {
+            if (scope == InventoryScope.Character)
+            {
+                foreach (var change in replacements)
+                {
+                    CharacterSlot(player, change.Slot) = staged[change.Slot];
+                    if (change.Slot < Slots.MainCount) revisions[expected.Id.Slot].Invalidated = true;
+                }
+            }
+            else Array.ConstrainedCopy(staged, 0, player.inventory, 0, staged.Length);
+        }
+        if (accounts is null) Commit();
+        else if (!accounts.TryRunWithAuthenticationEpoch(expected, epoch, Commit)) return IdentityChanged();
+        RefreshRevision(expected, player, committed: true, inventory: staged, scope: scope, epoch: epoch);
+        string? warning = null;
+        int recipient = expected.Id.Slot;
+        foreach (var change in replacements)
+        {
+            // Once committed, a network error must not invite a second debit. Continue syncing the remaining slots.
+            try
+            {
+                int packetSlot = ToPacketSlot(change.Slot);
+                global::Terraria.NetMessage.SendData(MessageID.SyncEquipment, recipient, -1, null, recipient, packetSlot, change.Prefix);
+                if (change.Slot is < Slots.Piggy or >= Slots.Loadout1Armor)
+                    global::Terraria.NetMessage.SendData(MessageID.SyncEquipment, -1, recipient, null, recipient, packetSlot, change.Prefix);
+            }
+            catch (Exception) { warning = "inventory.sync_failed"; }
+        }
+        return new(InventoryMutationStatus.Applied, snapshot, warning);
+    }
+
+    // Game thread only. Shared by live edits and offline SSC validation. Callers bound the slot and reject duplicates.
+    internal static bool TryPrepareReplacement(InventorySlotReplacement replacement, out Item item)
+    {
+        item = new Item();
+        if ((uint)replacement.Slot >= Slots.Count) return false;
+        if (replacement.ItemType == 0)
+        {
+            item.TurnToAir();
+            return replacement is { Stack: 0, Prefix: 0, Favorited: false };
+        }
+        if (replacement.ItemType < 0 || replacement.ItemType >= ItemID.Count ||
+            replacement.Stack <= 0 || replacement.Prefix >= PrefixID.Count) return false;
+        item.SetDefaults(replacement.ItemType);
+        if (item.type != replacement.ItemType || replacement.Stack > item.maxStack ||
+            replacement.Prefix != 0 && (!item.CanRollPrefix(replacement.Prefix) || !item.Prefix(replacement.Prefix)) ||
+            item.prefix != replacement.Prefix) return false;
+        if (replacement.Slot is >= Game.InventoryCoinSlotsStart and < Game.InventoryAmmoSlotsStart && !item.IsACoin ||
+            replacement.Slot is >= Game.InventoryAmmoSlotsStart and < Game.InventorySlotsTotal && !item.FitsAmmoSlot()) return false;
+        if (replacement.Slot >= Slots.Armor && !FitsCharacterSlot(replacement.Slot, item)) return false;
         item.stack = replacement.Stack;
         item.favorited = replacement.Favorited;
-        player.inventory[replacement.Slot] = item;
-        fingerprints[expected.Id.Slot] = Fingerprint(player);
-        long revision = ++revisions[expected.Id.Slot];
-        global::Terraria.NetMessage.SendData(
-            5,
-            -1,
-            -1,
-            null,
-            expected.Id.Slot,
-            replacement.Slot,
-            item.prefix);
-        return new InventoryMutationResult(
-            InventoryMutationStatus.Applied,
-            CreateSnapshot(expected, player, revision));
+        return true;
     }
 
-    private PlayerInventorySnapshot CreateSnapshot(
-        PlayerSnapshot expected,
-        global::Terraria.Player player,
-        long revision) =>
-        new(
-            expected.Id,
-            player.name,
-            revision,
-            Array.AsReadOnly(player.inventory
-                .Select((item, slot) => new InventoryItemSnapshot(
-                    slot,
-                    item.type,
-                    item.stack,
-                    item.prefix,
-                    item.favorited,
-                    item.Name))
-                .ToArray()),
-            DateTimeOffset.UtcNow) { SessionId = expected.SessionId, WorldId = expected.WorldId };
-
-    private long RefreshRevision(PlayerSnapshot expected, global::Terraria.Player player)
+    private static PlayerInventorySnapshot CreateSnapshot(PlayerSnapshot expected, Player player, long revision, Item[] inventory, InventoryScope scope)
     {
-        long fingerprint = Fingerprint(player);
-        int slot = expected.Id.Slot;
-        if (!initialized[slot])
+        var items = new InventoryItemSnapshot[inventory.Length];
+        for (int i = 0; i < inventory.Length; i++)
         {
-            initialized[slot] = true;
-            fingerprints[slot] = fingerprint;
-            generations[slot] = expected.SessionId;
-            revisions[slot] = 1;
+            var item = inventory[i];
+            items[i] = new(i, item.type, item.stack, item.prefix, item.favorited, item.Name);
         }
-        else if (generations[slot] != expected.SessionId || fingerprints[slot] != fingerprint)
+        return new(expected.Id, player.name, revision, Array.AsReadOnly(items), DateTimeOffset.UtcNow)
         {
-            fingerprints[slot] = fingerprint;
-            generations[slot] = expected.SessionId;
-            revisions[slot]++;
-        }
-
-        return revisions[slot];
+            SessionId = expected.SessionId, WorldId = expected.WorldId, IsServerAuthoritative = Game.ServerSideCharacter,
+            Scope = scope, CurrentLoadoutIndex = scope == InventoryScope.Character ? player.CurrentLoadoutIndex : null,
+            SelectedSlot = (uint)player.selectedItem < (uint)player.inventory.Length ? player.selectedItem : null
+        };
     }
 
-    private static long Fingerprint(global::Terraria.Player player)
+    private long RefreshRevision(PlayerSnapshot expected, Player player, bool committed = false, Item[]? inventory = null,
+        InventoryScope scope = InventoryScope.Main, long? epoch = null)
     {
-        var hash = new HashCode();
-        foreach (global::Terraria.Item item in player.inventory)
+        // Compare the complete editable state. A 32-bit hash collision must not authorize an exchange.
+        inventory ??= player.inventory;
+        bool full = scope == InventoryScope.Character;
+        var states = full ? (characterRevisions ??= new InventoryRevision[Game.maxPlayers]) : revisions;
+        ref var state = ref states[expected.Id.Slot];
+        if (committed && !full && characterRevisions is not null) characterRevisions[expected.Id.Slot].Invalidated = true;
+        long currentEpoch = epoch ?? Epoch(expected) ?? -1;
+        bool identityChanged = state.Session != expected.SessionId || state.AuthenticationEpoch != currentEpoch;
+        bool changed = committed || state.Invalidated || identityChanged || state.Selection != player.selectedItem ||
+            state.Authoritative != Game.ServerSideCharacter || state.Items?.Length != inventory.Length ||
+            full && (state.Loadout != player.CurrentLoadoutIndex || state.ExtraAccessory != player.extraAccessory);
+        if (state.Items is null || state.Items.Length != inventory.Length)
+            state.Items = new InventorySlotReplacement[inventory.Length];
+        for (int i = 0; i < inventory.Length; i++)
         {
-            hash.Add(item.type);
-            hash.Add(item.stack);
-            hash.Add(item.prefix);
-            hash.Add(item.favorited);
+            var item = inventory[i];
+            var value = new InventorySlotReplacement(i, item.type, item.stack, item.prefix, item.favorited);
+            if (state.Items[i] == value) continue;
+            state.Items[i] = value;
+            changed = true;
         }
-
-        return hash.ToHashCode();
+        state.Session = expected.SessionId;
+        state.AuthenticationEpoch = currentEpoch;
+        state.Selection = player.selectedItem;
+        state.Authoritative = Game.ServerSideCharacter;
+        state.Invalidated = false;
+        if (full)
+        {
+            state.Loadout = player.CurrentLoadoutIndex;
+            state.ExtraAccessory = player.extraAccessory;
+        }
+        // Give every player slot and inventory scope a disjoint range of 48-bit counters.
+        if (state.Number == 0) state.Number = (expected.Id.Slot * 2L + (full ? 1 : 0)) << 48;
+        if (changed) state.Number++;
+        if (identityChanged) state.FirstRevision = state.Number;
+        return state.Number;
     }
 
     private ValueTask<T> DispatchAsync<T>(
@@ -196,17 +329,23 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
         }
 
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Retirement can finish while this work is still queued. Once dequeued, only the game
+        // thread decides the outcome, so cancellation cannot conceal an applied exchange.
+        var registration = cancellationToken.UnsafeRegister(_ => completion.TrySetResult(cancelled!), null);
         if (!dispatcher.TryPost(
                 operation,
                 () =>
                 {
+                    registration.Unregister();
+                    if (completion.Task.IsCompleted) return;
                     try { completion.TrySetResult(cancellationToken.IsCancellationRequested ? cancelled! : action()); }
                     catch (Exception ex) { completion.TrySetException(ex); }
                 }))
         {
+            registration.Unregister();
             return ValueTask.FromResult(unavailable!);
         }
 
-        return new ValueTask<T>(completion.Task.WaitAsync(cancellationToken));
+        return new ValueTask<T>(completion.Task);
     }
 }

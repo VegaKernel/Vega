@@ -6,8 +6,15 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 using Vega.Core.Events;
+using Vega.Core.Messaging;
 using Vega.Core.Modules;
 using Vega.PluginSdk;
+
+if (args.Contains("--chat", StringComparer.Ordinal))
+{
+    MeasurePublicChat();
+    return;
+}
 
 if (args.Contains("--background-only", StringComparer.Ordinal))
 {
@@ -108,6 +115,45 @@ Console.WriteLine(JsonSerializer.Serialize(new
     ManualLifetimeCallsRequired = 0,
     JoinCallbacksObserved = joinCount
 }, new JsonSerializerOptions { WriteIndented = true }));
+
+static void MeasurePublicChat()
+{
+    const int count = 50_000;
+    var audience = Enumerable.Range(0, 255).Select(i =>
+        new PlayerSnapshot(new(i), $"P{i:D3}", false, 100, 100, 20, 20, new(0, 0), false, 0)
+        { SessionId = PlayerSessionId.New() }).ToArray();
+    var context = new ChatMessageContext(WorldId.Primary, audience[0], "hello", audience);
+    var chat = new ChatPipeline();
+    chat.BeforePublicChat += _ => ChatTextPolicyDecision.Allow;
+    chat.BeforeChatMessage += _ => ChatTextPolicyDecision.Allow;
+    var presentation = new Vega.Contracts.Authorization.GroupChatPresentation("[VIP]", "", "4499CC");
+    chat.ResolveChatPresentation += _ => ChatPresentationDecision.Replace(presentation);
+    int observed = 0;
+    chat.Accepted += value => observed += value.Recipients.Count;
+
+    void Send()
+    {
+        var result = chat.Process(context);
+        if (!result.Allowed || result.Deliveries.Count != audience.Length ||
+            result.Deliveries[0].Content != "[VIP]P000: hello" ||
+            result.Deliveries[^1].RecipientId != audience[^1].Id ||
+            result.Deliveries[^1].Color != new ChatColor(68, 153, 204))
+            throw new InvalidOperationException("Chat presentation or recipients changed.");
+        chat.ObserveAccepted(context, result);
+    }
+    for (int i = 0; i < 15_000; i++) Send();
+    observed = 0;
+    long allocated = GC.GetAllocatedBytesForCurrentThread();
+    long start = Stopwatch.GetTimestamp();
+    for (int i = 0; i < count; i++) Send();
+    double ns = Stopwatch.GetElapsedTime(start).TotalNanoseconds / count;
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+    if (observed != count * audience.Length) throw new InvalidOperationException("Missing chat observations.");
+    Console.WriteLine(JsonSerializer.Serialize(new
+    {
+        Messages = count, Recipients = observed, NanosecondsPerMessage = ns, BytesPerMessage = (double)bytes / count
+    }));
+}
 
 Measurement Measure(Action action)
 {

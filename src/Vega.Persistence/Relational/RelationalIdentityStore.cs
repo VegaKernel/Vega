@@ -48,7 +48,7 @@ internal sealed class RelationalIdentityStore(
     internal static void Publish<T>(Action<T>? listeners, T change)
     {
         if (listeners is null) return;
-        foreach (Action<T> listener in listeners.GetInvocationList())
+        foreach (var listener in Delegate.EnumerateInvocationList(listeners))
             try { listener(change); } catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Identity observation callback failed.")); }
     }
 

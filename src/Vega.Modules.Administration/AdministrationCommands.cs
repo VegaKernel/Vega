@@ -110,7 +110,7 @@ public sealed class AccountCommand(
         }
 
         string group = invocation.Arguments.Count == 4 ? invocation.Arguments[3] : "default";
-        if (!CanDelegate(invocation.Principal, group) || !CanAssignGroup(invocation.Principal, group))
+        if (!CanDelegate(invocation.Principal, group))
         {
             return Failure(
                 "command.account.delegation-denied",
@@ -143,7 +143,7 @@ public sealed class AccountCommand(
             return Failure("command.account.not-found", "Account not found.");
         }
 
-        if (!CanDelegate(invocation.Principal, before.GroupName))
+        if (!CanManage(invocation.Principal, before, out var check))
         {
             return Failure("command.account.delegation-denied", "You cannot delete an account above your authority.");
         }
@@ -152,7 +152,7 @@ public sealed class AccountCommand(
             before.Name,
             before.Revision,
             invocation.Principal.Name,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, check).ConfigureAwait(false);
         return Mutation(result, GetText("Deleted account {0}."));
     }
 
@@ -172,9 +172,7 @@ public sealed class AccountCommand(
             return Failure("command.account.not-found", "Account not found.");
         }
 
-        if (!CanDelegate(invocation.Principal, before.GroupName) ||
-            !CanDelegate(invocation.Principal, invocation.Arguments[2]) ||
-            !CanAssignGroup(invocation.Principal, before.GroupName, invocation.Arguments[2]))
+        if (!CanManage(invocation.Principal, before, out var check, invocation.Arguments[2]))
         {
             return Failure("command.account.delegation-denied", "You cannot assign or replace a group above your authority.");
         }
@@ -184,7 +182,7 @@ public sealed class AccountCommand(
             invocation.Arguments[2],
             before.Revision,
             invocation.Principal.Name,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, check).ConfigureAwait(false);
         return Mutation(result, GetText("Assigned account {0} to group {1}."));
     }
 
@@ -204,7 +202,7 @@ public sealed class AccountCommand(
             return Failure("command.account.not-found", "Account not found.");
         }
 
-        if (!CanDelegate(invocation.Principal, before.GroupName))
+        if (!CanManage(invocation.Principal, before, out var check))
         {
             return Failure("command.account.delegation-denied", "You cannot change this account's password.");
         }
@@ -219,7 +217,7 @@ public sealed class AccountCommand(
             password: invocation.Arguments[2],
             expectedRevision: before.Revision,
             actor: invocation.Principal.Name,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, check).ConfigureAwait(false);
         return Mutation(result, GetText("Changed password for account {0}."));
     }
 
@@ -242,10 +240,7 @@ public sealed class AccountCommand(
         }
 
         string group = invocation.Arguments[2];
-        if (!CanDelegate(invocation.Principal, account.GroupName) || !CanDelegate(invocation.Principal, group) ||
-            !CanAssignGroup(invocation.Principal, account.GroupName, group) ||
-            (roleLeases.FindActive(account.Id, clock.GetUtcNow()) is { } existing &&
-             (!CanDelegate(invocation.Principal, existing.GroupName) || !CanAssignGroup(invocation.Principal, existing.GroupName))))
+        if (!CanManage(invocation.Principal, account, out var check, group))
         {
             return Failure(
                 "command.account.delegation-denied",
@@ -253,13 +248,15 @@ public sealed class AccountCommand(
                 group);
         }
 
-        DateTimeOffset now = clock.GetUtcNow();
-        RoleLeaseMutationResult result = await roleLeases.GrantAsync(
+        RoleLeaseMutationResult result = await roleLeases.GrantConditionalAsync(
             account.Id,
             group,
-            now,
-            invocation.Arguments.Count == 3 ? DateTimeOffset.MaxValue : now.Add(duration),
+            check.ObservedAt,
+            invocation.Arguments.Count == 3 ? DateTimeOffset.MaxValue : check.ObservedAt.Add(duration),
             invocation.Principal.Name,
+            account.Revision,
+            check.LeaseId,
+            check.LeaseRevision,
             cancellationToken).ConfigureAwait(false);
         return result.Succeeded && result.After is not null
             ? CommandExecutionResult.WithMessages(
@@ -294,9 +291,7 @@ public sealed class AccountCommand(
             return Failure("role-lease.not-found", "This account has no active temporary group.");
         }
 
-        if (!CanDelegate(invocation.Principal, account.GroupName) ||
-            !CanDelegate(invocation.Principal, lease.GroupName) ||
-            !CanAssignGroup(invocation.Principal, account.GroupName, lease.GroupName))
+        if (!CanDelegate(invocation.Principal, account.GroupName, lease.GroupName))
         {
             return Failure("command.account.delegation-denied", "You cannot revoke this temporary group.");
         }
@@ -343,13 +338,17 @@ public sealed class AccountCommand(
     private static bool IsTempGroupInvocation(CommandInvocation invocation) =>
         invocation.Name.Equals("tg", StringComparison.OrdinalIgnoreCase) || invocation.Name.Equals("tempg", StringComparison.OrdinalIgnoreCase) || invocation.Name.Equals("tempgroup", StringComparison.OrdinalIgnoreCase);
 
-    private bool CanAssignGroup(ICommandPrincipal principal, params string[] targetGroups)
+    private bool GroupPolicyAllows(ICommandPrincipal principal, ReadOnlySpan<string> targetGroups)
     {
-        if (groupAssignments is null || principal.IsServer) return true;
+        if (groupAssignments is null) return true;
         if (principal is not IPlayerCommandPrincipal { AccountName: not null, SessionId: { } session } player ||
             playerAuthorization?.GetAssignedGroupName(player.PlayerId, session) is not { } source) return false;
         var allowed = groupAssignments.FirstOrDefault(entry => entry.Key.Equals(source, StringComparison.OrdinalIgnoreCase)).Value;
-        return allowed is not null && (allowed.Contains("*") || targetGroups.All(target => allowed.Contains(target, StringComparer.OrdinalIgnoreCase)));
+        if (allowed is null) return false;
+        if (allowed.Contains("*")) return true;
+        foreach (string target in targetGroups)
+            if (!allowed.Contains(target, StringComparer.OrdinalIgnoreCase)) return false;
+        return true;
     }
 
     private CommandExecutionResult ListTemporaryGroups(CommandInvocation invocation)
@@ -394,28 +393,38 @@ public sealed class AccountCommand(
     private static bool TryParseDuration(string text, out TimeSpan duration) =>
         CommandDuration.TryParse(text, TimeSpan.FromDays(365), out duration);
 
-    private bool CanDelegate(ICommandPrincipal principal, string groupName)
+    private bool CanManage(ICommandPrincipal principal, AccountSnapshot account, out AccountGroupCheck check, string? newGroup = null)
     {
-        if (principal.IsServer)
-        {
-            return true;
-        }
+        var now = clock.GetUtcNow();
+        var active = roleLeases?.FindActive(account.Id, now);
+        check = new(account.Id, now, active?.Id, active?.Revision);
+        if (newGroup is null)
+            return active is null ? CanDelegate(principal, account.GroupName) : CanDelegate(principal, account.GroupName, active.GroupName);
+        return active is null
+            ? CanDelegate(principal, account.GroupName, newGroup)
+            : CanDelegate(principal, account.GroupName, newGroup, active.GroupName);
+    }
+
+    private bool CanDelegate(ICommandPrincipal principal, params ReadOnlySpan<string> targetGroups)
+    {
+        if (principal.IsServer) return true;
+        if (!GroupPolicyAllows(principal, targetGroups)) return false;
 
         var groups = authorization.SnapshotGroups()
             .ToDictionary(static group => group.Name, StringComparer.OrdinalIgnoreCase);
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string? current = groupName;
-        while (current is not null && visited.Add(current) && groups.TryGetValue(current, out GroupSnapshot? group))
+        foreach (string target in targetGroups)
         {
-            if (group.Permissions.Any(permission => !principal.HasPermission(permission)))
+            visited.Clear();
+            string? current = target;
+            while (current is not null)
             {
-                return false;
+                if (!visited.Add(current) || !groups.TryGetValue(current, out var group) ||
+                    group.Permissions.Any(permission => !principal.HasPermission(permission))) return false;
+                current = group.ParentName;
             }
-
-            current = group.ParentName;
         }
-
-        return current is null;
+        return true;
     }
 
     private static CommandExecutionResult Mutation(AccountMutationResult result, string successText) =>
@@ -547,10 +556,10 @@ public sealed class InventoryCommand(
     IPlayerInventoryService inventories) : ICommandHandler
 {
     public CommandDescriptor Descriptor { get; } = new(
-        "invsee",
-        ["inventory"],
+        "inventory",
+        [],
         ["vega.inventory.inspect"],
-        Syntax: "invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]");
+        Syntax: "inventory <player> [set <revision> <slot> <item-type> <stack> [prefix]]");
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -562,9 +571,12 @@ public sealed class InventoryCommand(
         }
 
         if (invocation.Arguments.Count is < 6 or > 7 ||
-            !string.Equals(invocation.Arguments[1], "set", StringComparison.OrdinalIgnoreCase) ||
-            !invocation.Principal.HasPermission("vega.inventory.mutate") ||
-            !long.TryParse(invocation.Arguments[2], out long revision) ||
+            !string.Equals(invocation.Arguments[1], "set", StringComparison.OrdinalIgnoreCase))
+            return Usage();
+        if (!invocation.Principal.HasPermission("vega.inventory.mutate"))
+            return new(CommandExecutionStatus.Forbidden, "command.permission_denied");
+
+        if (!long.TryParse(invocation.Arguments[2], out long revision) ||
             !int.TryParse(invocation.Arguments[3], out int slot) ||
             !int.TryParse(invocation.Arguments[4], out int itemType) ||
             !int.TryParse(invocation.Arguments[5], out int stack) ||
@@ -586,9 +598,10 @@ public sealed class InventoryCommand(
             cancellationToken).ConfigureAwait(false);
         return result.IsSuccess
             ? CommandExecutionResult.WithMessages(
-                MessageDescriptor.Success("command.invsee.updated")
-                    .WithDefaultText(GetText($"{target.Name} inventory slot {slot} updated; revision={result.Snapshot!.Revision}.")))
-            : Failure(result.ErrorCode ?? "inventory.failed", result.ErrorCode ?? GetText("Inventory update failed."));
+                MessageDescriptor.Success("command.inventory.updated", target.Name, slot, result.Snapshot!.Revision)
+                    .WithSource("vega.errors")
+                    .WithDefaultText("{0} inventory slot {1} updated, revision={2}."))
+            : InventoryError(result.ErrorCode ?? "inventory.failed", GetText("Inventory update failed."));
     }
 
     private async ValueTask<CommandExecutionResult> InspectAsync(
@@ -606,7 +619,8 @@ public sealed class InventoryCommand(
             .ConfigureAwait(false);
         if (snapshot is null)
         {
-            return Failure("player.not_found", "Player is no longer online.");
+            return InventoryError("inventory.snapshot_unavailable",
+                "Inventory unavailable. Check that the player is online and the character has finished loading.");
         }
 
         string items = string.Join(
@@ -616,15 +630,18 @@ public sealed class InventoryCommand(
                 .Select(static item => $"{item.Slot}:{item.Name}x{item.Stack}")
                 .Take(40));
         return CommandExecutionResult.WithMessages(
-            MessageDescriptor.Info("command.invsee.snapshot")
+            MessageDescriptor.Info("command.inventory.snapshot")
                 .WithDefaultText(
                     GetText($"{snapshot.PlayerName} inventory revision={snapshot.Revision}: ") +
                     (items.Length == 0 ? GetText("empty") : items)));
     }
 
+    private static CommandExecutionResult InventoryError(string code, string fallback) =>
+        CommandExecutionResult.Failed(code, MessageDescriptor.Error(code).WithSource("vega.errors").WithDefaultText(fallback));
+
     private static CommandExecutionResult Usage() => Failure(
-        "command.invsee.usage",
-        "Usage: invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]");
+        "command.inventory.usage",
+        "Usage: inventory <player> [set <revision> <slot> <item-type> <stack> [prefix]]");
 
     private static CommandExecutionResult Failure(string code, string text) =>
         CommandExecutionResult.Failed(code, MessageDescriptor.Error(code).WithDefaultText(text));

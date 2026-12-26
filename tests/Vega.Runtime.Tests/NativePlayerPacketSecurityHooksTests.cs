@@ -30,6 +30,8 @@ public sealed class NativePlayerPacketSecurityHooksTests
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.LiquidSet, true)]
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.PlaceTileEntity, true)]
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.MassWireOperation, true)]
+    [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.HitSwitch, true)]
+    [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.WeaponsRackTryPlacing, true)]
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.FoodPlatterTryPlacing, true)]
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.TEDeadCellsDisplayJar, true)]
     [TestCase((int)TerrariaConnectionState.FullyConnected + 1, PacketTypes.ProjectileNew, true)]

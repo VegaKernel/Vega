@@ -154,6 +154,12 @@ internal sealed partial class NativeGameplayEventHooks
                 reason._sourceProjectileType == shot.Type)
             {
                 kind = PlayerHurtSourceKind.NativeProjectile;
+                // Hurt can replace a socket or recycle the projectile during its native call.
+                if (shot.OwnerSessionId is { } sessionId &&
+                    ((uint)shot.Slot >= (uint)global::Terraria.Main.projectile.Length ||
+                     global::Terraria.Main.projectile[shot.Slot] is not { } current || current.whoAmI != shot.Slot ||
+                     (int)current.key != shot.Key || current.type != shot.Type || CurrentProjectileOwner(current) != sessionId))
+                    shot = shot with { OwnerSessionId = null };
                 projectile = shot;
             }
             HurtOrigin prior = hurtOrigin;

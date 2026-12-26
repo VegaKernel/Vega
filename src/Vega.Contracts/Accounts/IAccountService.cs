@@ -34,14 +34,16 @@ public interface IAccountService
         string name,
         long expectedRevision,
         string actor,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        AccountGroupCheck? groupCheck = null);
 
     ValueTask<AccountMutationResult> SetGroupAsync(
         string name,
         string groupName,
         long expectedRevision,
         string actor,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        AccountGroupCheck? groupCheck = null);
 
     ValueTask<AccountMutationResult> SetCultureAsync(
         string name,
@@ -55,7 +57,8 @@ public interface IAccountService
         string password,
         long expectedRevision,
         string actor,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        AccountGroupCheck? groupCheck = null);
 
     ValueTask<AccountMutationResult> RecordLoginAsync(
         string name,
@@ -76,6 +79,9 @@ public interface IAccountService
         string password,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>Bind a delegated write to the checked account and temporary assignment, including an observed absence.</summary>
+public readonly record struct AccountGroupCheck(AccountId AccountId, DateTimeOffset ObservedAt, Guid? LeaseId, long? LeaseRevision);
 
 public sealed record AccountMutationResult(
     bool Succeeded,

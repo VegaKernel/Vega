@@ -3,16 +3,20 @@ using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
+using Vega.Contracts.Players;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Networking;
+using Vega.Terraria.Players;
 using Vega.Terraria.Worlds;
 
 namespace Vega.Terraria.Hooking;
 
 internal sealed class NativeChestPolicyHooks(
-    IWorldInteractionState interactions,
+    TerrariaPlayerBoundary players,
     IChestInteractionPolicy policy,
+    Func<PlayerSnapshot, WorldTilePosition, string, bool> canUseNearbyChest,
+    Func<PlayerSnapshot, bool>? gameplayReady,
     IGameThreadDispatcher dispatcher,
     IOperationsLogger logger,
     WorldId worldId) : IDisposable
@@ -27,6 +31,7 @@ internal sealed class NativeChestPolicyHooks(
         }
 
         On.Terraria.WorldGen.Check3x2 += OnCheckFurniture;
+        Hooks.NearbyChest.CanUse += OnNearbyChest;
         Hooks.MessageBuffer.GetData += OnReceiveData;
         attached = true;
     }
@@ -39,8 +44,33 @@ internal sealed class NativeChestPolicyHooks(
         }
 
         Hooks.MessageBuffer.GetData -= OnReceiveData;
+        Hooks.NearbyChest.CanUse -= OnNearbyChest;
         On.Terraria.WorldGen.Check3x2 -= OnCheckFurniture;
         attached = false;
+    }
+
+    private bool OnNearbyChest(int slot, global::Terraria.Chest chest, Hooks.NearbyChest.Operation operation)
+    {
+        if (!dispatcher.IsGameThread || !NativeGameplayReadinessHooks.IsFullyConnected(slot) ||
+            !players.TryGet(new PlayerId(slot), out var player) || player is null || player.WorldId != worldId ||
+            !players.TryGetSessionPlayer(player, out var live) || gameplayReady?.Invoke(player) == false ||
+            !NativeContainerRegistry.TryResolveSlot(chest.index, out var registered) || !ReferenceEquals(chest, registered))
+            return false;
+
+        // Quick Stack uses the native spatial search. Crafting supplies client-selected indices.
+        if (operation == Hooks.NearbyChest.Operation.Craft &&
+            Microsoft.Xna.Framework.Vector2.DistanceSquared(live.position, new(chest.x * 16 + 16, chest.y * 16 + 16)) > 600f * 600f)
+            return false;
+
+        string action = operation switch
+        {
+            Hooks.NearbyChest.Operation.Craft => "CraftFromChest",
+            Hooks.NearbyChest.Operation.QuickStack => "QuickStack",
+            Hooks.NearbyChest.Operation.SmartStack => "SmartStack",
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+        return canUseNearbyChest(player, new(chest.x, chest.y), action) &&
+            NativeContainerRegistry.TryResolveSlot(chest.index, out var current) && ReferenceEquals(current, chest);
     }
 
     private void OnCheckFurniture(On.Terraria.WorldGen.orig_Check3x2 orig, int x, int y, int type)
@@ -77,7 +107,7 @@ internal sealed class NativeChestPolicyHooks(
             return;
         }
 
-        if (!interactions.TryGetChestPosition(chestId, out WorldTilePosition position) ||
+        if (!players.TryGetChestPosition(chestId, out WorldTilePosition position) ||
             !NativeContainerRegistry.TryResolveSlot(chestId, out var observed))
         {
             return;

@@ -19,6 +19,54 @@ namespace Vega.Runtime.Tests.Worlds;
 public sealed class TerrariaWorldTileServiceTests
 {
     [Test, NonParallelizable]
+    public void MaterialCatalogPublishesDetachedIndexedDefinitionsOnceAtReadiness()
+    {
+        var samples = ContentSamples.ItemsByType;
+        bool solid = global::Terraria.Main.tileSolid[TileID.Stone];
+        bool important = global::Terraria.Main.tileFrameImportant[TileID.Platforms];
+        try
+        {
+            global::Terraria.Main.tileSolid[TileID.Stone] = true;
+            global::Terraria.Main.tileFrameImportant[TileID.Platforms] = true;
+            ContentSamples.ItemsByType = new()
+            {
+                [ItemID.StoneBlock] = new() { createTile = TileID.Stone, placeStyle = 3 },
+                [ItemID.DirtBlock] = new() { createTile = TileID.Dirt },
+                [ItemID.StoneWall] = new() { createWall = WallID.Stone },
+                [ItemID.RedPaint] = new() { paint = 1 },
+                [ItemID.CopperShortsword] = new()
+            };
+            var lifecycle = new global::Vega.Operations.RuntimeLifecycleTracker(System.Diagnostics.Stopwatch.GetTimestamp());
+            using var service = new TerrariaWorldTileService(new InlineGameThread(), WorldId.Primary, lifecycle);
+            Assert.That(service.Materials.IsAvailable, Is.False);
+            for (var stage = Contracts.Runtime.RuntimeLifecycleStage.Bootstrap; stage <= Contracts.Runtime.RuntimeLifecycleStage.WorldReady; stage++)
+                lifecycle.Advance(stage);
+            var catalog = service.Materials;
+            Assert.That(catalog.ContentVersion, Is.EqualTo(global::Terraria.Main.curRelease));
+            Assert.That(catalog.PaintColorCount, Is.EqualTo(global::Terraria.Main.numTileColors + 1));
+            Assert.That(catalog.Items.Count, Is.EqualTo(4));
+            Assert.That(catalog.Items.Single(i => i.Id == ItemID.DirtBlock).TileType, Is.Zero);
+            Assert.That(catalog.Items.Single(i => i.Id == ItemID.RedPaint).Paint, Is.EqualTo(1));
+            Assert.That(catalog.Items.Single(i => i.Id == ItemID.StoneWall).WallType, Is.EqualTo(WallID.Stone));
+            Assert.That(catalog.Walls[WallID.Stone].Name, Is.EqualTo(nameof(WallID.Stone)));
+            Assert.That(catalog.Tiles[TileID.Platforms].FrameImportant, Is.True);
+            ContentSamples.ItemsByType[ItemID.StoneBlock].placeStyle++;
+            global::Terraria.Main.tileSolid[TileID.Stone] = false;
+            Assert.That(catalog.Items.Single(i => i.Id == ItemID.StoneBlock).Style, Is.EqualTo(3));
+            Assert.That(catalog.Tiles[TileID.Stone].Solid, Is.True);
+            Assert.That(service.Materials, Is.SameAs(catalog));
+            lifecycle.Advance(Contracts.Runtime.RuntimeLifecycleStage.Stopping);
+            Assert.That(service.Materials.IsAvailable, Is.False);
+        }
+        finally
+        {
+            ContentSamples.ItemsByType = samples;
+            global::Terraria.Main.tileSolid[TileID.Stone] = solid;
+            global::Terraria.Main.tileFrameImportant[TileID.Platforms] = important;
+        }
+    }
+
+    [Test, NonParallelizable]
     public async Task StyledPlacementChecksEditorFootprintAndConflictsBeforeCallingTerraria()
     {
         var oldGrid = global::Terraria.Main.tile;
@@ -30,7 +78,7 @@ public sealed class TerrariaWorldTileServiceTests
         bool oldImportant = global::Terraria.Main.tileFrameImportant[TileID.Platforms];
         try
         {
-            const int size = 44;
+            const int size = 270;
             var grid = NativeTileTestGrid.Create(size, size);
             for (int x = 0; x < size; x++)
             for (int y = 0; y < size; y++) grid[x,y].ClearEverything();
@@ -60,6 +108,7 @@ public sealed class TerrariaWorldTileServiceTests
             Assert.That(applied.Status, Is.EqualTo(WorldTileMutationStatus.Applied), applied.ErrorCode);
             Assert.That(grid[22,22].type, Is.EqualTo(TileID.Platforms));
             Assert.That(applied.After!.Tiles[1,1].Flags.HasFlag(SceneTileFlags.Active), Is.True);
+            await CheckBatchPlacement(service, editor);
         }
         finally
         {
@@ -71,6 +120,78 @@ public sealed class TerrariaWorldTileServiceTests
             global::Terraria.Main.tileFrameImportant[TileID.Platforms] = oldImportant;
             (global::Terraria.Main.maxTilesX, global::Terraria.Main.maxTilesY, global::Terraria.Main.netMode) = oldSize;
         }
+    }
+
+    private static async Task CheckBatchPlacement(TerrariaWorldTileService service, PlayerSnapshot editor)
+    {
+        var bounds = new SceneBounds(6, 6, 256, 256);
+        Assert.That(await service.CaptureSectionAsync(WorldId.Primary, bounds with { Width = 257 }), Is.Null);
+        var before = (await service.CaptureSectionAsync(WorldId.Primary, bounds))!;
+        Assert.That(before, Is.Not.Null);
+        var cells = before.Image.Tiles.Tiles.ToArray();
+        cells[0] = new(TileID.Stone, Flags: SceneTileFlags.Active);
+        var next = before.Image with { Tiles = new(256, 256, cells) };
+        WorldTilePlacement[] placements = [new(100, 100, TileID.Platforms), new(101, 100, TileID.Platforms)];
+        Assert.Throws<ArgumentNullException>(() => { _ = service.ReplaceSectionAsync(null!, before, next); });
+        Assert.That((await service.ReplaceSectionAsync(editor, before, next, placements: placements)).ErrorCode,
+            Is.EqualTo("world.sections.build_denied"));
+        service.ConfigureSectionEditing((actor, affected) => actor == editor && affected == bounds);
+        Assert.That((await service.ReplaceSectionAsync(editor, before, next, new(true), placements)).Status,
+            Is.EqualTo(WorldTileMutationStatus.Cancelled));
+        foreach (var invalid in new WorldTilePlacement[][]
+                 { [placements[0], placements[0]], [new(0, 1, TileID.Platforms)], [new(1, 1, TileID.Containers)],
+                     new WorldTilePlacement[WorldTileOperationLimits.MaximumStyledPlacements + 1] })
+            Assert.That((await service.ReplaceSectionAsync(editor, before, next, placements: invalid)).Status,
+                Is.EqualTo(WorldTileMutationStatus.Invalid));
+
+        // Installation of the invalid object fails AFTER both native placements and the ordinary tile write.
+        var bad = next with { Objects = [new(new(35, 35, 2, 2), "invalid")] };
+        var failed = await service.ReplaceSectionAsync(editor, before, bad, placements: placements);
+        Assert.That(failed.Status, Is.EqualTo(WorldTileMutationStatus.Failed));
+        Assert.That((await service.CaptureSectionAsync(WorldId.Primary, bounds))!.Revision, Is.EqualTo(before.Revision));
+        var result = await service.ReplaceSectionAsync(editor, before, next, placements: placements);
+        Assert.That(result.Status, Is.EqualTo(WorldTileMutationStatus.Applied), result.ErrorCode);
+        var after = result.After!;
+        Assert.That(after.Image.Tiles[0, 0], Is.EqualTo(cells[0]));
+        foreach (var p in placements)
+            Assert.That(after.Image.Tiles[p.X, p.Y].TileType, Is.EqualTo(TileID.Platforms));
+        Assert.That((await service.ReplaceSectionAsServerAsync(before, next)).Status, Is.EqualTo(WorldTileMutationStatus.RevisionConflict));
+        var undone = await service.ReplaceSectionAsync(editor, after, before.Image);
+        Assert.That(undone.After!.Image.Tiles.Tiles, Is.EqualTo(before.Image.Tiles.Tiles));
+        service.ConfigureSectionEditing((_, _) => false);
+        var redo = await service.ReplaceSectionAsServerAsync(undone.After, next, placements: placements);
+        Assert.That(redo.Status, Is.EqualTo(WorldTileMutationStatus.Applied), redo.ErrorCode);
+        Assert.That(redo.After!.Image.Tiles.Tiles, Is.EqualTo(after.Image.Tiles.Tiles));
+    }
+
+    [Test]
+    public void SectionPacketsSkipUntouchedChunksAndKeepObjectOnlyUpdatesAcrossNetworkBoundaries()
+    {
+        var bounds = new SceneBounds(6, 6, 256, 256);
+        var before = new WorldSectionImage(SceneTileArea.Fill(256, 256, SceneTile.Air), []);
+        var cells = before.Tiles.Tiles.ToArray();
+        var stone = new SceneTile(TileID.Stone, Flags: SceneTileFlags.Active);
+        cells[0] = cells[^1] = stone;
+        var after = new WorldSectionImage(new(256, 256, cells), []);
+        var sparse = TerrariaWorldTileService.SectionPackets(bounds, before, after);
+        Assert.That(sparse, Has.Count.EqualTo(2));
+        Assert.That(sparse[0].Contains(6, 6) && sparse[1].Contains(261, 261), Is.True);
+        Assert.That(TerrariaWorldTileService.SectionPackets(bounds, before, before), Is.Empty);
+        var full = TerrariaWorldTileService.SectionPackets(bounds, null, null);
+        var filled = new WorldSectionImage(SceneTileArea.Fill(256, 256, stone), []);
+        var dense = TerrariaWorldTileService.SectionPackets(bounds, before, filled);
+        Assert.That(dense.Count, Is.LessThan(full.Count));
+        Assert.That(dense.Sum(part => part.Width * part.Height), Is.EqualTo(65536));
+        Assert.That(dense.All(part => part.Width <= 32 && part.Height <= 32 &&
+            part.X / global::Terraria.Main.sectionWidth == (part.Right - 1) / global::Terraria.Main.sectionWidth &&
+            part.Y / global::Terraria.Main.sectionHeight == (part.Bottom - 1) / global::Terraria.Main.sectionHeight), Is.True);
+        Assert.That(full.Sum(part => part.Width * part.Height), Is.EqualTo(65536));
+        Assert.That(full.All(part => part.Width <= 16 && part.Height <= 16 &&
+            part.X / global::Terraria.Main.sectionWidth == (part.Right - 1) / global::Terraria.Main.sectionWidth &&
+            part.Y / global::Terraria.Main.sectionHeight == (part.Bottom - 1) / global::Terraria.Main.sectionHeight), Is.True);
+        var objects = before with { Objects = [new(new(0, 0, 2, 2), "registration")] };
+        Assert.That(TerrariaWorldTileService.SectionPackets(bounds, before, objects), Is.EqualTo(full));
+        Assert.That(TerrariaWorldTileService.SectionPackets(bounds, objects, before), Is.EqualTo(full));
     }
 
     [TestCase("arena", false, false)]

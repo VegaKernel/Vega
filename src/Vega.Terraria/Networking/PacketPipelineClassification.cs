@@ -78,6 +78,8 @@ internal static class PacketPipelineClassification
             PacketTypes.SignNew or
             PacketTypes.PlaceObject or
             PacketTypes.PlaceItemFrame or
+            PacketTypes.WeaponsRackTryPlacing or
+            PacketTypes.HitSwitch or
             PacketTypes.LiquidSet or
             PacketTypes.GemLockToggle or
             PacketTypes.MassWireOperation => PacketFamily.WorldInteraction,

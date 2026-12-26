@@ -15,6 +15,9 @@ public interface IPluginWorld
     WorldId Current { get; }
     /// <summary>Reads and changes the hosted world's environment.</summary>
     IPluginWorldEnvironment Environment { get; }
+    /// <summary>Read-only tile, wall, item and paint definitions. Use Tasks.WhenReady at startup.
+    /// Reads after readiness share the same snapshot and require no game-thread dispatch.</summary>
+    WorldMaterialCatalog Materials { get; }
     /// <summary>Captures and edits tiles in the hosted world.</summary>
     IPluginWorldTiles Tiles { get; }
     /// <summary>Samples the native map palette cooperatively, without exposing mutable Terraria tiles.</summary>
@@ -52,12 +55,22 @@ public interface IPluginRegions
     bool IsAvailable { get; }
     /// <summary>Lists detached snapshots of regions in the hosted world.</summary>
     IReadOnlyList<RegionSnapshot> Snapshot();
+    /// <summary>Returns the region with this exact name in the hosted world, ignoring case and surrounding whitespace, or null.</summary>
+    RegionSnapshot? FindByName(string name);
+    /// <summary>Returns a detached snapshot by stable region ID in the hosted world, or null if absent.</summary>
+    RegionSnapshot? FindById(int id);
     /// <summary>Returns the highest-precedence region containing the specified tile, if any.</summary>
     RegionSnapshot? FindTop(int tileX, int tileY);
-    /// <summary>All overlapping regions at the tile, ordered by the native protection-region precedence.</summary>
-    IReadOnlyList<RegionSnapshot> FindContaining(int tileX, int tileY) => Array.AsReadOnly(Snapshot()
-        .Where(region => region.Contains(tileX, tileY)).OrderByDescending(region => region.Priority)
-        .ThenBy(region => (long)region.Width * region.Height).ThenBy(region => region.Id).ToArray());
+    /// <summary>Returns detached regions covering the tile, ordered by highest priority, smallest area and then lowest ID.</summary>
+    IReadOnlyList<RegionSnapshot> FindContaining(int tileX, int tileY);
+    /// <summary>Checks this session's build permission, world, spawn and region protection at one tile.
+    /// This preview runs no plugin callbacks. Player-authorized edits check again and can still be vetoed.</summary>
+    ValueTask<bool> CanBuildAsync(PluginPlayer player, int tileX, int tileY, CancellationToken cancellationToken = default) =>
+        CanBuildAsync(player, new SceneBounds(tileX, tileY, 1, 1), cancellationToken);
+    /// <summary>Checks built-in build permission and protection across the entire tile rectangle for this exact session.
+    /// Returns false for stale sessions, invalid bounds or unavailable authorization. This preview runs no plugin callbacks.
+    /// Use a player-authorized edit such as <see cref="IPluginWorldTiles.ReplaceSectionAsync"/> to recheck at commit.</summary>
+    ValueTask<bool> CanBuildAsync(PluginPlayer player, SceneBounds bounds, CancellationToken cancellationToken = default);
     /// <summary>Creates a protected region using current-world bounds. The host supplies the audit actor.</summary>
     ValueTask<RegionMutationResult> CreateAsync(string name, int x, int y, int width, int height, int priority = 0,
         string? owner = null, CancellationToken cancellationToken = default);
@@ -92,14 +105,29 @@ public interface IPluginWorldTiles
     /// <summary>Subscriptions to Tile notifications and policies.</summary>
     IPluginTileEvents Events { get; }
 
+    /// <summary>Repair object registrations in at most 16,384 tiles after rechecking this player's session,
+    /// build rights and tile policies. Skips partial, occupied and ambiguous objects. No tiles are rewritten.</summary>
+    ValueTask<WorldObjectRepairResult> RepairObjectsAsync(PlayerSnapshot editor, SceneBounds bounds,
+        WorldObjectRepairMode mode, WorldObjectKind kind = WorldObjectKind.All, CancellationToken token = default);
+    /// <summary>Repair registrations as the trusted server without a player policy check.
+    /// For player commands always use <see cref="RepairObjectsAsync"/>.</summary>
+    ValueTask<WorldObjectRepairResult> RepairObjectsAsServerAsync(SceneBounds bounds, WorldObjectRepairMode mode,
+        WorldObjectKind kind = WorldObjectKind.All, CancellationToken token = default);
+
     /// <summary>Place a platform, vine or minecart track at the empty center of an exact 3x3 snapshot, including native framing.</summary>
     ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(PlayerSnapshot editor, WorldTileAreaSnapshot expected,
         int tileType, int style = 0, CancellationToken token = default);
     /// <summary>Capture tiles and complete native object registrations for a bounded live clipboard.</summary>
     ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(SceneBounds bounds, CancellationToken token = default);
-    /// <summary>Recheck the editor session, build permissions and exact destination state on the world thread. For undo swap After and Before.Image.</summary>
+    /// <summary>Checks the editor session, permissions and exact destination before one atomic edit.
+    /// Optional placements use local coordinates, empty centers and a one-cell framing border inside the image.
+    /// The receipt includes the final native frames. Use ReverseSectionAsync to undo the entire edit.</summary>
     ValueTask<WorldSectionEditResult> ReplaceSectionAsync(PlayerSnapshot editor, WorldSectionSnapshot expected, WorldSectionImage replacement,
-        CancellationToken token = default);
+        CancellationToken token = default, IReadOnlyList<WorldTilePlacement>? placements = null);
+    /// <summary>Applies an exact section edit under the plugin's own authority. Only for trusted server operations.
+    /// No player permission or tile policy runs. Never use as a fallback for failed or disconnected player commands.</summary>
+    ValueTask<WorldSectionEditResult> ReplaceSectionAsServerAsync(WorldSectionSnapshot expected, WorldSectionImage replacement,
+        CancellationToken token = default, IReadOnlyList<WorldTilePlacement>? placements = null);
 
     /// <summary>Atomically undo or redo recorded ordinary cells after testing their contents and persistent world identity.
     /// Cells in the rectangle outside the change list retain their current values.</summary>
@@ -142,7 +170,8 @@ public interface IPluginWorldChests
     ValueTask<ChestSearchPage?> SearchAsync(ChestSearchQuery query, CancellationToken cancellationToken = default);
     /// <summary>Creates and initializes a native chest at a free top-left tile location using vanilla placement rules. Intended for trusted server/plugin operations.</summary>
     ValueTask<ChestMutationResult> PlaceAsync(ChestPlacementRequest request, CancellationToken cancellationToken = default);
-    /// <summary>Looks up a chest by its top-left tile coordinates and captures its current contents.</summary>
+    /// <summary>Captures contents, name, tile type and style together at the container's top-left tile.
+    /// A registration with no recognized tile frame has null type and style.</summary>
     ValueTask<ChestSnapshot?> CaptureAsync(
         int x,
         int y,
@@ -206,6 +235,9 @@ public interface IPluginWorldScenes
 /// <summary>Captures and places schematic data in the hosted world.</summary>
 public interface IPluginWorldSchematics
 {
+    /// <summary>Converts a legacy WorldEdit 3.0 or 4.0 clipboard to a detached .trschem file on a worker.
+    /// Keep the input unchanged until completion. Invalid or unsupported input is rejected.</summary>
+    ValueTask<byte[]> ImportWorldEditAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default);
     /// <summary>Decode a .trschem or WorldEdit 3/4 clipboard into the detached image accepted by Tiles.ReplaceSectionAsync.</summary>
     ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default);
     /// <summary>Captures current world data and encodes the portable schematic format outside the game thread.</summary>
@@ -222,14 +254,13 @@ internal interface IPluginPlayerInventory
     /// <summary>Captures an inventory snapshot for the player in the specified slot.</summary>
     ValueTask<PlayerInventorySnapshot?> CaptureAsync(
         PlayerId playerId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, InventoryScope scope = InventoryScope.Main);
 
     /// <summary>Capture only the originally observed player session.</summary>
-    ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default);
+    ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default,
+        InventoryScope scope = InventoryScope.Main);
 
-    /// <summary>Applies a slot replacement if the observed inventory still matches.</summary>
-    ValueTask<InventoryMutationResult> ReplaceSlotAsync(
-        PlayerInventorySnapshot expected,
-        InventorySlotReplacement replacement,
-        CancellationToken cancellationToken = default);
+    /// <summary>Applies one all-or-nothing batch to the observed live inventory.</summary>
+    ValueTask<InventoryMutationResult> ReplaceSlotsAsync(PlayerInventorySnapshot expected,
+        IReadOnlyList<InventorySlotReplacement> replacements, CancellationToken cancellationToken = default);
 }

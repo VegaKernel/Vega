@@ -16,6 +16,20 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
     internal const int MaxPayloadLength = 64 * 1024;
     internal int Slot { get; } = slot;
     internal int EntityId => entity?.ID ?? -1;
+    internal bool IsEmptyContainerOrSign => sign is not null ? string.IsNullOrEmpty(sign.text) :
+        chest is not null && string.IsNullOrEmpty(chest.name) && NativeContainerRegistry.ValidStorage(chest) &&
+        Array.TrueForAll(chest.item, static item => item is null or { type: 0, stack: <= 0 });
+    internal bool IsEmptyOrphan => entity switch
+    {
+        null => IsEmptyContainerOrSign,
+        TEItemFrame frame => frame.item is { type: 0, stack: <= 0 },
+        TEWeaponsRack rack => rack.item is { type: 0, stack: <= 0 },
+        TEFoodPlatter platter => platter.item is { type: 0, stack: <= 0 },
+        TEDisplayDoll doll => !doll.ContainsItems(),
+        TEHatRack hats => !hats.ContainsItems(),
+        TELogicSensor or TETeleportationPylon or TETrainingDummy { npc: < 0 } => true,
+        _ => false
+    };
     internal bool HasTransientNpc => entity is TETrainingDummy { npc: >= 0 };
     internal bool Installed => chest is not null ? NativeContainerRegistry.TryResolveSlot(Slot, out var registered) && ReferenceEquals(registered, chest) :
         sign is not null ? ReferenceEquals(Main.sign[Slot], sign) :
@@ -170,6 +184,13 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
         }
         else if (sign is not null) Main.sign[Slot] = null!;
         else TileEntity.Remove(entity!, false);
+    }
+
+    // Roll back an orphan removal with the original ID. Normal Install requires a live tile.
+    internal void RestoreOrphan()
+    {
+        if (entity is null) Install(restoreOriginal: true);
+        else TileEntity.Add(entity);
     }
 
     internal void Install(bool restoreOriginal = false)

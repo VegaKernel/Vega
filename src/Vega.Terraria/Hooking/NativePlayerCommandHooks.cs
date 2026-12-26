@@ -276,12 +276,12 @@ internal sealed class NativePlayerCommandHooks : IDisposable
 
     private async Task DeliverChatAsync(IReadOnlyList<ChatDelivery> deliveries, IReadOnlyList<PlayerSnapshot> audience)
     {
-        var recipients = audience.ToDictionary(player => player.Id);
-        foreach (ChatDelivery delivery in deliveries)
+        for (int i = 0; i < deliveries.Count; i++)
         {
             try
             {
-                if (!recipients.TryGetValue(delivery.RecipientId, out var recipient)) continue;
+                var delivery = deliveries[i];
+                if (delivery.ResolveRecipient(audience, i) is not { } recipient) continue;
                 _ = await messenger.SendChatMessageAsync(recipient, delivery.Content, delivery.Color)
                     .ConfigureAwait(false);
             }

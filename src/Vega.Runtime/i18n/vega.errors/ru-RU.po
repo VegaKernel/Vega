@@ -318,8 +318,8 @@ msgstr "Синтаксис: /help [command or page]."
 msgid "command.invalid_usage"
 msgstr "Неверный синтаксис команды."
 
-msgid "command.invsee.updated"
-msgstr "Обновлено."
+msgid "command.inventory.updated"
+msgstr "Инвентарь игрока {0} обновлён. Ячейка {1}, ревизия {2}."
 
 msgid "command.kick.failed"
 msgstr "Не удалось выполнить операцию."
@@ -651,6 +651,9 @@ msgstr "Неверный синтаксис. Используйте: {0}"
 msgid "homes.world"
 msgstr "Не удалось определить постоянный идентификатор мира."
 
+msgid "inventory.authentication_changed"
+msgstr "Игрок или его сеанс входа изменился. Откройте инвентарь заново."
+
 msgid "inventory.cancelled"
 msgstr "Отменено."
 
@@ -668,6 +671,12 @@ msgstr "Некорректное количество предметов или 
 
 msgid "inventory.replace-slot"
 msgstr "Замена предмета в слоте."
+
+msgid "inventory.revision_conflict"
+msgstr "Инвентарь изменился. Откройте его заново."
+
+msgid "inventory.snapshot_unavailable"
+msgstr "Инвентарь недоступен. Проверьте, что игрок в сети и его персонаж уже загружен."
 
 msgid "inventory.unavailable"
 msgstr "Эта операция недоступна."

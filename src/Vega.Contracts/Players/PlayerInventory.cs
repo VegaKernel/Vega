@@ -2,6 +2,57 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.Contracts.Players;
 
+/// <summary>Selects the inventory covered by a snapshot and its revision.</summary>
+public enum InventoryScope
+{
+    /// <summary>Backpack, hotbar, coins, ammunition and the cursor item.</summary>
+    Main,
+    /// <summary>All item slots, including equipment, personal banks, trash and the three loadout buffers.</summary>
+    Character
+}
+
+/// <summary>Logical offsets for <see cref="InventoryScope.Character"/>. These are not network packet indices.
+/// Active equipment resides in Armor and Dye. The buffer of the current loadout must remain empty.</summary>
+public static class CharacterInventorySlots
+{
+    /// <summary>Start of the main inventory, including the hotbar.</summary>
+    public const int Inventory = 0;
+    /// <summary>Slot count for <see cref="InventoryScope.Main"/>, including the cursor item.</summary>
+    public const int MainCount = 59;
+    /// <summary>Equipped armor and accessories, followed by their vanity slots.</summary>
+    public const int Armor = MainCount;
+    /// <summary>Equipped armor and accessory dyes.</summary>
+    public const int Dye = 79;
+    /// <summary>Pet, light pet, minecart, mount and grappling hook.</summary>
+    public const int MiscEquips = 89;
+    /// <summary>Dyes for miscellaneous equipment.</summary>
+    public const int MiscDyes = 94;
+    /// <summary>First private piggy bank slot.</summary>
+    public const int Piggy = 99;
+    /// <summary>First private safe slot.</summary>
+    public const int Safe = 139;
+    /// <summary>Private trash slot.</summary>
+    public const int Trash = 179;
+    /// <summary>First private Defender's Forge slot.</summary>
+    public const int Forge = 180;
+    /// <summary>First private Void Vault slot.</summary>
+    public const int VoidVault = 220;
+    /// <summary>Armor and accessory buffer for loadout index 0.</summary>
+    public const int Loadout1Armor = 260;
+    /// <summary>Dye buffer for loadout index 0.</summary>
+    public const int Loadout1Dye = 280;
+    /// <summary>Armor and accessory buffer for loadout index 1.</summary>
+    public const int Loadout2Armor = 290;
+    /// <summary>Dye buffer for loadout index 1.</summary>
+    public const int Loadout2Dye = 310;
+    /// <summary>Armor and accessory buffer for loadout index 2.</summary>
+    public const int Loadout3Armor = 320;
+    /// <summary>Dye buffer for loadout index 2.</summary>
+    public const int Loadout3Dye = 340;
+    /// <summary>Total slot count for <see cref="InventoryScope.Character"/>.</summary>
+    public const int Count = 350;
+}
+
 public readonly record struct InventoryItemSnapshot(
     int Slot,
     int ItemType,
@@ -19,8 +70,18 @@ public sealed record PlayerInventorySnapshot(
 {
     public PlayerSessionId? SessionId { get; init; }
     public WorldId WorldId { get; init; } = WorldId.Primary;
+    /// <summary>Defines both the slot layout and the revision checked on write.</summary>
+    public InventoryScope Scope { get; init; }
+    /// <summary>Active equipment loadout (0–2) for a full character snapshot, otherwise null.</summary>
+    public int? CurrentLoadoutIndex { get; init; }
+    /// <summary>Current held inventory slot, or null when the selection is unavailable.</summary>
+    public int? SelectedSlot { get; init; }
+    /// <summary>True if native server-side characters control this live inventory. A client-owned character
+    /// can overwrite server edits. This flag does not indicate a completed persistence checkpoint.</summary>
+    public bool IsServerAuthoritative { get; init; }
 }
 
+/// <summary>One complete inventory slot value. Use (slot, 0, 0) to clear a slot.</summary>
 public readonly record struct InventorySlotReplacement(
     int Slot,
     int ItemType,
@@ -51,10 +112,10 @@ public interface IPlayerInventoryService
 {
     ValueTask<PlayerInventorySnapshot?> CaptureAsync(
         PlayerId playerId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, InventoryScope scope = InventoryScope.Main);
 
-    ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
-        CaptureAsync(player.Id, cancellationToken);
+    ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default,
+        InventoryScope scope = InventoryScope.Main) => CaptureAsync(player.Id, cancellationToken, scope);
 
     ValueTask<InventoryMutationResult> ReplaceSlotAsync(
         PlayerId playerId,
@@ -67,7 +128,11 @@ public interface IPlayerInventoryService
 
     /// <summary>Mutates only the observed inventory in its original world and player session.</summary>
     ValueTask<InventoryMutationResult> ReplaceSlotAsync(PlayerInventorySnapshot expected, InventorySlotReplacement replacement,
-        CancellationToken cancellationToken = default) => ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.DispatcherUnavailable));
+        CancellationToken cancellationToken = default) => ReplaceSlotsAsync(expected, [replacement], cancellationToken);
+
+    /// <summary>Validates all distinct slots and commits them together against one original session and revision.</summary>
+    ValueTask<InventoryMutationResult> ReplaceSlotsAsync(PlayerInventorySnapshot expected, IReadOnlyList<InventorySlotReplacement> replacements,
+        CancellationToken cancellationToken = default);
 }
 
 public enum PlayerInspectionExposure

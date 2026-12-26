@@ -44,7 +44,8 @@ public enum PlayerHurtSourceKind { Unverified, NativeMeleePlayer, NativeProjecti
 /// <summary>Positive completed native Hurt invocation for one exact world/session. NativeDamage is the method's
 /// return, not necessarily the victim's actual life reduction. Pvp and requested damage are native arguments;
 /// they do not establish a verified attacker. A melee player is attached only inside an exact native melee call.
-/// A projectile owner is native metadata, not authenticated player attribution.</summary>
+/// A network projectile can carry a session binding in <see cref="ProjectileEventSnapshot.OwnerSessionId"/>.
+/// This does not authenticate a client-reported hit.</summary>
 public readonly record struct PlayerHurtCompletedEvent(WorldId WorldId, PlayerId Victim, PlayerSessionId VictimSession,
     bool Pvp, bool Critical, int RequestedDamage, double NativeDamage, int LifeBefore, int LifeAfter,
     PlayerHurtSourceKind SourceKind, PlayerId? NativeAttacker = null, PlayerSessionId? NativeAttackerSession = null,

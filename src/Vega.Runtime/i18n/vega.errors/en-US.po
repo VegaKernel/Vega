@@ -318,8 +318,8 @@ msgstr "Usage: /help [command or page]."
 msgid "command.invalid_usage"
 msgstr "Invalid command syntax."
 
-msgid "command.invsee.updated"
-msgstr "Updated."
+msgid "command.inventory.updated"
+msgstr "{0} inventory slot {1} updated, revision={2}."
 
 msgid "command.kick.failed"
 msgstr "Operation failed."
@@ -651,6 +651,9 @@ msgstr "Invalid syntax! Proper syntax: {0}"
 msgid "homes.world"
 msgstr "The world has no persistent identity yet."
 
+msgid "inventory.authentication_changed"
+msgstr "This inventory belongs to another player or login. Reopen it before editing."
+
 msgid "inventory.cancelled"
 msgstr "Cancelled."
 
@@ -668,6 +671,12 @@ msgstr "Invalid stack or prefix."
 
 msgid "inventory.replace-slot"
 msgstr "Replace slot."
+
+msgid "inventory.revision_conflict"
+msgstr "The inventory has changed. Reopen it before editing."
+
+msgid "inventory.snapshot_unavailable"
+msgstr "Inventory unavailable. Check that the player is online and the character has finished loading."
 
 msgid "inventory.unavailable"
 msgstr "This operation is unavailable."

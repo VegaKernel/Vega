@@ -56,6 +56,7 @@ public sealed partial class TerrariaPlayerBoundary :
 		this.dispatcher = dispatcher;
 		this.worldId = worldId ?? WorldId.Primary;
 		directory = new TerrariaPlayerDirectory(connectionMetadata, this.worldId);
+		directory.Closing += OnSessionClosing;
 		soundEffects = new(dispatcher, directory);
 		GodMode = new TerrariaPlayerGodMode(dispatcher, directory);
 	}
@@ -262,6 +263,9 @@ public sealed partial class TerrariaPlayerBoundary :
 	internal bool TryGetSessionPlayer(PlayerSnapshot expected, out global::Terraria.Player player) =>
 		directory.TryGetSessionPlayer(expected, out player);
 
+	internal bool TryGetCharacterForCapture(PlayerSnapshot expected, out global::Terraria.Player player) =>
+		directory.TryGetCharacterForCapture(expected, out player);
+
 	internal bool IsGameThread => dispatcher.IsGameThread;
 
 	private static PlayerOperationResult ApplyTeleport(global::Terraria.Player player, PlayerPosition destination)
@@ -307,7 +311,12 @@ public sealed partial class TerrariaPlayerBoundary :
 
 	private void OnConnectionClosing(int slot, global::Terraria.Net.Sockets.ISocket closingSocket)
 	{
-		if (!dispatcher.IsGameThread || directory.ClosingSession(slot, closingSocket) is not { } closing) return;
+		if (dispatcher.IsGameThread) directory.BeginClosing(slot, closingSocket);
+	}
+
+	private void OnSessionClosing(PlayerSessionClosed closing)
+	{
+		int slot = closing.PlayerId.Slot;
 		if ((uint)slot < (uint)restrictionBuffPlayer.Length) restrictionBuffPlayer[slot] = null;
 		if ((uint)slot < (uint)projectileSuppression.Length) projectileSuppression[slot] = default;
 		soundEffects.Stop(closing.SessionId);
@@ -333,12 +342,7 @@ public sealed partial class TerrariaPlayerBoundary :
 		if (!dispatcher.IsGameThread) return;
 		soundEffects.StopAll();
 		for (int slot = 0; slot < directory.SlotCount; slot++)
-		{
-			if (directory.ClosingSession(slot, GetSocket(slot)) is not { } closing) continue;
-			GodMode.Clear(slot, closing.SessionId);
-			try { Closing?.Invoke(closing); }
-			catch (Exception ex) { Console.Error.WriteLine(ServerText($"Vega shutdown session capture failed: {ex}")); }
-		}
+			directory.BeginClosing(slot, GetSocket(slot));
 	}
 
 	public bool TryGetActiveChest(PlayerId playerId, out int chestId)

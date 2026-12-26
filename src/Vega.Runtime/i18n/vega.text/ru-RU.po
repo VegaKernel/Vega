@@ -2076,6 +2076,12 @@ msgstr "Включены серверные персонажи (SSC)."
 msgid "Native sign registration failed."
 msgstr "Не удалось зарегистрировать табличку в мире."
 
+msgid "Native styled tile placement failed."
+msgstr "Не удалось поставить блок с указанным стилем."
+
+msgid "{0} changed {1} offline inventory slots for account {2} at revision {3}."
+msgstr "{0} изменил инвентарь персонажа вне игры. Аккаунт {2}, изменено ячеек {1}, новая ревизия {3}."
+
 msgid "Native styled tile placement failed: {0}"
 msgstr "Не удалось разместить тайл с заданным стилем: {0}"
 
@@ -4275,8 +4281,8 @@ msgstr "Синтаксис: bt listrange [page number]."
 msgid "Usage: chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"
 msgstr "Синтаксис: chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"
 
-msgid "Usage: invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
-msgstr "Синтаксис: invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
+msgid "Usage: inventory <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
+msgstr "Синтаксис: inventory <player> [set <revision> <slot> <item-type> <stack> [prefix]]"
 
 msgid "Usage: kick <player> [reason]."
 msgstr "Синтаксис: kick <player> [reason]."
@@ -5109,8 +5115,8 @@ msgstr "Не удалось импортировать {0}: "
 msgid "{0} inventory revision={1}: "
 msgstr "Инвентарь игрока {0}, ревизия={1}: "
 
-msgid "{0} inventory slot {1} updated; revision={2}."
-msgstr "Слот {1} инвентаря игрока {0} обновлён; ревизия={2}."
+msgid "{0} inventory slot {1} updated, revision={2}."
+msgstr "Инвентарь игрока {0} обновлён. Ячейка {1}, ревизия {2}."
 
 msgid "{0} is at tile ({1}, {2})."
 msgstr "Игрок {0} находится в точке ({1}, {2})."

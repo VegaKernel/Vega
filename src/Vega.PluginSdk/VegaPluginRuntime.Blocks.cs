@@ -12,6 +12,9 @@ internal static partial class VegaPluginRuntime
 {
     private sealed class PluginSchematics(IPluginWorldContext context) : IPluginWorldSchematics
     {
+        public ValueTask<byte[]> ImportWorldEditAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
+            context.RunWorldOperation(bound => (context.WorldServices.Schematics ?? throw new NotSupportedException()).ImportWorldEditAsync(data, bound), cancellationToken);
+
         public ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
             context.RunWorldOperation(bound => (context.WorldServices.Schematics ?? throw new NotSupportedException()).ReadClipboardAsync(data, bound), cancellationToken);
 
@@ -75,6 +78,24 @@ internal static partial class VegaPluginRuntime
     {
         public IPluginTileEvents Events => context.WorldEvents;
 
+        public ValueTask<WorldObjectRepairResult> RepairObjectsAsync(PlayerSnapshot editor, SceneBounds bounds,
+            WorldObjectRepairMode mode, WorldObjectKind kind = WorldObjectKind.All, CancellationToken token = default)
+        {
+            ArgumentNullException.ThrowIfNull(editor);
+            var current = context.WorldServices;
+            if (editor.WorldId != current.WorldId)
+                return ValueTask.FromResult(new WorldObjectRepairResult(WorldTileMutationStatus.Invalid, ErrorCode: "world.sections.wrong_world"));
+            return current.Tiles is { } tiles
+                ? context.RunWorldOperation(bound => tiles.RepairObjectsAsync(editor, bounds, mode, kind, bound), token)
+                : ValueTask.FromResult(new WorldObjectRepairResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
+        }
+
+        public ValueTask<WorldObjectRepairResult> RepairObjectsAsServerAsync(SceneBounds bounds, WorldObjectRepairMode mode,
+            WorldObjectKind kind = WorldObjectKind.All, CancellationToken token = default) =>
+            context.WorldServices.Tiles is { } tiles
+                ? context.RunWorldOperation(bound => tiles.RepairObjectsAsServerAsync(bounds, mode, kind, bound), token)
+                : ValueTask.FromResult(new WorldObjectRepairResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
+
         public ValueTask<WorldTileMutationResult> PlaceStyledTileAsync(PlayerSnapshot editor, WorldTileAreaSnapshot expected,
             int tileType, int style = 0, CancellationToken token = default)
         {
@@ -93,13 +114,26 @@ internal static partial class VegaPluginRuntime
         }
 
         public ValueTask<WorldSectionEditResult> ReplaceSectionAsync(PlayerSnapshot editor, WorldSectionSnapshot expected,
-            WorldSectionImage replacement, CancellationToken token = default)
+            WorldSectionImage replacement, CancellationToken token = default, IReadOnlyList<WorldTilePlacement>? placements = null)
+        {
+            ArgumentNullException.ThrowIfNull(editor);
+            return EditSectionAsync(editor, expected, replacement, token, placements);
+        }
+
+        public ValueTask<WorldSectionEditResult> ReplaceSectionAsServerAsync(WorldSectionSnapshot expected,
+            WorldSectionImage replacement, CancellationToken token = default, IReadOnlyList<WorldTilePlacement>? placements = null) =>
+            EditSectionAsync(null, expected, replacement, token, placements);
+
+        private ValueTask<WorldSectionEditResult> EditSectionAsync(PlayerSnapshot? editor, WorldSectionSnapshot expected,
+            WorldSectionImage replacement, CancellationToken token, IReadOnlyList<WorldTilePlacement>? placements)
         {
             var current = context.WorldServices;
-            if (expected.WorldId != current.WorldId || editor.WorldId != current.WorldId)
+            if (expected.WorldId != current.WorldId || editor is not null && editor.WorldId != current.WorldId)
                 return ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Invalid, ErrorCode: "world.sections.wrong_world"));
             return current.Tiles is { } tiles
-                ? context.RunWorldOperation(bound => tiles.ReplaceSectionAsync(editor, expected, replacement, bound), token) :
+                ? context.RunWorldOperation(bound => editor is null
+                    ? tiles.ReplaceSectionAsServerAsync(expected, replacement, bound, placements)
+                    : tiles.ReplaceSectionAsync(editor, expected, replacement, bound, placements), token) :
                 ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"));
         }
         public ValueTask<WorldTileMutationResult> ReplayTilesAsync(WorldTileJournalEdit edit, bool undo, CancellationToken cancellationToken = default)

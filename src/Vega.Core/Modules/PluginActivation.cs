@@ -8,6 +8,7 @@ internal sealed record PluginActivation(string Name, string DataDirectory)
     public TimeSpan? FaultWindow { get; init; }
     public Action? OnQuarantine { get; init; }
     public IReadOnlyList<string>? AssignableGroups { get; init; }
+    public bool AllowOfflineInventory { get; init; }
 
     public string ConfigurationDirectory =>
         Path.Combine(ConfigurationRoot ?? Path.Combine(AppContext.BaseDirectory, "config", "plugins"), SafeDirectoryName(Name));

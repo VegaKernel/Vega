@@ -33,11 +33,14 @@ public sealed class NativeContainerRegistryTests
                 var tile = Main.tile[4+x,4+y];
                 tile.active(true);
                 tile.type = TileID.Dressers;
-                tile.frameX = (short)(x * 18);
+                tile.frameX = (short)(2 * 54 + x * 18);
                 tile.frameY = (short)(y * 18);
             }
 
             var backend = new TerrariaChestBackend(new InlineDispatcher(), WorldId.Primary);
+            var snapshot = await backend.CaptureAsync(new(WorldId.Primary, 4, 4));
+            Assert.That(snapshot!.TileType, Is.EqualTo(TileID.Dressers));
+            Assert.That(snapshot.Style, Is.EqualTo(2));
             for (int y = 4; y < 6; y++)
             for (int x = 4; x < 7; x++)
             {

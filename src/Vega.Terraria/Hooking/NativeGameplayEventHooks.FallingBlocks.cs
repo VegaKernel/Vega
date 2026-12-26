@@ -42,6 +42,8 @@ internal sealed partial class NativeGameplayEventHooks
         if (fallingBirthAttached) RemoveNativeHook(() => ProjectileHooks.NewProjectileSetup -= ObserveProjectileAllocation, ref fallingBirthAttached);
         fallingOrigins = null;
         fallingGrid = null;
+        projectileOwners = null;
+        projectileGrid = null;
     }
 
     internal Projectile ObserveProjectileAllocation(ProjectileHooks.orig_NewProjectileSetup orig, ProjectileKey key)
@@ -50,7 +52,13 @@ internal sealed partial class NativeGameplayEventHooks
         if (!Volatile.Read(ref attached) || !dispatcher.IsGameThread || (uint)projectile.whoAmI >= Main.maxProjectiles) return projectile;
         int slot = projectile.whoAmI;
         if (fallingOrigins is not null) fallingOrigins[slot] = null;
-        if ((int)key != 0 || tileObservation.Intent is not { } source || !events.HasSubscribers<FallingBlockLandedEvent>()) return projectile;
+        if (projectileOwners is not null) projectileOwners[slot] = default;
+        if ((int)key != 0)
+        {
+            ObserveNetworkAllocation(projectile, key);
+            return projectile;
+        }
+        if (tileObservation.Intent is not { } source || !events.HasSubscribers<FallingBlockLandedEvent>()) return projectile;
         try
         {
             if (Main.tile is not { } grid || !ReferenceEquals(tileObservation.Grid, grid) ||

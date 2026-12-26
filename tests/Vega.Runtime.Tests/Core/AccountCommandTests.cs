@@ -233,6 +233,65 @@ public sealed class AccountCommandTests
     }
 
     [Test]
+    public async Task GroupOptionsAlsoProtectDeletionAndPasswordChangesThroughBothCommands()
+    {
+        var database = await SqliteVegaDatabase.OpenAsync(new(Path.Combine(directory, "vega.db")));
+        var protectedUser = (await database.Accounts.CreateAsync("Bob", "original password", "admin", "Server")).After!;
+        await database.Accounts.CreateAsync("Alice", "original password", "default", "Server");
+        var principal = new DelegatingPrincipal();
+        var accounts = new AccountCommand(database.Accounts, database.Authorization, playerAuthorization: principal,
+            groupAssignments: new Dictionary<string, HashSet<string>> { ["moderator"] = ["default"] });
+        var dispatcher = new CommandDispatcher([accounts, new UserCommand(accounts)]);
+        foreach (var name in new[] { "user", "account" })
+        {
+            var change = new CommandInvocation(name, ["password", "Bob", "replacement password"], principal, NullOutput.Instance);
+            var remove = change with { Arguments = [name == "user" ? "del" : "delete", "Bob"] };
+            Assert.That((await dispatcher.DispatchAsync(change)).ErrorCode, Is.EqualTo("command.account.delegation-denied"));
+            Assert.That((await dispatcher.DispatchAsync(remove)).ErrorCode, Is.EqualTo("command.account.delegation-denied"));
+        }
+        Assert.That((await database.Accounts.FindByNameAsync("Bob"))?.Revision, Is.EqualTo(protectedUser.Revision));
+        var permitted = new CommandInvocation("user", ["password", "Alice", "replacement password"], principal, NullOutput.Instance);
+        Assert.That((await dispatcher.DispatchAsync(permitted)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await dispatcher.DispatchAsync(permitted with { Arguments = ["del", "Alice"] })).Status, Is.EqualTo(CommandExecutionStatus.Success));
+    }
+
+    [Test]
+    public async Task DelegatedChangesCheckTheTemporaryGroupAndRejectANewerGrantFromAnotherHost()
+    {
+        var database = await SqliteVegaDatabase.OpenAsync(new(Path.Combine(directory, "vega.db")));
+        var other = await SqliteVegaDatabase.OpenAsync(new(database.DatabasePath));
+        var user = (await database.Accounts.CreateAsync("Alice", "original password", "default", "Server")).After!;
+        var now = DateTimeOffset.UtcNow;
+        var absent = new AccountGroupCheck(user.Id, now, null, null);
+        var later = now.AddSeconds(1);
+        var grant = await other.RoleLeases.GrantAsync(user.Id, "admin", later, later.AddHours(1), "Server");
+        Assert.That(grant.Succeeded, Is.True);
+        var principal = new DelegatingPrincipal();
+        var accounts = new AccountCommand(other.Accounts, other.Authorization, other.RoleLeases,
+            new FixedTimeProvider(later), new Dictionary<string, HashSet<string>> { ["moderator"] = ["default"] }, principal);
+        var dispatcher = new CommandDispatcher([accounts, new UserCommand(accounts)]);
+        string[][] blocked = [["password", "Alice", "new password"], ["group", "Alice", "default"], ["del", "Alice"]];
+        foreach (var args in blocked)
+        {
+            var invocation = new CommandInvocation("user", args, principal, NullOutput.Instance);
+            Assert.That((await dispatcher.DispatchAsync(invocation)).ErrorCode, Is.EqualTo("command.account.delegation-denied"));
+        }
+
+        // The first host saw no lease. A new grant between authorization and commit invalidates all four operations.
+        const string conflict = "role-lease.revision-conflict";
+        Assert.That((await database.Accounts.ChangePasswordAsync(user.Name, "new password", user.Revision, "Op", groupCheck: absent)).Code, Is.EqualTo(conflict));
+        Assert.That((await database.Accounts.SetGroupAsync(user.Name, "default", user.Revision, "Op", groupCheck: absent)).Code, Is.EqualTo(conflict));
+        Assert.That((await database.Accounts.DeleteAsync(user.Name, user.Revision, "Op", groupCheck: absent)).Code, Is.EqualTo(conflict));
+        Assert.That((await database.RoleLeases.GrantConditionalAsync(user.Id, "default", now, now.AddHours(1),
+            "Op", user.Revision, null, null)).Code, Is.EqualTo(conflict));
+        Assert.That((await database.Accounts.FindByNameAsync(user.Name))?.Revision, Is.EqualTo(user.Revision));
+        Assert.That(await database.Accounts.VerifyPasswordAsync(user.Name, "original password"), Is.True);
+        // Read the committed assignment independently of either process's one-second local cache.
+        var reopened = await SqliteVegaDatabase.OpenAsync(new(database.DatabasePath));
+        Assert.That(reopened.RoleLeases.FindActive(user.Id, later)?.Id, Is.EqualTo(grant.After!.Id));
+    }
+
+    [Test]
     public async Task GroupOptionsRestrictPermanentAndTemporaryAssignmentsEvenWithDelegationPermission()
     {
         var database = await SqliteVegaDatabase.OpenAsync(new SqliteVegaDatabaseOptions(Path.Combine(directory, "vega.db")));
@@ -246,6 +305,16 @@ public sealed class AccountCommandTests
         Assert.That((await command.ExecuteAsync(invocation, default)).ErrorCode, Is.EqualTo("command.account.delegation-denied"));
         Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["temp", "Alice", "vip", "1h"] }, default)).ErrorCode, Is.EqualTo("command.account.delegation-denied"));
         Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["temp", "Alice", "default", "1h"] }, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+
+        // Another process replaces the lease while this command host may still cache the old one.
+        var other = await SqliteVegaDatabase.OpenAsync(new(database.DatabasePath));
+        var alice = (await other.Accounts.FindByNameAsync("Alice"))!;
+        var now = DateTimeOffset.UtcNow;
+        var replacement = await other.RoleLeases.GrantAsync(alice.Id, "moderator", now, now.AddHours(1), "Server");
+        Assert.That(replacement.Succeeded, Is.True);
+        var denied = await command.ExecuteAsync(invocation with { Arguments = ["temp", "Alice", "default", "1h"] }, default);
+        Assert.That(denied.Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That((await other.RoleLeases.RevokeAsync(replacement.After!.Id, replacement.After.Revision, "Server")).Succeeded, Is.True);
     }
 
     private sealed class DelegatingPrincipal : IPlayerCommandPrincipal, IPlayerAuthorizationService

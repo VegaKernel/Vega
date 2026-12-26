@@ -23,12 +23,7 @@ internal static class RuntimeImageBenchmark
             // Real fixture dimensions and native component storage. Allocation, as in the
             // real server, is outside the decoder measurement. The cache must fill those cells.
             int width = manifest.MaxTilesX, height = manifest.MaxTilesY;
-            var grid = new global::Terraria.TileMap(width, height);
-            typeof(global::Terraria.TileMap).GetMethod("InitializeWorld", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(grid, [width, height]);
-            typeof(global::Terraria.Main).GetProperty("tile")!.SetValue(null, grid);
-            global::Terraria.Main.maxTilesX = width;
-            global::Terraria.Main.maxTilesY = height;
-            global::Terraria.Main.worldSurface = height / 3.0;
+            var grid = InitializeGrid(width, height);
             var decode = Measure(() => WorldImageTileLoader.Load(image, manifest));
             WorldImageRuntimeSnapshot snapshot = null!;
             var capture = Measure(() => snapshot = WorldImageRuntimeSnapshot.FromLoadedTiles(manifest.SourceWorld.Sha256));
@@ -44,6 +39,17 @@ internal static class RuntimeImageBenchmark
             Console.WriteLine(JsonSerializer.Serialize(result));
         }
         return 0;
+    }
+
+    internal static global::Terraria.TileMap InitializeGrid(int width, int height)
+    {
+        var grid = new global::Terraria.TileMap(width, height);
+        typeof(global::Terraria.TileMap).GetMethod("InitializeWorld", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(grid, [width, height]);
+        typeof(global::Terraria.Main).GetProperty("tile")!.SetValue(null, grid);
+        global::Terraria.Main.maxTilesX = width;
+        global::Terraria.Main.maxTilesY = height;
+        global::Terraria.Main.worldSurface = height / 3.0;
+        return grid;
     }
 
     private static Timing Measure(Action action)

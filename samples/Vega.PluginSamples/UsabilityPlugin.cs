@@ -1,5 +1,7 @@
 using Vega.Contracts.Commands;
+using Vega.Contracts.Messaging;
 using Vega.Contracts.Modules;
+using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
@@ -56,6 +58,8 @@ public sealed class UsabilityPlugin : VegaPlugin
         Players.OnJoined(_ => state = state with { JoinCount = state.JoinCount + 1 });
         Players.OnEnteredWorld(player => player.SendMessage(settings.Current.WelcomeMessage));
         Players.OnLeft(_ => SaveState());
+        if (settings.Current.ChatAboveHeads && Chat.PublicChatAvailable)
+            Chat.OnPublicChatAccepted(ShowChatAboveHead);
         World.Npcs.Events.OnNpcKilled(e =>
         {
             if (e.Npc.Boss) Log.Write(OperationsLogLevel.Information, $"Boss {e.Npc.Type} died in {e.Npc.WorldId}.");
@@ -74,6 +78,26 @@ public sealed class UsabilityPlugin : VegaPlugin
 
     private void SaveState() => Storage.SaveJson("state.json", state);
 
+    private void ShowChatAboveHead(PublicChatAcceptedObservation message)
+    {
+        if (!Players.TryGetSession(message.PlayerId, message.SessionId, message.WorldId, out var speaker)) return;
+        var text = ChatText.StripTags(message.Content);
+        if (text.Length > 256 || string.IsNullOrWhiteSpace(text)) return;
+
+        // Only the original public audience can see this message, even after a slot is reused.
+        const int radius = 60 * 16;
+        var origin = speaker.Position;
+        var color = message.Color ?? new ChatColor(255, 255, 255);
+        foreach (var recipient in message.Recipients)
+        {
+            if (!Players.TryGetSession(recipient.PlayerId, recipient.SessionId, message.WorldId, out var viewer) ||
+                viewer.Snapshot.Platform.Kind == ClientPlatformKind.Mobile) continue;
+            float dx = viewer.Position.X - origin.X, dy = viewer.Position.Y - origin.Y;
+            if (dx * dx + dy * dy < radius * radius)
+                viewer.ShowCombatText(text, speaker, color);
+        }
+    }
+
     private static async ValueTask<string> ReadMotdAsync(string dataDirectory, CancellationToken cancellationToken)
     {
         string path = Path.Combine(dataDirectory, "motd.txt");
@@ -87,10 +111,11 @@ public sealed class UsabilityPlugin : VegaPlugin
         if (cmd.Arguments.Count == 0)
             return cmd.Reply($"{Players.Online.Count} player(s) online.");
         if (cmd.Arguments.Count != 1) return cmd.Usage();
-        if (!Players.TryFindExact(cmd.Arguments[0], out var player))
-            return cmd.Error("Player not found.", "player.not_found");
+        var matches = Players.FindByNameOrSlot(cmd.Arguments[0]);
+        if (matches.Count == 0) return cmd.Error("Player not found.", "player.not_found");
+        if (matches.Count != 1) return cmd.Error("Multiple players match. Use tsn:<name> or tsi:<slot>.");
 
-        player.SendMessage("An operator sent you a welcome message.");
+        matches[0].SendMessage("An operator sent you a welcome message.");
         return cmd.Success("Welcome message sent.");
     }
 
@@ -299,6 +324,7 @@ public sealed class UsabilityPlugin : VegaPlugin
     private sealed class SampleSettings
     {
         public string WelcomeMessage { get; init; } = "Welcome to Vega!";
+        public bool ChatAboveHeads { get; init; }
     }
     private sealed record SampleState(int JoinCount);
 }

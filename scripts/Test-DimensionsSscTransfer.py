@@ -276,15 +276,16 @@ def run(options, case, Bot):
         bot = join(True)
         wait(lambda: inventory(0) == {0: [8, 17, 0]})
         offset = out.stat().st_size
-        console("invsee " + player)
+        console("inventory " + player)
 
         def revision():
             match = re.search(rb"inventory revision=(-?\d+)", out.read_bytes()[offset:])
             return match and int(match[1])
-        console(f"invsee {player} set {wait(revision)} 7 3 23")
-        wait(lambda: b"inventory slot 7 updated" in out.read_bytes()[offset:])
-        console("savessc")
+        console(f"inventory {player} set {wait(revision)} 7 3 23")
         expected = {0: [8, 17, 0], 7: [3, 23, 0]}
+        # The console message is localized. Wait for the actual SyncEquipment packet.
+        wait(lambda: inventory(0) == expected)
+        console("savessc")
         wait(lambda: (committed() or {}).get("items") == expected)
         record("committed", committed())
 

@@ -39,15 +39,30 @@ internal static class NativeContainerRegistry
         chest.maxItems <= Chest.AbsoluteMaxItemsWeCanEverReachInAChestForNow &&
         chest.item is { } items && items.Length == chest.maxItems;
 
+    private static bool TryFrameAt(int x, int y, out NativeTile tile, out int width)
+    {
+        tile = default;
+        width = 0;
+        if ((uint)x >= (uint)Main.maxTilesX || (uint)y >= (uint)Main.maxTilesY || Main.tile is not { } grid ||
+            (uint)x >= (uint)grid.Width || (uint)y >= (uint)grid.Height ||
+            !NativeTileAccess.TryGet(grid, x, y, out tile) || !tile.active() || tile.frameX < 0 || tile.frameY < 0)
+            return false;
+        width = tile.type switch { TileID.Containers or TileID.Containers2 => 2, TileID.Dressers => 3, _ => 0 };
+        return width != 0;
+    }
+
+    internal static (ushort? TileType, int? Style) AppearanceAtOrigin(int x, int y)
+    {
+        if (!TryFrameAt(x, y, out var tile, out int width) || tile.frameX % (18 * width) != 0 || tile.frameY % 36 != 0)
+            return default;
+        return (tile.type, tile.frameX / (18 * width));
+    }
+
     /// <summary>Resolve the top-left coordinate from native container frame dimensions.</summary>
     internal static bool TryOriginAt(int x, int y, out Point origin)
     {
         origin = default;
-        if ((uint)x >= (uint)Main.maxTilesX || (uint)y >= (uint)Main.maxTilesY || Main.tile is not { } grid ||
-            !NativeTileAccess.TryGet(grid, x, y, out var tile) || !tile.active() || tile.frameX < 0 || tile.frameY < 0)
-            return false;
-        int width = tile.type switch { TileID.Containers or TileID.Containers2 => 2, TileID.Dressers => 3, _ => 0 };
-        if (width == 0) return false;
+        if (!TryFrameAt(x, y, out var tile, out int width)) return false;
         origin = new(x - tile.frameX / 18 % width, y - tile.frameY / 18 % 2);
         return origin.X >= 0 && origin.Y >= 0;
     }

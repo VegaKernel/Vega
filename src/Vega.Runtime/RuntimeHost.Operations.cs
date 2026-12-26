@@ -94,9 +94,7 @@ internal static partial class RuntimeHost
         var worldEvents = world.WorldEvents;
         var database = identity.Database;
         var staticModules = new StaticModuleOperationsCatalog(CreateModuleSnapshots(softRestart));
-        ServerPluginHotReloadOptions hotReloadOptions = ServerPluginHotReloadOptionsStore.Load(
-            Path.Combine(AppContext.BaseDirectory, "config", "modules.json"),
-            logger);
+        var hotReloadOptions = foundation.PluginOptions;
         var pluginCluster = new PluginClusterRegistry();
         AuthenticatedClusterTransport? configuredCluster = null;
         try
@@ -145,7 +143,7 @@ internal static partial class RuntimeHost
             world.ChestService,
             world.WorldNpcs,
             world.Scenes,
-            identity.InventoryService,
+            characters.InventoryService,
             world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions,
             BossDamage: new TerrariaBossDamageHistory(foundation.GameThreadDispatcher, runtimeWorldId),
             Map: new TerrariaWorldMapColors(foundation.GameThreadDispatcher, runtimeWorldId, foundation.Lifecycle), Bots: characters.WorldBots);
@@ -165,7 +163,15 @@ internal static partial class RuntimeHost
             World = new(runtimeWorldId, worldEvents, identity.Chat,
                 new WorldPublicWarpReader(world.WorldEnvironment, world.WarpStore), identity.Playtime),
             Identity = new(identity.AccountSessions, database.Accounts, database.Authorization,
-                foundation.PlayerAuthorization, database.RoleLeases) { UserInfo = identity.UserInfo, UserCommands = identity.UserCommands, CharacterNames = admission.CharacterNames },
+                foundation.PlayerAuthorization, database.RoleLeases)
+            {
+                UserInfo = identity.UserInfo, UserCommands = identity.UserCommands, CharacterNames = admission.CharacterNames,
+                OfflineInventory = runtimeWorldId == WorldId.Primary && !launch.BackendLaunch.IsBackend &&
+                    admission.PrimaryCharacterOptions.Enabled && admission.SscAccess is { } access &&
+                    admission.SandboxSscStore is ISandboxSscAdmissionStore store && hotReloadOptions.OfflineInventoryPlugins.Length > 0
+                        ? new OfflineInventoryService(database.Accounts, playerBoundary, identity.AccountSessions,
+                            store, access, admission.SandboxCharacterAdapter, logger) : null
+            },
             Extensions = new(database.PluginData, characters.NpcEconomy, operations.PluginRest,
                 Cluster: clusterTransport is null ? null : pluginCluster, ClusterSender: clusterTransport, Windows: windows,
                 SandboxMessages: sandboxMessages, SandboxMessageSender: sandboxTransport)

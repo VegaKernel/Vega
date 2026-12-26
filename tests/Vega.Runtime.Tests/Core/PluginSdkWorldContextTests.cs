@@ -26,7 +26,7 @@ using Creative = Terraria.GameContent.Creative;
 namespace Vega.Runtime.Tests.Core;
 
 [TestFixture]
-public sealed class PluginSdkWorldContextTests
+public sealed partial class PluginSdkWorldContextTests
 {
     [Test]
     public async Task NpcActorOwnerIsStampedFromActivationNotDefinition()
@@ -242,6 +242,7 @@ public sealed class PluginSdkWorldContextTests
             Assert.That((await boundary.SetStatusTextAsync(player!, "", false)).IsSuccess, Is.True);
             Assert.That((await boundary.SetStatusTextAsync(player! with { SessionId = PlayerSessionId.New() }, "stale")).IsSuccess, Is.False);
             Assert.That((await boundary.SetStatusTextAsync(player!, new string('a', 8193))).IsSuccess, Is.False);
+
             client.State = (int)TerrariaConnectionState.SendingWorld;
             Assert.That((await boundary.SetStatusTextAsync(player!, "loading")).IsSuccess, Is.False);
             Assert.That(packets, Is.EqualTo(new[] { ("Rewards ready", 0, 3f, slot), ("", 0, 1f, slot) }));
@@ -253,6 +254,98 @@ public sealed class PluginSdkWorldContextTests
             Array.Copy(previousClients, clients, clients.Length);
             (Game.netMode, Game.myPlayer, Game.dedServ) = previousMode;
             socket.Close();
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public async Task CombatTextRechecksVisibilityAndBothSessionsAtDelivery()
+    {
+        const int viewerSlot = 238, speakerSlot = 239;
+        var dispatcher = new EventGameThread();
+        var visibility = new SceneVisibilityRuntime();
+        using var boundary = new TerrariaPlayerBoundary(dispatcher);
+        await using var scope = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new NullLogger())
+        {
+            Players = new(Directory: boundary, Operations: boundary),
+            World = new(Id: WorldId.Primary),
+            NativeWorld = new(WorldId.Primary, null, null, null, null, null, null, visibility)
+        }, new("ChatAboveHeads", Path.GetTempPath()));
+        var clients = global::Terraria.Netplay.Clients;
+        var previousClients = (global::Terraria.RemoteClient[])clients.Clone();
+        var previousPlayers = (Game.player[viewerSlot], Game.player[speakerSlot]);
+        var previousMode = (Game.netMode, Game.myPlayer, Game.dedServ);
+        var labels = new List<(string Text, int Color, float X, float Y, int Slot)>();
+        void Capture(object? _, global::TerrariaRuntime.Hooks.NetMessage.SendDataEventArgs e)
+        {
+            if (e.Event != global::TerrariaRuntime.HookEvent.Before || e.MsgType != global::Terraria.ID.MessageID.CombatTextString) return;
+            labels.Add((e.Text.ToString(), e.Number, e.Number2, e.Number3, e.RemoteClient));
+            e.Result = global::TerrariaRuntime.HookResult.Cancel;
+        }
+        PluginPlayer Connect(int slot)
+        {
+            Game.player[slot] = new global::Terraria.Player { active = true, whoAmI = slot, name = $"Chat{slot}" };
+            var client = clients[slot] = new global::Terraria.RemoteClient { Id = slot };
+            client.Activate(new StrikeFixtureSocket());
+            client.State = (int)TerrariaConnectionState.FullyConnected;
+            global::TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+            return scope.Players.FindByNameOrSlot($"tsi:{slot}").Single();
+        }
+
+        global::TerrariaRuntime.Hooks.NetMessage.SendData += Capture;
+        try
+        {
+            (Game.netMode, Game.myPlayer, Game.dedServ) = (2, 255, true);
+            for (int i = 0; i < clients.Length; i++) clients[i] ??= new global::Terraria.RemoteClient { Id = i };
+            boundary.Attach();
+            var viewer = Connect(viewerSlot);
+            var speaker = Connect(speakerSlot);
+            var color = new Vega.Contracts.Messaging.ChatColor(17, 34, 51);
+            Game.player[speakerSlot].position = new(125.5f, 193f);
+            viewer.ShowCombatText("Привет", speaker, color);
+            Assert.That((await viewer.ShowCombatTextAsync("Hi", speaker, color)).IsSuccess, Is.True);
+            foreach (string invalid in new[] { "", "  ", "a\rb", "c\0d", "a\u2028b", new string('a', 257) })
+                Assert.That((await viewer.ShowCombatTextAsync(invalid, speaker, color)).IsSuccess, Is.False);
+            var foreign = speaker.Snapshot with { WorldId = new("foreign") };
+            Assert.That((await boundary.ShowCombatTextAsync(viewer.Snapshot, "foreign", foreign, color, visibility)).IsSuccess, Is.False);
+            clients[viewerSlot].State = (int)TerrariaConnectionState.SendingWorld;
+            Assert.That((await viewer.ShowCombatTextAsync("loading", speaker, color)).IsSuccess, Is.False);
+            clients[viewerSlot].State = (int)TerrariaConnectionState.FullyConnected;
+
+            dispatcher.OnThread = false;
+            var pending = viewer.ShowCombatTextAsync("hidden", speaker, color);
+            using (var layer = visibility.CreateLayer(WorldId.Primary, "hidden", "fixture", []))
+            {
+                layer.Assign(new(SceneEntityKind.Player, speakerSlot));
+                dispatcher.RunPending();
+                Assert.That((await pending).IsSuccess, Is.False);
+            }
+            pending = viewer.ShowCombatTextAsync("old speaker", speaker, color);
+            dispatcher.OnThread = true;
+            var replacement = Connect(speakerSlot);
+            dispatcher.RunPending();
+            Assert.That((await pending).IsSuccess, Is.False);
+            pending = viewer.ShowCombatTextAsync("old viewer", replacement, color);
+            dispatcher.OnThread = true;
+            var nextViewer = Connect(viewerSlot);
+            dispatcher.RunPending();
+            Assert.That((await pending).IsSuccess, Is.False);
+            dispatcher.OnThread = true;
+            await scope.DisposeAsync();
+            Assert.That((await nextViewer.ShowCombatTextAsync("retired", replacement, color)).IsSuccess, Is.False);
+            await using var reloaded = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new NullLogger())
+            { Players = new(Directory: boundary), World = new(Id: WorldId.Primary) }, new("ChatAboveHeads", Path.GetTempPath()));
+            var currentViewer = reloaded.Players.FindByNameOrSlot($"tsi:{viewerSlot}").Single();
+            Assert.Throws<ArgumentException>(() => currentViewer.ShowCombatText("retired subject", replacement, color));
+            Assert.That(labels, Is.EqualTo(new[] { ("Привет", 0x332211, 125.5f, 225f, viewerSlot), ("Hi", 0x332211, 125.5f, 225f, viewerSlot) }));
+        }
+        finally
+        {
+            if (dispatcher.HasPending) dispatcher.RunPending();
+            global::TerrariaRuntime.Hooks.NetMessage.SendData -= Capture;
+            (Game.player[viewerSlot], Game.player[speakerSlot]) = previousPlayers;
+            Array.Copy(previousClients, clients, clients.Length);
+            (Game.netMode, Game.myPlayer, Game.dedServ) = previousMode;
         }
     }
 
@@ -719,7 +812,7 @@ public sealed class PluginSdkWorldContextTests
         var flags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase) { ["build"] = false };
         var legitimate = new RegionSnapshot(1, "home", 0, 0, 10, 10, "Alice")
         { WorldId = world, Members = members, Groups = groups, Flags = flags };
-        var foreign = legitimate with { Id = 2, WorldId = new("other") };
+        var foreign = legitimate with { Id = 2, Name = "foreign", WorldId = new("other") };
         var service = new RegionReadFixture([legitimate, foreign], legitimate);
         var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, null, null, Regions: service);
         await using var scope = new HotModuleRegistrationScope(
@@ -730,14 +823,47 @@ public sealed class PluginSdkWorldContextTests
         Assert.That(regions.IsAvailable, Is.True);
         var snapshot = regions.Snapshot();
         var top = regions.FindTop(1, 1)!;
+        var byName = regions.FindByName(" HOME ")!;
+        var byId = regions.FindById(legitimate.Id)!;
+        Assert.That(byName.Id, Is.EqualTo(legitimate.Id));
+        Assert.That(byId.Name, Is.EqualTo(legitimate.Name));
+        Assert.That(regions.FindById(foreign.Id), Is.Null);
+        Assert.That(regions.FindByName(foreign.Name), Is.Null);
+        Assert.That(regions.FindByName("hom"), Is.Null);
+        var containing = regions.FindContaining(1, 1);
+        Assert.That(containing.Single().Id, Is.EqualTo(legitimate.Id));
+        Assert.That(regions.FindContaining(10, 1), Is.Empty);
         Assert.That(service.LastWorld, Is.EqualTo(world));
         Assert.That(snapshot.Select(region => region.Id), Is.EqualTo(new[] { legitimate.Id }));
         members.Clear(); groups.Clear(); flags["build"] = true;
         Assert.That(snapshot[0].Members.Contains("alice"), Is.True);
         Assert.That(snapshot[0].Groups.Contains("BUILDERS"), Is.True);
         Assert.That(top.Flags["BUILD"], Is.False);
+        Assert.That(byName.Groups.Contains("BUILDERS"), Is.True);
+        Assert.That(byId.Members.Contains("alice"), Is.True);
+        Assert.That(containing[0].Members.Contains("alice"), Is.True);
+        Assert.That(containing[0].Flags["build"], Is.False);
         service.Top = foreign;
         Assert.That(regions.FindTop(1, 1), Is.Null);
+    }
+
+    [Test]
+    public async Task RegionPointLookupOrdersOnlyMatchingRegionsByProtectionPrecedence()
+    {
+        var large = new RegionSnapshot(1, "large", 0, 0, 100, 100, null);
+        var first = large with { Id = 2, Width = 10 };
+        var second = first with { Id = 3 };
+        var priority = large with { Id = 4, Priority = 1 };
+        var outside = priority with { Id = 5, X = 10 };
+        var service = new RegionReadFixture([large, outside, second, priority, first], priority);
+        var nativeWorld = new VegaPluginRuntimeServices(WorldId.Primary, null, null, null, null, null, null, Regions: service);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
+            new("Plugin.Regions", Path.GetTempPath()));
+        IVegaPluginContext plugin = scope;
+
+        var matches = plugin.World.Regions.FindContaining(1, 1);
+        Assert.That(matches.Select(region => region.Id), Is.EqualTo(new[] { 4, 2, 3, 1 }));
     }
 
     private sealed class RegionReadFixture(IReadOnlyList<RegionSnapshot> snapshots, RegionSnapshot top) : IRegionService
@@ -1793,11 +1919,10 @@ public sealed class PluginSdkWorldContextTests
         NpcOperationResult npcMutation = await plugin.World.Npcs.TeleportAsync(
             npcSnapshot.Single().Handle,
             new PlayerPosition(100, 200));
-        InventoryMutationResult inventoryMutation = await plugin.Players.Inventory.ReplaceSlotAsync(
-            inventorySnapshot!,
-            new InventorySlotReplacement(0, 1, 1));
+        InventoryMutationResult inventoryMutation = await plugin.Players.Inventory.ReplaceSlotsAsync(
+            inventorySnapshot!, [new(0, 1, 1)]);
 
-        var wrongWorld = await plugin.Players.Inventory.ReplaceSlotAsync(inventorySnapshot! with { WorldId = new("elsewhere") }, new InventorySlotReplacement(0, 1, 1));
+        var wrongWorld = await plugin.Players.Inventory.ReplaceSlotsAsync(inventorySnapshot! with { WorldId = new("elsewhere") }, [new(0, 1, 1)]);
         Assert.That(wrongWorld.Status, Is.EqualTo(InventoryMutationStatus.RevisionConflict));
         Assert.That(inventory.ExactWrites, Is.EqualTo(1));
 
@@ -1877,16 +2002,62 @@ public sealed class PluginSdkWorldContextTests
         Assert.That(paste.After!.Image.Tiles[0, 0], Is.EqualTo(SceneTile.Air));
         Assert.That(native.LastSectionEditor, Is.EqualTo(snapshot));
     }
+    [Test]
+    public async Task MaterialReadsAndRepairsFollowTheCurrentWorldAndPluginLifetime()
+    {
+        var world = WorldId.Primary;
+        var native = new RecordingTiles { Materials = new(325, 32, [new(0, "Dirt", true, false)], [], []) };
+        await using var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger())
+            { NativeWorld = new VegaPluginRuntimeServices(world, null, native, null, null, null, null) },
+            new("Plugin.Materials", Path.GetTempPath()));
+        var hosted = scope.World;
+        Assert.That(hosted.Materials, Is.SameAs(native.Materials));
+        var editor = new PlayerSnapshot(new(1), "editor", false, 100, 100, 20, 20, default, false, 0)
+            { WorldId = world, SessionId = PlayerSessionId.New() };
+        var area = new SceneBounds(4, 4, 2, 2);
+        var result = await hosted.Tiles.RepairObjectsAsync(editor with { WorldId = new("elsewhere") }, area, WorldObjectRepairMode.RegisterMissing);
+        Assert.That(result.Status, Is.EqualTo(WorldTileMutationStatus.Invalid));
+        Assert.That(native.LastSectionEditor, Is.Null);
+        await hosted.Tiles.RepairObjectsAsync(editor, area, WorldObjectRepairMode.RegisterMissing);
+        Assert.That(native.LastSectionEditor, Is.SameAs(editor));
+        await hosted.Tiles.RepairObjectsAsServerAsync(area, WorldObjectRepairMode.RemoveEmptyOrphans);
+        Assert.That(native.ServerRepairs, Is.EqualTo(1));
+        await scope.DisposeAsync();
+        Assert.That(hosted.Materials.IsAvailable, Is.False);
+        Assert.That((await hosted.Tiles.RepairObjectsAsServerAsync(area, WorldObjectRepairMode.RemoveEmptyOrphans)).Status,
+            Is.EqualTo(WorldTileMutationStatus.Failed));
+        Assert.That(native.ServerRepairs, Is.EqualTo(1));
+    }
+
     private sealed class RecordingTiles : IWorldTileService
     {
+        public WorldMaterialCatalog Materials { get; init; } = WorldMaterialCatalog.Unavailable;
+        public int ServerRepairs { get; private set; }
+        public ValueTask<WorldObjectRepairResult> RepairObjectsAsync(PlayerSnapshot editor, SceneBounds bounds,
+            WorldObjectRepairMode mode, WorldObjectKind kind = WorldObjectKind.All, CancellationToken token = default)
+        {
+            LastSectionEditor = editor;
+            return ValueTask.FromResult(new WorldObjectRepairResult(WorldTileMutationStatus.Applied));
+        }
+
+        public ValueTask<WorldObjectRepairResult> RepairObjectsAsServerAsync(SceneBounds bounds, WorldObjectRepairMode mode,
+            WorldObjectKind kind = WorldObjectKind.All, CancellationToken token = default)
+        {
+            ServerRepairs++;
+            return ValueTask.FromResult(new WorldObjectRepairResult(WorldTileMutationStatus.Applied));
+        }
         public WorldSectionSnapshot? Section { get; set; }
         public PlayerSnapshot? LastSectionEditor { get; private set; }
+
+        public ValueTask<bool> CanBuildAsync(PlayerSnapshot editor, SceneBounds bounds, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(Section is { } section && section.WorldId == editor.WorldId && section.Bounds == bounds);
 
         public ValueTask<WorldSectionSnapshot?> CaptureSectionAsync(WorldId world, SceneBounds bounds, CancellationToken token = default) =>
             ValueTask.FromResult(Section is { } section && section.WorldId == world && section.Bounds == bounds ? section : null);
 
         public ValueTask<WorldSectionEditResult> ReplaceSectionAsync(PlayerSnapshot editor, WorldSectionSnapshot expected,
-            WorldSectionImage replacement, CancellationToken token = default)
+            WorldSectionImage replacement, CancellationToken token = default, IReadOnlyList<WorldTilePlacement>? placements = null)
         {
             LastSectionEditor = editor;
             if (Section != expected) return ValueTask.FromResult(new WorldSectionEditResult(WorldTileMutationStatus.RevisionConflict));
@@ -2090,7 +2261,7 @@ public sealed class PluginSdkWorldContextTests
     {
         public int ExactWrites { get; private set; }
 
-        public ValueTask<InventoryMutationResult> ReplaceSlotAsync(PlayerInventorySnapshot expected, InventorySlotReplacement replacement, CancellationToken cancellationToken = default)
+        public ValueTask<InventoryMutationResult> ReplaceSlotsAsync(PlayerInventorySnapshot expected, IReadOnlyList<InventorySlotReplacement> replacements, CancellationToken cancellationToken = default)
         {
             ExactWrites++;
             return ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.Applied));
@@ -2098,7 +2269,7 @@ public sealed class PluginSdkWorldContextTests
 
         public ValueTask<PlayerInventorySnapshot?> CaptureAsync(
             PlayerId playerId,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default, InventoryScope scope = InventoryScope.Main) =>
             capture?.Invoke(cancellationToken) ?? ValueTask.FromResult<PlayerInventorySnapshot?>(new PlayerInventorySnapshot(
                 playerId,
                 "player",

@@ -14,7 +14,7 @@ internal sealed partial class HotModuleRegistrationScope
     private sealed class PluginIdentity(HotModuleRegistrationScope owner, WorldId? worldId, IPlayerDirectory? directory,
         IPlayerAccountSessionService? authentication, IAccountService? accounts, IAuthorizationService? groups,
         IPlayerAuthorizationService? playerPermissions, IGameThreadDispatcher? gameThread, IRoleLeaseService? roleLeases,
-        IReadOnlyList<string>? identityAssignmentGroups) : IPluginIdentity
+        IReadOnlyList<string>? identityAssignmentGroups, IOfflineInventoryService? offlineInventory) : IPluginIdentity
     {
         public bool AccountsAvailable => accounts is not null;
         public bool GroupsAvailable => groups is not null;
@@ -25,6 +25,21 @@ internal sealed partial class HotModuleRegistrationScope
         public bool TemporaryGroupChangesAvailable => gameThread is not null && roleLeases is IRoleLeaseChangeSource;
         private readonly HashSet<string> assignable = new(identityAssignmentGroups ?? [], StringComparer.OrdinalIgnoreCase);
         public bool GroupAssignmentsAvailable => accounts is not null && groups is not null && assignable.Count != 0;
+        public bool OfflineInventoryAvailable => offlineInventory is not null;
+
+        public ValueTask<OfflineInventoryResult> CaptureOfflineInventoryAsync(AccountId account, CancellationToken cancellationToken = default,
+            InventoryScope scope = InventoryScope.Main)
+        {
+            Ensure(OfflineInventoryAvailable);
+            return owner.work.ReadServiceAsync(token => offlineInventory!.CaptureAsync(account, token, scope), cancellationToken);
+        }
+
+        public ValueTask<OfflineInventoryResult> ReplaceOfflineInventorySlotsAsync(OfflineInventorySnapshot expected,
+            IReadOnlyList<InventorySlotReplacement> replacements, CancellationToken cancellationToken = default)
+        {
+            Ensure(OfflineInventoryAvailable);
+            return owner.work.ReadServiceAsync(token => offlineInventory!.ReplaceSlotsAsync(expected, replacements, owner.logSource, token), cancellationToken);
+        }
 
         public ValueTask<PluginIdentityMutationResult> AssignGroupAsync(AccountId account, string group, CancellationToken cancellationToken = default)
         {
@@ -33,8 +48,13 @@ internal sealed partial class HotModuleRegistrationScope
             {
                 var before = await accounts!.FindByIdAsync(account, token).ConfigureAwait(false);
                 if (before is null) return new(false, "account.not-found");
-                if (!assignable.Contains(before.GroupName) || !assignable.Contains(group)) return new(false, "plugin.identity.group-denied");
-                var result = await accounts.SetGroupAsync(before.Name, group, before.Revision, owner.logSource, token).ConfigureAwait(false);
+                var now = DateTimeOffset.UtcNow;
+                var active = roleLeases?.FindActive(account, now);
+                if (!assignable.Contains(before.GroupName) || !assignable.Contains(group) ||
+                    (active is not null && !assignable.Contains(active.GroupName)))
+                    return new(false, "plugin.identity.group-denied");
+                var result = await accounts.SetGroupAsync(before.Name, group, before.Revision, owner.logSource, token,
+                    new AccountGroupCheck(account, now, active?.Id, active?.Revision)).ConfigureAwait(false);
                 return new(result.Succeeded, result.Code, result.After is null ? null : Detach(result.After));
             }, token)), cancellationToken);
         }

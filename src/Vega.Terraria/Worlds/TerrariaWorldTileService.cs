@@ -36,6 +36,9 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
     private long nextRevision;
     private int lifecycleGeneration, observedGeneration;
     private bool disposed;
+    private volatile WorldMaterialCatalog materials = WorldMaterialCatalog.Unavailable;
+
+    public WorldMaterialCatalog Materials => Volatile.Read(ref disposed) ? WorldMaterialCatalog.Unavailable : materials;
 
     public TerrariaWorldTileService(IGameThreadDispatcher dispatcher, WorldId worldId, IRuntimeLifecycle? lifecycle = null)
     {
@@ -47,8 +50,13 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
 
     private void OnLifecycle(RuntimeLifecycleTransition transition)
     {
+        if (transition.Stage == RuntimeLifecycleStage.WorldReady)
+            materials = TerrariaWorldMaterials.Capture();
         if (transition.Stage is RuntimeLifecycleStage.WorldLoading or RuntimeLifecycleStage.Stopping)
+        {
+            materials = WorldMaterialCatalog.Unavailable;
             Interlocked.Increment(ref lifecycleGeneration);
+        }
     }
 
     private bool TryObserveWorld()

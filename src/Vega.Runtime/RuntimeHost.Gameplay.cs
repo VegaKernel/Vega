@@ -95,7 +95,6 @@ internal static partial class RuntimeHost
             new PasswordAccountCommand(accountSessions)));
         resources.Own(commandDispatcher.Register(
             new LanguageCommand(foundation.Localization, accountSessions)));
-        var inventoryService = new TerrariaPlayerInventoryService(foundation.GameThreadDispatcher, playerBoundary);
         var geoDirectory = Path.Combine(AppContext.BaseDirectory, "config", "GeoIP");
         Vega.Core.GeoIP.MmdbIpMetadataProvider? geoIp = null;
         try
@@ -109,8 +108,6 @@ internal static partial class RuntimeHost
         }
         var userInfo = new UserInfoCommand(playerBoundary, accountSessions, database.RoleLeases, geoIp);
         resources.Own(commandDispatcher.Register(userInfo));
-        resources.Own(commandDispatcher.Register(
-            new InventoryCommand(playerBoundary, inventoryService)));
         var chat = new ChatPipeline(
             logger: foundation.Logger,
             moderation: [new MuteChatModerationRule(accountSessions, database.Mutes)],
@@ -125,7 +122,7 @@ internal static partial class RuntimeHost
             return new(color.R, color.G, color.B);
         }));
 
-        return new(database, banService, accountSessions, playtime, inventoryService, chat, userInfo, geoIp);
+        return new(database, banService, accountSessions, playtime, chat, userInfo, geoIp);
     }
 
     private static Characters? CreateCharacters(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity)
@@ -174,7 +171,11 @@ internal static partial class RuntimeHost
             runtimeWorldId,
             backendLaunch.IsBackend ? backendLaunch.SscMode : primaryCharacterOptions.Enabled ? SandboxSscMode.Inherit : SandboxSscMode.Disabled,
             logger,
-            primaryCharacterStore: !backendLaunch.IsBackend && primaryCharacterOptions.Enabled ? admission.SandboxSscStore : null));
+            primaryCharacterStore: !backendLaunch.IsBackend && primaryCharacterOptions.Enabled ? admission.SandboxSscStore : null,
+            accountAccess: admission.SscAccess));
+        var inventoryService = new TerrariaPlayerInventoryService(foundation.GameThreadDispatcher, playerBoundary,
+            identity.AccountSessions, authoritativeCharacters ? sandboxSscSessions.IsCharacterReady : null);
+        resources.Own(commandDispatcher.Register(new InventoryCommand(playerBoundary, inventoryService)));
         var npcAccountStore = new FileNpcAccountStore(Path.Combine(foundation.RuntimeDataRoot, "npc-account-progress"));
         var npcEconomy = new PluginNpcEconomyRegistry(npcAccountStore);
         var worldNpcActors = resources.Own(new TerrariaNpcActorService(foundation.GameThreadDispatcher, runtimeWorldId, playerBoundary, world.WorldEvents, logger,
@@ -194,7 +195,7 @@ internal static partial class RuntimeHost
         resources.Own(commandDispatcher.Register(new UploadSscCommand(sandboxSscSessions, playerBoundary)));
         resources.Own(commandDispatcher.Register(new LoadSscCommand(sandboxSscSessions, playerBoundary)));
 
-        return new(gameplayOptions, primaryCharacterOptions, authoritativeCharacters, sandboxSscSessions, npcEconomy, worldNpcActors, worldBots);
+        return new(gameplayOptions, primaryCharacterOptions, authoritativeCharacters, sandboxSscSessions, inventoryService, npcEconomy, worldNpcActors, worldBots);
     }
 
     private static PacketPolicies CreatePacketPolicies(RuntimeResourceScope resources, Foundation foundation, Admission admission, World world, Identity identity, Characters characters)
@@ -224,14 +225,16 @@ internal static partial class RuntimeHost
                     _ = playerBoundary.SendChatMessageAsync(player, foundation.Localization.Format(message, foundation.Localization.Resolve($"player:{player.Id.Slot}")), ChatColor.ForSeverity(message.Severity));
             });
         world.WorldTiles.ConfigureSectionEditing((editor, bounds) =>
-        {
-            if (editor.SessionId is not { } session || !playerBoundary.TryGetSessionPlayer(editor, out _) ||
-                !regionPolicy.CanEditSection(editor, bounds)) return false;
-            if (!world.WorldEvents.HasPolicies<PlayerTileInteractionEvent>()) return true;
-            var intent = new PlayerTileInteractionEvent(runtimeWorldId, editor.Id, session, TileInteractionKind.Other, TileInteractionAccess.Build,
-                new(bounds.X, bounds.Y), new(bounds.Right - 1, bounds.Bottom - 1)) { Details = new("WorldEdit") };
-            return world.WorldEvents.Allows(intent) && playerBoundary.TryGetSessionPlayer(editor, out _) && regionPolicy.CanEditSection(editor, bounds);
-        });
+            playerBoundary.TryGetSessionPlayer(editor, out _) && regionPolicy.CanEditSection(editor, bounds), world.WorldEvents);
+        var intents = new PlayerGameplayIntentPolicy(playerBoundary, playerBoundary, world.WorldEvents, foundation.GameThreadDispatcher, runtimeWorldId,
+            player => playerBoundary.TryGetSessionPlayer(player, out var native)
+                ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team) : null,
+            foundation.Logger, playerBoundary.CorrectDeniedItem);
+        bool CanUseNearbyChest(PlayerSnapshot player, WorldTilePosition origin, string action) =>
+            !world.Scenes.IsManagedChestSlot(runtimeWorldId, player.Id) &&
+            !world.Scenes.TryResolveTile(runtimeWorldId, player.Id, origin.X, origin.Y, out _, out _) &&
+            regionPolicy.CanUseChest(player, origin) && intents.AllowsNearbyChest(player, origin, action);
+
         var playerPacketPolicies = new PacketProcessorPipeline<PacketView>(
         [
             packetRateLimits,
@@ -269,12 +272,9 @@ internal static partial class RuntimeHost
             new PlayerPacketOwnershipPolicy(),
             admission.RestrictionPolicy,
             foundation.ModuleRouter,
-            new PlayerGameplayIntentPolicy(playerBoundary, playerBoundary, world.WorldEvents, foundation.GameThreadDispatcher, runtimeWorldId,
-                player => playerBoundary.TryGetSessionPlayer(player, out var native)
-                    ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team) : null,
-                foundation.Logger, playerBoundary.CorrectDeniedItem)
+            intents
         ]);
-        return new(inventoryPolicy, playerPacketPolicies);
+        return new(inventoryPolicy, playerPacketPolicies, CanUseNearbyChest);
     }
 
     private static SandboxPlayerTransferCommand RegisterSandboxCommands(RuntimeResourceScope resources, Foundation foundation, Admission admission, Identity identity, LocalPlayerSessionTransfers? localTransfers)
@@ -353,7 +353,6 @@ internal static partial class RuntimeHost
         GlobalBanService BanService,
         PlayerAccountSessionService AccountSessions,
         PlayerPlaytimeService Playtime,
-        TerrariaPlayerInventoryService InventoryService,
         ChatPipeline Chat,
         UserInfoCommand UserInfo,
         IIpMetadataProvider? GeoIp)
@@ -365,10 +364,12 @@ internal static partial class RuntimeHost
         PrimaryCharacterPersistenceOptions PrimaryCharacterOptions,
         bool AuthoritativeCharacters,
         SandboxSscSessionCoordinator SandboxSscSessions,
+        TerrariaPlayerInventoryService InventoryService,
         PluginNpcEconomyRegistry NpcEconomy,
         TerrariaNpcActorService WorldNpcActors,
         TerrariaBotService WorldBots);
     private sealed record PacketPolicies(
         PlayerInventorySanityPolicy InventoryPolicy,
-        PacketProcessorPipeline<PacketView> PlayerPacketPolicies);
+        PacketProcessorPipeline<PacketView> PlayerPacketPolicies,
+        Func<PlayerSnapshot, WorldTilePosition, string, bool> CanUseNearbyChest);
 }

@@ -209,9 +209,10 @@ public sealed class NativeSscLifecycleTests
         Assert.That(permissions.HasPermission(next.Id, "guest.marker"), Is.True);
     }
 
-    [TestCase(true)]
-    [TestCase(false)]
-    public void NativeJoinLoginLogoutAndReconnectRespectServerCharacterAuthority(bool authoritative)
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    public void NativeJoinLoginLogoutAndReconnectRespectServerCharacterAuthority(bool authoritative, bool resetOnNetworkThread)
     {
         using var native = new NativeFixture(authoritative);
         var database = native.Database;
@@ -283,7 +284,26 @@ public sealed class NativeSscLifecycleTests
         native.Dispatcher.Until(() => coordinator.IsCharacterReady(first));
         AssertRestored(player);
         player.inventory[5].stack = 41;
-        var reconnected = native.Reconnect(boundary);
+        var closing = new List<PlayerSessionClosed>();
+        boundary.Closing += closing.Add;
+        PlayerSnapshot reconnected;
+        if (resetOnNetworkThread)
+        {
+            // Vanilla first deactivates the player, then the network worker resets
+            // the slot. A new socket can arrive before the next directory refresh.
+            player.active = false;
+            var oldClient = native.Client;
+            var worker = new Thread(() => TerrariaRuntime.Hooks.Netplay.NotifyServerConnectionClosing(oldClient));
+            worker.Start();
+            Assert.That(worker.Join(TimeSpan.FromSeconds(5)), Is.True);
+            Assert.That(closing, Is.Empty);
+            reconnected = native.Open(boundary);
+            TerrariaRuntime.Hooks.Netplay.NotifyServerConnectionClosing(oldClient);
+        }
+        else reconnected = native.Reconnect(boundary);
+        Assert.That(closing.Select(c => c.SessionId), Is.EqualTo(new[] { first.SessionId!.Value }));
+        Assert.That(boundary.TryGetCharacterForCapture(first, out _), Is.False);
+        Assert.That(boundary.TryGetSessionPlayer(first, out _), Is.False);
         Assert.That(reconnected.SessionId, Is.Not.EqualTo(first.SessionId));
         Assert.That(coordinator.IsCharacterReady(first), Is.False);
         Assert.That(native.Player.inventory[5].type, Is.Zero);

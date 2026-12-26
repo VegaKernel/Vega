@@ -46,52 +46,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         ArgumentNullException.ThrowIfNull(context);
         string content = context.Content;
         bool changed = context.PreserveContent;
-        // Plugin replacements pass through native transforms/moderation below. Unknown native
-        // command-like messages are not ordinary public chat and cannot be rewritten here.
-        if (!context.IsCommandMessage && BeforePublicChat is { } policies && context.Sender.WorldId == context.WorldId &&
-            context.Sender.SessionId is { } session && IsOrdinaryPublicChat(content))
-        {
-            var policyContext = new PublicChatPolicyContext(context.WorldId, context.Sender.Id, session,
-                context.Sender.Name, content, context.Recipients.Count);
-            foreach (Func<PublicChatPolicyContext, ChatTextPolicyDecision> policy in policies.GetInvocationList())
-            {
-                ChatTextPolicyDecision decision;
-                try { decision = policy(policyContext with { Content = content }); }
-                catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Public chat policy callback failed.")); continue; }
-                if (decision.Rejected)
-                {
-                    string reason = decision.Reason is { Length: > 0 and <= 256 } candidate && !candidate.Any(char.IsControl)
-                        ? candidate : GetText("Chat message rejected by server policy.");
-                    return new(false, true, Array.Empty<ChatDelivery>(), reason);
-                }
-                if (decision.Replacement is { } replacement && IsValidReplacement(replacement))
-                {
-                    changed |= replacement != content;
-                    content = replacement;
-                }
-            }
-        }
-        if (BeforeChatMessage is { } messagePolicies && context.Sender.WorldId == context.WorldId &&
-            context.Sender.SessionId is { } messageSession &&
-            (context.IsCommandMessage ? context.Kind != ChatMessageKind.Public : IsOrdinaryPublicChat(content)))
-        {
-            var messageContext = new ChatMessagePolicyContext(context.WorldId, context.Sender.Id, messageSession,
-                context.Sender.Name, context.IsCommandMessage ? context.Kind : ChatMessageKind.Public, content, context.Recipients.Count);
-            foreach (Func<ChatMessagePolicyContext, ChatTextPolicyDecision> policy in messagePolicies.GetInvocationList())
-            {
-                ChatTextPolicyDecision decision;
-                try { decision = policy(messageContext with { Content = content }); }
-                catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Chat message policy callback failed.")); continue; }
-                if (decision.Rejected)
-                {
-                    string reason = decision.Reason is { Length: > 0 and <= 256 } candidate && !candidate.Any(char.IsControl)
-                        ? candidate : GetText("Chat message rejected by server policy.");
-                    return new(false, true, Array.Empty<ChatDelivery>(), reason);
-                }
-                if (decision.Replacement is { } replacement && IsValidMessageReplacement(replacement, messageContext.Kind))
-                { changed |= replacement != content; content = replacement; }
-            }
-        }
+        if (ApplyPolicies(context, ref content, ref changed) is { } rejection) return rejection;
         foreach (IChatContentTransform transform in transforms)
         {
             ChatContentTransformResult result = transform.Transform(context, content);
@@ -102,19 +57,12 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         foreach (IChatModerationRule rule in moderation)
         {
             ChatModerationDecision decision = rule.Evaluate(context, content);
-            if (!decision.Allowed)
-            {
-                return new ChatPipelineResult(
-                    false,
-                    true,
-                    Array.Empty<ChatDelivery>(),
-                    decision.Reason ?? "chat.rejected");
-            }
+            if (!decision.Allowed) return Reject(decision.Reason ?? "chat.rejected");
         }
 
         string acceptedText = content;
         if (context.PreserveContent && !string.Equals(content, context.Content, StringComparison.Ordinal))
-            return new(false, true, Array.Empty<ChatDelivery>(), GetText("Chat message rejected by server policy."));
+            return Reject(GetText("Chat message rejected by server policy."));
         if (decorateAccepted is not null && !context.IsCommandMessage && !context.PreserveContent && content.Contains('@'))
         {
             var decorated = decorateAccepted.Transform(context, content);
@@ -122,12 +70,66 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
             changed |= decorated.Changed;
         }
 
-        GroupSnapshot? senderGroup = group?.Invoke(context.Sender);
+        return Render(context, content, acceptedText, changed);
+    }
+
+    private static ChatPipelineResult Reject(string reason) => new(false, true, [], reason);
+
+    private ChatPipelineResult? ApplyPolicies(ChatMessageContext context, ref string content, ref bool changed)
+    {
+        if (BeforePublicChat is null && BeforeChatMessage is null) return null;
+        // Neither arbitrary command arguments nor another world's sessions belong in chat hooks.
+        if (context.Sender.WorldId != context.WorldId || context.Sender.SessionId is not { } session ||
+            (context.IsCommandMessage ? context.Kind == ChatMessageKind.Public : !IsOrdinaryPublicChat(content)))
+            return null;
+
+        if (!context.IsCommandMessage && BeforePublicChat is { } policies)
+        {
+            var value = new PublicChatPolicyContext(context.WorldId, context.Sender.Id, session,
+                context.Sender.Name, content, context.Recipients.Count);
+            foreach (var policy in Delegate.EnumerateInvocationList(policies))
+            {
+                ChatTextPolicyDecision decision;
+                try { decision = policy(value with { Content = content }); }
+                catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Public chat policy callback failed.")); continue; }
+                if (ApplyDecision(decision, ChatMessageKind.Public, ref content, ref changed) is { } rejection) return rejection;
+            }
+        }
+        if (BeforeChatMessage is { } messagePolicies)
+        {
+            var value = new ChatMessagePolicyContext(context.WorldId, context.Sender.Id, session,
+                context.Sender.Name, context.IsCommandMessage ? context.Kind : ChatMessageKind.Public, content, context.Recipients.Count);
+            foreach (var policy in Delegate.EnumerateInvocationList(messagePolicies))
+            {
+                ChatTextPolicyDecision decision;
+                try { decision = policy(value with { Content = content }); }
+                catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Chat message policy callback failed.")); continue; }
+                if (ApplyDecision(decision, value.Kind, ref content, ref changed) is { } rejection) return rejection;
+            }
+        }
+        return null;
+    }
+
+    private static ChatPipelineResult? ApplyDecision(ChatTextPolicyDecision decision, ChatMessageKind kind, ref string content, ref bool changed)
+    {
+        if (decision.Rejected)
+            return Reject(decision.Reason is { Length: > 0 and <= 256 } reason && !reason.Any(char.IsControl)
+                ? reason : GetText("Chat message rejected by server policy."));
+        if (decision.Replacement is { } replacement && IsValidMessageReplacement(replacement, kind))
+        {
+            changed |= replacement != content;
+            content = replacement;
+        }
+        return null;
+    }
+
+    private GroupChatPresentation? ResolveStyle(ChatMessageContext context, GroupSnapshot? senderGroup, string acceptedText)
+    {
         GroupChatPresentation? style = senderGroup?.Presentation is { IsValid: true } valid ? valid : null;
         if (ResolveChatPresentation is { } presentation && context.Sender.WorldId == context.WorldId &&
             context.Sender.SessionId.HasValue && (context.IsCommandMessage || IsOrdinaryPublicChat(acceptedText)))
         {
-            foreach (Func<ChatPresentationContext, ChatPresentationDecision> handler in presentation.GetInvocationList())
+            foreach (var handler in Delegate.EnumerateInvocationList(presentation))
             {
                 try
                 {
@@ -137,15 +139,24 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
                 catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Chat presentation callback failed.")); }
             }
         }
+        return style;
+    }
+
+    private ChatPipelineResult Render(ChatMessageContext context, string content, string acceptedText, bool changed)
+    {
+        GroupSnapshot? senderGroup = group?.Invoke(context.Sender);
+        var style = ResolveStyle(context, senderGroup, acceptedText);
         string senderName = context.Sender.Name;
         ChatColor? color = null;
         if (style is not null && style != GroupChatPresentation.Default)
         {
             senderName = style.Prefix + context.Sender.Name + style.Suffix;
             if (style.Color is { } hex)
-                color = new ChatColor(Convert.ToByte(hex[..2], 16), Convert.ToByte(hex[2..4], 16), Convert.ToByte(hex[4..6], 16));
+                color = new ChatColor(Channel(hex, 0), Channel(hex, 2), Channel(hex, 4));
             changed |= senderName != context.Sender.Name || color.HasValue;
         }
+
+        static byte Channel(string hex, int offset) => byte.Parse(hex.AsSpan(offset, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
         var format = context.IsCommandMessage ? null : chatFormat;
         changed |= format is not null;
@@ -154,28 +165,31 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
             : string.Format(CultureInfo.InvariantCulture, format, senderGroup?.Name ?? "", style?.Prefix ?? "",
                 context.Sender.Name, style?.Suffix ?? "", message);
 
-        var deliveries = new ChatDelivery[context.Recipients.Count];
-        string? defaultDelivery = null;
-        for (var index = 0; index < context.Recipients.Count; index++)
+        var audience = context.Recipients;
+        var deliveries = new ChatDelivery[audience.Count];
+        string? displayName = senderName != context.Sender.Name ? senderName : null;
+        if (renderers.Length == 0 || context.PreserveContent)
         {
-            PlayerSnapshot recipient = context.Recipients[index];
-            string rendered = content;
-            foreach (IChatRecipientRenderer renderer in context.PreserveContent ? Array.Empty<IChatRecipientRenderer>() : renderers)
+            string text = deliveries.Length == 0 ? string.Empty : FormatDelivery(content);
+            for (int i = 0; i < deliveries.Length; i++)
+                deliveries[i] = new(audience[i].Id, text) { Color = color, SenderDisplayName = displayName };
+        }
+        else
+        {
+            string? defaultDelivery = null;
+            for (int index = 0; index < deliveries.Length; index++)
             {
-                ChatRecipientRenderResult result = renderer.Render(context, recipient, rendered);
-                rendered = result.Content ?? string.Empty;
-                changed |= result.Changed;
+                PlayerSnapshot recipient = audience[index];
+                string rendered = content;
+                foreach (IChatRecipientRenderer renderer in renderers)
+                {
+                    ChatRecipientRenderResult result = renderer.Render(context, recipient, rendered);
+                    rendered = result.Content ?? string.Empty;
+                    changed |= result.Changed;
+                }
+                string text = rendered == content ? defaultDelivery ??= FormatDelivery(content) : FormatDelivery(rendered);
+                deliveries[index] = new(recipient.Id, text) { Color = color, SenderDisplayName = displayName };
             }
-
-            deliveries[index] = new ChatDelivery(
-                recipient.Id,
-                rendered == content
-                    ? defaultDelivery ??= FormatDelivery(content)
-                    : FormatDelivery(rendered))
-            {
-                Color = color,
-                SenderDisplayName = senderName != context.Sender.Name ? senderName : null
-            };
         }
 
         return new ChatPipelineResult(
@@ -191,12 +205,23 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
             !IsOrdinaryPublicChat(context.Content)) return;
         logger?.Log(OperationsLogLevel.Information, "chat", $"{context.Sender.Name}: {content}", correlationId: sessionId.ToString());
         if (Accepted is not { } handlers) return;
-        var delivered = result.Deliveries.Select(value => value.RecipientId).ToHashSet();
-        var recipients = context.Recipients.Where(p => p.WorldId == context.WorldId && p.SessionId.HasValue && delivered.Contains(p.Id))
-            .Select(p => new ChatRecipientSession(p.Id, p.SessionId!.Value)).ToArray();
+        var recipients = new ChatRecipientSession[result.Deliveries.Count];
+        int count = 0;
+        ChatColor? color = null;
+        for (int i = 0; i < recipients.Length; i++)
+        {
+            var delivery = result.Deliveries[i];
+            var recipient = delivery.ResolveRecipient(context.Recipients, i);
+            if (recipient is null || recipient.WorldId != context.WorldId || recipient.SessionId is not { } session) continue;
+            if (count == 0) color = delivery.Color;
+            else if (color != delivery.Color) color = null;
+            recipients[count++] = new(recipient.Id, session);
+        }
+        if (count != recipients.Length) Array.Resize(ref recipients, count);
         var observation = new PublicChatAcceptedObservation(context.WorldId, context.Sender.Id,
-            sessionId, content, result.Deliveries.Count, result.RequiresCustomDelivery) { Recipients = Array.AsReadOnly(recipients) };
-        foreach (Action<PublicChatAcceptedObservation> handler in handlers.GetInvocationList())
+            sessionId, content, result.Deliveries.Count, result.RequiresCustomDelivery)
+            { Color = color, Recipients = Array.AsReadOnly(recipients) };
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             try { handler(observation); }
             catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Public chat observation callback failed.")); }

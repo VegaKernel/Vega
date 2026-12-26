@@ -4,6 +4,9 @@ public enum FireworkStyle { Red, Green, Blue, Yellow, Star, Spiral, Rings, Flowe
 
 public interface IPlayerVisualOperations
 {
+    /// <summary>Shows single-line floating text to the exact recipient if the original subject remains visible at delivery.</summary>
+    ValueTask<PlayerOperationResult> ShowCombatTextAsync(PlayerSnapshot recipient, string text, PlayerSnapshot subject,
+        Messaging.ChatColor color, Scenes.ISceneVisibilityRuntime visibility, CancellationToken cancellationToken = default);
     ValueTask<PlayerOperationResult> AnnoyAsync(PlayerSnapshot player, int seconds, CancellationToken cancellationToken = default);
     ValueTask<PlayerOperationResult> FireworkAsync(PlayerSnapshot player, FireworkStyle style, CancellationToken cancellationToken = default);
 }

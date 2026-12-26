@@ -17,13 +17,22 @@ public readonly record struct ChestItemSnapshot(
     int Stack,
     byte Prefix);
 
-/// <summary>Detached chest contents, name and optimistic revision.</summary>
+/// <summary>Chest contents, name and container appearance captured together on the game thread.
+/// The revision also changes when the observed tile type or style changes.</summary>
 public sealed record ChestSnapshot(
     ChestIdentity Identity,
     string Name,
     long Revision,
     IReadOnlyList<ChestItemSnapshot> Items,
-    DateTimeOffset CapturedAt);
+    DateTimeOffset CapturedAt)
+{
+    /// <summary>Native chest or dresser tile type. Null when the registration has no recognized top-left frame.</summary>
+    public ushort? TileType { get; init; }
+
+    /// <summary>Zero-based style within <see cref="TileType"/>, or null when the frame is unavailable.
+    /// Only supported two-tile-wide chest styles can be placed with <see cref="ChestPlacementRequest"/>.</summary>
+    public int? Style { get; init; }
+}
 
 /// <summary>Bounded search across registered canonical chests, in native registration order.</summary>
 /// <param name="NameContains">Optional case-insensitive substring of the chest name.</param>

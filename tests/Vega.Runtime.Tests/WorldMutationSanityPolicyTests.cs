@@ -90,6 +90,15 @@ public sealed class WorldMutationSanityPolicyTests
         "packet.tile_entity.position_out_of_world");
 
     [Test]
+    public void SwitchOutsideWorldIsViolation() => AssertReason(
+        new HitSwitch { X = -1, Y = 10 }, PacketTypes.HitSwitch, "packet.switch.position_out_of_world");
+
+    [Test]
+    public void WeaponsRackOutsideWorldIsViolation() => AssertReason(
+        new WeaponsRackTryPlacing { TileX = 100, TileY = 10, ItemType = 1, Stack = 1 },
+        PacketTypes.WeaponsRackTryPlacing, "packet.weapons_rack.position_out_of_world");
+
+    [Test]
     public void MassWireEndpointOutsideWorldIsViolation() => AssertReason(
         new MassWireOperation { StartX = 1, StartY = 1, EndX = 100, EndY = 2 },
         PacketTypes.MassWireOperation,

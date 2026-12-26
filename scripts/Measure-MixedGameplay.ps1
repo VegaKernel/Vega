@@ -163,6 +163,15 @@ for ($i = 0; $i -lt $runs.Count; $i++) {
         if ($result.Error) { throw $result.Error }
         if ($ProfileBots -and $null -eq $result.BotProfile) { throw 'Bot profile instrumentation is unavailable.' }
         if ($FullWorld -and ($result.Players -ne $PlayerCount -or [int]$result.BotCount -ne $runs[$i].Bots -or [bool]$result.IdleBots -ne [bool]$IdleBots)) { throw 'The fixture did not use the requested player/bot count.' }
+        if ($FullWorld -and $null -ne $result.Windows) {
+            $windows = $result.Windows
+            if (($windows | Measure-Object Ticks -Sum).Sum -ne $Ticks -or
+                ($windows | Measure-Object BusyOverruns -Sum).Sum -ne $result.BusyOverruns -or
+                [Math]::Abs(($windows | Measure-Object CpuMs -Sum).Sum - $result.CpuMs) -gt 0.01 -or
+                [Math]::Abs(($windows | Measure-Object WallMs -Sum).Sum - $result.WallMs) -gt 0.01) {
+                throw "Full-world timing windows disagree with the run totals. See $resultPath."
+            }
+        }
         if ($effectiveTransferableTcp -and $result.Loopback.TransferableTcp -ne $true) {
             throw 'Benchmark result did not confirm transferable TCP. Build the current benchmark plugin.'
         }

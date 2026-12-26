@@ -14,6 +14,7 @@ using Vega.Core.Configuration;
 using Vega.Core.Localization;
 using Vega.Core.Events;
 using Vega.Core.Extensions;
+using Vega.Core.Modules;
 using Vega.Core.Updates;
 using Vega.Core.Worlds;
 using Vega.Operations;
@@ -255,7 +256,10 @@ internal static partial class RuntimeHost
         commandDispatcher.Completed += command => logger.Log(OperationsLogLevel.Information, "commands",
             $"{(command.IsServer ? "Console" : ServerText($"Player {command.PlayerId?.Slot}"))} /{command.CommandName}: {command.Status}",
             correlationId: command.SessionId?.ToString());
-        return new(localization, hardmodeStarting, gameThreadDispatcher, runtimeWorldId, runtimeDataRoot, connectionMetadata, playerBoundary, playerAuthorization, extensionState, operationsState, moduleRouter, commandDispatcher, lifecycle, networkMetrics, securitySignals, logStore, startupProgress, logger);
+        return new(localization, hardmodeStarting, gameThreadDispatcher, runtimeWorldId, runtimeDataRoot, connectionMetadata, playerBoundary, playerAuthorization, extensionState, operationsState, moduleRouter, commandDispatcher, lifecycle, networkMetrics, securitySignals, logStore, startupProgress, logger)
+        {
+            PluginOptions = ServerPluginHotReloadOptionsStore.Load(Path.Combine(AppContext.BaseDirectory, "config", "modules.json"), logger)
+        };
     }
 
     private static int RunNative(Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Characters characters, PacketPolicies packetPolicies, Operations operations, string[] serverArgs, TerrariaServerHostServices.NetworkServices nativeNetwork)
@@ -266,7 +270,7 @@ internal static partial class RuntimeHost
             Runtime: new(foundation.Lifecycle, foundation.GameThreadDispatcher, foundation.OperationsState,
                 [identity.Database, identity.AccountSessions], foundation.Logger),
             World: new(foundation.RuntimeWorldId, foundation.HardmodeStarting, operations.WorldImages,
-                world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults,
+                world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, packetPolicies.CanUseNearbyChest, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults,
                 launch.ServerConfiguration.Current.DisableHardmode, launch.GameplayRules, path => FileWorldResetBackend.ApplyPending(path))
             { Generation = launch.BackendLaunch.Generation, GeneratedWorldName = launch.BackendLaunch.GeneratedWorldName },
             Network: nativeNetwork,
@@ -309,5 +313,8 @@ internal static partial class RuntimeHost
         BoundedSecuritySignalStore SecuritySignals,
         BoundedOperationsLogStore LogStore,
         TerrariaStartupProgress StartupProgress,
-        StructuredOperationsLogger Logger);
+        StructuredOperationsLogger Logger)
+    {
+        public required ServerPluginHotReloadOptions PluginOptions { get; init; }
+    }
 }

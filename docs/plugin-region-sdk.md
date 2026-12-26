@@ -16,7 +16,11 @@ if (grant.Succeeded && grant.After is { } updated)
     await regions.UpdateAsync(updated, new RegionUpdate(Flag: "build", FlagValue: false), token);
 ```
 
-Operations:
+Use `FindByName("arena")` or `FindById(id)` for one detached region in the current world. Names ignore case and surrounding whitespace. Both return null for a missing region.
+
+For a build preview, call `await World.Regions.CanBuildAsync(player, bounds, token)` with the entire `SceneBounds`. An interior protected area can block a selection even when all four corners are clear. The point overload accepts `player, x, y, token`. A stale session, invalid area or unavailable authority returns false. This query checks world, spawn and regional protection without invoking tile edit callbacks. A successful preview reserves nothing. The player edit checks authorization again, enforces revision checks and permits plugin vetoes.
+
+Available operations
 
 - `Snapshot()`, `FindTop(x, y)` and `FindContaining(x, y)`: detached snapshots; `FindContaining` includes overlaps ordered by protection precedence (priority, area, identity).
 - `CreateAsync`: validates against dimensions of the currently loaded world.
@@ -69,7 +73,25 @@ context.World.Tiles.Events.OnTileInteractionRequested(request =>
 
 These callbacks run synchronously on the game thread **after** built-in authentication, region authorization, inventory/ownership and sanity checks. Returning `true` cannot override any existing restriction; `false` prevents the native interaction. The callback carries the exact session and world, a typed operation family (`Tile`, `ObjectPlacement`, `Door`, `Paint`, `Container`, etc.), `Build`/`Use`, requested anchor coordinates, and (for tile requests) a specific place/break/replace/wiring/shape/actuator operation. The `ContentType` is present for tile/wall placement or replacement, not arbitrary native state. Multi-tile objects and wiring may affect cells beyond requested anchors; this is not a per-cell committed history or the complete native framing/edit transaction. Natural simulation and plugin-owned edits are not player requests. Callbacks must not block or perform database I/O; subscriptions retire with the plugin.
 
-The analogous PvP stance/team policy supports region rules such as forbidding hostility in a lobby:
+### Nearby chests
+
+Vega checks the top region at the native chest origin before counting materials or transferring items. The same `use` rule covers opening a chest, crafting and both stack modes. The following example adds a plugin restriction to one already authorized chest.
+
+```csharp
+World.Tiles.Events.AllowTileInteraction(request =>
+{
+    if (request.Kind != TileInteractionKind.Container ||
+        request.Details.Action is not ("CraftFromChest" or "QuickStack" or "SmartStack"))
+        return true;
+    return request.Start != new WorldTilePosition(120, 80);
+});
+```
+
+The callback runs for each candidate, including chests that might contribute no items. Returning false skips that chest. The native request can succeed using other eligible chests. If the remaining ingredients are insufficient, Terraria sends its ordinary craft refusal. Personal banks are outside this policy. Client recipe hints can still reflect cached contents.
+
+### PvP stance and team
+
+The analogous PvP stance/team policy supports region rules such as forbidding hostility in a lobby.
 
 ```csharp
 context.Players.Events.AllowPlayerPvpChange(request =>

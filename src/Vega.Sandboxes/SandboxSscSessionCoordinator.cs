@@ -47,6 +47,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     private readonly SscJoinSnapshots? joinSnapshots;
     private readonly ConcurrentDictionary<AccountId, byte> explicitPrimaryOperations = new();
     private readonly SscDisconnectCheckpoints finalWrites;
+    private readonly SscAccountAccess? accountAccess;
     private readonly Task worker;
     private bool disposed;
 
@@ -61,7 +62,8 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         SandboxSscMode mode,
         IOperationsLogger logger,
         TimeProvider? timeProvider = null,
-        ISandboxSscStore? primaryCharacterStore = null)
+        ISandboxSscStore? primaryCharacterStore = null,
+        SscAccountAccess? accountAccess = null)
     {
         this.players = players ?? throw new ArgumentNullException(nameof(players));
         this.lifecycle = lifecycle ?? throw new ArgumentNullException(nameof(lifecycle));
@@ -74,6 +76,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this.timeProvider = timeProvider ?? TimeProvider.System;
         this.primaryCharacterStore = worldId == WorldId.Primary ? primaryCharacterStore : null;
+        this.accountAccess = accountAccess;
         CommandAuthorization = new(worldId, players, accounts);
         finalWrites = new(RequestReconciliation);
         lifecycle.Closed += OnClosed;
@@ -113,6 +116,11 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         finally
         {
             finalWrites.DrainAsync().GetAwaiter().GetResult();
+            lock (sync)
+            {
+                foreach (var session in sessions.Values) session.Access?.Dispose();
+                sessions.Clear();
+            }
             stopping.Dispose();
             reconciliation.Dispose();
         }
@@ -151,6 +159,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                             {
                                 previous.Closing = true;
                                 sessions.Remove(sessionId);
+                                previous.Access?.Dispose();
                             }
                         }
                         continue;
@@ -170,6 +179,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                         if (previous.Binding is null) continue;
                         previous.Closing = true;
                         sessions.Remove(sessionId);
+                        previous.Access?.Dispose();
                     }
                     if (!sessions.TryGetValue(sessionId, out session!))
                     {
@@ -237,6 +247,25 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         // its state. An unrelated account's pending write is not a dependency.
         await finalWrites.Pending(session.AccountId).WaitAsync(cancellationToken).ConfigureAwait(false);
         if (!IsCurrent(session)) return;
+        if (accountAccess is not null && int.TryParse(session.AccountId, NumberStyles.None, CultureInfo.InvariantCulture, out int id) && id > 0)
+        {
+            var access = accountAccess.TryEnterSession(new(id));
+            lock (sync)
+            {
+                if (session.Closing || disposed || sessions.GetValueOrDefault(session.SessionId) != session)
+                {
+                    access?.Dispose();
+                    return;
+                }
+                if (access is null)
+                {
+                    // Retry this account on the next wake without delaying unrelated restores.
+                    sessions.Remove(session.SessionId);
+                    return;
+                }
+                session.Access = access;
+            }
+        }
         if (session.Binding.HasValue)
         {
             await InitializePrimaryAsync(session, cancellationToken).ConfigureAwait(false);
@@ -738,12 +767,15 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     private void CaptureBeforeClosing(PlayerSessionId sessionId, PlayerAccountBinding? binding)
     {
         SessionState? session;
+        IDisposable? access;
         TaskCompletionSource<Action?>? checkpoint = null;
         lock (sync)
         {
             if (disposed || !sessions.TryGetValue(sessionId, out session) || session.Closing ||
                 binding.HasValue && session.AccountBinding != binding) return;
             session.Closing = true;
+            access = session.Access;
+            session.Access = null;
             // Reserve the account before releasing the session lock. A reconnect during
             // synchronous native capture must wait for this exact disconnect checkpoint.
             if (session.Initialized && !session.Failed && !session.Importing && !session.HandoffRetired && CharacterMode(session) != SandboxSscMode.Disabled)
@@ -756,11 +788,27 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             if (checkpoint is null) return;
             using var captureCancellation = new CancellationTokenSource();
             var capture = CaptureAsync(session, captureCancellation.Token);
-            if (capture.IsCompletedSuccessfully && capture.Result is { Succeeded: true, Payload: { } payload })
-                persist = () => PersistClosed(session, payload);
-            else captureCancellation.Cancel();
+            if (!capture.IsCompletedSuccessfully)
+            {
+                captureCancellation.Cancel();
+                logger.Log(OperationsLogLevel.Warning, "sandboxes",
+                    ServerText($"SSC disconnect checkpoint failed for slot {session.PlayerId.Slot}."),
+                    correlationId: session.SessionId.ToString());
+                return;
+            }
+            var result = capture.Result;
+            if (result is { Succeeded: true, Payload: { } payload })
+                persist = () => { using (access) PersistClosed(session, payload); };
+            else
+                logger.Log(OperationsLogLevel.Warning, "sandboxes",
+                    ServerText($"SSC checkpoint failed for slot {session.PlayerId.Slot}: {result.ErrorCode}."),
+                    correlationId: session.SessionId.ToString());
         }
-        finally { checkpoint?.SetResult(persist); }
+        finally
+        {
+            if (persist is null) access?.Dispose();
+            checkpoint?.SetResult(persist);
+        }
     }
 
     private void OnClosed(PlayerSessionClosed closed)
@@ -776,6 +824,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
 
         session.Closing = true;
         session.RestoreCancellation.Cancel();
+        session.Access?.Dispose();
     }
 
     private void PersistClosed(SessionState session, string payload)
@@ -839,6 +888,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         public PlayerId PlayerId => Player.Id;
         public string AccountId { get; } = accountId;
         public PlayerAccountBinding? Binding { get; } = binding;
+        public IDisposable? Access { get; set; }
         private TransferBinding? transferBinding;
         public PlayerAccountBinding? AccountBinding => Binding ?? Volatile.Read(ref transferBinding)?.Value;
         public void SetTransferBinding(PlayerAccountBinding value) => Volatile.Write(ref transferBinding, new(value));

@@ -115,6 +115,8 @@ public sealed class PlayerVitalAdministrationCommandTests
         public ValueTask<PlayerOperationResult> SlapAsync(PlayerSnapshot player, int damage, CancellationToken cancellationToken = default) => Record("slap", player, damage);
         public ValueTask<PlayerOperationResult> RespawnAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) => Record("respawn", player, 0);
         public ValueTask<PlayerOperationResult> AnnoyAsync(PlayerSnapshot player, int seconds, CancellationToken cancellationToken = default) => Record("annoy", player, seconds);
+        public ValueTask<PlayerOperationResult> ShowCombatTextAsync(PlayerSnapshot recipient, string text, PlayerSnapshot subject,
+            Vega.Contracts.Messaging.ChatColor color, Vega.Contracts.Scenes.ISceneVisibilityRuntime visibility, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<PlayerOperationResult> FireworkAsync(PlayerSnapshot player, FireworkStyle style, CancellationToken cancellationToken = default) => Record("firework", player, (int)style);
         public async ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGodModeAsync(PlayerSnapshot player, bool? enabled, CancellationToken cancellationToken = default) =>
             (await Record("godmode", player, enabled == false ? 0 : 1), enabled ?? true);

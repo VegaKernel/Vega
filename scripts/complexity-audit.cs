@@ -62,6 +62,7 @@ Table("Deepest control nesting", methods.OrderByDescending(m => m.Depth).ThenByD
 Table("Longest callable bodies", methods.OrderByDescending(m => m.Lines).Take(12));
 Table("Refactored entry points", methods.Where(m => m.Name is "OfflineMigrationCommands.TryRun" or
     "RestAdministration.WriteAsync" or "WorldEventCommand.ExecuteAsync" ||
+    m.Name.StartsWith("ChatPipeline.") || m.Name.StartsWith("SandboxPipeTransport.") ||
     m.Name.StartsWith("RestAdministration.Write") && m.Name.EndsWith("Async") ||
     m.Name.StartsWith("OfflineMigrationCommands.Import") || m.Name.StartsWith("WorldEventCommand.") || m.Name.StartsWith("GroupCommand.") ||
     m.Name.StartsWith("RuntimeHost.") || m.Name.StartsWith("TerrariaWorldEnvironmentService.") ||

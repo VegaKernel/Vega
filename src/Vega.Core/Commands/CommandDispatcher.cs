@@ -89,7 +89,7 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
             invocation.Principal is IPlayerCommandPrincipal { SessionId: { } session } policyPlayer)
         {
             var context = new PlayerCommandPolicyContext(invocation.WorldId, descriptor.Name, invocation.Name, policyPlayer.PlayerId, session);
-            foreach (Func<PlayerCommandPolicyContext, CommandPolicyDecision> policy in policies.GetInvocationList())
+            foreach (var policy in Delegate.EnumerateInvocationList(policies))
             {
                 CommandPolicyDecision decision;
                 try { decision = policy(context); }
@@ -131,7 +131,7 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
     private void NotifyCompleted(CommandCompletedObservation observation)
     {
         if (Completed is not { } handlers) return;
-        foreach (Action<CommandCompletedObservation> handler in handlers.GetInvocationList())
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             try { handler(observation); }
             catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Command observation callback failed.")); }

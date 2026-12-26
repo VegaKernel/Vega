@@ -16,6 +16,50 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class SandboxSscSessionCoordinatorTests
 {
     [Test]
+    public async Task OfflineInventoryLocksCoverRestoreLogoutAndFinalCheckpointAcrossWorlds()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-ssc-account-access-");
+        try
+        {
+            var primary = new SscAccountAccess(root.FullName);
+            var sandbox = new SscAccountAccess(root.FullName);
+            var owner = new AccountId(42);
+            var player = Player(new(7), PlayerSessionId.New(), null, WorldId.Primary);
+            var accounts = new FakeAccounts();
+            accounts.SetBinding(new(player.Id, player.SessionId!.Value, owner, Guid.NewGuid()));
+            var store = new SandboxSscStore(Path.Combine(root.FullName, "ssc.json"));
+            var clock = DateTimeOffset.UtcNow;
+            var state = store.Save("42", WorldId.Primary, SandboxSscMode.Inherit, "original", 0, clock).State!;
+            var characters = new FakeCharacters { CapturePayload = "final" };
+            var lifecycle = new FakeLifecycle();
+            using var editing = primary.TryEnterOffline(owner);
+            Assert.That(editing, Is.Not.Null);
+            using var coordinator = new SandboxSscSessionCoordinator(new FakePlayers(player), lifecycle, accounts,
+                new FakeOperations(), store, characters, WorldId.Primary, SandboxSscMode.Inherit, new RecordingLogger(),
+                primaryCharacterStore: store, accountAccess: sandbox);
+            accounts.SetBinding(new(player.Id, player.SessionId.Value, owner, Guid.NewGuid()));
+            await Task.Delay(350);
+            Assert.That(characters.AppliedPayload, Is.Null);
+            Assert.That(store.SaveOffline("42", "updated", state.Revision, clock).IsSuccess, Is.True);
+            editing!.Dispose();
+            await EventuallyAsync(() => coordinator.IsCharacterReady(player));
+            Assert.That(characters.AppliedPayload, Is.EqualTo("updated"));
+            using var other = primary.TryEnterOffline(new(43));
+            Assert.That(other, Is.Not.Null);
+            Assert.That(primary.TryEnterOffline(owner), Is.Null);
+            characters.BeforeCapture = () => Assert.That(primary.TryEnterOffline(owner), Is.Null);
+            accounts.Logout();
+            await EventuallyAsync(() =>
+            {
+                using var released = primary.TryEnterOffline(owner);
+                return released is not null;
+            });
+            Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)!.Payload, Is.EqualTo("final"));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
     public async Task DirectHandoffFreezesCheckpointWritesAndAbortRestoresReadiness()
     {
         var root = Directory.CreateTempSubdirectory("vega-ssc-direct-");
@@ -900,7 +944,7 @@ public sealed class SandboxSscSessionCoordinatorTests
                 ? result : new SandboxSscCharacterCaptureResult(false));
         public ValueTask<SandboxSscCharacterCaptureResult> CaptureAuthenticatedAsync(PlayerSnapshot player, IPlayerAccountSessionService accounts,
             PlayerAccountBinding binding, CancellationToken cancellationToken = default) => DeferCapture ? CaptureDeferredAsync(cancellationToken) : ValueTask.FromResult(
-                accounts.TryRunWithBinding(binding, () => new SandboxSscCharacterCaptureResult(true, CapturePayload), out var result)
+                accounts.TryRunWithBinding(binding, () => { BeforeCapture?.Invoke(); return new SandboxSscCharacterCaptureResult(true, CapturePayload); }, out var result)
                     ? result : new SandboxSscCharacterCaptureResult(false));
         private async ValueTask<SandboxSscCharacterCaptureResult> CaptureDeferredAsync(CancellationToken cancellationToken)
         {

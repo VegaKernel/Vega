@@ -16,8 +16,9 @@ namespace Vega.Terraria.Players;
 /// The serialized payload is intentionally Vega-owned so the shared sandbox store remains independent
 /// from legacy database schemas and from any one Terraria process.
 /// </summary>
-public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dispatcher, TerrariaPlayerBoundary? players = null,
-    SscStarterProfile? starter = null, bool keepPlayerAppearance = false, bool allowTeams = true) : ISandboxSscCharacterAdapter
+public sealed partial class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dispatcher, TerrariaPlayerBoundary? players = null,
+    SscStarterProfile? starter = null, bool keepPlayerAppearance = false, bool allowTeams = true,
+    Func<int, bool>? isItemBanned = null) : ISandboxSscCharacterAdapter
 {
     public bool SupportsLiveRestore => global::Terraria.Main.ServerSideCharacter;
     private readonly ItemState[] starterInventory = BuildStarterInventory(starter ?? new());
@@ -79,8 +80,8 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
             cancellationToken);
 
     public ValueTask<SandboxSscCharacterCaptureResult> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
-        CaptureDetachedAsync("sandbox.ssc.capture", () => players?.TryGetSessionPlayer(player, out _) == true
-            ? CaptureSnapshot(player.Id) : new CaptureSnapshotResult(null, "sandbox.ssc.session_changed"), cancellationToken);
+        CaptureDetachedAsync("sandbox.ssc.capture", () => players?.TryGetCharacterForCapture(player, out var native) == true
+            ? CaptureSnapshot(native) : new CaptureSnapshotResult(null, "sandbox.ssc.session_changed"), cancellationToken);
 
     public ValueTask<SandboxSscCharacterCaptureResult> CaptureJoinAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
         DispatchAsync("ssc.join.capture", () =>
@@ -140,8 +141,11 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
 
     public ValueTask<SandboxSscCharacterCaptureResult> CaptureAuthenticatedAsync(PlayerSnapshot player, IPlayerAccountSessionService accounts,
         PlayerAccountBinding binding, CancellationToken cancellationToken = default) =>
-        CaptureDetachedAsync("ssc.primary.capture", () => WithBinding(player, accounts, binding, () => CaptureSnapshot(player.Id),
-            new CaptureSnapshotResult(null, "ssc.binding_changed")), cancellationToken);
+        CaptureDetachedAsync("ssc.primary.capture", () =>
+            binding.PlayerId == player.Id && binding.SessionId == player.SessionId &&
+            players?.TryGetCharacterForCapture(player, out var native) == true &&
+            accounts.TryRunWithBinding(binding, () => CaptureSnapshot(native), out var result)
+                ? result : new CaptureSnapshotResult(null, "ssc.binding_changed"), cancellationToken);
 
     public ValueTask<SandboxSscCharacterApplyResult> ApplyAuthenticatedAsync(PlayerSnapshot player, IPlayerAccountSessionService accounts,
         PlayerAccountBinding binding, string payload, CancellationToken cancellationToken = default) =>
@@ -226,6 +230,12 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
             return new CaptureSnapshotResult(null, "player.not_found");
         }
 
+        return CaptureSnapshot(player);
+    }
+
+    private CaptureSnapshotResult CaptureSnapshot(global::Terraria.Player player)
+    {
+        dispatcher.AssertGameThread();
         var state = new CharacterState
         {
             Version = SchemaVersion,
@@ -396,20 +406,15 @@ public sealed class TerrariaSandboxSscCharacterAdapter(IGameThreadDispatcher dis
         item.favorited = state.Favorited;
     }
 
-    private static bool Validate(CharacterState state)
-    {
-        if (state.Life <= 0 || state.MaxLife <= 0 || state.Life > state.MaxLife ||
-            state.Mana < 0 || state.MaxMana < 0 || state.Mana > state.MaxMana ||
-            state.Loadouts is null || state.Loadouts.Length > 3 || state.Loadouts.Any(loadout => loadout is null || loadout.Armor is null || loadout.Dye is null) ||
-            state.HideVisuals is null || state.Inventory is null || state.Armor is null || state.Dye is null || state.MiscEquips is null ||
-            state.MiscDyes is null || state.Piggy is null || state.Safe is null || state.Forge is null || state.VoidVault is null)
-        {
-            return false;
-        }
+    private static bool HasValidShape(CharacterState state) =>
+        state.Life > 0 && state.Life <= state.MaxLife && state.Mana >= 0 && state.Mana <= state.MaxMana &&
+        state.Loadouts is { Length: <= 3 } && state.Loadouts.All(loadout => loadout is { Armor: not null, Dye: not null }) &&
+        state.HideVisuals is not null && state.Inventory is not null && state.Armor is not null && state.Dye is not null &&
+        state.MiscEquips is not null && state.MiscDyes is not null && state.Piggy is not null && state.Safe is not null &&
+        state.Forge is not null && state.VoidVault is not null;
 
-        return AllItems(state).All(static item =>
-            item.Type >= 0 && item.Type < ItemID.Count && item.Stack >= 0);
-    }
+    private static bool Validate(CharacterState state) => HasValidShape(state) &&
+        AllItems(state).All(static item => item.Type >= 0 && item.Type < ItemID.Count && item.Stack >= 0);
 
     internal static string CreateStarterPayload(bool journey) => JsonSerializer.Serialize(CreateStarterState(journey, includeItems: true), JsonOptions);
 

@@ -20,6 +20,8 @@ public sealed record WorldSchematicPlacementResult(WorldSchematicPlacementStatus
 
 public interface IWorldSchematicService
 {
+    ValueTask<byte[]> ImportWorldEditAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
     ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
     ValueTask<WorldSchematicCaptureResult> CaptureAsync(WorldId worldId, SceneBounds bounds,

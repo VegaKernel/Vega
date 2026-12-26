@@ -148,8 +148,11 @@ public sealed class SandboxSscStore : ISandboxSscAdmissionStore
         string payload, long expectedRevision, DateTimeOffset now) =>
         SaveCore(accountId, worldId, mode, payload, expectedRevision, now, skipUnchanged: true);
 
+    public SandboxSscWriteResult SaveOffline(string accountId, string payload, long expectedRevision, DateTimeOffset now) =>
+        SaveCore(accountId, WorldId.Primary, SandboxSscMode.Inherit, payload, expectedRevision, now, skipUnchanged: false, offline: true);
+
     private SandboxSscWriteResult SaveCore(string accountId, WorldId worldId, SandboxSscMode mode,
-        string payload, long expectedRevision, DateTimeOffset now, bool skipUnchanged)
+        string payload, long expectedRevision, DateTimeOffset now, bool skipUnchanged, bool offline = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
         ArgumentNullException.ThrowIfNull(payload);
@@ -172,7 +175,10 @@ public sealed class SandboxSscStore : ISandboxSscAdmissionStore
         WorldId scope = Scope(worldId, mode);
         if (skipUnchanged)
             return checkpoints.Submit(new(accountId, scope, payload, expectedRevision, now), CommitCheckpoints);
-        return WithLockedState(now, state => ApplySave(state, accountId, scope, payload, expectedRevision, now, false),
+        return WithLockedState(now, state => offline && (expectedRevision <= 0 ||
+                state.Leases.Any(lease => lease.ExpiresAt > now && string.Equals(lease.AccountId, accountId.Trim(), StringComparison.OrdinalIgnoreCase)))
+                ? new SandboxSscWriteResult(SandboxSscWriteStatus.Rejected, ErrorCode: "sandbox.ssc.offline_unavailable")
+                : ApplySave(state, accountId, scope, payload, expectedRevision, now, false),
             shouldWrite: result => result.IsSuccess);
     }
 

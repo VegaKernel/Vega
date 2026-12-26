@@ -64,6 +64,7 @@ internal static partial class VegaPluginRuntime
 
         public WorldId Current { get; } = context.WorldServices.WorldId;
         public IPluginWorldEnvironment Environment { get; } = new PluginEnvironment(context);
+        public WorldMaterialCatalog Materials => context.WorldServices.Tiles?.Materials ?? WorldMaterialCatalog.Unavailable;
         public IPluginWorldTiles Tiles { get; } = new PluginTiles(context);
         public IPluginWorldMap Map { get; } = new PluginMap(context);
         public IPluginWorldChests Chests { get; } = new PluginChests(context);
@@ -108,31 +109,34 @@ internal static partial class VegaPluginRuntime
     {
         public ValueTask<PlayerInventorySnapshot?> CaptureAsync(
             PlayerId playerId,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default, InventoryScope scope = InventoryScope.Main) =>
             context.WorldServices.Inventory is { } inventory
-                ? context.RunWorldOperation((inventory, playerId), static (s, token) => s.inventory.CaptureAsync(s.playerId, token), cancellationToken)
+                ? context.RunWorldOperation((inventory, playerId, scope), static (s, token) => s.inventory.CaptureAsync(s.playerId, token, s.scope), cancellationToken)
                 : ValueTask.FromResult<PlayerInventorySnapshot?>(null);
 
-        public ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default)
+        public ValueTask<PlayerInventorySnapshot?> CaptureAsync(PlayerSnapshot player, CancellationToken cancellationToken = default,
+            InventoryScope scope = InventoryScope.Main)
         {
             ArgumentNullException.ThrowIfNull(player);
             var current = context.WorldServices;
             return player.SessionId is not null && player.WorldId == current.WorldId && current.Inventory is not null
-                ? context.RunWorldOperation((current.Inventory, player), static (s, token) => s.Inventory.CaptureAsync(s.player, token), cancellationToken)
+                ? context.RunWorldOperation((current.Inventory, player, scope), static (s, token) => s.Inventory.CaptureAsync(s.player, token, s.scope), cancellationToken)
                 : ValueTask.FromResult<PlayerInventorySnapshot?>(null);
         }
 
-        public ValueTask<InventoryMutationResult> ReplaceSlotAsync(
+        public ValueTask<InventoryMutationResult> ReplaceSlotsAsync(
             PlayerInventorySnapshot expected,
-            InventorySlotReplacement replacement,
+            IReadOnlyList<InventorySlotReplacement> replacements,
             CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(expected);
+            ArgumentNullException.ThrowIfNull(replacements);
             var current = context.WorldServices;
             if (expected.SessionId is null || expected.WorldId != current.WorldId)
                 return ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.RevisionConflict));
             return current.Inventory is { } inventory
-                ? context.RunWorldOperation(bound => inventory.ReplaceSlotAsync(expected, replacement, bound), cancellationToken)
+                ? context.RunWorldOperation((inventory, expected, replacements),
+                    static (s, token) => s.inventory.ReplaceSlotsAsync(s.expected, s.replacements, token), cancellationToken)
                 : ValueTask.FromResult(new InventoryMutationResult(
                     InventoryMutationStatus.DispatcherUnavailable,
                     ErrorCode: "inventory.unavailable"));

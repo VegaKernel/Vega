@@ -1,5 +1,11 @@
 # First Vega plugin
 
+See the [post-RC23 TShock port review](ru/plugin-portability-after-rc23.md) for the tested package and remaining gaps. The new calls described there require a build after RC23. Rebuild assemblies that directly use `ChatDelivery`, which is now a readonly record struct.
+
+Use `cmd.Player` for the caller and `Players.FindByNameOrSlot(query)` for an online target in the same world. Reject ambiguous results. An ordinary number can match both a slot and a name prefix. Use `tsi:7` for slot 7 only or `tsn:Alice` for an exact name.
+
+In `Chat.OnPublicChatAccepted`, resolve the speaker and each member of `Recipients` by session. Call `viewer.ShowCombatText(text, speaker, color)` to show one line above the speaker for that viewer only. Use `ShowCombatTextAsync` to observe delivery status. The host checks both sessions and visibility at delivery. See the opt-in [ChatAboveHeads example](../samples/Vega.PluginSamples/UsabilityPlugin.cs).
+
 An ordinary plugin needs one NuGet package, one base class and no knowledge of Terraria, TerrariaRuntime, packet buffers, worker lanes or collectible load contexts.
 
 For typed cross-plugin endpoints, authorized services, provider-neutral economy and durable SQLite/MySQL/PostgreSQL documents, see [Services and persistent data](plugin-services-data.md). A runnable read-only [economy provider and consumer sample](../samples/Vega.EconomyProviderSample/README.md) demonstrates the access boundary.
@@ -9,7 +15,7 @@ For account lifecycle and delegated group assignments see [Identity](plugin-iden
 
 ## Inbound packet rates
 
-Use `plugin.Packets.AllowInbound(p => p.PacketId != 13 || p.TypeCount <= 90)` in `Configure` to drop excess movement frames per connection. The example threshold applies to a fixed one-second window. `TypeCount` and `TotalCount` include attempted frames, including drops, from the handshake onward. Read both counters with `plugin.Packets.Read(new ConnectionId(slot), packetId)` from `Vega.Contracts.Networking`. An idle window reads zero, a closed slot returns null, and reconnecting starts fresh. Returning true passes the frame on to the remaining checks. Plugin retirement removes the rule.
+Use [inbound packet rules](#filtering-one-inbound-message-id) in `Configure` to drop excess movement frames per connection. Read both counters with `Packets.Read(new ConnectionId(slot), packetId)` from `Vega.Contracts.Networking`. An idle window reads zero, a closed slot returns null, and reconnecting starts fresh.
 
 ## Operator windows
 
@@ -78,7 +84,7 @@ public sealed class HelloPlugin : VegaPlugin
 The fixed context exposes these discoverable facets:
 
 - `Commands` registers typed command handlers or synchronous/asynchronous delegates using the same guarded handler path; `cmd.Player` resolves the exact originating session (null for console); `cmd.Reply`, `cmd.Success`, `cmd.Error` and `cmd.Usage()` return standard responses;
-- `Players` provides immutable online snapshots, lookup, messaging, kick/teleport operations, join/leave/world-entry/pre-reset hooks and optimistic inventory access;
+- `Players` provides immutable online snapshots, lookup, messaging, kick/teleport operations, session lifecycle hooks and optimistic inventory access.
 - `World` exposes the active world through immutable environment, tile, chest and NPC snapshots plus plugin-owned scenes;
 - `World.Events`, `World.Tiles.Events`, `World.Npcs.Events`, `World.Regions.Events` and `Players.Events` group gameplay notifications and restrictive policies;
 - `Authentication`, `Chat` and `Commands.Events` observe exact authentication tenures, accepted ordinary public chat and completed authorized commands, including deny/transform policies, without obtaining credentials or command arguments;
@@ -99,9 +105,11 @@ Open a typed collection using `Data.Collection<T>(name)`, then call `ReadAsync`,
 The host owns every command, event subscription, repeating task and async operation created through these facets. Command tokens include activation cancellation. Unload closes admission and drains callbacks and work, invokes OnStoppingAsync (local synchronous Storage/config saves remain available), then releases registrations and resources before disposing the plugin and collectible context. Do not start new gameplay or background work during OnStoppingAsync. Ordinary plugins do not keep registration leases or reverse-registration lists.
 
 `Players.OnEnteredWorld` emits the native game-thread world-entry snapshot with its exact session ID.
-`Players.OnClosing` runs before the native character is reset, while the old session still exists;
-`OnLeft` remains the subsequent session removal notification. These callbacks are notifications, not
-cancellation policies, and all use the same per-plugin fault guard and automatic detachment as join/leave.
+`Players.OnClosing` runs on the game thread before Vega retires the session.
+The network worker may already have cleared or reassigned the slot. Identify the
+old player by `SessionId`. Vega captures the retiring SSC character internally.
+`OnLeft` signals session removal. Neither event can cancel a disconnect. The host
+isolates callback errors and detaches handlers when the plugin unloads.
 
 `Players.TryGetConnectionSummary(observedPlayer, out summary)` returns a detached,
 non-sensitive summary only when its world and session ID still match; it includes
@@ -147,8 +155,26 @@ A `PluginPlayer` provides native session-bound actions: `HealAsync`, `BuffAsync`
 Use `player.Snapshot` for immutable state and advanced edit receipts, or
 `player.Refresh()` to request a new observation of the same connection.
 `Players.Snapshots` is the allocation-free directory view for bulk read-only jobs.
-Inventory operations use `player.CaptureInventoryAsync()` and
-`player.ReplaceInventorySlotAsync(expected, replacement)`; stale revisions fail.
+Use `player.CaptureInventoryAsync()` to inspect the 59 main slots. Use
+`player.ReplaceInventorySlotsAsync(expected, changes)` for one atomic batch or
+`player.ReplaceInventorySlotAsync(expected, replacement)` for a single slot.
+Duplicate slots, invalid items and stale revisions reject the batch. Request
+`scope: InventoryScope.Character` for 350 logical slots, including private banks,
+trash and loadouts. Use `CharacterInventorySlots` offsets. Equipment in use lives in
+`Armor` and `Dye`, and the buffer corresponding to `CurrentLoadoutIndex` stays empty.
+Bank and trash updates go to the owner. Check `IsServerAuthoritative` for exchanges.
+
+For both scopes, authoritative SSC must finish loading the character for the
+current login. Until then, capture returns `null` and edits return
+`ssc.authenticated_session_not_ready`. Login or logout invalidates earlier revisions,
+even when the same account logs in again on the same connection. Discard the draft
+on `inventory.authentication_changed`. No new inventory is returned. An ordinary
+`inventory.revision_conflict` can include an updated snapshot for the same login.
+Recheck the editor's permissions before submitting an edit.
+
+An applied mutation already changed the live character even if synchronization failed.
+Persistence runs separately. [Offline edits](plugin-identity-sdk.md#editing-stored-items)
+require explicit delegation and primary SSC.
 Native validation and restrictions remain authoritative. An applied death or
 respawn request is not acknowledgement of a client transition.
 `plugin.CustomItems` is the activation-local registry for **named
@@ -333,10 +359,13 @@ the same completion result (`e.Strike`). `e.Source.Kind` distinguishes player,
 projectile, other and unknown contexts. `PlayerId` and `SessionId` are present
 together only when a player reference is resolved to the exact active local
 native session, including the current socket. A projectile snapshot carries
-its observed key, slot, type, owner and position; that owner is never converted
-to a player session by this event. Neither context proves valid damage, an
-authenticated attacker or projectile ownership. The source-less event remains
-available; subscribe to one or the other if only one notification is needed.
+its observed key, slot, type, owner and position. `Owner` is a reusable player
+slot. Use `OwnerSessionId` when available. Vega records a network allocation,
+verifies its sender and rechecks the projectile and session in the current
+world. A missing observation, a new occupant, a recycled projectile or an
+unverified secondary effect can leave the field null. Never infer a session
+from a slot alone. This observation does not validate damage or authenticate
+an account. Subscribe to just one strike event to avoid counting a hit twice.
 
 Notifications and decisions run synchronously at the native world-thread
 boundary, only when subscribed. Keep callbacks short and post follow-up
@@ -358,7 +387,7 @@ created. Startup-ready and stopping callbacks are not exposed by this facade yet
 
 ### Player state observations
 
-`OnPlayerHurtCompleted` observes each positive return from the native `Player.Hurt` method, in addition to net post-tick vital changes. The victim is identified by exact local session and the event includes native damage return, before/after life, and native PvP/critical arguments. Native melee execution can provide an exact matching local attacking player session; a matching native projectile execution provides detached projectile identity, not a verified player owner. Other calls are explicitly `Unverified` (including client-reported damage processed by Terraria). `DeclaredPlayerSlot` is only the death reason's source claim; never promote it to attacker identity or use it for authoritative rewards. `NativeDamage` may differ from the actual life change, especially when the native result represents client synchronization. No cancellation, damage rewriting or arbitrary packet access is provided. Native HookGen availability is verified by the host and a hook installation failure leaves vanilla combat intact with a diagnostic.
+`OnPlayerHurtCompleted` observes each positive return from the native `Player.Hurt` method, in addition to net post-tick vital changes. The victim is identified by exact local session and the event includes native damage return, before/after life, and native PvP/critical arguments. Native melee execution can provide an exact matching local attacking player session. For a matching native projectile, check its optional `OwnerSessionId` as described above. Other calls are explicitly `Unverified` (including client-reported damage processed by Terraria). `DeclaredPlayerSlot` is only the death reason's source claim. Never promote it to attacker identity or use it for authoritative rewards. `NativeDamage` may differ from the actual life change, especially when the native result represents client synchronization. No cancellation, damage rewriting or arbitrary packet access is provided. Native HookGen availability is verified by the host and a hook installation failure leaves vanilla combat intact with a diagnostic.
 
 For session statistics and role-play, the world event facade additionally exposes
 `OnPlayerVitalsChanged`, `OnPlayerDeathObserved`, `OnPlayerRespawnObserved`,
@@ -459,7 +488,7 @@ if (inventory is not null)
 {
     InventoryMutationResult result = await player.ReplaceInventorySlotAsync(
         inventory,
-        new InventorySlotReplacement(0, itemType: 1, stack: 100));
+        new InventorySlotReplacement(0, ItemType: 1, Stack: 100));
 }
 ```
 
@@ -468,6 +497,8 @@ if (inventory is not null)
 `World.Npcs` supports snapshot, guarded capture, spawn, teleport and despawn. NPC handles carry world, slot, type and revision so a stale slot cannot accidentally mutate a different NPC after Terraria reuses it.
 
 `World.Tiles` captures bounded `SceneTileArea` values and atomically replaces an observed area. `World.Chests` uses the same snapshot/revision model. `World.Scenes.Create` returns an `ISceneLease` owned by the plugin lifetime; the host automatically disposes the lease during unload.
+
+`ChestSnapshot.TileType` and `Style` identify the registered container appearance and participate in its revision. Both are null if the top-left frame cannot be identified. Dressers support appearance inspection only. Placement supports conventional two-tile-wide chests.
 
 ### Regenerating native chests
 
@@ -617,9 +648,12 @@ Generic cancellable gameplay hooks are not fabricated by the SDK. They are added
 An activation can register a restrictive policy for a single wire message ID. For example, a server that chooses a limit of 120 movement attempts per connection per fixed one-second window can use:
 
 ```csharp
-const byte playerControls = 13;
-plugin.Packets.AllowInbound(playerControls, frame => frame.Rate.TypeCount <= 120);
+if (!Packets.TryGetId("PlayerUpdate", out byte movement))
+    throw new InvalidOperationException("Unknown packet name.");
+Packets.AllowInbound(movement, frame => frame.Rate.TypeCount <= 120);
 ```
+
+Resolve names once when loading settings. `Packets.TryGetId` accepts a single protocol name, ignoring case, and rejects numeric strings and combinations. `Packets.GetName(id)` returns null for an unknown ID. Use `Packets.AllowInbound(rate => ...)` to cover all IDs including unknown ones.
 
 `frame.PayloadLength` counts bytes after the message ID. `frame.Rate` contains the connection slot, message ID and both per-type and total attempt counts, including this frame. The callback may run before login and concurrently for different clients. A slot can be reused after disconnect. Each world indexes subscriptions by message ID. An earlier veto remains effective, and returning true continues normal handling and validation. Retirement detaches the callback. Keep synchronous decisions short and in memory. Submit independent computation to the activation's bounded task API.
 

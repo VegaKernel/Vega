@@ -1,6 +1,21 @@
 # Vega roadmap
 
-Paged native reference storage remains the default. The structural-storage experiment was discontinued after all-size gameplay comparisons showed higher tick latency despite reducing private memory. Native world semantics and easy runtime upgrades take priority. [Archived experiment and measurements](native-tile-data.md).
+The current server uses the TerrariaRuntime [source SoA implementation](ru/source-soa-integration-2026-12-02.md). The earlier [native storage experiment](native-tile-data.md) documents the previous Paged baseline.
+
+## After RC23 · SDK and TShock migration
+
+- [x] Add session-aware player selection, per-viewer combat text, named packet rules, region lookups, build previews for whole areas and revision-aware chest appearance.
+- [x] Check delegated account changes, bound unload diagnostics and keep IPC listeners alive after a failed refresh callback.
+- [x] Reduce chat allocations and validate with the SDK benchmark and mixed gameplay at 255 local TCP peers. [Migration matrix, load tests and limits](ru/plugin-portability-after-rc23.md).
+- [x] Port WorldEdit on its local `vega` branch to detached tiles and public material definitions. Apply up to 65,536 cells and 1,024 native placements with one receipt. Verify console operations on a disposable server.
+- [x] Add atomic live item batches and delegated offline primary SSC edits with session, transfer and revision checks. Support opt-in 350-slot character inventories.
+- [x] Verify WorldEdit selection, an interior region denial and reconnect with a protocol 329 client. Check seven saved world snapshots and the SQLite journal.
+- [x] Port InvSee on its local `vega` branch with private drafts, explicit save and optional personal page controls. Keep the built-in inspection command under `/inventory`.
+- [ ] Test WorldEdit preview gestures, InvSee page controls and loadout switches with a stock client. Check bank privacy across observers.
+- [x] Attribute observed network projectile allocations to the original session. Recheck the session and world at impact and removal. Verify virtual page switches with a protocol 329 client.
+- [x] Capture retiring SSC characters on the game thread when a network worker has already reset the socket. Verify offline reads, edits and immediate reconnect with InvSee.
+- [ ] Qualify server-spawned secondary projectile effects, pre-hit policies and per-chest crafting and quick-stack decisions.
+- [ ] Verify tick tail latency on a stable host with joined clients. The local synthetic runs include in-process TCP receivers.
 
 The RC1 ownership audit covers activation retirement, scene projection, SSC reconnect, NPC motion and player effects. Its qualification record tracks the native tail-latency and stock-client checks that remain open. [Audit and validation](rc1-ownership-audit.md)
 

@@ -118,6 +118,8 @@ public static class TerrariaServerHost
         using var chestPolicyHooks = new NativeChestPolicyHooks(
             playerBoundary,
             world.ChestPolicy,
+            world.CanUseNearbyChest,
+            validatedReadiness,
             gameThreadDispatcher,
             logger,
             world.Id);

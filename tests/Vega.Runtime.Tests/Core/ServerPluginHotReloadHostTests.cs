@@ -273,6 +273,28 @@ public sealed class ServerPluginHotReloadHostTests
     private static WeakReference ObserveContext(string assembly) =>
         new(AssemblyLoadContext.All.Single(context => context.IsCollectible && context.Name == "Vega.ServerPlugin:" + assembly));
 
+    [Test, NonParallelizable]
+    public async Task PinnedPluginBacksOffCollectionsAndCannotBeReplaced()
+    {
+        string assembly = $"Pinned-{Guid.NewGuid():N}";
+        File.Copy(FindTestPlugin(), Path.Combine(directory, assembly + ".dll"));
+        var dispatcher = new CommandDispatcher([]);
+        using var host = new ServerPluginHotReloadHost(directory, new(true, 100, 500),
+            new ServerPluginHostServices(dispatcher, new RecordingLogger()));
+        host.Start();
+        object pinned = ObserveContext(assembly).Target!;
+        int before = GC.CollectionCount(GC.MaxGeneration);
+        var result = await host.UnloadAsync("Vega.Test.HotPlugin").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        int collections = GC.CollectionCount(GC.MaxGeneration) - before;
+        GC.KeepAlive(pinned);
+
+        Assert.That(result.RestartRequired, Is.True);
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.False);
+        Assert.That((await host.ReloadAsync(assembly + ".dll")).Succeeded, Is.False);
+        // Up to seven requests in 500 ms, with headroom for unrelated collections.
+        Assert.That(collections, Is.LessThanOrEqualTo(10));
+    }
+
     private sealed class SoakLogger : IOperationsLogger
     {
         private readonly ConcurrentDictionary<string, int> events = new();

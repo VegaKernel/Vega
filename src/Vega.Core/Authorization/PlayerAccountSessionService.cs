@@ -81,6 +81,25 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         return ValueTask.CompletedTask;
     }
 
+    public long? GetAuthenticationEpoch(PlayerSnapshot player)
+    {
+        lock (sync) return CurrentEpoch(player);
+    }
+
+    private long? CurrentEpoch(PlayerSnapshot player) =>
+        !disposed && player.SessionId is { } session && sessionStamps.TryGetValue(player.Id, out var stamp) &&
+        stamp.Id == session ? stamp.AuthenticationEpoch : null;
+
+    public bool TryRunWithAuthenticationEpoch(PlayerSnapshot player, long epoch, Action operation)
+    {
+        lock (sync)
+        {
+            if (CurrentEpoch(player) != epoch) return false;
+            operation();
+            return true;
+        }
+    }
+
     public bool TryGetBinding(PlayerSnapshot player, out PlayerAccountBinding binding)
     {
         lock (sync)
@@ -562,7 +581,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     private static void NotifyBinding(Action<PlayerAccountBinding>? handlers, PlayerAccountBinding binding, string phase)
     {
         if (handlers is null) return;
-        foreach (Action<PlayerAccountBinding> handler in handlers.GetInvocationList())
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             try { handler(binding); }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning(ServerText("Account {0} callback failed: {1}"), phase, ex.Message); }
@@ -663,7 +682,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     private void NotifyAuthenticationEnded(PlayerAccountBinding binding, PlayerAuthenticationEndReason reason)
     {
         if (AuthenticationEnded is not { } handlers) return;
-        foreach (Action<PlayerAuthenticationEnded> handler in handlers.GetInvocationList())
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             try { handler(new(binding, reason)); }
             catch (Exception) { System.Diagnostics.Trace.TraceWarning(ServerText("Account observation callback failed.")); }

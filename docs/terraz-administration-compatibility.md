@@ -25,7 +25,11 @@ Optional `data/ControlGroupOption.json` at the server installation root, read at
 }
 ```
 
-When configured, delegated account creation, permanent group changes and temporary-group grants/revocations through the chat commands must satisfy both this allowlist and Vega's existing permission-delegation checks. An unlisted delegating group is denied; the trusted server console is unrestricted. The allowlist is optional and does not grant permissions by itself. Restart after changing it. Trusted administrative REST/data-service operations retain their existing authorization boundary.
+When configured, the allowlist applies to account creation, permanent group changes, temporary grants and revocations, account deletion and administrative password changes. This includes `/user del`, `/user password`, `/account delete`, `/account password` and their aliases. The caller must have the command permission and be able to delegate the affected groups, including inherited permissions. Temporary assignments check the permanent group, the requested group and any existing assignment being replaced. Concurrent account or temporary assignment changes invalidate the grant.
+
+Deletion, password resets and permanent group changes also account for the current temporary group. These commands recheck the observed account and lease in the write transaction. A concurrent grant invalidates an earlier observation of no temporary group.
+
+An unlisted delegating group is denied. The server console is exempt. The allowlist is optional and grants no permissions. Restart after editing it. Administrative REST and direct data-service calls retain their own authorization rules.
 
 ## Persistence
 

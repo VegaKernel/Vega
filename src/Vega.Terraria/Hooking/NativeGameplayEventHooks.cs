@@ -5,6 +5,8 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Players;
+using Main = global::Terraria.Main;
+using Projectile = global::Terraria.Projectile;
 
 namespace Vega.Terraria.Hooking;
 
@@ -184,21 +186,91 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         Publish(new NpcLootDroppedEvent(Snapshot(args.Npc), slot, item.type, item.stack, item.prefix));
     }
 
-    private void ProjectileSynced(int sender, global::Terraria.Projectile projectile)
+    // Terraria pools both the slot and the object. Every NewProjectileSetup retires the
+    // previous entry, even for a server effect or a repeated wire key. Type 0 is pending.
+    private readonly record struct ProjectileOwner(Projectile Shot, int Key, PlayerSessionId Session, int Type = 0);
+    private ProjectileOwner[]? projectileOwners;
+    private WeakReference<object>? projectileGrid;
+    private Guid? projectileWorldFile;
+
+    private bool SameProjectileWorld() =>
+        projectileGrid is not null && projectileGrid.TryGetTarget(out var grid) && ReferenceEquals(grid, Main.tile) &&
+        projectileWorldFile == Main.ActiveWorldFileData?.UniqueId;
+
+    private PlayerSessionId? ProjectileSession(int slot) =>
+        (uint)slot < (uint)Main.maxPlayers && (uint)slot < (uint)Main.player.Length &&
+            NativeGameplayReadinessHooks.IsFullyConnected(slot) && Main.player[slot] is { } player && player.whoAmI == slot
+            ? ExactPlayer(player)?.SessionId : null;
+
+    private void ObserveNetworkAllocation(Projectile projectile, global::Terraria.DataStructures.ProjectileKey key)
     {
-        if (Observed<ProjectileSynchronizedEvent>()) Publish(new ProjectileSynchronizedEvent(new(sender), Snapshot(projectile)));
+        if (players is null || !(events.HasSubscribers<ProjectileSynchronizedEvent>() ||
+            events.HasSubscribers<ProjectileRemovedEvent>() || events.HasSubscribers<NpcStrikeCompletedWithSourceEvent>() ||
+            events.HasSubscribers<PlayerHurtCompletedEvent>())) return;
+        if (Main.tile is not { } grid || (int)key != (int)projectile.key || (uint)projectile.whoAmI >= (uint)Main.projectile.Length ||
+            !ReferenceEquals(Main.projectile[projectile.whoAmI], projectile) ||
+            ProjectileSession(key.Spawner) is not { } session) return;
+
+        projectileOwners ??= new ProjectileOwner[Main.maxProjectiles];
+        if (!SameProjectileWorld())
+        {
+            Array.Clear(projectileOwners);
+            projectileGrid = new(grid);
+            projectileWorldFile = Main.ActiveWorldFileData?.UniqueId;
+        }
+        projectileOwners[projectile.whoAmI] = new(projectile, (int)key, session);
     }
 
-    private void ProjectileRemoved(int sender, global::Terraria.Projectile projectile)
+    private PlayerSessionId? CurrentProjectileOwner(Projectile projectile, int? sender = null)
     {
-        if (Observed<ProjectileRemovedEvent>()) Publish(new ProjectileRemovedEvent(new(sender), Snapshot(projectile)));
+        int slot = projectile.whoAmI;
+        if (projectileOwners is null || (uint)slot >= (uint)projectileOwners.Length || (uint)slot >= (uint)Main.projectile.Length)
+            return null;
+        ref var entry = ref projectileOwners[slot];
+        if (!ReferenceEquals(entry.Shot, projectile) || !ReferenceEquals(Main.projectile[slot], projectile) ||
+            entry.Key != (int)projectile.key || projectile.owner != projectile.key.Spawner || !SameProjectileWorld() ||
+            ProjectileSession(projectile.owner) != entry.Session) return null;
+        // The dedicated receive hook follows SetDefaultsFromSpawnValues for a new
+        // allocation. An update to an existing projectile must never bind a new owner.
+        if (sender.HasValue)
+        {
+            if (!projectile.active || sender.Value != projectile.owner)
+            {
+                entry = default;
+                return null;
+            }
+            if (entry.Type == 0) entry = entry with { Type = projectile.type };
+        }
+        return entry.Type > 0 && entry.Type == projectile.type ? entry.Session : null;
+    }
+
+    private void ProjectileSynced(int sender, Projectile projectile)
+    {
+        if (!dispatcher.IsGameThread) return;
+        var owner = CurrentProjectileOwner(projectile, sender);
+        if (events.HasSubscribers<ProjectileSynchronizedEvent>())
+            Publish(new ProjectileSynchronizedEvent(new(sender), Snapshot(projectile, owner)));
+    }
+
+    private void ProjectileRemoved(int sender, Projectile projectile)
+    {
+        if (!dispatcher.IsGameThread) return;
+        bool observed = events.HasSubscribers<ProjectileRemovedEvent>();
+        var owner = observed && sender == projectile.owner ? CurrentProjectileOwner(projectile) : null;
+        int slot = projectile.whoAmI;
+        if (projectileOwners is not null && (uint)slot < (uint)projectileOwners.Length &&
+            ReferenceEquals(projectileOwners[slot].Shot, projectile))
+            projectileOwners[slot] = default;
+        if (observed) Publish(new ProjectileRemovedEvent(new(sender), Snapshot(projectile, owner)));
     }
 
     private NpcEventSnapshot Snapshot(global::Terraria.NPC npc) => new(world, npc.whoAmI, npc.generation,
         npc.type, new(npc.position.X, npc.position.Y), npc.life, npc.friendly, npc.boss);
 
-    private ProjectileEventSnapshot Snapshot(global::Terraria.Projectile projectile) => new(world, projectile.whoAmI,
-        projectile.key, projectile.type, projectile.owner, new(projectile.position.X, projectile.position.Y));
+    private ProjectileEventSnapshot Snapshot(Projectile projectile) => Snapshot(projectile, CurrentProjectileOwner(projectile));
+
+    private ProjectileEventSnapshot Snapshot(Projectile projectile, PlayerSessionId? owner) => new(world, projectile.whoAmI,
+        projectile.key, projectile.type, projectile.owner, new(projectile.position.X, projectile.position.Y)) { OwnerSessionId = owner };
 
     private void Publish<T>(T value) where T : struct
     {

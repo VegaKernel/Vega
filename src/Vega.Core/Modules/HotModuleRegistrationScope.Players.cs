@@ -69,6 +69,19 @@ internal sealed partial class HotModuleRegistrationScope
             player = TryFindSnapshot(name, out var snapshot) ? Wrap(snapshot) : null;
             return player is not null;
         }
+
+        public IReadOnlyList<PluginPlayer> FindByNameOrSlot(string search)
+        {
+            ArgumentNullException.ThrowIfNull(search);
+            if (!owner.executionGuard.AcceptsCallbacks || directory is null || worldId is not { } world) return [];
+            var matches = PlayerTargetLookup.FindByNameOrSlot(directory, world, search);
+            if (matches.Count == 0) return [];
+            var result = new List<PluginPlayer>(matches.Count);
+            for (int i = 0; i < matches.Count; i++)
+                if (matches[i].SessionId is { } session && session != default) result.Add(Wrap(matches[i]));
+            return result;
+        }
+
         public bool TryGetSnapshot(PlayerId id, [NotNullWhen(true)] out PlayerSnapshot? player)
         {
             if (owner.executionGuard.AcceptsCallbacks && directory is not null)
@@ -149,12 +162,23 @@ internal sealed partial class HotModuleRegistrationScope
                     : ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable()), cancellationToken);
         }
 
-        private async Task ObserveMessageAsync(ValueTask<PlayerOperationResult> send)
+        public void ShowCombatText(PlayerSnapshot recipient, string text, PlayerSnapshot subject, ChatColor color) =>
+            owner.TrackTask(() => ObserveMessageAsync(ShowCombatTextAsync(recipient, text, subject, color, owner.stopping), skipHidden: true));
+
+        public ValueTask<PlayerOperationResult> ShowCombatTextAsync(PlayerSnapshot recipient, string text, PlayerSnapshot subject,
+            ChatColor color, CancellationToken cancellationToken = default)
+        {
+            var visibility = ((IPluginWorldContext)owner).WorldServices.Visibility;
+            return RunExactAsync(recipient, operations is IPlayerVisualOperations && visibility is not null,
+                token => ((IPlayerVisualOperations)operations!).ShowCombatTextAsync(recipient, text, subject, color, visibility!, token), cancellationToken);
+        }
+
+        private async Task ObserveMessageAsync(ValueTask<PlayerOperationResult> send, bool skipHidden = false)
         {
             try
             {
                 PlayerOperationResult result = await send.ConfigureAwait(false);
-                if (!result.IsSuccess)
+                if (!result.IsSuccess && !(skipHidden && result.Status == PlayerOperationStatus.PlayerNotFound))
                 {
                     owner.logger.Log(OperationsLogLevel.Warning, owner.logSource,
                         ServerText($"Player message was not applied: {result.ErrorCode ?? result.Status.ToString()}."));

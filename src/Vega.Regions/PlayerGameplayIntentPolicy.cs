@@ -50,6 +50,18 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
         return decision;
     }
 
+    /// <summary>One candidate in a native nearby operation. Exclusion must not cancel the entire request.</summary>
+    public bool AllowsNearbyChest(PlayerSnapshot player, WorldTilePosition origin, string action)
+    {
+        if (!dispatcher.IsGameThread || player.WorldId != world || player.SessionId is not { } session) return false;
+        bool restricted = events.HasPolicies<PlayerTileInteractionEvent>();
+        bool observed = events.HasSubscribers<PlayerTileInteractionEvent>();
+        if (!restricted && !observed) return true;
+        var intent = new PlayerTileInteractionEvent(world, player.Id, session, TileInteractionKind.Container,
+            TileInteractionAccess.Use, origin, origin) { Details = new(action) };
+        return ObserveAndDecide(intent, player, observed, restricted, "packet.tile_policy").Kind == PacketDecisionKind.Allow;
+    }
+
     private PacketProcessingDecision ProcessPvp(scoped in PacketProcessingContext<PacketView> context, PlayerId id)
     {
         bool restricted = events.HasPolicies<PlayerPvpChangeRequestedEvent>();

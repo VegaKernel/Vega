@@ -16,20 +16,73 @@ internal static partial class VegaPluginRuntime
 
         public bool IsAvailable => context.WorldServices.Regions is not null;
 
+        private (IRegionService Regions, WorldId World) RequireRegions()
+        {
+            var current = context.WorldServices;
+            return (current.Regions ?? throw new NotSupportedException("Region snapshots are unavailable in this host."), current.WorldId);
+        }
+
         public IReadOnlyList<RegionSnapshot> Snapshot()
         {
-            VegaPluginRuntimeServices current = context.WorldServices;
-            IRegionService regions = current.Regions ?? throw new NotSupportedException("Region snapshots are unavailable in this host.");
-            return Array.AsReadOnly(regions.SnapshotRegions(current.WorldId)
-                .Where(region => region.WorldId == current.WorldId).Select(Detach).ToArray());
+            var (regions, world) = RequireRegions();
+            return Array.AsReadOnly(regions.SnapshotRegions(world).Where(region => region.WorldId == world).Select(Detach).ToArray());
+        }
+
+        public RegionSnapshot? FindByName(string name) =>
+            string.IsNullOrWhiteSpace(name) ? null : Find(null, name.Trim());
+
+        public RegionSnapshot? FindById(int id) => Find(id, null);
+
+        private RegionSnapshot? Find(int? id, string? name)
+        {
+            var (regions, world) = RequireRegions();
+            var snapshot = regions.SnapshotRegions(world);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                var region = snapshot[i];
+                if (region.WorldId == world && (id.HasValue ? region.Id == id.Value : region.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    return Detach(region);
+            }
+            return null;
         }
 
         public RegionSnapshot? FindTop(int tileX, int tileY)
         {
-            VegaPluginRuntimeServices current = context.WorldServices;
-            IRegionService regions = current.Regions ?? throw new NotSupportedException("Region snapshots are unavailable in this host.");
-            RegionSnapshot? region = regions.FindTopRegion(current.WorldId, tileX, tileY);
-            return region is not null && region.WorldId == current.WorldId ? Detach(region) : null;
+            var (regions, world) = RequireRegions();
+            RegionSnapshot? region = regions.FindTopRegion(world, tileX, tileY);
+            return region is not null && region.WorldId == world ? Detach(region) : null;
+        }
+
+        public IReadOnlyList<RegionSnapshot> FindContaining(int tileX, int tileY)
+        {
+            var (regions, world) = RequireRegions();
+            var snapshot = regions.SnapshotRegions(world);
+            List<RegionSnapshot>? matches = null;
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                var region = snapshot[i];
+                if (region.WorldId == world && region.Contains(tileX, tileY))
+                    (matches ??= []).Add(Detach(region));
+            }
+            if (matches is null) return Array.Empty<RegionSnapshot>();
+            matches.Sort(static (left, right) =>
+            {
+                int priority = right.Priority.CompareTo(left.Priority);
+                if (priority != 0) return priority;
+                int area = ((long)left.Width * left.Height).CompareTo((long)right.Width * right.Height);
+                return area != 0 ? area : left.Id.CompareTo(right.Id);
+            });
+            return matches.AsReadOnly();
+        }
+
+        public ValueTask<bool> CanBuildAsync(PluginPlayer player, SceneBounds bounds, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(player);
+            var current = context.WorldServices;
+            if (player.WorldId != current.WorldId || player.SessionId is null || current.Regions is null || current.Tiles is not { } tiles)
+                return ValueTask.FromResult(false);
+            return context.RunWorldOperation((tiles, player.Snapshot, bounds),
+                static (state, token) => state.tiles.CanBuildAsync(state.Snapshot, state.bounds, token), cancellationToken);
         }
 
         public async ValueTask<RegionMutationResult> CreateAsync(string name, int x, int y, int width, int height, int priority = 0,

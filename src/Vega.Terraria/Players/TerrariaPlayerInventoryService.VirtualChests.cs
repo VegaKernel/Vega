@@ -37,8 +37,7 @@ public sealed partial class TerrariaPlayerInventoryService : IVirtualChestInvent
         if (!authority.TryCommitVirtualChestTransfer(expected, request.Open, replacement, () => player.inventory[request.InventorySlot] = nextInventory))
             return new(VirtualChestTransferStatus.StaleInteraction);
 
-        fingerprints[expected.Id.Slot] = Fingerprint(player);
-        revision = ++revisions[expected.Id.Slot];
+        revision = RefreshRevision(expected, player, committed: true);
         try
         {
             global::Terraria.NetMessage.SendData(MessageID.SyncEquipment, expected.Id.Slot, -1, null, expected.Id.Slot, request.InventorySlot, nextInventory.prefix);

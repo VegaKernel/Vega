@@ -79,7 +79,7 @@ internal sealed class LoadedServerPlugin
             return Retirement.Pending(GetText("Plugin stop or disposal did not complete within the unload timeout."));
         }
         var (contextReference, cleanupFailure) = release;
-        bool collected = await WaitForCollectionAsync(contextReference, timeout).ConfigureAwait(false);
+        bool collected = await WaitForCollectionAsync(contextReference, deadline.Token).ConfigureAwait(false);
         string? error = collected ? cleanupFailure?.Message :
             GetText("The collectible AssemblyLoadContext is still referenced after cleanup.");
         return new Retirement(true, error, cleanupFailure);
@@ -149,26 +149,21 @@ internal sealed class LoadedServerPlugin
         return previous is null ? diagnostic : new AggregateException(previous, diagnostic);
     }
 
-    private static async Task<bool> WaitForCollectionAsync(
-        WeakReference contextReference,
-        TimeSpan timeout)
+    private static async Task<bool> WaitForCollectionAsync(WeakReference contextReference, CancellationToken deadline)
     {
-        long deadline = Stopwatch.GetTimestamp() +
-            (long)(timeout.TotalSeconds * Stopwatch.Frequency);
-        do
+        // The catalog is still serialized here. An unrelated finalizer must never hold it
+        // indefinitely, and a pinned context must not force full collections every few ticks.
+        // The loader allocator has a finalizer. Allow successive background cycles to
+        // make progress before backing off, even with the minimum 500 ms timeout.
+        int probes = 0, delayMilliseconds = 20;
+        while (contextReference.IsAlive && !deadline.IsCancellationRequested)
         {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            if (!contextReference.IsAlive)
-            {
-                return true;
-            }
-
-            await Task.Delay(50).ConfigureAwait(false);
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false);
+            if (!contextReference.IsAlive) return true;
+            try { await Task.Delay(delayMilliseconds, deadline).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested) { break; }
+            if (++probes >= 3) delayMilliseconds = Math.Min(delayMilliseconds * 2, 1000);
         }
-        while (Stopwatch.GetTimestamp() < deadline);
-
         return !contextReference.IsAlive;
     }
 }

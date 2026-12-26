@@ -227,67 +227,75 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
             !ValidWorld(request.Source) || request.Source == world.Value)
             throw new InvalidDataException("Invalid sandbox transport request.");
 
-        var response = new PipeResponse(ClusterDeliveryStatus.Rejected);
         var operation = (SandboxPipeOperation)frame.Header.MessageType;
         if (operation != SandboxPipeOperation.PersistenceChange && request.PersistenceChange != SandboxPersistenceChange.None)
             throw new InvalidDataException("Invalid persistence hint lane.");
-        if (lane == SandboxPipeOperation.Status && request.Source == WorldId.Primary.Value && request.SourceInstance == Guid.Empty &&
-            world != WorldId.Primary && request.Notification is null && request.Move is null && request.Inspection is null)
+
+        // Only shutdown and status share an endpoint. Keep every other operation on its own lane.
+        var expectedLane = operation == SandboxPipeOperation.Stop ? SandboxPipeOperation.Status : operation;
+        PipeResponse response = Rejected;
+        if (lane == expectedLane)
         {
-            if (operation == SandboxPipeOperation.Status && status is not null)
-                response = new(ClusterDeliveryStatus.Delivered, status());
-            else if (operation == SandboxPipeOperation.Stop && control is not null)
-            {
-                await control.ShutdownAsync("Sandbox control-plane stop", token).ConfigureAwait(false);
-                response = new(ClusterDeliveryStatus.Delivered);
-            }
-        }
-        else if (lane == SandboxPipeOperation.MovePlayer && operation == SandboxPipeOperation.MovePlayer &&
-            request.Source == WorldId.Primary.Value && request.SourceInstance == Guid.Empty && world != WorldId.Primary &&
-            request.Notification is null && request.Inspection is null && request.Move is { } move && movePlayer is not null &&
-            move.Player.Slot is >= 0 and < 255 && move.Session.Value != Guid.Empty && ValidWorld(move.Target.Value) && move.Target != world)
-        {
-            // Slot and session are checked against the authoritative local directory by the runtime.
-            var result = await movePlayer(new(world, move.Player, move.Session, string.Empty), move.Target, token).ConfigureAwait(false);
-            response = new(ClusterDeliveryStatus.Delivered, Transfer: result);
-        }
-        else if (lane == SandboxPipeOperation.Inspect && operation == SandboxPipeOperation.Inspect &&
-            request.Source == WorldId.Primary.Value && request.SourceInstance == Guid.Empty && world != WorldId.Primary &&
-            request.Notification is null && request.Move is null && request.Inspection is { IsValid: true } inspection && inspect is not null)
-        {
-            try
-            {
-                if (inspect(inspection) is { } snapshot)
-                    response = new(ClusterDeliveryStatus.Delivered, Inspection: snapshot);
-            }
+            try { response = await DispatchAsync(operation, request, frame.Header.CorrelationId, token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
-                // An inspection failure must not retire the read-only lane or expose request data.
+                // A failed callback must not retire the listener or leak request data.
                 logger.Log(OperationsLogLevel.Debug, "sandbox-transport", $"TRPC exchange ended ({ex.GetType().Name}).");
             }
         }
-        else if (lane == SandboxPipeOperation.PersistenceChange && operation == SandboxPipeOperation.PersistenceChange &&
-            request.Notification is null && request.Move is null && request.Inspection is null &&
-            persistenceChanged is not null && ValidPersistenceChange(request.PersistenceChange) && IsCurrentSender(request))
-        {
-            persistenceChanged(request.PersistenceChange);
-            response = new(ClusterDeliveryStatus.Delivered);
-        }
-        else if (lane == SandboxPipeOperation.Notification && operation == SandboxPipeOperation.Notification && request.Move is null && request.Inspection is null && request.Notification is { IsValid: true } message &&
-            IsCurrentSender(request))
-        {
-            try
-            {
-                var metadata = new ClusterMessageMetadata(new(frame.Header.CorrelationId), null, new(request.Source),
-                    request.SentAt, message.Schema, message.SchemaVersion);
-                await handler.HandleAsync(new(metadata, message), token).ConfigureAwait(false);
-                response = new(ClusterDeliveryStatus.Delivered);
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
-            { response = new(ClusterDeliveryStatus.Rejected); }
-        }
         await SandboxPipeProtocol.WriteSignedAsync(pipe, key, nonce, MessageKind.Response, frame.Header.MessageType,
             frame.Header.CorrelationId, JsonSerializer.SerializeToUtf8Bytes(response, SandboxPipeJson.Default.PipeResponse), token).ConfigureAwait(false);
+    }
+
+    private static readonly PipeResponse Rejected = new(ClusterDeliveryStatus.Rejected);
+    private static readonly PipeResponse Delivered = new(ClusterDeliveryStatus.Delivered);
+
+    private async ValueTask<PipeResponse> DispatchAsync(SandboxPipeOperation operation, PipeRequest request,
+        Guid correlationId, CancellationToken token)
+    {
+        if (operation is SandboxPipeOperation.Notification or SandboxPipeOperation.PersistenceChange)
+        {
+            if (request.Move is not null || request.Inspection is not null || !IsCurrentSender(request)) return Rejected;
+            if (operation == SandboxPipeOperation.PersistenceChange)
+            {
+                if (request.Notification is not null || persistenceChanged is null ||
+                    !ValidPersistenceChange(request.PersistenceChange)) return Rejected;
+                persistenceChanged(request.PersistenceChange);
+            }
+            else
+            {
+                if (request.Notification is not { IsValid: true } message) return Rejected;
+                var metadata = new ClusterMessageMetadata(new(correlationId), null, new(request.Source),
+                    request.SentAt, message.Schema, message.SchemaVersion);
+                await handler.HandleAsync(new(metadata, message), token).ConfigureAwait(false);
+            }
+            return Delivered;
+        }
+
+        // Only the primary host can issue operator requests to a backend.
+        if (world == WorldId.Primary || request.Source != WorldId.Primary.Value ||
+            request.SourceInstance != Guid.Empty || request.Notification is not null) return Rejected;
+
+        switch (operation)
+        {
+            case SandboxPipeOperation.Status when request.Move is null && request.Inspection is null && status is not null:
+                return new(ClusterDeliveryStatus.Delivered, status());
+            case SandboxPipeOperation.Stop when request.Move is null && request.Inspection is null && control is not null:
+                await control.ShutdownAsync("Sandbox control-plane stop", token).ConfigureAwait(false);
+                return Delivered;
+            case SandboxPipeOperation.Inspect when request.Move is null && request.Inspection is { IsValid: true } inspection:
+                return inspect?.Invoke(inspection) is { } snapshot
+                    ? new(ClusterDeliveryStatus.Delivered, Inspection: snapshot) : Rejected;
+            case SandboxPipeOperation.MovePlayer when request.Inspection is null && request.Move is { } move && movePlayer is not null:
+                if (move.Player.Slot is < 0 or >= 255 || move.Session.Value == Guid.Empty ||
+                    !ValidWorld(move.Target.Value) || move.Target == world) return Rejected;
+                // The runtime checks the exact session against its local directory.
+                var result = await movePlayer(new(world, move.Player, move.Session, string.Empty), move.Target, token).ConfigureAwait(false);
+                return new(ClusterDeliveryStatus.Delivered, Transfer: result);
+            default:
+                return Rejected;
+        }
     }
 
     private static bool ValidWorld(string? value) => value is { Length: > 0 and <= 64 } &&

@@ -108,9 +108,12 @@ internal sealed partial class HotModuleRegistrationScope
             if (!result.Allowed) return PlayerOperationResult.Failed("chat.rejected");
             if (!IsCurrentSession(current.WorldId, current.Id, sender.SessionId.Value)) return PlayerOperationResult.NotFound();
             observations.ObserveAccepted(context, result);
-            var recipients = audience.ToDictionary(p => p.Id);
-            foreach (var delivery in result.Deliveries)
-                await messenger.SendChatMessageAsync(recipients[delivery.RecipientId], delivery.Content, delivery.Color, cancellationToken).ConfigureAwait(false);
+            for (int i = 0; i < result.Deliveries.Count; i++)
+            {
+                var delivery = result.Deliveries[i];
+                if (delivery.ResolveRecipient(audience, i) is { } recipient)
+                    await messenger.SendChatMessageAsync(recipient, delivery.Content, delivery.Color, cancellationToken).ConfigureAwait(false);
+            }
             return PlayerOperationResult.Applied();
         }
 

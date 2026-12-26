@@ -21,6 +21,41 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class SandboxInspectionTests
 {
     [Test]
+    public async Task PersistenceListenerSurvivesAFailedRefreshCallback()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-persistence-retry-");
+        try
+        {
+            var world = new WorldId("arena");
+            var generation = Guid.NewGuid();
+            var descriptor = new SandboxDescriptor(world, "Arena", "template.wld", "arena.wld",
+                SandboxPersistenceMode.Persistent, 8, new(SandboxAccessMode.Public), null,
+                SandboxSscMode.Disabled, new HashSet<string>(), 7780, 1, default, "");
+            var directory = new DirectoryStub(new(descriptor, SandboxLifecycleState.Ready,
+                new("127.0.0.1", 7780), 123, null, null, null, 0, 60, new(0, 0, 0), 0, null, true)
+            { InstanceId = generation });
+            var logger = new StructuredOperationsLogger([]);
+            using var primary = new SandboxPipeTransport(root.FullName, SandboxBackendLaunchOptions.Parse([]), directory,
+                new PluginClusterRegistry(), logger);
+            byte[] key = Convert.FromBase64String(File.ReadAllText(Path.Combine(root.FullName, "data", "sandboxes", "control.key")).Trim());
+            var launch = new SandboxBackendLaunchOptions(true, world, generation, Path.Combine(root.FullName, "status.json"), key,
+                new HashSet<string>(), SandboxSscMode.Disabled, "", []);
+            var received = new List<SandboxPersistenceChange>();
+            using var backend = new SandboxPipeTransport(root.FullName, launch, directory, new PluginClusterRegistry(), logger,
+                persistenceChanged: change =>
+                {
+                    received.Add(change);
+                    if (received.Count == 1) throw new FormatException("Refresh provider failed.");
+                });
+
+            await primary.BroadcastPersistenceChangeAsync(SandboxPersistenceChange.Regions, default);
+            await primary.BroadcastPersistenceChangeAsync(SandboxPersistenceChange.Bans, default);
+            Assert.That(received, Is.EqualTo(new[] { SandboxPersistenceChange.Regions, SandboxPersistenceChange.Bans }));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
     public async Task CommittedPersistenceChangesNotifyOtherProcessesWithoutPluginTopics()
     {
         var root = Directory.CreateTempSubdirectory("vega-persistence-ipc-");

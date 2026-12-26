@@ -89,7 +89,11 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
     public SandboxSscWriteResult SaveCheckpoint(string accountId, WorldId worldId, SandboxSscMode mode, string payload, long expectedRevision, DateTimeOffset now) =>
         SaveCore(accountId, worldId, mode, payload, expectedRevision, now, true);
 
-    private SandboxSscWriteResult SaveCore(string account, WorldId world, SandboxSscMode mode, string payload, long expected, DateTimeOffset now, bool checkpoint)
+    public SandboxSscWriteResult SaveOffline(string accountId, string payload, long expectedRevision, DateTimeOffset now) =>
+        SaveCore(accountId, WorldId.Primary, SandboxSscMode.Inherit, payload, expectedRevision, now, checkpoint: false, offline: true);
+
+    private SandboxSscWriteResult SaveCore(string account, WorldId world, SandboxSscMode mode, string payload, long expected, DateTimeOffset now,
+        bool checkpoint, bool offline = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(account);
         ArgumentNullException.ThrowIfNull(payload);
@@ -101,7 +105,18 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
             return new(SandboxSscWriteStatus.Applied, snapshot);
         if (checkpoint)
             return checkpoints.Submit(new(account, scope, payload, expected, now), CommitCheckpoints);
-        return Write(tx => ApplySave(tx, account, scope, payload, expected, now, checkpoint));
+        return Write(tx =>
+        {
+            if (offline)
+            {
+                using var handoff = Command(tx.Connection!, tx,
+                    "SELECT 1 FROM vega_ssc_leases WHERE account_key = @account AND expires_ticks > @now LIMIT 1",
+                    ("@account", Key(account)), ("@now", now.UtcTicks));
+                if (expected <= 0 || handoff.ExecuteScalar() is not null)
+                    return new SandboxSscWriteResult(SandboxSscWriteStatus.Rejected, ErrorCode: "sandbox.ssc.offline_unavailable");
+            }
+            return ApplySave(tx, account, scope, payload, expected, now, checkpoint);
+        });
     }
 
     private void CommitCheckpoints(List<SandboxSscCheckpointBatch.Request> batch)

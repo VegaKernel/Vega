@@ -6,6 +6,14 @@ public interface IPlayerAccountSessionService
 {
     bool TryGetAccount(PlayerId playerId, out AccountSnapshot? account);
 
+    /// <summary>Returns the current identity epoch for this connection, including guest tenures.
+    /// Both login and logout advance the epoch. A stale session returns null.</summary>
+    long? GetAuthenticationEpoch(PlayerSnapshot player) => null;
+
+    /// <summary>Commits a short synchronous change only if the session and its identity epoch still match.
+    /// Never invoke plugin callbacks, wait for work or perform network I/O inside the operation.</summary>
+    bool TryRunWithAuthenticationEpoch(PlayerSnapshot player, long epoch, Action operation) => false;
+
     /// <summary>Before explicit logout, while the old authentication tenure is still valid. Handlers must not wait for queued work.</summary>
     event Action<PlayerAccountBinding>? BindingClosing { add { } remove { } }
 

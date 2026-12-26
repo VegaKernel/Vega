@@ -19,7 +19,7 @@ public interface IPlayerSessionLifecycle
 	event Action<PlayerSessionClosed>? Closed;
 }
 
-/// <summary>Optional authoritative pre-reset notification while the old character still exists.</summary>
+/// <summary>Game-thread notification before the old session is retired. Its slot may already hold a different native player.</summary>
 public interface IPlayerSessionClosing
 {
     event Action<PlayerSessionClosed>? Closing;

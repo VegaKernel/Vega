@@ -1,6 +1,8 @@
 # Команды Vega и права доступа
 
-Справочник для администратора основного сервера. В штатной Release-сборке от 29 ноября 2026 года зарегистрированы **122 команды и 51 алиас**. В чате вводите имя с `/`, в серверной консоли — без него. На своём сервере используйте `/help [страница]` для списка доступных команд, `/help <команда>` для справки и `/aliases <имя>` для поиска алиасов. Загруженные плагины могут добавлять свои команды.
+В чате вводите имя с `/`, в серверной консоли — без него. На своём сервере используйте `/help [страница]` для списка доступных команд, `/help <команда>` для справки и `/aliases <имя>` для поиска алиасов. Загруженные плагины могут добавлять свои команды.
+
+После RC23 встроенная проверка инвентаря вызывается через `/inventory`. Обновите скрипты, которые использовали `/invsee`. Это имя теперь принадлежит отдельному плагину InvSee. Плагин требует входа в аккаунт и SSC. Для просмотра нужно право `invsee`, для сохранения дополнительно `invsee.save`. Доступ к персонажам вне игры включается отдельно в [настройках модулей](config-operations.md).
 
 Таблицы показывают права, которые проверяет диспетчер при входе в команду. Достаточно одного права из ячейки. Графа «Оба» означает, что команду могут вызвать игрок и консоль. Некоторые операции требуют персонажа в мире или дополнительного права. Эти условия перечислены в [проверках отдельных действий](#проверки-отдельных-действий) и [правах на мировые события](#права-на-мировые-события).
 
@@ -83,7 +85,7 @@
 
 | Команда и алиасы | Синтаксис | Права для вызова (любое из перечисленных) | Откуда |
 |---|---|---|---|
-| `/invsee`, `/inventory` | `invsee <player> [set <revision> <slot> <item-type> <stack> [prefix]]` | `vega.inventory.inspect` | Оба |
+| `/inventory` | `inventory <player> [set <revision> <slot> <item-type> <stack> [prefix]]` | `vega.inventory.inspect` | Оба |
 | `/item`, `/i` | `item <item> [stack] [prefix-id\|name]` | `vega.items.self`<br>`vega.item.spawn` | Игрок |
 | `/give`, `/g` | `give <item> <player> [stack] [prefix-id\|name]` | `vega.items.give`<br>`vega.item.give` | Оба |
 | `/buff` | `buff <buff> [seconds]` | `vega.players.buff` | Игрок |
@@ -183,7 +185,7 @@
 | `/platform <player>` | Для явно указанного игрока требуется `vega.players.platform.others`. |
 | `/bantools addrange`, `delrange` | Для изменения диапазона из игры дополнительно требуется `vega.admin.ban.iprange` или `vega.admin.ban.iprange`. Для просмотра чувствительных идентификаторов в выводе банов используется `vega.moderation.sensitive`. |
 | `/kick`, `/mute` | У цели может быть иммунитет к кику из игры `vega.admin.nokick`. Для мута проверяется уровень модератора относительно цели по `extendedbans.mute.<N>`, включая `extendedbans.mute.*`. |
-| `/invsee <player> set …` | Изменение слота требует `vega.inventory.mutate` и актуальной ревизии инвентаря. |
+| `/inventory <player> set …` | Изменение слота требует `vega.inventory.mutate` и актуальной ревизии инвентаря. |
 | `/godmode <player>`, `/respawn <player>`, `/sync <player>` | Указание цели требует соответственно `vega.players.godmode.others`, `vega.players.respawn.others` или `vega.world.sync.others`. |
 | `/slap`, `/butcher`, `/clear … all` | Урон `slap` выше 15 требует `vega.players.kill`. `butcher` без аргумента поражает враждебных NPC, включая боссов при наличии `vega.world.butcher.boss`; мирные NPC остаются. Стена плоти до Hardmode защищена от включения Hardmode таким способом. `clear npc` удаляет всех NPC в радиусе, включая городских NPC и боссов; для варианта `clear … all` требуется `vega.world.clear.all`. |
 | `/itemban`, `/projban`, `/tileban` с `allow` или `disallow` | При изменении разрешения группы игрок должен иметь одновременно `vega.groups.manage` и делегируемое право `vega.restrictions.allow.item.<id>`, `vega.restrictions.allow.projectile.<id>` или `vega.restrictions.allow.tile.<id>`. |

@@ -88,6 +88,9 @@ public sealed partial class TerrariaPlayerBoundary
 
 	public void ConfigureContentRestrictions(IContentRestrictionPolicy policy) => contentRestrictions = policy;
 
+    internal bool CanGiveItem(PlayerId player, int type) =>
+        contentRestrictions?.IsAllowed(player, RestrictedContentKind.Item, type) != false;
+
     public bool TryGetSelectedItemType(PlayerId player, out int type)
     {
         type = 0;
@@ -203,7 +206,7 @@ public sealed partial class TerrariaPlayerBoundary
 				type = matches[0].Id;
 			}
 			if (type <= 0 || type >= ItemID.Count) return PlayerOperationResult.Failed("item.invalid_type");
-			if (contentRestrictions?.IsAllowed(player.Id, RestrictedContentKind.Item, type) == false)
+			if (!CanGiveItem(player.Id, type))
 				return PlayerOperationResult.Failed("restriction.item_give");
 			var template = new global::Terraria.Item();
 			template.SetDefaults(type);

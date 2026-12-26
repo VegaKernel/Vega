@@ -139,6 +139,11 @@ public interface IPluginPlayers
     /// <summary>Attempts to find an online player by exact name.</summary>
     bool TryFindExact(string name, [NotNullWhen(true)] out PluginPlayer? player);
 
+    /// <summary>Finds online sessions in this world by case-insensitive name prefix or numeric slot.
+    /// Use <c>tsn:Alice</c> for an exact name or <c>tsi:7</c> for a slot. A plain number can match
+    /// both a slot and other players' names. Check for a single match before acting on a target.</summary>
+    IReadOnlyList<PluginPlayer> FindByNameOrSlot(string search);
+
     /// <summary>Reads redacted metadata only while the observed world and native session still match.</summary>
     bool TryGetConnectionSummary(PlayerSnapshot expected, out PlayerConnectionSummary? summary)
     {
@@ -179,6 +184,13 @@ public interface IPluginPlayers
     internal ValueTask<PlayerOperationResult> SetStatusTextAsync(PlayerSnapshot player, MessageDescriptor text, bool shadows = true,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Tracks delivery of floating text for this activation.</summary>
+    internal void ShowCombatText(PlayerSnapshot recipient, string text, PlayerSnapshot subject, ChatColor color);
+
+    /// <summary>Shows floating text only to the original fully connected session.</summary>
+    internal ValueTask<PlayerOperationResult> ShowCombatTextAsync(PlayerSnapshot recipient, string text, PlayerSnapshot subject,
+        ChatColor color, CancellationToken cancellationToken = default);
+
     /// <summary>Disconnect only the originally observed session.</summary>
     internal ValueTask<PlayerOperationResult> KickAsync(PlayerSnapshot player, string reason, CancellationToken cancellationToken = default);
 
@@ -198,7 +210,7 @@ public interface IPluginPlayers
     /// use the synchronous event for mandatory immediate bookkeeping. The player is an exact session snapshot.</summary>
     void OnEnteredWorldAsync(Func<PluginPlayer, CancellationToken, ValueTask> handler);
 
-    /// <summary>Game-thread notification before the native character/session is reset.</summary>
+    /// <summary>Game-thread notification before session removal. Use the session ID because the native slot may have been reassigned.</summary>
     void OnClosing(Action<PlayerSessionClosed> handler);
 }
 

@@ -137,7 +137,8 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         string name,
         long expectedRevision,
         string actor,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        AccountGroupCheck? groupCheck = null) =>
         MutateAccountAsync(
             name,
             expectedRevision,
@@ -146,6 +147,7 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
             static command => command.CommandText =
                 "DELETE FROM vega_accounts WHERE name = @name AND revision = @revision;",
             delete: true,
+            groupCheck: groupCheck,
             cancellationToken: cancellationToken);
 
     public ValueTask<AccountMutationResult> SetGroupAsync(
@@ -153,7 +155,8 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         string groupName,
         long expectedRevision,
         string actor,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        AccountGroupCheck? groupCheck = null)
     {
         string normalizedGroup = NormalizeName(groupName, nameof(groupName));
         return MutateAccountAsync(
@@ -169,6 +172,7 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
                 command.AddParameter("@group", normalizedGroup);
             },
             requiredGroup: normalizedGroup,
+            groupCheck: groupCheck,
             cancellationToken: cancellationToken);
     }
 
@@ -202,7 +206,8 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         string password,
         long expectedRevision,
         string actor,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        AccountGroupCheck? groupCheck = null)
     {
         ValidatePassword(password);
         string passwordHash = HashPassword(password);
@@ -218,6 +223,7 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
                     "WHERE name = @name AND revision = @revision;";
                 command.AddParameter("@password", passwordHash);
             },
+            groupCheck: groupCheck,
             cancellationToken: cancellationToken);
     }
 
@@ -315,6 +321,7 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         Action<DbCommand> configure,
         bool delete = false,
         string? requiredGroup = null,
+        AccountGroupCheck? groupCheck = null,
         CancellationToken cancellationToken = default,
         Func<DbConnection, DbTransaction, AccountSnapshot, CancellationToken, ValueTask>? afterUpdate = null)
     {
@@ -323,6 +330,14 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         ValidateActor(actor);
         return await WriteAccountAsync(actor, async (connection, transaction) =>
         {
+            // Take the same row lock as a grant before the first read, including under MySQL repeatable read.
+            if (groupCheck is { } check)
+            {
+                await RelationalRoleLeaseService.LockAccountAsync(connection, transaction, check.AccountId, cancellationToken).ConfigureAwait(false);
+                var lease = await RelationalRoleLeaseService.FindCurrentAsync(connection, transaction, check.AccountId, cancellationToken).ConfigureAwait(false);
+                if (!RelationalRoleLeaseService.Matches(lease, check))
+                    return new AccountMutationResult(false, "role-lease.revision-conflict");
+            }
             AccountSnapshot? before = await FindAccountAsync(connection, transaction, normalized, cancellationToken)
                 .ConfigureAwait(false);
             if (before is null)
@@ -330,7 +345,7 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
                 return new AccountMutationResult(false, "account.not-found");
             }
 
-            if (before.Revision != expectedRevision)
+            if (before.Revision != expectedRevision || groupCheck is { } observed && before.Id != observed.AccountId)
             {
                 return new AccountMutationResult(false, "account.revision-conflict", before);
             }
@@ -483,7 +498,7 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
     {
         if (OnlineAccountsRequested is not { } readers) return [];
         var online = new Dictionary<AccountId, AccountSnapshot?>();
-        foreach (Func<IReadOnlyList<AccountSnapshot>> read in readers.GetInvocationList())
+        foreach (var read in Delegate.EnumerateInvocationList(readers))
             foreach (var account in read()) online.TryAdd(account.Id, account);
         return online;
     }
