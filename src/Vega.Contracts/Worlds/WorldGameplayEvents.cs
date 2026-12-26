@@ -1,5 +1,6 @@
 using Vega.Contracts.Players;
 using Vega.Contracts.Networking;
+using Vega.Contracts.Scenes;
 
 namespace Vega.Contracts.Worlds;
 
@@ -92,6 +93,9 @@ public interface IWorldGameplayEvents
     /// <summary>Opt into shared loot for the lifetime of this world-local registration.</summary>
     IDisposable EnableSharedChestLoot();
     bool SharedChestLootEnabled { get; }
+    /// <summary>World-local opt-in. Null bounds probe the preview. A placement must also pass all area checks.</summary>
+    Func<PlayerSnapshot, SceneBounds?, bool>? AdditionalPylonPolicy { get; }
+    IDisposable RegisterAdditionalPylons(Func<PlayerSnapshot, SceneBounds?, bool> policy);
     /// <summary>Native ingress probe: committed tile sampling or falling-block attribution is requested.</summary>
     bool HasNativeTileObservers() => HasSubscribers<PlayerTileChangesCommittedEvent>() || HasSubscribers<FallingBlockLandedEvent>();
 }

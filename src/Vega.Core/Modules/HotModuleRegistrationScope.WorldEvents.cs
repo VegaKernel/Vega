@@ -9,6 +9,22 @@ internal sealed partial class HotModuleRegistrationScope
 {
     private sealed class PluginWorldEvents(HotModuleRegistrationScope owner, IWorldGameplayEvents? events) : IPluginWorldEventRegistry
     {
+        public void AllowAdditionalPylons(string permission)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(permission);
+            if (events is null || owner.worldServices.Tiles is not { } tiles)
+                throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
+            owner.RegisterOwned(() => events.RegisterAdditionalPylons((player, area) =>
+            {
+                if (!owner.executionGuard.AcceptsCallbacks || owner.stopping.IsCancellationRequested ||
+                    !owner.Identity.TryHasAuthenticatedPermission(player, permission, out bool allowed) || !allowed) return false;
+                if (area is null) return true;
+                // Both placement packets are processed synchronously on this world's game thread.
+                var check = tiles.CanBuildAsync(player, area.Value, owner.stopping);
+                return check.IsCompletedSuccessfully && check.Result;
+            }));
+        }
+
         public void EnableSharedChestLoot() =>
             owner.RegisterOwned(() => (events ?? throw new NotSupportedException(GetText("World events are unavailable in this host.")))
                 .EnableSharedChestLoot());

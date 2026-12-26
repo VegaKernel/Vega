@@ -30,7 +30,8 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
             return ProcessPvp(in context, id);
         bool restricted = events.HasPolicies<PlayerTileInteractionEvent>();
         bool observed = events.HasSubscribers<PlayerTileInteractionEvent>();
-        bool committed = events.HasSubscribers<PlayerTileChangesCommittedEvent>() || events.HasSubscribers<FallingBlockLandedEvent>();
+        bool committed = events.HasSubscribers<PlayerTileChangesCommittedEvent>() || events.HasSubscribers<FallingBlockLandedEvent>() ||
+            (context.Packet.PacketType is PacketTypes.TileSendSquare or PacketTypes.PlaceTileEntity && events.AdditionalPylonPolicy is not null);
         if ((!restricted && !observed && !committed) ||
             TileInteractionArea.FromPacket(context.Packet, interactions) is not { } target) return PacketProcessingDecision.Allow;
 

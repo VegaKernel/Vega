@@ -1,6 +1,8 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Concurrent;
 using Vega.Contracts.Networking;
+using Vega.Contracts.Players;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Core.Events;
@@ -18,9 +20,25 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
     private readonly EventSlot<FallingBlockLandedEvent> fallingBlocks = new();
     private readonly EventSlot<InboundPacketFrame>?[] inboundPolicies = new EventSlot<InboundPacketFrame>[256];
     private Func<WorldId, NpcScalingCount>? npcScaling;
+    private Func<PlayerSnapshot, SceneBounds?, bool>? pylonPolicy;
     private int sharedChestUsers;
 
     public bool SharedChestLootEnabled => Volatile.Read(ref sharedChestUsers) > 0;
+
+    public Func<PlayerSnapshot, SceneBounds?, bool>? AdditionalPylonPolicy => Volatile.Read(ref pylonPolicy);
+
+    public IDisposable RegisterAdditionalPylons(Func<PlayerSnapshot, SceneBounds?, bool> policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        if (Interlocked.CompareExchange(ref pylonPolicy, policy, null) is not null)
+            throw new InvalidOperationException("A placement policy for additional pylons is already active.");
+        return new PylonRegistration(this, policy);
+    }
+
+    private sealed class PylonRegistration(WorldGameplayEventHub owner, Func<PlayerSnapshot, SceneBounds?, bool> policy) : IDisposable
+    {
+        public void Dispose() => Interlocked.CompareExchange(ref owner.pylonPolicy, null, policy);
+    }
 
     public IDisposable EnableSharedChestLoot()
     {

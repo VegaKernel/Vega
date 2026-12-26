@@ -104,6 +104,8 @@ internal sealed partial class NativeGameplayEventHooks
     private void CaptureAcceptedTileInteraction(PlayerTileInteractionAcceptedEvent accepted)
     {
         var intent = accepted.Intent;
+        if (pylonPlacement is not null && dispatcher.IsGameThread && intent.WorldId == world)
+            pylonPlacement.Accept(intent);
         ref var frame = ref tileObservation;
         if (!frame.Active || frame.Intent.HasValue || frame.Slot != intent.PlayerId.Slot || intent.WorldId != world ||
             !IsExactTileSession(intent) || global::Terraria.Main.tile is not { } grid) return;

@@ -128,6 +128,10 @@ public interface IPluginRegionEvents
 /// <summary>World-local Tile notifications and policies, automatically detached on plugin unload.</summary>
 public interface IPluginTileEvents
 {
+    /// <summary>Allows authenticated holders of the named permission to place additional pylons of a type
+    /// in this world. The host rechecks build rights and item restrictions. Ends on plugin unload.</summary>
+    void AllowAdditionalPylons(string permission);
+
     /// <summary>Observe a validated player interaction intent before native processing (not a committed edit).</summary>
     void OnTileInteractionRequested(Action<PlayerTileInteractionEvent> handler);
 

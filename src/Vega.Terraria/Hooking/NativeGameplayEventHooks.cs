@@ -21,6 +21,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
     private int attachmentEpoch;
     private bool? previousHardmode;
     private Guid? hardmodeWorldFile;
+    private AdditionalPylonPlacement? pylonPlacement;
     public void Attach()
     {
         if (attached) return;
@@ -70,6 +71,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         Hooks.NetMessage.SendData -= OnWorldBroadcast;
         DetachPlayerHurtHooks();
         DetachTileChangesHooks();
+        pylonPlacement = null;
         DetachFallingBlockHooks();
         ResetPlayerStateObservations();
         previousHardmode = null;
@@ -95,6 +97,15 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
     private void TickCompleted(TimeSpan duration)
     {
         if (!Volatile.Read(ref attached) || !dispatcher.IsGameThread) return;
+        if (players is not null && (pylonPlacement is not null || events.AdditionalPylonPolicy is not null))
+        {
+            try
+            {
+                pylonPlacement ??= new AdditionalPylonPlacement(players, events);
+                if (!pylonPlacement.Update()) pylonPlacement = null;
+            }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", ServerText("Pylon preview failed."), ex); }
+        }
         try { SamplePlayerStates(world, events, players); }
         catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", ServerText("Player state observation failed."), ex); }
         if (events.HasSubscribers<WorldHardmodeChangedEvent>())
