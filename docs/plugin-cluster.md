@@ -4,7 +4,33 @@ Vega can exchange typed plugin notifications between independently running serve
 
 ## Server configuration
 
-Create `config/cluster.json` in each participating server installation. Absence of this file keeps standalone behavior. Give each server a distinct, stable ID and local listener port. For example, node `lobby` on one machine can point at node `survival`:
+Create `config/cluster.json` in each participating server installation. Absence of this file keeps standalone behavior. Give each server a distinct, stable ID.
+
+### Named pipes on one machine
+
+Set `transport` to `pipe` on all participating processes. Start them under the same OS account. Vega opens local named pipes and skips the HTTP listener and client. Omit `listenPort` and every peer's `endpoint`. The following configuration connects Survival to Fun.
+
+```json
+{
+  "transport": "pipe",
+  "serverId": "survival",
+  "peers": [
+    {
+      "serverId": "fun",
+      "sendTokenEnvironmentVariable": "VEGA_SURVIVAL_TO_FUN",
+      "receiveTokenEnvironmentVariable": "VEGA_FUN_TO_SURVIVAL"
+    }
+  ]
+}
+```
+
+On Fun, exchange the two server IDs and reverse the send and receive variables. Give each process only its own pairwise secrets. The local OS account check and the directional keys identify the peer before a notification is dispatched. A receiver proves it has the correct key before the sender transmits chat. Messages and acknowledgements use fresh challenges. No token is sent to the other end.
+
+Each peer has a separate inbound pipe. A missing peer has a 250 ms connection timeout. The next notification can reconnect after a restart. Peer shutdown does not trigger HTTP fallback. The same SDK topic and schema checks apply in both modes.
+
+### HTTP and HTTPS
+
+HTTP is the default when `transport` is omitted. Set a distinct listener port for each local instance. The following example connects Lobby to a remote Survival node.
 
 ```json
 {
@@ -24,11 +50,11 @@ Create `config/cluster.json` in each participating server installation. Absence 
 }
 ```
 
-On `survival`, configure its local role as `game` and `lobby` as a peer with role `lobby` and the inverse environment-variable roles. Supply high-entropy base64url-style secrets (32–128 characters) as process environment variables; do not put raw tokens in configuration files. Each peer pair must use secrets distinct from every other pair. Distinct secrets per direction are recommended. The recipient checks the peer's configured token and binds the notification sender to that authenticated peer.
+On `survival`, configure its local role as `game` and `lobby` as a peer with role `lobby` and the inverse environment-variable roles. Both transports read high-entropy base64url-style secrets (32–128 characters) from process environment variables. Keep raw tokens out of configuration files. Each peer pair must use secrets distinct from every other pair. Distinct secrets per direction are recommended. The recipient checks the peer's configured token and binds the notification sender to that authenticated peer.
 
 Roles are optional for existing configurations (`unspecified` is the default). A status observation becomes eligible for routing only if the sender's advertised role matches the recipient's explicit peer configuration. No peer can enable itself as a routing destination by merely announcing a different role.
 
-The listener binds only to `127.0.0.1`. For two independent deployments on one trusted host, use literal loopback HTTP endpoints with different ports. For separate machines, route the exact notification path through an operator-managed HTTPS reverse proxy to the local listener, with ordinary valid TLS certificates; the proxy must preserve headers and `Content-Length` and must not log authorization tokens. Vega rejects non-loopback HTTP endpoints and does not follow redirects. Clients never supply raw URLs or tokens through the plugin facade.
+The HTTP listener binds only to `127.0.0.1`. For local HTTP, use literal loopback endpoints with different ports. For separate machines, route the exact notification path through an operator-managed HTTPS reverse proxy to the local listener, with ordinary valid TLS certificates; the proxy must preserve headers and `Content-Length` and must not log authorization tokens. Vega rejects non-loopback HTTP endpoints and does not follow redirects. Clients never supply raw URLs or tokens through the plugin facade.
 
 Configuration limits: at most 32 explicit peers, 16 KiB typed payload, 32 KiB outer wire body, eight concurrent inbound operations, 32 concurrent outbound operations and a five-second request deadline. Remote payload and metadata are verified before dispatch. Timestamps outside a one-minute clock-skew window are rejected, so synchronize clocks. Duplicate IDs are bounded and sender-scoped. Startup fails if an explicitly configured listener cannot bind or a peer configuration is invalid.
 

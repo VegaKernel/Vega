@@ -14,16 +14,17 @@ namespace Vega.Cluster.Transport;
 public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, IClusterServerDirectory, IDisposable
 {
     public const string NotificationPath = "/v1/cluster/notifications";
-    private const int MaximumWireBytes = 32 * 1024;
+    internal const int MaximumWireBytes = 32 * 1024;
     private const int MaximumPeers = 32;
     private const string SenderHeader = "X-Vega-Cluster-Sender";
-    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MaximumClockSkew = TimeSpan.FromMinutes(1);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { MaxDepth = 16 };
-    private sealed class Peer(ServerId id, Uri endpoint, string sendToken, byte[] receiveTokenHash)
+    private sealed class Peer(ServerId id, Uri? endpoint, string sendToken, byte[] receiveTokenHash)
     {
         public ServerId Id { get; } = id;
-        public Uri Endpoint { get; } = endpoint;
+        public Uri? Endpoint { get; } = endpoint;
+        public ClusterPipeLink? Pipe { get; set; }
         public string SendToken { get; } = sendToken;
         public byte[] ReceiveTokenHash { get; } = receiveTokenHash;
     }
@@ -37,8 +38,8 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
     private readonly ServerPresenceDirectory presence;
     private readonly ClusterServerRole role;
     private readonly string displayName;
-    private readonly HttpListener listener;
-    private readonly HttpClient client;
+    private readonly HttpListener? listener;
+    private readonly HttpClient? client;
     private readonly SemaphoreSlim inbound = new(8);
     private readonly SemaphoreSlim outbound = new(MaximumPeers);
     private readonly object activeSync = new();
@@ -54,7 +55,9 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
         ArgumentNullException.ThrowIfNull(options);
         this.dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         clock = timeProvider ?? TimeProvider.System;
-        if (!PluginClusterNotification.ValidName(options.ServerId, 96) || options.ListenPort is < 1024 or > 65535 ||
+        bool pipes = options.Transport == "pipe";
+        if (options.Transport is not ("pipe" or "http") || !PluginClusterNotification.ValidName(options.ServerId, 96) ||
+            (pipes ? options.ListenPort != 0 : options.ListenPort is < 1024 or > 65535) ||
             !Enum.IsDefined(options.Role) ||
             options.Peers is not { Length: > 0 and <= MaximumPeers })
             throw new ArgumentException(GetText("Invalid cluster server ID, listen port or peer count."), nameof(options));
@@ -69,10 +72,17 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
         var tokenOwners = new Dictionary<string, ServerId>(StringComparer.Ordinal);
         foreach (var configured in options.Peers)
         {
-            if (configured is null || !PluginClusterNotification.ValidName(configured.ServerId, 96) || !Enum.IsDefined(configured.Role) ||
-                !Uri.TryCreate(configured.Endpoint, UriKind.Absolute, out Uri? endpoint) || endpoint.UserInfo.Length != 0 ||
-                endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 || endpoint.AbsolutePath != NotificationPath ||
-                !(endpoint.Scheme == "https" || (endpoint.Scheme == "http" && IPAddress.TryParse(endpoint.Host, out var address) && IPAddress.IsLoopback(address))))
+            Uri? endpoint = null;
+            if (configured is null || !PluginClusterNotification.ValidName(configured.ServerId, 96) || !Enum.IsDefined(configured.Role))
+                throw new ArgumentException(GetText("Invalid cluster peer ID or role."), nameof(options));
+            if (pipes)
+            {
+                if (!string.IsNullOrEmpty(configured.Endpoint))
+                    throw new ArgumentException(GetText("Local cluster pipes do not use HTTP endpoints."), nameof(options));
+            }
+            else if (!Uri.TryCreate(configured.Endpoint, UriKind.Absolute, out endpoint) || endpoint.UserInfo.Length != 0 ||
+                     endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 || endpoint.AbsolutePath != NotificationPath ||
+                     !(endpoint.Scheme == "https" || (endpoint.Scheme == "http" && IPAddress.TryParse(endpoint.Host, out var address) && IPAddress.IsLoopback(address))))
                 throw new ArgumentException(GetText("Cluster peer must have an explicit ID and HTTPS (or literal loopback HTTP) notification endpoint."), nameof(options));
             var id = new ServerId(configured.ServerId);
             if (id == LocalServerId) throw new ArgumentException(GetText("A cluster peer cannot be the local server."), nameof(options));
@@ -92,17 +102,38 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
         dispatcher.RegisterEvent<ServerPresenceAnnounced>(presence);
         dispatcher.RegisterEvent<ServerPresenceWithdrawn>(presence);
         Peers = Array.AsReadOnly(peers.Keys.OrderBy(id => id.Value, StringComparer.Ordinal).ToArray());
-        listener = new HttpListener();
-        client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
         shutdown = new CancellationTokenSource();
         shutdownToken = shutdown.Token;
-        listener.Prefixes.Add($"http://127.0.0.1:{options.ListenPort}/");
-        try { listener.Start(); }
-        catch { listener.Close(); client.Dispose(); shutdown.Dispose(); throw; }
-        acceptLoop = AcceptAsync();
+        try
+        {
+            if (pipes)
+            {
+                foreach (var peer in peers.Values)
+                    peer.Pipe = new ClusterPipeLink(LocalServerId, peer.Id, HashToken(peer.SendToken), peer.ReceiveTokenHash);
+                acceptLoop = Task.WhenAll(peers.Values.Select(peer =>
+                    peer.Pipe!.ListenAsync((body, token) => HandlePipeAsync(peer, body, token), shutdownToken)));
+            }
+            else
+            {
+                listener = new HttpListener();
+                client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
+                listener.Prefixes.Add($"http://127.0.0.1:{options.ListenPort}/");
+                listener.Start();
+                acceptLoop = AcceptAsync();
+            }
+        }
+        catch
+        {
+            shutdown.Cancel();
+            foreach (var peer in peers.Values) peer.Pipe?.Dispose();
+            listener?.Close();
+            client?.Dispose();
+            shutdown.Dispose();
+            throw;
+        }
     }
 
-    public bool IsAvailable => Volatile.Read(ref disposed) == 0 && listener.IsListening;
+    public bool IsAvailable => Volatile.Read(ref disposed) == 0 && (listener?.IsListening ?? !acceptLoop.IsCompleted);
     public ServerId LocalServerId { get; }
     public IReadOnlyList<ServerId> Peers { get; }
     public IReadOnlyList<ClusterServerStatus> SnapshotServers() => IsAvailable ? presence.SnapshotServers() : [];
@@ -163,12 +194,14 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
             if (frame.Length > MaximumWireBytes) return new(ClusterDeliveryStatus.Rejected, GetText("Notification exceeds wire limit."));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, shutdownToken);
             linked.CancelAfter(Deadline);
+            if (peer.Pipe is { } pipe)
+                return await pipe.SendAsync(frame, linked.Token).ConfigureAwait(false);
             using var request = new HttpRequestMessage(HttpMethod.Post, peer.Endpoint);
             request.Headers.TryAddWithoutValidation(SenderHeader, LocalServerId.Value);
             request.Headers.Authorization = new("Bearer", peer.SendToken);
             request.Content = new ByteArrayContent(frame);
             request.Content.Headers.ContentType = new("application/json");
-            using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+            using HttpResponseMessage response = await client!.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
             return (int)response.StatusCode switch
             {
                 204 => ClusterDeliveryResult.Delivered(),
@@ -181,7 +214,7 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { return shutdownToken.IsCancellationRequested ? ClusterDeliveryResult.Unavailable() : new(ClusterDeliveryStatus.TimedOut); }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or ObjectDisposedException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or ObjectDisposedException or TimeoutException or InvalidDataException or UnauthorizedAccessException)
         { return ClusterDeliveryResult.Unavailable(GetText("Peer connection unavailable.")); }
         finally { outbound.Release(); }
     }
@@ -191,7 +224,7 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
         while (!shutdownToken.IsCancellationRequested)
         {
             HttpListenerContext context;
-            try { context = await listener.GetContextAsync().ConfigureAwait(false); }
+            try { context = await listener!.GetContextAsync().ConfigureAwait(false); }
             catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException) { return; }
             if (!inbound.Wait(0)) { Close(context.Response, 503); continue; }
             // Bounded by the admission semaphore. Every admitted context is closed by HandleAsync.
@@ -229,18 +262,7 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
                 try { await read.ConfigureAwait(false); } catch { /* Closed the connection; do not abandon an admitted read. */ }
                 return;
             }
-            WireFrame<JsonElement>? wire = JsonSerializer.Deserialize<WireFrame<JsonElement>>(body, Json);
-            if (wire is null || wire.Sender != senderId || wire.MessageId == Guid.Empty || wire.Message.ValueKind != JsonValueKind.Object ||
-                wire.MessageVersion != 1)
-            { status = 400; return; }
-            DateTimeOffset timestamp;
-            try { timestamp = DateTimeOffset.FromUnixTimeMilliseconds(wire.Timestamp); }
-            catch (ArgumentOutOfRangeException) { status = 400; return; }
-            if ((clock.GetUtcNow() - timestamp).Duration() > MaximumClockSkew) { status = 400; return; }
-            var metadata = new ClusterMessageMetadata(new(wire.MessageId), null, peer.Id, timestamp, wire.Schema, wire.MessageVersion);
-            // The plugin registry runs handlers through its own tracked, cancellation-aware activation scope. A
-            // non-cooperative callback still holds one inbound lane until it finishes; do not admit unbounded work.
-            Task<ClusterDeliveryResult> dispatch = DispatchFrameAsync(metadata, wire.Message, linked.Token).AsTask();
+            Task<ClusterDeliveryResult> dispatch = ReceiveFrameAsync(peer, body, linked.Token).AsTask();
             try
             {
                 ClusterDeliveryResult delivery = await dispatch.WaitAsync(linked.Token).ConfigureAwait(false);
@@ -265,6 +287,30 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
         catch (OperationCanceledException) { status = 504; }
         catch (Exception) { status = 500; }
         finally { Close(context.Response, status); inbound.Release(); }
+    }
+
+    private async ValueTask<ClusterDeliveryResult> HandlePipeAsync(Peer peer, byte[] body, CancellationToken token)
+    {
+        if (!inbound.Wait(0)) return ClusterDeliveryResult.Unavailable();
+        try { return await ReceiveFrameAsync(peer, body, token).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return new(ClusterDeliveryStatus.TimedOut); }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or NotSupportedException)
+        { return new(ClusterDeliveryStatus.Rejected); }
+        catch (Exception) { return new(ClusterDeliveryStatus.Failed); }
+        finally { inbound.Release(); }
+    }
+
+    private ValueTask<ClusterDeliveryResult> ReceiveFrameAsync(Peer peer, byte[] body, CancellationToken token)
+    {
+        var wire = JsonSerializer.Deserialize<WireFrame<JsonElement>>(body, Json);
+        if (wire is null || wire.Sender != peer.Id.Value || wire.MessageId == Guid.Empty ||
+            wire.Message.ValueKind != JsonValueKind.Object || wire.MessageVersion != 1)
+            return ValueTask.FromResult(new ClusterDeliveryResult(ClusterDeliveryStatus.Rejected));
+        var timestamp = DateTimeOffset.FromUnixTimeMilliseconds(wire.Timestamp);
+        if ((clock.GetUtcNow() - timestamp).Duration() > MaximumClockSkew)
+            return ValueTask.FromResult(new ClusterDeliveryResult(ClusterDeliveryStatus.Rejected));
+        var metadata = new ClusterMessageMetadata(new(wire.MessageId), null, peer.Id, timestamp, wire.Schema, wire.MessageVersion);
+        return DispatchFrameAsync(metadata, wire.Message, token);
     }
 
     private ValueTask<ClusterDeliveryResult> DispatchFrameAsync(ClusterMessageMetadata metadata, JsonElement payload, CancellationToken token)
@@ -318,9 +364,10 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         try { shutdown.Cancel(); } catch (AggregateException) { /* A hostile callback must not prevent listener retirement. */ }
-        listener.Close();
-        client.Dispose();
+        listener?.Close();
+        client?.Dispose();
         try { acceptLoop.Wait(Deadline); } catch (AggregateException) { }
+        foreach (var peer in peers.Values) peer.Pipe?.Dispose();
         Task[] pending;
         lock (activeSync) pending = active.ToArray();
         try { Task.WhenAll(pending).Wait(Deadline); } catch (AggregateException) { }

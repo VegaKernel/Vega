@@ -636,6 +636,12 @@ msgstr "Cluster-Nachrichten und Statusmeldungen sind unter {0} verfügbar. Konfi
 msgid "Cluster peer credentials must not be shared across peers."
 msgstr "Jeder Cluster-Knoten benötigt eigene Zugangsdaten."
 
+msgid "Invalid cluster peer ID or role."
+msgstr "Ungültige Kennung oder Rolle des Partnerservers."
+
+msgid "Local cluster pipes do not use HTTP endpoints."
+msgstr "Für lokale Named Pipes im Cluster darf keine HTTP-Adresse angegeben werden."
+
 msgid "Cluster peer must have an explicit ID and HTTPS (or literal loopback HTTP) notification endpoint."
 msgstr "Ein Cluster-Knoten benötigt eine eindeutige ID und eine HTTPS-Adresse für Benachrichtigungen (HTTP ist nur für eine explizite Loopback-Adresse zulässig)."
 

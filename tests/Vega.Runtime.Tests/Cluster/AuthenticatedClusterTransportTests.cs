@@ -21,10 +21,11 @@ namespace Vega.Runtime.Tests.Cluster;
 [TestFixture, NonParallelizable]
 public sealed class AuthenticatedClusterTransportTests
 {
-    [Test]
-    public async Task HostPresenceCrossesRealPeerListenersAndRoutesOnlyReadyCapacity()
+    [TestCase("http")]
+    [TestCase("pipe")]
+    public async Task HostPresenceCrossesRealPeerListenersAndRoutesOnlyReadyCapacity(string transport)
     {
-        using var pair = new PeerPair(ClusterServerRole.Lobby, ClusterServerRole.Game);
+        using var pair = new PeerPair(ClusterServerRole.Lobby, ClusterServerRole.Game, transport: transport);
         await using var lobby = Scope("Lobby", pair.FirstRegistry, pair.First);
         Assert.That(lobby.Cluster.SnapshotServers(), Is.Empty);
         Assert.That(lobby.Cluster.SelectRoute(ClusterServerRole.Game), Is.Null);
@@ -43,10 +44,11 @@ public sealed class AuthenticatedClusterTransportTests
         Assert.That(lobby.Cluster.SnapshotServers(), Is.Empty);
     }
 
-    [Test]
-    public async Task PresenceHeartbeatPublishesAndWithdrawsWithinHostLifetime()
+    [TestCase("http")]
+    [TestCase("pipe")]
+    public async Task PresenceHeartbeatPublishesAndWithdrawsWithinHostLifetime(string transport)
     {
-        using var pair = new PeerPair(ClusterServerRole.Lobby, ClusterServerRole.Game);
+        using var pair = new PeerPair(ClusterServerRole.Lobby, ClusterServerRole.Game, transport: transport);
         using (var heartbeat = new ClusterPresenceHeartbeat(pair.Second,
                    () => new(RuntimeLifecycleStage.FullyWarmed, 1, 10, true), new Logger()))
         {
@@ -93,10 +95,11 @@ public sealed class AuthenticatedClusterTransportTests
         Assert.That(directory.SnapshotServers(), Is.Empty);
     }
 
-    [Test]
-    public async Task TypedNotificationsCrossRealPeerListenersAndRemainPluginScoped()
+    [TestCase("http")]
+    [TestCase("pipe")]
+    public async Task TypedNotificationsCrossRealPeerListenersAndRemainPluginScoped(string transport)
     {
-        using var pair = new PeerPair();
+        using var pair = new PeerPair(transport: transport);
         await using var sending = Scope("Lobby", pair.FirstRegistry, pair.First);
         var receiving = Scope("lobby", pair.SecondRegistry, pair.Second);
         var observed = new List<PluginClusterMessage<int>>();
@@ -172,10 +175,11 @@ public sealed class AuthenticatedClusterTransportTests
         Assert.That(delivered, Is.EqualTo(1));
     }
 
-    [Test]
-    public async Task RetiredPluginCancelsAndDrainsPendingNotificationAndFaultsStayLocal()
+    [TestCase("http")]
+    [TestCase("pipe")]
+    public async Task RetiredPluginCancelsAndDrainsPendingNotificationAndFaultsStayLocal(string transport)
     {
-        using var pair = new PeerPair();
+        using var pair = new PeerPair(transport: transport);
         await using var sending = Scope("Lobby", pair.FirstRegistry, pair.First);
         var receiving = Scope("Lobby", pair.SecondRegistry, pair.Second);
         receiving.Cluster.Subscribe<int>("fault", 1, (_, _) => throw new InvalidOperationException("fixture"));
@@ -222,6 +226,49 @@ public sealed class AuthenticatedClusterTransportTests
         Assert.That(dedup.TryAccept(new("a"), id), Is.True);
     }
 
+    [Test]
+    public async Task LocalPipesKeepPeerIdentityAndRecoverAfterPeerRestarts()
+    {
+        var options = new ClusterTransportOptions("a", 0, [new("b", null, "send", "recv")]) { Transport = "pipe" };
+        var other = new ClusterTransportOptions("b", 0, [new("a", null, "send", "recv")]) { Transport = "pipe" };
+        string first = TestSecret(), second = TestSecret();
+        var registry = new PluginClusterRegistry();
+        using var host = PeerPair.Start(registry, options, first, second);
+        await using var sender = Scope("Chat", registry, host);
+        var topic = sender.Cluster.Topic<int>("chat");
+        using (var wrongPeer = PeerPair.Start(new(), other, second, TestSecret()))
+            Assert.That((await topic.SendAsync(new("b"), 1)).IsDelivered, Is.False);
+
+        for (int restart = 0; restart < 2; ++restart)
+        {
+            var remote = new PluginClusterRegistry();
+            using var server = PeerPair.Start(remote, other, second, first);
+            await using var receiver = Scope("Chat", remote, server);
+            var values = new List<int>();
+            receiver.Cluster.Topic<int>("chat").Subscribe((message, _) =>
+            {
+                values.Add(message.Payload);
+                return ValueTask.CompletedTask;
+            });
+            for (int i = 0; i < 32; ++i)
+                Assert.That((await topic.SendAsync(new("b"), i)).IsDelivered, Is.True);
+            Assert.That(values, Is.EqualTo(Enumerable.Range(0, 32)));
+        }
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        Assert.That((await topic.SendAsync(new("b"), 3, deadline.Token)).IsDelivered, Is.False);
+    }
+
+    [Test]
+    public void PipeConfigurationCannotOpenHttpPortsOrFallBackToHttp()
+    {
+        var options = new ClusterTransportOptions("a", 0, [new("b", null, "send", "receive")]) { Transport = "pipe" };
+        void Reject(ClusterTransportOptions invalid) => Assert.Throws<ArgumentException>(() =>
+            PeerPair.Start(new(), invalid, TestSecret(), TestSecret()).Dispose());
+        Reject(options with { ListenPort = 19700 });
+        Reject(options with { Peers = [options.Peers[0] with { Endpoint = "http://127.0.0.1:19700/v1/cluster/notifications" }] });
+        Reject(options with { Transport = "unknown" });
+    }
+
     private static HotModuleRegistrationScope Scope(string name, PluginClusterRegistry registry, IClusterNotificationSender transport) =>
         new(
             new(new CommandDispatcher([]), new Logger())
@@ -245,17 +292,24 @@ public sealed class AuthenticatedClusterTransportTests
         public readonly AuthenticatedClusterTransport First;
         public readonly AuthenticatedClusterTransport Second;
         public readonly string SecondEndpoint;
-        public PeerPair(ClusterServerRole firstRole = ClusterServerRole.Unspecified, ClusterServerRole secondRole = ClusterServerRole.Unspecified)
+        public PeerPair(ClusterServerRole firstRole = ClusterServerRole.Unspecified, ClusterServerRole secondRole = ClusterServerRole.Unspecified, string transport = "http")
         {
-            int portA = FreePort(), portB;
-            do { portB = FreePort(); } while (portA == portB);
+            bool http = transport == "http";
+            int portA = http ? FreePort() : 0, portB = 0;
+            if (http) do { portB = FreePort(); } while (portA == portB);
             string secondSend = TestSecret();
             SecondEndpoint = $"http://127.0.0.1:{portB}{AuthenticatedClusterTransport.NotificationPath}";
-            First = Start(FirstRegistry, new("a", portA, [new("b", SecondEndpoint, "send", "receive") { Role = secondRole }]) { Role = firstRole }, FirstSend, secondSend);
-            try { Second = Start(SecondRegistry, new("b", portB, [new("a", $"http://127.0.0.1:{portA}{AuthenticatedClusterTransport.NotificationPath}", "send", "receive") { Role = firstRole }]) { Role = secondRole }, secondSend, FirstSend); }
+            string? firstEndpoint = http ? $"http://127.0.0.1:{portA}{AuthenticatedClusterTransport.NotificationPath}" : null;
+            First = Start(FirstRegistry, new("a", portA, [new("b", http ? SecondEndpoint : null, "send", "receive") { Role = secondRole }])
+                { Role = firstRole, Transport = transport }, FirstSend, secondSend);
+            try
+            {
+                Second = Start(SecondRegistry, new("b", portB, [new("a", firstEndpoint, "send", "receive") { Role = firstRole }])
+                    { Role = secondRole, Transport = transport }, secondSend, FirstSend);
+            }
             catch { First.Dispose(); throw; }
         }
-        private static AuthenticatedClusterTransport Start(PluginClusterRegistry registry, ClusterTransportOptions options, string send, string receive)
+        public static AuthenticatedClusterTransport Start(PluginClusterRegistry registry, ClusterTransportOptions options, string send, string receive)
         {
             var dispatcher = new ClusterMessageDispatcher(new ClusterMessageDeduplicator());
             dispatcher.RegisterEvent(registry);

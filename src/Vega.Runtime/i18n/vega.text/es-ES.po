@@ -636,6 +636,12 @@ msgstr "Notificaciones y presencia del clúster disponibles como {0}; nodos conf
 msgid "Cluster peer credentials must not be shared across peers."
 msgstr "Las credenciales de cada nodo del clúster deben ser distintas."
 
+msgid "Invalid cluster peer ID or role."
+msgstr "El identificador o el rol del servidor vecino no es válido."
+
+msgid "Local cluster pipes do not use HTTP endpoints."
+msgstr "Omite la dirección HTTP cuando uses canalizaciones locales en el clúster."
+
 msgid "Cluster peer must have an explicit ID and HTTPS (or literal loopback HTTP) notification endpoint."
 msgstr "El nodo del clúster debe tener un ID explícito y una dirección de notificación HTTPS (o HTTP en una dirección local literal)."
 

@@ -5,13 +5,14 @@ using Vega.Contracts.Cluster;
 namespace Vega.Cluster.Transport;
 
 /// <summary>Only secret environment-variable names are stored in this server configuration.</summary>
-public sealed record ClusterPeerOptions(string ServerId, string Endpoint, string SendTokenEnvironmentVariable, string ReceiveTokenEnvironmentVariable)
+public sealed record ClusterPeerOptions(string ServerId, string? Endpoint, string SendTokenEnvironmentVariable, string ReceiveTokenEnvironmentVariable)
 {
     public ClusterServerRole Role { get; init; }
 }
 
 public sealed record ClusterTransportOptions(string ServerId, int ListenPort, ClusterPeerOptions[] Peers)
 {
+    public string Transport { get; init; } = "http";
     public ClusterServerRole Role { get; init; }
     public string? DisplayName { get; init; }
 

@@ -636,6 +636,12 @@ msgstr "Обмен уведомлениями и сведениями о сос�
 msgid "Cluster peer credentials must not be shared across peers."
 msgstr "Учётные данные должны быть уникальными для каждого узла кластера."
 
+msgid "Invalid cluster peer ID or role."
+msgstr "Некорректный идентификатор или роль соседнего сервера."
+
+msgid "Local cluster pipes do not use HTTP endpoints."
+msgstr "Для локального канала кластера не указывайте HTTP-адрес."
+
 msgid "Cluster peer must have an explicit ID and HTTPS (or literal loopback HTTP) notification endpoint."
 msgstr "Укажите ID узла кластера и адрес уведомлений по HTTPS (HTTP допускается только для явного адреса loopback)."
 
