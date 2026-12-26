@@ -22,7 +22,8 @@ internal sealed record VegaPluginRuntimeServices(
     IRegionService? Regions = null,
     IBossDamageHistory? BossDamage = null,
     IWorldMapColors? Map = null,
-    IWorldBotService? Bots = null)
+    IWorldBotService? Bots = null,
+    Func<IWorldScenePresentation>? CreatePresentation = null)
 {
     public static VegaPluginRuntimeServices Empty { get; } = new(
         WorldId.Primary,
@@ -89,6 +90,15 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginScenes(IPluginWorldContext context) : IPluginWorldScenes
     {
+        public IWorldScenePresentation CreatePresentation()
+        {
+            ObjectDisposedException.ThrowIf(!context.IsActive, context);
+            var presentation = context.WorldServices.CreatePresentation?.Invoke()
+                ?? throw new NotSupportedException("This host does not support per-player world appearances.");
+            try { return context.Track(presentation); }
+            catch { presentation.Dispose(); throw; }
+        }
+
         public ISceneLease Create(string name)
         {
             ObjectDisposedException.ThrowIf(!context.IsActive, context);

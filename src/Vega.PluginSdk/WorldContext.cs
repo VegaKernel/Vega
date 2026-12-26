@@ -237,6 +237,10 @@ public interface IPluginWorldNpcs
 /// <summary>Owns and projects scenes for observers in the hosted world.</summary>
 public interface IPluginWorldScenes
 {
+    /// <summary>Create a session-bound presentation for individual clients' time, weather and backgrounds.
+    /// Retain it for this activation. Vega restores native visuals on plugin unload.</summary>
+    IWorldScenePresentation CreatePresentation();
+
     /// <summary>Creates a plugin-owned scene which is automatically detached on plugin unload.</summary>
     ISceneLease Create(string name);
 }
