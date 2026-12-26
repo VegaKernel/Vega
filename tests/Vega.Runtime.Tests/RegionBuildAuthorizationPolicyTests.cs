@@ -21,7 +21,7 @@ using Main = Terraria.Main;
 namespace Vega.Runtime.Tests;
 
 [TestFixture]
-public sealed class RegionBuildAuthorizationPolicyTests
+public sealed partial class RegionBuildAuthorizationPolicyTests
 {
     [Test]
     public void StagePolicyRejectsInventoryChestAndNewDropsBeforeMutation()
