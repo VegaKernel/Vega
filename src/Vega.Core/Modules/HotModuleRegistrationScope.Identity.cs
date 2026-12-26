@@ -223,7 +223,8 @@ internal sealed partial class HotModuleRegistrationScope
         }
 
         private bool IsActive() => owner.executionGuard.AcceptsCallbacks && !owner.stopping.IsCancellationRequested;
-        private static PluginAccountIdentity Detach(AccountSnapshot account) => new(account.Id, account.Name, account.GroupName);
+        private static PluginAccountIdentity Detach(AccountSnapshot account) =>
+            new(account.Id, account.Name, account.GroupName) { Revision = account.Revision };
         private static GroupSnapshot Detach(GroupSnapshot group) => group with
         {
             Permissions = group.Permissions.ToFrozenSet(StringComparer.OrdinalIgnoreCase),

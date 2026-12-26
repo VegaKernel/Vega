@@ -5472,6 +5472,9 @@ msgstr "Плагин '{0}' {1} остановлен. Восстановите р
 msgid "Empty authentication configuration."
 msgstr "Пустая конфигурация аутентификации."
 
+msgid "Invalid requiredPolicyPlugin in authentication.json."
+msgstr "В authentication.json неверно задано имя обязательного плагина (requiredPolicyPlugin)."
+
 msgid "Invalid login attempt limit or cooldown in authentication.json."
 msgstr "Недопустимый лимит попыток входа или период ожидания в authentication.json."
 

@@ -432,7 +432,7 @@ public sealed class PlayerAccountSessionServiceTests
             new("Plugin.Identity", Path.GetTempPath()));
         var identity = scope.Identity;
         Assert.That(identity.AccountsAvailable && identity.GroupsAvailable && identity.AuthenticatedPermissionsAvailable, Is.True);
-        var projected = new PluginAccountIdentity(created.After!.Id, "alice", "members");
+        var projected = new PluginAccountIdentity(created.After!.Id, "alice", "members") { Revision = created.After.Revision };
         Assert.That(await identity.FindAccountAsync("ALICE"), Is.EqualTo(projected));
         Assert.That(await identity.FindAccountAsync("nonexistent"), Is.Null);
         Assert.That(await identity.GroupHasPermissionAsync("members", "world.build"), Is.True);
@@ -443,7 +443,8 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That(identity.TryGetAuthenticatedAccount(player, out _), Is.False);
         Assert.That((await sessions.LoginAsync(playerId, "alice", "fixture password", expectedSession: player.SessionId)).Succeeded, Is.True);
         Assert.That(identity.TryGetAuthenticatedAccount(player, out var current), Is.True);
-        Assert.That(current, Is.EqualTo(projected));
+        Assert.That(current, Is.EqualTo(await identity.FindAccountAsync("alice")));
+        Assert.That(current!.Id, Is.EqualTo(projected.Id));
         Assert.That(identity.TryHasAuthenticatedPermission(player, "world.build", out bool allowed) && allowed, Is.True);
         Assert.That(identity.TryHasAuthenticatedPermission(player, "world.denied", out bool denied), Is.True);
         Assert.That(denied, Is.False);
@@ -971,7 +972,7 @@ public sealed class PlayerAccountSessionServiceTests
             Assert.That(calls.First().AccountId, Is.EqualTo(account.Id));
             Assert.That(calls.First().AccountName, Is.EqualTo(account.Name));
             Assert.That(typeof(PlayerAuthenticationAttempt).GetProperties().Select(p => p.Name),
-                Is.EquivalentTo(new[] { "PlayerId", "SessionId", "AccountId", "AccountName", "Method" }),
+                Is.EquivalentTo(new[] { "PlayerId", "SessionId", "AccountId", "AccountName", "Method", "GroupName", "AccountRevision" }),
                 "The policy payload must not begin exposing credentials or connection metadata.");
             Assert.That((await db.Accounts.FindByNameAsync("alice"))!.Revision, Is.EqualTo(account.Revision));
             Assert.That((await db.Accounts.FindByNameAsync("new-member"))!.LastSeenUtc, Is.Null);
@@ -982,6 +983,66 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That((await sessions.LoginAsync(player.Id, "alice", password, expectedSession: player.SessionId)).Succeeded, Is.True);
         Assert.That(established, Has.Count.EqualTo(1));
         Assert.That(calls, Has.Count.EqualTo(4));
+    }
+
+    private sealed class LoginVerifier(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision> verify) : VegaPlugin
+    {
+        public override Vega.Contracts.Modules.VegaModuleDescriptor Descriptor { get; } = new("Verifier", "1.0.0", []);
+        protected override void Configure() => Authentication.BeforeAuthentication(verify);
+    }
+
+    [Test]
+    public async Task RequiredPolicyCannotBeBypassedByFailureRetirementOrAnUnrelatedPlugin()
+    {
+        var db = await OpenAsync();
+        const string password = "fixture password";
+        var account = (await db.Accounts.CreateAsync("alice", password, "default", "server")).After!;
+        var lifecycle = new FakeLifecycle();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions,
+            new LocalizationService("en-US"), lifecycle, options: new() { RequiredPolicyPlugin = "Verifier" });
+        var slot = new PlayerId(5);
+        var id = lifecycle.Open(slot);
+        var player = new PlayerSnapshot(slot, "alice", false, 100, 100, 20, 20, new(0, 0), false, 0) { SessionId = id };
+        HotModuleRegistrationScope Scope(string name) => new(new(new CommandDispatcher([]), new IdentityLogger())
+            { World = new(Id: WorldId.Primary), Identity = new(Sessions: sessions) }, new(name, Path.GetTempPath()));
+        async Task Denied()
+        {
+            Assert.That((await sessions.LoginAsync(slot, "alice", password, expectedSession: id)).Code,
+                Is.EqualTo("account.authentication-denied"));
+            Assert.That(sessions.TryGetAccount(slot, out _), Is.False);
+        }
+
+        await Denied();
+        Assert.That(await sessions.EstablishTrustedTransferBindingAsync(player, account.Id.Value.ToString()), Is.Null);
+        Assert.That((await sessions.RegisterAsync(slot, "new-account", password, expectedSession: id)).Code,
+            Is.EqualTo("account.authentication-denied"));
+        await using var unrelated = Scope("Different");
+        unrelated.Activity.BeforeAuthentication(_ => AuthenticationPolicyDecision.Allow);
+        await Denied();
+        await using (var broken = Scope("Verifier"))
+        {
+            await broken.StartModule(new LoginVerifier(_ => throw new InvalidOperationException("test")));
+            await Denied();
+        }
+        await Denied();
+        await using (var retiring = Scope("Verifier"))
+        {
+            await retiring.StartModule(new LoginVerifier(_ => AuthenticationPolicyDecision.Allow));
+            await retiring.DrainForRetirementAsync(default);
+            await Denied();
+        }
+        PlayerAuthenticationAttempt observed = default;
+        await using var active = Scope("verifier");
+        await active.StartModule(new LoginVerifier(value =>
+        {
+            observed = value;
+            return AuthenticationPolicyDecision.Allow;
+        }));
+        Assert.That((await sessions.LoginAsync(slot, "alice", password, expectedSession: id)).Succeeded, Is.True);
+        Assert.That(observed.GroupName, Is.EqualTo(account.GroupName));
+        Assert.That(observed.AccountRevision, Is.EqualTo(account.Revision));
+        Assert.That(observed.SessionId, Is.EqualTo(id));
     }
 
     [Test]

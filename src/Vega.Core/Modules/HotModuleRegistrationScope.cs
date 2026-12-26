@@ -31,6 +31,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
     private readonly PluginExecutionGuard executionGuard;
     private readonly PluginGeoIp geoIp;
     private volatile bool disposed;
+    private volatile bool started;
     private TaskCompletionSource? disposal;
 
     public HotModuleRegistrationScope(ServerPluginHostServices host, PluginActivation activation, PluginServiceRegistry? serviceRegistry = null, ServerPluginLoadContext? loadContext = null)
@@ -151,6 +152,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
                     EmbeddedMessageCatalogs.Load(module.GetType().Assembly, (culture, messages) =>
                         RegisterOwned(() => localizationService.RegisterResourceCatalog(logSource, culture, messages)));
                 await module.StartAsync(this, stopping).ConfigureAwait(false);
+                started = true;
             });
             // The caller observes startup failures. Retirement waits until vendor code actually exits.
             return startup.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,

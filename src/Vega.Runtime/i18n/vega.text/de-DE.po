@@ -5472,6 +5472,9 @@ msgstr "Das Plugin „{0}“ {1} wurde beendet. Stelle die funktionierende DLL u
 msgid "Empty authentication configuration."
 msgstr "Leere Anmeldekonfiguration."
 
+msgid "Invalid requiredPolicyPlugin in authentication.json."
+msgstr "Der Name des erforderlichen Plugins (requiredPolicyPlugin) in authentication.json ist ungültig."
+
 msgid "Invalid login attempt limit or cooldown in authentication.json."
 msgstr "Ungültiges Versuchslimit oder Warteintervall in authentication.json."
 

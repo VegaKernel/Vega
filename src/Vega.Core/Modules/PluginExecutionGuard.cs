@@ -114,14 +114,15 @@ internal sealed class PluginExecutionGuard
         finally { Interlocked.Decrement(ref activeCalls); }
     }
 
-    public TResult InvokePolicy<T, TResult>(string operation, Func<T, TResult> callback, T argument) where TResult : struct
+    public TResult InvokePolicy<T, TResult>(string operation, Func<T, TResult> callback, T argument,
+        TResult onFailure = default) where TResult : struct
     {
-        if (!TryEnter()) return default;
+        if (!TryEnter()) return onFailure;
         try { return callback(argument); }
         catch (Exception exception)
         {
             Record(operation, exception);
-            return default;
+            return onFailure;
         }
         finally { Interlocked.Decrement(ref activeCalls); }
     }

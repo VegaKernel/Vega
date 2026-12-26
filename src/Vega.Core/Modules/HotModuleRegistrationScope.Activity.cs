@@ -5,6 +5,7 @@ using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
+using Vega.Core.Authorization;
 using Vega.PluginSdk;
 
 namespace Vega.Core.Modules;
@@ -149,6 +150,15 @@ internal sealed partial class HotModuleRegistrationScope
         {
             Ensure(AuthenticationPolicyAvailable);
             var events = (IAuthenticationPolicyEvents)authentication!;
+            if (events is PlayerAccountSessionService host && host.RequiresPolicy(owner.pluginName))
+            {
+                ArgumentNullException.ThrowIfNull(policy);
+                var registration = new PlayerAccountSessionService.RequiredPolicy(
+                    value => owner.executionGuard.InvokePolicy("before-authentication", policy, value, AuthenticationPolicyDecision.Reject),
+                    () => owner.started && !owner.stopping.IsCancellationRequested && owner.executionGuard.AcceptsCallbacks);
+                owner.Subscribe(() => host.AttachPolicy(registration), () => host.DetachPolicy(registration));
+                return;
+            }
             // The account service belongs to this world and verifies the session before and after policies.
             // A trusted transfer may arrive before the native player directory exposes the player.
             SubscribePolicy("before-authentication", policy,

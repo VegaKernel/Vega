@@ -27,7 +27,32 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     private readonly AuthenticationOptions options;
     private readonly LoginAttemptLimiter loginAttempts;
     private readonly bool uuidLoginEnabled;
+    internal sealed record RequiredPolicy(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision> Evaluate, Func<bool> IsActive);
+    private RequiredPolicy? requiredPolicy;
     private bool disposed;
+
+    internal bool RequiresPolicy(string plugin) =>
+        string.Equals(options.RequiredPolicyPlugin, plugin, StringComparison.OrdinalIgnoreCase);
+
+    internal void AttachPolicy(RequiredPolicy policy)
+    {
+        lock (sync)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (requiredPolicy is not null) throw new InvalidOperationException("Only one required login callback can be registered.");
+            requiredPolicy = policy;
+        }
+    }
+
+    internal void DetachPolicy(RequiredPolicy policy)
+    {
+        lock (sync)
+            if (ReferenceEquals(requiredPolicy, policy)) requiredPolicy = null;
+    }
+
+    private bool PolicyAvailable(RequiredPolicy? captured) =>
+        options.RequiredPolicyPlugin is null ||
+        captured is not null && ReferenceEquals(Volatile.Read(ref requiredPolicy), captured) && captured.IsActive();
 
     public event Action<PlayerAccountBinding>? BindingClosing;
     public event Action<PlayerAccountBinding>? BindingEstablished;
@@ -240,6 +265,8 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             return PlayerAccountSessionResult.Failure("account.already-authenticated");
         }
 
+        if (!PolicyAvailable(Volatile.Read(ref requiredPolicy)))
+            return PlayerAccountSessionResult.Failure("account.authentication-denied");
         AccountMutationResult created = await accounts.CreateAsync(
             accountName,
             password,
@@ -395,6 +422,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             }
 
             disposed = true;
+            requiredPolicy = null;
             lifecycle.Closed -= OnClosed;
             lifecycle.Opened -= OnOpened;
             if (lifecycle is IPlayerSessionEnteredWorld entry) entry.EnteredWorld -= OnEnteredWorld;
@@ -436,8 +464,11 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             return PlayerAccountSessionResult.Failure("account.banned");
         }
 
-        if (BeforeAuthentication is { } policies &&
-            EvaluatePolicies(policies, playerId, account, stamp, method, ref expectedAuthenticationEpoch) is { } denial)
+        var required = Volatile.Read(ref requiredPolicy);
+        var policies = BeforeAuthentication;
+        if (!PolicyAvailable(required)) return PlayerAccountSessionResult.Failure("account.authentication-denied");
+        if ((policies is not null || required is not null) &&
+            EvaluatePolicies(policies, required, playerId, account, stamp, method, ref expectedAuthenticationEpoch) is { } denial)
             return PlayerAccountSessionResult.Failure(denial);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -454,6 +485,8 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         PlayerAccountBinding? establishedBinding = null;
         lock (sync)
         {
+            // A reload or quarantine during the database operation invalidates the previous approval.
+            if (!PolicyAvailable(required)) return PlayerAccountSessionResult.Failure("account.authentication-denied");
             if (BindingConflictLocked(playerId, current, stamp, expectedAuthenticationEpoch) is { } error)
                 return PlayerAccountSessionResult.Failure(error);
 
@@ -481,7 +514,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         return PlayerAccountSessionResult.Success(current) with { Binding = establishedBinding };
     }
 
-    private string? EvaluatePolicies(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision> policies,
+    private string? EvaluatePolicies(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision>? policies, RequiredPolicy? required,
         PlayerId playerId, AccountSnapshot account, SessionStamp? stamp, PlayerAuthenticationMethod method, ref long? epoch)
     {
         if (stamp?.Id is not { } session) return "account.session-changed";
@@ -492,12 +525,18 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         }
 
         // External callbacks never hold the account lock. Check the same tenure again before recording the login.
-        var attempt = new PlayerAuthenticationAttempt(playerId, session, account.Id, account.Name, method);
+        var attempt = new PlayerAuthenticationAttempt(playerId, session, account.Id, account.Name, method)
+        {
+            GroupName = account.GroupName,
+            AccountRevision = account.Revision
+        };
         foreach (var policy in Delegate.EnumerateInvocationList(policies))
         {
             try { if (policy(attempt).Rejected) return "account.authentication-denied"; }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Authentication policy failed ({0}).", ex.GetType().Name); }
         }
+        if (required is not null && (!PolicyAvailable(required) || required.Evaluate(attempt).Rejected || !PolicyAvailable(required)))
+            return "account.authentication-denied";
         lock (sync) return BindingConflictLocked(playerId, account, stamp, epoch);
     }
 

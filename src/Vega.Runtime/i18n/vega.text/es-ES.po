@@ -5472,6 +5472,9 @@ msgstr "Se ha detenido el plugin «{0}» {1}. Restaura la DLL y la configuració
 msgid "Empty authentication configuration."
 msgstr "La configuración de autenticación está vacía."
 
+msgid "Invalid requiredPolicyPlugin in authentication.json."
+msgstr "El nombre del complemento obligatorio (requiredPolicyPlugin) en authentication.json no es válido."
+
 msgid "Invalid login attempt limit or cooldown in authentication.json."
 msgstr "Límite de intentos o tiempo de espera incorrecto en authentication.json."
 

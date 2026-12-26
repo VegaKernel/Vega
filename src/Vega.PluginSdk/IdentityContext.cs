@@ -9,7 +9,11 @@ namespace Vega.PluginSdk;
 /// <param name="Id">Persistent account identifier.</param>
 /// <param name="Name">Account name in the server directory.</param>
 /// <param name="GroupName">Name of the account's assigned group.</param>
-public sealed record PluginAccountIdentity(AccountId Id, string Name, string GroupName);
+public sealed record PluginAccountIdentity(AccountId Id, string Name, string GroupName)
+{
+    /// <summary>Changes whenever the account is updated. Compare it before accepting deferred decisions.</summary>
+    public long Revision { get; init; }
+}
 
 /// <summary>Describes a committed change to a server account.</summary>
 /// <param name="Operation">The account operation that was committed.</param>
