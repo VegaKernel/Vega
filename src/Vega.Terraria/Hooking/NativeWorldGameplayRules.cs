@@ -1,8 +1,12 @@
 using System.Diagnostics;
 using Multiplicity.Packets;
+using Multiplicity.Packets.Views;
 using Terraria.DataStructures;
 using Terraria.Net.Sockets;
 using TerrariaRuntime;
+using Vega.Contracts.Authorization;
+using Vega.Contracts.Commands;
+using Vega.Terraria.Networking;
 using Vega.Terraria.Worlds;
 using Vega.Terraria.Players;
 using Native = global::Terraria;
@@ -10,14 +14,19 @@ using PlayerHooks = On.Terraria.Player;
 
 namespace Vega.Terraria.Hooking;
 
-internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, TerrariaPlayerBoundary players) : IDisposable
+internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, TerrariaPlayerBoundary players,
+    IPlayerAuthorizationService authorization, ICommandDispatcher commands) : IDisposable
 {
+    private readonly NativePvpRestrictions? restrictions = rules.PvpRestrictions is { } pvp
+        ? new(pvp, players, authorization) : null;
     private readonly Dictionary<int, (ISocket Socket, long Deadline)> respawns = [];
     private bool ControlsRespawn => rules.RespawnSeconds != 0 || rules.RespawnBossSeconds != 0;
 
     public void Attach()
     {
-        if (rules.PvpMode != WorldPvpMode.Normal) Hooks.Netplay.ServerPlayerEnteringWorld += OnEnter;
+        if (rules.PvpMode != WorldPvpMode.Normal || rules.ForceSoftcore) Hooks.Netplay.ServerPlayerEnteringWorld += OnEnter;
+        if (restrictions is not null && commands is ICommandPolicyEvents policies)
+            policies.BeforePlayerCommand += restrictions.CheckCommand;
         if (ControlsRespawn)
         {
             players.RespawnRequested += OnAdminRespawn;
@@ -30,7 +39,9 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
     public void Dispose()
     {
         Hooks.MessageBuffer.GetData -= OnPacket;
-        if (rules.PvpMode != WorldPvpMode.Normal) Hooks.Netplay.ServerPlayerEnteringWorld -= OnEnter;
+        if (rules.PvpMode != WorldPvpMode.Normal || rules.ForceSoftcore) Hooks.Netplay.ServerPlayerEnteringWorld -= OnEnter;
+        if (restrictions is not null && commands is ICommandPolicyEvents policies)
+            policies.BeforePlayerCommand -= restrictions.CheckCommand;
         if (ControlsRespawn)
         {
             players.RespawnRequested -= OnAdminRespawn;
@@ -42,6 +53,13 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
     private void OnEnter(int slot, ISocket socket)
     {
         var player = Native.Main.player[slot];
+        if (rules.ForceSoftcore && player.difficulty is 1 or 2 &&
+            !authorization.HasPermission(new(slot), "stateguard.bypass"))
+        {
+            player.difficulty = 0;
+            Native.NetMessage.TrySendData((int)PacketTypes.PlayerInfo, -1, -1, null, slot);
+        }
+        if (rules.PvpMode == WorldPvpMode.Normal) return;
         player.hostile = rules.PvpMode != WorldPvpMode.Disabled;
         Native.NetMessage.TrySendData((int)PacketTypes.TogglePvp, slot, -1, null, slot);
         if (rules.PvpMode == WorldPvpMode.PvpWithNoTeam)
@@ -55,6 +73,21 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
     {
         if (args.Result == HookResult.Cancel) return;
         var type = (PacketTypes)args.PacketId;
+        if (restrictions is not null || rules.DisableSpectate)
+        {
+            int source = args.Instance.whoAmI;
+            if ((uint)source >= Native.Main.maxPlayers || Native.Netplay.Clients[source] is not { State: 10 }) return;
+            if (rules.DisableSpectate && type == PacketTypes.SpectatePlayer &&
+                !authorization.HasPermission(new(source), "stateguard.bypass") &&
+                (!MultiplicityPacketProcessing.TryParseInboundPayload(args.PacketId, args.Instance.readBuffer,
+                    args.ReadOffset, args.GetPayloadLength(), out var packet) || packet.AsSpectatePlayerView().TargetPlayerId >= 0))
+            {
+                args.Result = HookResult.Cancel;
+                return;
+            }
+            restrictions?.Check(args, type, source, Native.Main.player[source]);
+            if (args.Result == HookResult.Cancel) return;
+        }
         if (type is not (PacketTypes.PlayerSpawn or PacketTypes.TogglePvp or PacketTypes.PlayerTeam or PacketTypes.TeamChangeFromUI)) return;
         int slot = args.Instance.whoAmI;
         if ((uint)slot >= Native.Main.maxPlayers || Native.Netplay.Clients[slot] is not { } client) return;

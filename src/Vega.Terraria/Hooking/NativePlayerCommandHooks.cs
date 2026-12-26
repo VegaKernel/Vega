@@ -10,6 +10,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Moderation;
 using Vega.Contracts.Worlds;
+using Vega.Terraria.Worlds;
 
 namespace Vega.Terraria.Hooking;
 
@@ -30,6 +31,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
     private readonly IPlayerAccountSessionService accountSessions;
     private readonly IChatPipeline chat;
     private readonly Func<PlayerSnapshot, bool>? gameplayReadiness;
+    private readonly PlayerCommandNames? commandNames;
     private bool attached;
 
     public NativePlayerCommandHooks(
@@ -43,7 +45,8 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         IPlayerSessionLifecycle sessions,
         IPlayerAccountSessionService accountSessions,
         IChatPipeline chat,
-        Func<PlayerSnapshot, bool>? gameplayReadiness = null)
+        Func<PlayerSnapshot, bool>? gameplayReadiness = null,
+        WorldGameplayRules? rules = null)
     {
         this.dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         this.authorization = authorization ?? throw new ArgumentNullException(nameof(authorization));
@@ -56,6 +59,8 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         this.accountSessions = accountSessions ?? throw new ArgumentNullException(nameof(accountSessions));
         this.chat = chat ?? throw new ArgumentNullException(nameof(chat));
         this.gameplayReadiness = gameplayReadiness;
+        if (rules is { FixRussianCommandLayout: true } or { CommandAliases.Count: > 0 })
+            commandNames = new(rules);
     }
 
     public void Attach()
@@ -100,13 +105,17 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         {
             args.Result = HookResult.Cancel;
             if (player?.SessionId is null) return;
-            if (CommandTextParser.TryParse(messageText, out var command) && dispatcher.CanDispatch(command.Name))
-                _ = ExecuteAsync(player, command);
-            else
+            if (CommandTextParser.TryParse(messageText, out var command))
             {
-                using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(playerId)));
-                _ = messenger.SendChatMessageAsync(player, GetText("Unknown command."), ChatColor.ForSeverity(MessageSeverity.Error));
+                if (commandNames is not null) command = commandNames.Resolve(command, dispatcher);
+                if (dispatcher.CanDispatch(command.Name))
+                {
+                    _ = ExecuteAsync(player, command);
+                    return;
+                }
             }
+            using var unknownLanguage = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(playerId)));
+            _ = messenger.SendChatMessageAsync(player, GetText("Unknown command."), ChatColor.ForSeverity(MessageSeverity.Error));
             return;
         }
 

@@ -83,8 +83,9 @@ public static class TerrariaServerHost
         using var reservedSlots = rules.ReservedSlots > 0 || services.Network.Admission is not null
             ? new NativeReservedSlots(rules.ReservedSlots, services.Network.Connections,
                 services.Network.VerifyReservedSlot, services.Network.Admission, logger) : null;
-        using var gameplayRules = rules.PvpMode != WorldPvpMode.Normal || rules.RespawnSeconds > 0 || rules.RespawnBossSeconds > 0
-            ? new NativeWorldGameplayRules(rules, playerBoundary) : null;
+        using var gameplayRules = rules.PvpMode != WorldPvpMode.Normal || rules.RespawnSeconds > 0 || rules.RespawnBossSeconds > 0 ||
+            rules.DisableSpectate || rules.ForceSoftcore || rules.PvpRestrictions is not null
+            ? new NativeWorldGameplayRules(rules, playerBoundary, services.Players.Authorization, services.Commands.Dispatcher) : null;
         using var npcCombatAuthority = new NativeNpcCombatAuthorityHooks(services.Network.Metrics);
         Func<PlayerSnapshot, bool>? validatedReadiness = characters.GameplayReadiness is null ? null : player =>
             gameThreadDispatcher.IsGameThread && NativeGameplayReadinessHooks.IsFullyConnected(player.Id.Slot) &&
@@ -114,7 +115,7 @@ public static class TerrariaServerHost
             playerBoundary,
             services.Players.Accounts,
             services.Commands.Chat,
-            validatedReadiness);
+            validatedReadiness, rules);
         using var chestPolicyHooks = new NativeChestPolicyHooks(
             playerBoundary,
             world.ChestPolicy,
