@@ -191,11 +191,11 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
         }
     }
 
-    private sealed class PylonUser(PlayerSnapshot player) : IPlayerAccountSessionService, IPlayerAuthorizationService
+    private sealed class PylonUser(PlayerSnapshot player, string permissionName = "additionalpylons.inf") : IPlayerAccountSessionService, IPlayerAuthorizationService
     {
         private readonly PlayerAccountBinding binding = new(player.Id, player.SessionId!.Value, new(42), Guid.NewGuid());
         public bool Permission;
-        public bool HasPermission(PlayerId id, string permission) => Permission && permission == "additionalpylons.inf";
+        public bool HasPermission(PlayerId id, string permission) => Permission && permission == permissionName;
         public bool TryGetBinding(PlayerSnapshot p, out PlayerAccountBinding value)
         {
             value = binding;

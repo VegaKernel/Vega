@@ -22,6 +22,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
     private bool? previousHardmode;
     private Guid? hardmodeWorldFile;
     private AdditionalPylonPlacement? pylonPlacement;
+    private NativeIceRod? iceRod;
     public void Attach()
     {
         if (attached) return;
@@ -72,6 +73,8 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         DetachPlayerHurtHooks();
         DetachTileChangesHooks();
         pylonPlacement = null;
+        iceRod?.Clear();
+        iceRod = null;
         DetachFallingBlockHooks();
         ResetPlayerStateObservations();
         previousHardmode = null;
@@ -97,6 +100,19 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
     private void TickCompleted(TimeSpan duration)
     {
         if (!Volatile.Read(ref attached) || !dispatcher.IsGameThread) return;
+        if (iceRod is not null)
+        {
+            try
+            {
+                if (iceRod.HasPending)
+                    for (int i = 0; i < Main.maxProjectiles; i++)
+                        if (Main.projectile[i] is { active: true, type: global::Terraria.ID.ProjectileID.IceBlock } ice &&
+                            ice.ai[0] < 0 && CurrentProjectileOwner(ice) is { } owner)
+                            iceRod.Impact(ice.owner, owner, ice);
+                if (!iceRod.Tick()) iceRod = null;
+            }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "world-events", ServerText("Ice Rod update failed."), ex); }
+        }
         if (players is not null && (pylonPlacement is not null || events.AdditionalPylonPolicy is not null))
         {
             try
@@ -242,7 +258,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
 
     private void ObserveNetworkAllocation(Projectile projectile, global::Terraria.DataStructures.ProjectileKey key)
     {
-        if (players is null || !(events.HasSubscribers<ProjectileSynchronizedEvent>() ||
+        if (players is null || !(events.IceRodPolicy is not null || events.HasSubscribers<ProjectileSynchronizedEvent>() ||
             events.HasSubscribers<ProjectileRemovedEvent>() || events.HasSubscribers<NpcStrikeCompletedWithSourceEvent>() ||
             events.HasSubscribers<PlayerHurtCompletedEvent>())) return;
         if (Main.tile is not { } grid || (int)key != (int)projectile.key || (uint)projectile.whoAmI >= (uint)Main.projectile.Length ||

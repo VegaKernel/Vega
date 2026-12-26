@@ -89,7 +89,10 @@ public sealed partial class TerrariaPlayerBoundary
 	public void ConfigureContentRestrictions(IContentRestrictionPolicy policy) => contentRestrictions = policy;
 
     internal bool CanGiveItem(PlayerId player, int type) =>
-        contentRestrictions?.IsAllowed(player, RestrictedContentKind.Item, type) != false;
+        CanUseContent(player, RestrictedContentKind.Item, type);
+
+    internal bool CanUseContent(PlayerId player, RestrictedContentKind kind, int type) =>
+        contentRestrictions?.IsAllowed(player, kind, type) != false;
 
     public bool TryGetSelectedItemType(PlayerId player, out int type)
     {

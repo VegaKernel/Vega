@@ -9,6 +9,23 @@ internal sealed partial class HotModuleRegistrationScope
 {
     private sealed class PluginWorldEvents(HotModuleRegistrationScope owner, IWorldGameplayEvents? events) : IPluginWorldEventRegistry
     {
+        public void ConfigureIceRod(string permission, Func<PlayerSessionId, IceRodEffect> select)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(permission);
+            SynchronousCallback.Validate(select);
+            if (events is null || owner.worldServices.Tiles is not { } tiles)
+                throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
+            owner.RegisterOwned(() => events.RegisterIceRod((player, area) =>
+            {
+                if (player.SessionId is not { } session || owner.stopping.IsCancellationRequested ||
+                    !owner.Identity.TryHasAuthenticatedPermission(player, permission, out bool allowed) || !allowed)
+                    return IceRodEffect.None;
+                var check = tiles.CanBuildAsync(player, area, owner.stopping);
+                return check.IsCompletedSuccessfully && check.Result
+                    ? owner.executionGuard.InvokePolicy("world.ice-rod", select, session) : IceRodEffect.None;
+            }));
+        }
+
         public void AllowAdditionalPylons(string permission)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(permission);

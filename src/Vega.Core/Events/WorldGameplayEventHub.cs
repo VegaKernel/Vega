@@ -21,6 +21,21 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
     private readonly EventSlot<InboundPacketFrame>?[] inboundPolicies = new EventSlot<InboundPacketFrame>[256];
     private Func<WorldId, NpcScalingCount>? npcScaling;
     private Func<PlayerSnapshot, SceneBounds?, bool>? pylonPolicy;
+    private Func<PlayerSnapshot, SceneBounds, IceRodEffect>? rodPolicy;
+    public Func<PlayerSnapshot, SceneBounds, IceRodEffect>? IceRodPolicy => Volatile.Read(ref rodPolicy);
+
+    public IDisposable RegisterIceRod(Func<PlayerSnapshot, SceneBounds, IceRodEffect> policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        if (Interlocked.CompareExchange(ref rodPolicy, policy, null) is not null)
+            throw new InvalidOperationException(GetText("An Ice Rod policy is already active."));
+        return new RodRegistration(this, policy);
+    }
+
+    private sealed class RodRegistration(WorldGameplayEventHub owner, Func<PlayerSnapshot, SceneBounds, IceRodEffect> policy) : IDisposable
+    {
+        public void Dispose() => Interlocked.CompareExchange(ref owner.rodPolicy, null, policy);
+    }
     private int sharedChestUsers;
 
     public bool SharedChestLootEnabled => Volatile.Read(ref sharedChestUsers) > 0;
@@ -31,7 +46,7 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
     {
         ArgumentNullException.ThrowIfNull(policy);
         if (Interlocked.CompareExchange(ref pylonPolicy, policy, null) is not null)
-            throw new InvalidOperationException("A placement policy for additional pylons is already active.");
+            throw new InvalidOperationException(GetText("A placement policy for additional pylons is already active."));
         return new PylonRegistration(this, policy);
     }
 

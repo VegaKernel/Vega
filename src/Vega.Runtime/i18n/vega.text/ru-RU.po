@@ -4755,6 +4755,15 @@ msgstr "На этом сервере недоступна фильтрация �
 msgid "Shared chest request failed."
 msgstr "Не удалось обработать запрос к общему сундуку."
 
+msgid "An Ice Rod policy is already active."
+msgstr "Правила для ледяного жезла уже заданы."
+
+msgid "A placement policy for additional pylons is already active."
+msgstr "Правила установки дополнительных пилонов уже заданы."
+
+msgid "Ice Rod update failed."
+msgstr "Не удалось обновить эффекты ледяного жезла."
+
 msgid "Pylon preview failed."
 msgstr "Не удалось показать место установки пилона."
 

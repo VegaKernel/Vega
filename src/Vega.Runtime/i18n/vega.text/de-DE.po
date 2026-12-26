@@ -4755,6 +4755,15 @@ msgstr "Auf diesem Server können Broadcast-Pakete nicht gefiltert werden."
 msgid "Shared chest request failed."
 msgstr "Die Anfrage an die gemeinsame Truhe konnte nicht verarbeitet werden."
 
+msgid "An Ice Rod policy is already active."
+msgstr "Für den Eisstab ist bereits eine Regel aktiv."
+
+msgid "A placement policy for additional pylons is already active."
+msgstr "Eine Regel für zusätzliche Pylonen ist bereits aktiv."
+
+msgid "Ice Rod update failed."
+msgstr "Der Eisstab konnte nicht aktualisiert werden."
+
 msgid "Pylon preview failed."
 msgstr "Die Vorschau für den Pylon konnte nicht angezeigt werden."
 

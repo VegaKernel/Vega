@@ -4755,6 +4755,15 @@ msgstr "Este servidor no permite filtrar los paquetes de difusión."
 msgid "Shared chest request failed."
 msgstr "No se pudo procesar la solicitud del cofre compartido."
 
+msgid "An Ice Rod policy is already active."
+msgstr "Ya hay una regla activa para la vara de hielo."
+
+msgid "A placement policy for additional pylons is already active."
+msgstr "Ya hay una regla activa para colocar pilones adicionales."
+
+msgid "Ice Rod update failed."
+msgstr "No se pudieron actualizar los efectos de la vara de hielo."
+
 msgid "Pylon preview failed."
 msgstr "No se pudo mostrar la vista previa del pilón."
 

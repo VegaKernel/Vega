@@ -132,6 +132,10 @@ public interface IPluginTileEvents
     /// in this world. The host rechecks build rights and item restrictions. Ends on plugin unload.</summary>
     void AllowAdditionalPylons(string permission);
 
+    /// <summary>Choose an effect for authenticated Ice Rod users with the named permission. The host checks
+    /// the session, item, projectile, build area and cooldown. Return None to preserve ordinary ice placement.</summary>
+    void ConfigureIceRod(string permission, Func<PlayerSessionId, IceRodEffect> select);
+
     /// <summary>Observe a validated player interaction intent before native processing (not a committed edit).</summary>
     void OnTileInteractionRequested(Action<PlayerTileInteractionEvent> handler);
 

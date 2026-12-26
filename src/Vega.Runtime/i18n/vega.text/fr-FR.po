@@ -4755,6 +4755,15 @@ msgstr "Le filtrage des paquets de diffusion est indisponible sur ce serveur."
 msgid "Shared chest request failed."
 msgstr "Impossible de traiter la demande d’accès au coffre partagé."
 
+msgid "An Ice Rod policy is already active."
+msgstr "Une règle est déjà active pour le sceptre de glace."
+
+msgid "A placement policy for additional pylons is already active."
+msgstr "Une règle de placement des pylônes supplémentaires est déjà active."
+
+msgid "Ice Rod update failed."
+msgstr "Impossible de mettre à jour les effets du sceptre de glace."
+
 msgid "Pylon preview failed."
 msgstr "Impossible d’afficher l’aperçu du pylône."
 

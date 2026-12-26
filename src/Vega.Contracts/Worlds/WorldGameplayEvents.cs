@@ -4,6 +4,9 @@ using Vega.Contracts.Scenes;
 
 namespace Vega.Contracts.Worlds;
 
+/// <summary>Bounded effects of a verified Ice Rod impact. The default preserves vanilla behaviour.</summary>
+public enum IceRodEffect { None, Boulder, BouncyBoulder, RollingCactus, Explosion }
+
 public enum PlayerItemChangeKind { InventorySlot, NewWorldDrop, ChestSlot }
 /// <summary>Validated client intent in an entered world. Slot is the player slot, proposed world item index, or chest slot.</summary>
 public readonly record struct PlayerItemChangeRequest(WorldId WorldId, PlayerId PlayerId, PlayerSessionId SessionId,
@@ -96,6 +99,8 @@ public interface IWorldGameplayEvents
     /// <summary>World-local opt-in. Null bounds probe the preview. A placement must also pass all area checks.</summary>
     Func<PlayerSnapshot, SceneBounds?, bool>? AdditionalPylonPolicy { get; }
     IDisposable RegisterAdditionalPylons(Func<PlayerSnapshot, SceneBounds?, bool> policy);
+    Func<PlayerSnapshot, SceneBounds, IceRodEffect>? IceRodPolicy { get; }
+    IDisposable RegisterIceRod(Func<PlayerSnapshot, SceneBounds, IceRodEffect> policy);
     /// <summary>Native ingress probe: committed tile sampling or falling-block attribution is requested.</summary>
     bool HasNativeTileObservers() => HasSubscribers<PlayerTileChangesCommittedEvent>() || HasSubscribers<FallingBlockLandedEvent>();
 }
