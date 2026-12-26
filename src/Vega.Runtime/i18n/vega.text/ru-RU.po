@@ -5960,3 +5960,36 @@ msgstr "Призыв"
 
 msgid "+ Bot"
 msgstr "+ Бот"
+
+msgid "Sent home: {0}. Sent to spawn: {1}."
+msgstr "Домой отправлено NPC: {0}. На спавн: {1}."
+
+msgid "Town NPCs summoned: {0}. Failed: {1}."
+msgstr "Призвано городских NPC: {0}. Не удалось призвать: {1}."
+
+msgid "Present: {0}"
+msgstr "Уже в мире: {0}"
+
+msgid "Available: {0}"
+msgstr "Можно призвать: {0}"
+
+msgid "Progression locked: {0}"
+msgstr "Пока недоступны: {0}"
+
+msgid "Town NPC movement frozen."
+msgstr "Городские NPC заморожены."
+
+msgid "Town NPC movement enabled."
+msgstr "Городские NPC снова могут двигаться."
+
+msgid "Town NPCs are invulnerable."
+msgstr "Городские NPC неуязвимы."
+
+msgid "Town NPCs can take damage."
+msgstr "Городские NPC могут получать урон."
+
+msgid "Personal NPC loot failed."
+msgstr "Не удалось выдать персональную добычу за NPC."
+
+msgid "Teleported to a random location."
+msgstr "Телепортация в случайное место выполнена."

@@ -16,6 +16,7 @@ internal static class RuntimeCommandRegistration
         commandDispatcher.RegisterBatch([
             new PlatformCommand(playerBoundary),
             new PlatformCommand(playerBoundary, summary: true),
+            new RandomTeleportCommand(playerBoundary),
             new BroadcastCommand(playerBoundary, playerBoundary),
             new ItemCommand(playerBoundary, playerBoundary, giveOthers: true, resolvePrefix: TerrariaReferenceDataExporter.ResolvePrefixName),
             new ItemCommand(playerBoundary, playerBoundary, resolvePrefix: TerrariaReferenceDataExporter.ResolvePrefixName),

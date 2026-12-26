@@ -5960,3 +5960,36 @@ msgstr "Beschwörung"
 
 msgid "+ Bot"
 msgstr "+ Bot"
+
+msgid "Sent home: {0}. Sent to spawn: {1}."
+msgstr "Nach Hause geschickt: {0}. Zum Spawnpunkt geschickt: {1}."
+
+msgid "Town NPCs summoned: {0}. Failed: {1}."
+msgstr "Stadt-NPCs beschworen: {0}. Fehlgeschlagen: {1}."
+
+msgid "Present: {0}"
+msgstr "Bereits anwesend: {0}"
+
+msgid "Available: {0}"
+msgstr "Verfügbar: {0}"
+
+msgid "Progression locked: {0}"
+msgstr "Noch gesperrt: {0}"
+
+msgid "Town NPC movement frozen."
+msgstr "Stadt-NPCs bleiben stehen."
+
+msgid "Town NPC movement enabled."
+msgstr "Stadt-NPCs können sich bewegen."
+
+msgid "Town NPCs are invulnerable."
+msgstr "Stadt-NPCs sind unverwundbar."
+
+msgid "Town NPCs can take damage."
+msgstr "Stadt-NPCs können Schaden nehmen."
+
+msgid "Personal NPC loot failed."
+msgstr "Persönliche NPC-Beute konnte nicht vergeben werden."
+
+msgid "Teleported to a random location."
+msgstr "An einen zufälligen Ort teleportiert."

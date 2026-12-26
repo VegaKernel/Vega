@@ -19,7 +19,8 @@ internal sealed class NativeChestPolicyHooks(
     Func<PlayerSnapshot, bool>? gameplayReady,
     IGameThreadDispatcher dispatcher,
     IOperationsLogger logger,
-    WorldId worldId) : IDisposable
+    WorldId worldId,
+    bool sealDressers = false) : IDisposable
 {
     private bool attached;
 
@@ -57,6 +58,8 @@ internal sealed class NativeChestPolicyHooks(
             !NativeContainerRegistry.TryResolveSlot(chest.index, out var registered) || !ReferenceEquals(chest, registered))
             return false;
 
+        if (sealDressers && NativeContainerRegistry.IsDresser(chest.x, chest.y)) return false;
+
         // Quick Stack uses the native spatial search. Crafting supplies client-selected indices.
         if (operation == Hooks.NearbyChest.Operation.Craft &&
             Microsoft.Xna.Framework.Vector2.DistanceSquared(live.position, new(chest.x * 16 + 16, chest.y * 16 + 16)) > 600f * 600f)
@@ -86,8 +89,12 @@ internal sealed class NativeChestPolicyHooks(
 
     private void OnReceiveData(object? sender, Hooks.MessageBuffer.GetDataEventArgs args)
     {
-        if (args.Result == HookResult.Cancel || args.PacketId != (byte)PacketTypes.ChestItem ||
-            !MultiplicityPacketProcessing.TryParseInboundPayload(
+        if (args.Result == HookResult.Cancel) return;
+        var kind = (PacketTypes)args.PacketId;
+        if (kind != PacketTypes.ChestItem &&
+            !(sealDressers && kind is PacketTypes.ChestGetContents or PacketTypes.ChestOpen or PacketTypes.ChestName or PacketTypes.SyncChestSize))
+            return;
+        if (!MultiplicityPacketProcessing.TryParseInboundPayload(
                 args.PacketId,
                 args.Instance.readBuffer,
                 args.ReadOffset,
@@ -100,14 +107,35 @@ internal sealed class NativeChestPolicyHooks(
         int chestId;
         try
         {
-            chestId = packet.AsChestItemView().ChestId;
+            if (kind == PacketTypes.ChestGetContents)
+            {
+                var click = packet.AsChestGetContentsView();
+                if (!dispatcher.IsGameThread || NativeContainerRegistry.IsDresser(click.TileX, click.TileY))
+                    args.Result = HookResult.Cancel;
+                return;
+            }
+
+            chestId = kind switch
+            {
+                PacketTypes.ChestOpen => packet.AsChestOpenView().ChestId,
+                PacketTypes.ChestName => packet.AsChestNameView().ChestId,
+                PacketTypes.SyncChestSize => packet.AsSyncChestSizeView().ChestId,
+                _ => packet.AsChestItemView().ChestId
+            };
         }
         catch (Exception)
         {
             return;
         }
 
-        if (!players.TryGetChestPosition(chestId, out WorldTilePosition position) ||
+        if (chestId < 0) return; // Closing a chest must remain possible.
+        if (sealDressers && (!dispatcher.IsGameThread ||
+            NativeContainerRegistry.TryResolveSlot(chestId, out var container) && NativeContainerRegistry.IsDresser(container.x, container.y)))
+        {
+            args.Result = HookResult.Cancel;
+            return;
+        }
+        if (kind != PacketTypes.ChestItem || !players.TryGetChestPosition(chestId, out WorldTilePosition position) ||
             !NativeContainerRegistry.TryResolveSlot(chestId, out var observed))
         {
             return;

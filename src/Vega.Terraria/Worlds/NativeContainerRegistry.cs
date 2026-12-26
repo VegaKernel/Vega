@@ -51,6 +51,9 @@ internal static class NativeContainerRegistry
         return width != 0;
     }
 
+    internal static bool IsDresser(int x, int y) =>
+        TryFrameAt(x, y, out var tile, out _) && tile.type == TileID.Dressers;
+
     internal static (ushort? TileType, int? Style) AppearanceAtOrigin(int x, int y)
     {
         if (!TryFrameAt(x, y, out var tile, out int width) || tile.frameX % (18 * width) != 0 || tile.frameY % 36 != 0)

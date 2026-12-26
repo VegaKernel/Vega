@@ -54,7 +54,7 @@ public static class TerrariaServerHost
         using var nativeLifecycleHooks = new NativeLifecycleHooks(lifecycle, world.SpawnDefaults ?? new(), world.BeforeLocalWorldLoad);
         using var packetRates = services.Network.PacketRates;
         using var gameplayEvents = world.Events is null ? null : new NativeGameplayEventHooks(
-            world.Id, world.Events, gameThreadDispatcher, logger, playerBoundary);
+            world.Id, world.Events, gameThreadDispatcher, logger, playerBoundary, world.GameplayRules?.PersonalNpcLoot);
         using var networkMetricsHooks = new NativeNetworkMetricsHooks(services.Network.Metrics);
         ServerNetworkOptions networkLimits = ServerNetworkOptions.Normalize(services.Network.Options ?? new());
         using var networkBudgetHooks = new NativeNetworkBudgetHooks(networkLimits);
@@ -83,13 +83,13 @@ public static class TerrariaServerHost
         using var reservedSlots = rules.ReservedSlots > 0 || services.Network.Admission is not null
             ? new NativeReservedSlots(rules.ReservedSlots, services.Network.Connections,
                 services.Network.VerifyReservedSlot, services.Network.Admission, logger) : null;
-        using var gameplayRules = rules.PvpMode != WorldPvpMode.Normal || rules.RespawnSeconds > 0 || rules.RespawnBossSeconds > 0 ||
-            rules.DisableSpectate || rules.ForceSoftcore || rules.PvpRestrictions is not null
-            ? new NativeWorldGameplayRules(rules, playerBoundary, services.Players.Authorization, services.Commands.Dispatcher) : null;
         using var npcCombatAuthority = new NativeNpcCombatAuthorityHooks(services.Network.Metrics);
         Func<PlayerSnapshot, bool>? validatedReadiness = characters.GameplayReadiness is null ? null : player =>
             gameThreadDispatcher.IsGameThread && NativeGameplayReadinessHooks.IsFullyConnected(player.Id.Slot) &&
             playerBoundary.TryGetSessionPlayer(player, out _) && characters.GameplayReadiness(player);
+        using var gameplayRules = rules.PvpMode != WorldPvpMode.Normal || rules.RespawnSeconds > 0 || rules.RespawnBossSeconds > 0 ||
+            rules.DisableSpectate || rules.ForceSoftcore || rules.PvpRestrictions is not null || rules.TeleportByPing
+            ? new NativeWorldGameplayRules(rules, playerBoundary, services.Players.Authorization, services.Commands.Dispatcher, validatedReadiness) : null;
         using var gameplayReadinessHooks = validatedReadiness is null ? null : new NativeGameplayReadinessHooks(
             playerBoundary, validatedReadiness, logger, characters.Authoritative);
         using var playerPacketSecurityHooks = new NativePlayerPacketSecurityHooks(
@@ -123,7 +123,7 @@ public static class TerrariaServerHost
             validatedReadiness,
             gameThreadDispatcher,
             logger,
-            world.Id);
+            world.Id, rules.SealDressers);
         using var sceneNetworkHooks = new NativeSceneNetworkHooks(
             services.Scenes.Runtime,
             services.Scenes.Renderer,

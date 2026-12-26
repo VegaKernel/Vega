@@ -46,8 +46,11 @@ public sealed class NativeContainerRegistryTests
             {
                 Assert.That((await backend.FindAtAsync(WorldId.Primary,x,y))?.Identity, Is.EqualTo(new ChestIdentity(WorldId.Primary,4,4)));
                 Assert.That(NativeContainerRegistry.PreserveDresser(x,y,TileID.Dressers), Is.False);
+                Assert.That(NativeContainerRegistry.IsDresser(x, y), Is.True);
             }
             Assert.That(await backend.FindAtAsync(WorldId.Primary,7,4), Is.Null);
+            Assert.That(NativeContainerRegistry.IsDresser(7, 4), Is.False);
+            Assert.That(NativeContainerRegistry.IsDresser(-1, 4), Is.False);
             // Pure observation of a detached, ordinary occupied container. No
             // native tile mutations, support removal or destruction are invoked.
             dresser.item[0].SetDefaults(ItemID.Torch);

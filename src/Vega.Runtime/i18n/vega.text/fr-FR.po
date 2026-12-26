@@ -5960,3 +5960,36 @@ msgstr "Invocation"
 
 msgid "+ Bot"
 msgstr "+ Bot"
+
+msgid "Sent home: {0}. Sent to spawn: {1}."
+msgstr "PNJ renvoyés chez eux : {0}. Au point d’apparition : {1}."
+
+msgid "Town NPCs summoned: {0}. Failed: {1}."
+msgstr "PNJ de ville invoqués : {0}. Échecs : {1}."
+
+msgid "Present: {0}"
+msgstr "Déjà présents : {0}"
+
+msgid "Available: {0}"
+msgstr "Disponibles : {0}"
+
+msgid "Progression locked: {0}"
+msgstr "À débloquer : {0}"
+
+msgid "Town NPC movement frozen."
+msgstr "Les PNJ de ville sont immobilisés."
+
+msgid "Town NPC movement enabled."
+msgstr "Les PNJ de ville peuvent se déplacer."
+
+msgid "Town NPCs are invulnerable."
+msgstr "Les PNJ de ville sont invulnérables."
+
+msgid "Town NPCs can take damage."
+msgstr "Les PNJ de ville peuvent subir des dégâts."
+
+msgid "Personal NPC loot failed."
+msgstr "Impossible d’attribuer le butin individuel du PNJ."
+
+msgid "Teleported to a random location."
+msgstr "Téléportation vers un lieu aléatoire réussie."

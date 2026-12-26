@@ -74,12 +74,15 @@
 | `/tphere` | `tphere <player\|*>` | `vega.navigation.others`<br>`vega.tp.others` | Игрок |
 | `/tpallow` | `tpallow` | `vega.navigation.allow`<br>`vega.tp.block` | Игрок |
 | `/tppos` | `tppos <tile-x> <tile-y>` | `vega.navigation.tppos`<br>`vega.tp.pos` | Игрок |
+| `/rtp` | `rtp` | `randomtp` | Игрок |
 | `/pos` | `pos [player]` | `vega.navigation.pos`<br>`vega.tp.getpos` | Игрок |
 | `/tpnpc` | `tpnpc <npc-name\|slot:number>` | `vega.navigation.tpnpc`<br>`vega.tp.npc` | Игрок |
 | `/warp` | `warp <name>`<br>`list [page]`<br>`add <name>`<br>`del <name>`<br>`hide <name> <true\|false>`<br>`send <player> <name>` | `vega.navigation.warp`<br>`vega.warp` | Оба |
 | `/region` | `region list [page]`<br>`show <name>`<br>`info <name> [-d] [page]`<br>`create <name> <x> <y> <width> <height> [priority] [owner]`<br>`delete <name>`<br>`rename <name> <new-name>`<br>`resize <name> <x> <y> <width> <height>`<br>`resize\|expand <name> <u/d/l/r> <amount>`<br>`priority\|z <name> <value>`<br>`owner <name> <owner\|none>`<br>`member\|group <name> add\|remove <subject>`<br>`allow\|remove\|allowg\|removeg <subject> <region>`<br>`flag <name> <flag> <true\|false>`<br>`protect <region> <true\|false>`<br>`set <1/2> [x y]`<br>`clear`<br>`define <name>`<br>`name [-u] [-z] [-p]`<br>`name <x> <y>`<br>`tp <name>`<br>`help [page]` | `vega.regions.manage`<br>`vega.admin.region` | Оба |
 | `/protectspawn` | `protectspawn [on\|off\|status\|radius <1..500>]` | `vega.world.protectspawn`<br>`vega.world.editspawn` | Оба |
 | `/antibuild` | `antibuild [on\|off\|status]` | `vega.world.antibuild`<br>`vega.admin.antibuild` | Оба |
+
+`/rtp` использует механику зелья телепортации и даёт эффект подсолнуха на минуту. Для перехода по метке на карте нужно отдельное право `teleport-by-ping` и включённая настройка `teleportByPing`.
 
 ## Предметы, персонажи и NPC
 
@@ -101,8 +104,16 @@
 | `/rocket` | `rocket <player>` | `vega.players.rocket` | Оба |
 | `/butcher` | `butcher [npc-id\|name]` | `vega.world.butcher` | Оба |
 | `/renamenpc` | `renamenpc <npc-id\|name> <new name>` | `vega.world.renamenpc` | Оба |
+| `/npc` | `npc [status\|freeze\|godmode\|home\|summon]` | `npc.use` | Оба |
 | `/spawnboss`, `/sb` | `spawnboss <boss-id\|name\|all> [count:1..5]` | `vega.world.spawnboss` | Игрок |
 | `/spawnmob`, `/sm` | `spawnmob <npc-id\|name> [count:1..20]` | `vega.world.spawnmob` | Игрок |
+
+Команда `/npc` доступна при наличии [настроек `townNpcs`](config-gameplay.md). Без аргументов она выводит подсказку.
+
+- `/npc status` показывает режимы защиты и движения, присутствующих горожан, доступных для призыва и тех, кому ещё не хватает прогресса мира.
+- `/npc home` возвращает горожан домой, а бездомных отправляет к точке появления мира.
+- `/npc summon` вызывает отсутствующих горожан, для которых выполнены условия появления.
+- `/npc freeze` переключает движение, `/npc godmode` переключает неуязвимость. Оба изменения сохраняются в `config/world-rules.json`. После ручной правки этих двух флагов используйте `/reload`.
 
 ## Мир, события и ограничения
 

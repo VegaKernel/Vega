@@ -456,7 +456,7 @@ public sealed class TerrariaWorldNpcService(
     private static NpcOperationResult Cancelled() =>
         new(NpcOperationStatus.Cancelled, ErrorCode: "npc.cancelled");
 
-    private ValueTask<T> DispatchAsync<T>(
+    internal ValueTask<T> DispatchAsync<T>(
         string operation,
         Func<T> action,
         CancellationToken cancellationToken,

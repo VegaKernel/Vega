@@ -208,8 +208,19 @@ internal static partial class RuntimeHost
         }
         resources.Own(commandDispatcher.Register(new WorldBuildProtectionCommand(buildProtection, spawn: false)));
         resources.Own(commandDispatcher.Register(new WorldBuildProtectionCommand(buildProtection, spawn: true)));
+        List<(string Name, Func<CancellationToken, ValueTask<bool>> Reload)> reloaders =
+            [("shared admission.Whitelist", admission.Whitelist.ReloadAsync), ("admission.Restrictions", admission.Restrictions.ReloadAsync), ("build-protection", buildProtection.ReloadAsync)];
+        if (launch.GameplayRules.TownNpcs is { } settings)
+        {
+            var control = resources.Own(new TownNpcControl(gameThreadDispatcher, settings));
+            control.Attach();
+            var town = new TownNpcCommand(control, worldNpcs, runtimeWorldId,
+                Path.Combine(AppContext.BaseDirectory, "config", "world-rules.json"));
+            resources.Own(commandDispatcher.Register(town));
+            reloaders.Add(("town-npcs", town.ReloadAsync));
+        }
         var reloadConfiguration = new ReloadConfigurationCommand(launch.ServerConfiguration, runtimeWorldId,
-            [("shared admission.Whitelist", admission.Whitelist.ReloadAsync), ("admission.Restrictions", admission.Restrictions.ReloadAsync), ("build-protection", buildProtection.ReloadAsync)], worldEnvironment);
+            reloaders, worldEnvironment);
         resources.Own(commandDispatcher.Register(reloadConfiguration));
         resources.Own(commandDispatcher.Register(new ConfigurationCommand(launch.ServerConfiguration, reloadConfiguration)));
         var warpStore = new WarpStore(Path.Combine(runtimeDataRoot, "warps"));

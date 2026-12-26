@@ -218,7 +218,19 @@ public sealed partial class TerrariaPlayerBoundary :
 			accounts.TryRunWithBinding(binding, () => ApplyPositionTeleport(live, destination), out var result)
 				? result : PlayerOperationResult.NotFound(), cancellationToken);
 
-	private static PlayerOperationResult ApplyPositionTeleport(global::Terraria.Player live, PlayerPosition destination)
+	internal ValueTask<PlayerOperationResult> ToRandomPositionAsync(PlayerSnapshot player, CancellationToken token) =>
+		NavigateAsync(player, static live =>
+		{
+			var origin = live.position;
+			live.TeleportationPotion();
+			if (live.position == origin) return PlayerOperationResult.Failed("player.teleport_failed");
+			const int duration = 3600;
+			live.AddBuff(BuffID.Sunflower, duration);
+			global::Terraria.NetMessage.SendData((int)Multiplicity.Packets.PacketTypes.PlayerAddBuff, live.whoAmI, -1, null, live.whoAmI, BuffID.Sunflower, duration);
+			return PlayerOperationResult.Applied();
+		}, token);
+
+	internal static PlayerOperationResult ApplyPositionTeleport(global::Terraria.Player live, PlayerPosition destination)
 	{
 		if (!float.IsFinite(destination.X) || !float.IsFinite(destination.Y) || destination.X < 640f || destination.Y < 640f ||
 			destination.X > global::Terraria.Main.rightWorld - 640f - live.width ||

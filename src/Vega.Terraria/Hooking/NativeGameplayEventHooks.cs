@@ -5,6 +5,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Players;
+using Vega.Terraria.Worlds;
 using Main = global::Terraria.Main;
 using Projectile = global::Terraria.Projectile;
 
@@ -12,7 +13,8 @@ namespace Vega.Terraria.Hooking;
 
 /// <summary>Converts native gameplay notifications to detached, world-local values.</summary>
 internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGameplayEvents events,
-    IGameThreadDispatcher dispatcher, IOperationsLogger logger, TerrariaPlayerBoundary? players = null) : IDisposable
+    IGameThreadDispatcher dispatcher, IOperationsLogger logger, TerrariaPlayerBoundary? players = null,
+    PersonalNpcLoot? personalLoot = null) : IDisposable
 {
     private bool attached;
     private int attachmentEpoch;
@@ -124,6 +126,11 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
 
     private void Killed(object? sender, Hooks.NPC.KilledEventArgs args)
     {
+        if (personalLoot is not null && dispatcher.IsGameThread && Volatile.Read(ref attached))
+        {
+            try { personalLoot.Drop(args.Npc); }
+            catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "npc-loot", ServerText("Personal NPC loot failed."), ex); }
+        }
         if (Observed<NpcKilledEvent>()) Publish(new NpcKilledEvent(Snapshot(args.Npc)));
     }
 

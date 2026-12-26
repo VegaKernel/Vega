@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
@@ -6,6 +7,7 @@ using Terraria.Net.Sockets;
 using TerrariaRuntime;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
+using Vega.Contracts.Players;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Worlds;
 using Vega.Terraria.Players;
@@ -15,7 +17,7 @@ using PlayerHooks = On.Terraria.Player;
 namespace Vega.Terraria.Hooking;
 
 internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, TerrariaPlayerBoundary players,
-    IPlayerAuthorizationService authorization, ICommandDispatcher commands) : IDisposable
+    IPlayerAuthorizationService authorization, ICommandDispatcher commands, Func<PlayerSnapshot, bool>? gameplayReady = null) : IDisposable
 {
     private readonly NativePvpRestrictions? restrictions = rules.PvpRestrictions is { } pvp
         ? new(pvp, players, authorization) : null;
@@ -88,6 +90,11 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
             restrictions?.Check(args, type, source, Native.Main.player[source]);
             if (args.Result == HookResult.Cancel) return;
         }
+        if (rules.TeleportByPing && type == PacketTypes.LoadNetModule)
+        {
+            TeleportToPing(args);
+            return;
+        }
         if (type is not (PacketTypes.PlayerSpawn or PacketTypes.TogglePvp or PacketTypes.PlayerTeam or PacketTypes.TeamChangeFromUI)) return;
         int slot = args.Instance.whoAmI;
         if ((uint)slot >= Native.Main.maxPlayers || Native.Netplay.Clients[slot] is not { } client) return;
@@ -120,6 +127,29 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
             Native.NetMessage.TrySendData((int)PacketTypes.PlayerTeam, slot, -1, null, slot);
             args.Result = HookResult.Cancel;
         }
+    }
+
+    private void TeleportToPing(Hooks.MessageBuffer.GetDataEventArgs args)
+    {
+        int slot = args.Instance.whoAmI;
+        if (!players.IsGameThread || !TryReadPing(args.Instance.readBuffer, args.ReadOffset, args.GetPayloadLength(), out var destination)
+            || !NativeGameplayReadinessHooks.IsFullyConnected(slot) || !authorization.HasPermission(new(slot), "teleport-by-ping")
+            || !players.TryGet(new(slot), out var snapshot) || snapshot?.SessionId is null || gameplayReady?.Invoke(snapshot) == false
+            || !players.TryGetSessionPlayer(snapshot, out var live) || live.dead || live.ghost) return;
+
+        // Preserve the ordinary map ping. Only the sender can move.
+        TerrariaPlayerBoundary.ApplyPositionTeleport(live, destination);
+    }
+
+    internal static bool TryReadPing(byte[] buffer, int offset, int length, out PlayerPosition position)
+    {
+        position = default;
+        if (length != sizeof(ushort) + sizeof(float) * 2 || offset < 0 || offset > buffer.Length - length) return false;
+        var payload = buffer.AsSpan(offset, length);
+        if (BinaryPrimitives.ReadUInt16LittleEndian(payload) != (ushort)NetworkModuleTypes.NetPingModule) return false;
+        var ping = new NetPingModuleView(payload[sizeof(ushort)..]);
+        position = new(ping.PositionX * 16f, ping.PositionY * 16f);
+        return float.IsFinite(position.X) && float.IsFinite(position.Y);
     }
 
     private void OnAdminRespawn(int slot)
