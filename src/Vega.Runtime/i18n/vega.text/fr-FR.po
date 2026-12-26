@@ -3489,8 +3489,8 @@ msgstr "L'état du personnage source n'a pas été préparé avant le transfert.
 msgid "Spawn is protected."
 msgstr "Le spawn est protégé."
 
-msgid "Spawn protection radius must be 1–500 tiles."
-msgstr "Le rayon de protection du spawn doit être compris entre 1 et 500 tuiles."
+msgid "Spawn protection radius must be 1–1000 tiles."
+msgstr "Le rayon de protection du spawn doit être compris entre 1 et 1000 tuiles."
 
 msgid "Spawn protection: {0}, radius {1} tiles."
 msgstr "Protection du spawn : {0}, rayon {1} tuiles."
@@ -5545,8 +5545,8 @@ msgstr "Autoriser la construction"
 msgid "Spawn protection radius (0 = off)"
 msgstr "Rayon de protection du point d’apparition (0 = désactivé)"
 
-msgid "Enter a spawn radius from 0 to 500 tiles."
-msgstr "Saisissez un rayon de protection de 0 à 500 blocs."
+msgid "Enter a spawn radius from 0 to 1000 tiles."
+msgstr "Saisissez un rayon de protection de 0 à 1000 blocs."
 
 msgid "On"
 msgstr "Activé"

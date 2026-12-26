@@ -253,6 +253,20 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
     }
 
     [Test]
+    public void LargeLobbySpawnProtectionIncludesItsBoundaryAndRejectsInvalidRadii()
+    {
+        var protection = new WorldBuildProtection(() => new(SpawnProtected: true, SpawnRadius: 900),
+            _ => { }, WorldId.Primary, new FakeAuthorization([]), () => new WorldTilePosition(2000, 1000));
+        Assert.That(protection.Evaluate(WorldId.Primary, new(1), 1100, 100, 1100, 100).Reason,
+            Is.EqualTo("packet.build.spawn_protected"));
+        Assert.That(protection.Evaluate(WorldId.Primary, new(1), 2901, 1000, 3000, 1000).Kind,
+            Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(new BuildProtectionState(SpawnRadius: 1000).Validate().SpawnRadius, Is.EqualTo(1000));
+        Assert.Throws<InvalidDataException>(() => new BuildProtectionState(SpawnRadius: 1001).Validate());
+        Assert.Throws<InvalidDataException>(() => new BuildProtectionState(SpawnRadius: 0).Validate());
+    }
+
+    [Test]
     public async Task WorldBuildProtectionIsDurableAndIndependentOfRegionPermissions()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-build-protection", Guid.NewGuid().ToString("N"));

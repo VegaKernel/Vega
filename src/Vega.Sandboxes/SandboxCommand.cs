@@ -85,7 +85,7 @@ public sealed class SandboxCommand(
             if (option == "--antibuild" && !protection.GlobalDisabled)
                 protection = protection with { GlobalDisabled = true };
             else if (option.StartsWith("--spawn-radius=", StringComparison.Ordinal) && !protection.SpawnProtected &&
-                int.TryParse(option.AsSpan("--spawn-radius=".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int radius) && radius is >= 1 and <= 500)
+                int.TryParse(option.AsSpan("--spawn-radius=".Length), NumberStyles.None, CultureInfo.InvariantCulture, out int radius) && radius is >= 1 and <= BuildProtectionState.MaximumSpawnRadius)
                 protection = protection with { SpawnProtected = true, SpawnRadius = radius };
             else return Usage();
         }

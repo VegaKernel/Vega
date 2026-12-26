@@ -288,7 +288,7 @@ An over-budget packet is dropped. Set `disconnectOnLimit` to `true` to disconnec
 
 ## Sandbox lifecycle and player policy
 
-Use the world row’s context menu in the TUI or an authorized Plugin SDK sandbox controller to start and restart a sandbox. Creating a sandbox, loading the catalog and resetting a world leave stopped worlds offline. A verified live backend can be reattached after a supervisor crash. An exited backend waits for an explicit start. Sandbox creation accepts `buildProtection` with `globalDisabled`, `spawnProtected` and `spawnRadius` (1–500 tiles). Subsequent build commands persist their settings in the catalog. The primary world uses its entry in `config/world-rules.json`.
+Use the world row’s context menu in the TUI or an authorized Plugin SDK sandbox controller to start and restart a sandbox. Creating a sandbox, loading the catalog and resetting a world leave stopped worlds offline. A verified live backend can be reattached after a supervisor crash. An exited backend waits for an explicit start. Sandbox creation accepts `buildProtection` with `globalDisabled`, `spawnProtected` and `spawnRadius` (1–1000 tiles). Subsequent build commands persist their settings in the catalog. The primary world uses its entry in `config/world-rules.json`.
 
 In `authentication.json`, `allowRegisterAnyUsername` defaults to false and `allowLoginAnyUsername` defaults to true. Each setting enables the two-argument form of its respective command. The one-argument form uses the character name.
 

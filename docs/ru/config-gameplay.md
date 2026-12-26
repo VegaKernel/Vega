@@ -65,7 +65,7 @@
 | `primary.buildProtection` | объект | Защита строительства основного мира перед проверкой отдельных регионов. Для процесса песочницы Vega получает защиту из настроек экземпляра песочницы. |
 | `primary.buildProtection.globalDisabled` | `false` | `true` запрещает обычное строительство по всему миру. Пропуск дают `vega.world.build.bypass` или `vega.admin.antibuild`. |
 | `primary.buildProtection.spawnProtected` | `false` | Включает запрет строительства в квадрате вокруг мировой точки появления. Пропуск дают `vega.world.spawn.bypass` или `vega.world.editspawn`. |
-| `primary.buildProtection.spawnRadius` | `20` | Целое 1–500 тайлов в каждую сторону от спавна. Граничные клетки входят в защищённую область. |
+| `primary.buildProtection.spawnRadius` | `20` | Целое 1–1000 тайлов в каждую сторону от спавна. Граничные клетки входят в защищённую область. |
 
 [Выбор правил](../../src/Vega.Terraria/Worlds/WorldGameplayRules.cs) · [PvP и возрождение](../../src/Vega.Terraria/Hooking/NativeWorldGameplayRules.cs) · [Защита строительства](../../src/Vega.Regions/WorldBuildProtection.cs)
 

@@ -3489,8 +3489,8 @@ msgstr "Die Charakterdaten der Ausgangswelt wurden vor der Übertragung nicht vo
 msgid "Spawn is protected."
 msgstr "Spawn ist geschützt."
 
-msgid "Spawn protection radius must be 1–500 tiles."
-msgstr "Der Spawnschutzradius muss 1–500 Blöcke betragen."
+msgid "Spawn protection radius must be 1–1000 tiles."
+msgstr "Der Spawnschutzradius muss 1–1000 Blöcke betragen."
 
 msgid "Spawn protection: {0}, radius {1} tiles."
 msgstr "Spawnschutz: {0}, Radius {1} Blöcke."
@@ -5545,8 +5545,8 @@ msgstr "Bauen erlauben"
 msgid "Spawn protection radius (0 = off)"
 msgstr "Spawnschutzradius (0 = aus)"
 
-msgid "Enter a spawn radius from 0 to 500 tiles."
-msgstr "Gib einen Spawnschutzradius von 0 bis 500 Blöcken ein."
+msgid "Enter a spawn radius from 0 to 1000 tiles."
+msgstr "Gib einen Spawnschutzradius von 0 bis 1000 Blöcken ein."
 
 msgid "On"
 msgstr "Ein"

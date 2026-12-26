@@ -3489,8 +3489,8 @@ msgstr "No se preparó el estado del personaje de origen antes del traslado."
 msgid "Spawn is protected."
 msgstr "La zona de aparición está protegida."
 
-msgid "Spawn protection radius must be 1–500 tiles."
-msgstr "El radio de protección de aparición debe estar entre 1 y 500 bloques."
+msgid "Spawn protection radius must be 1–1000 tiles."
+msgstr "El radio de protección de aparición debe estar entre 1 y 1000 bloques."
 
 msgid "Spawn protection: {0}, radius {1} tiles."
 msgstr "Protección de aparición: {0}, radio de {1} bloques."
@@ -5545,8 +5545,8 @@ msgstr "Permitir construir"
 msgid "Spawn protection radius (0 = off)"
 msgstr "Radio de protección de aparición (0 = desactivado)"
 
-msgid "Enter a spawn radius from 0 to 500 tiles."
-msgstr "Introduce un radio de protección de 0 a 500 bloques."
+msgid "Enter a spawn radius from 0 to 1000 tiles."
+msgstr "Introduce un radio de protección de 0 a 1000 bloques."
 
 msgid "On"
 msgstr "Sí"

@@ -3,6 +3,7 @@ using System.Globalization;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using Vega.Contracts.Sandboxes;
+using Vega.Contracts.Worlds;
 
 namespace Vega.TerminalUI;
 
@@ -57,8 +58,8 @@ internal sealed class SandboxCreateWindow : OperatorWindow
         Field(GetText("Spawn protection radius (0 = off)"), radius);
         var createButton = ActionButton(GetText("Create"), () =>
         {
-            if (!int.TryParse(radius.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int tiles) || tiles is < 0 or > 500)
-            { Feedback.Text = GetText("Enter a spawn radius from 0 to 500 tiles."); return; }
+            if (!int.TryParse(radius.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int tiles) || tiles is < 0 or > BuildProtectionState.MaximumSpawnRadius)
+            { Feedback.Text = GetText("Enter a spawn radius from 0 to 1000 tiles."); return; }
             if (isolation.SelectedIndex == 0)
             { Feedback.Text = GetText("Level 1 scenes do not support independent world simulation. Select Level 2."); return; }
             if (!int.TryParse(capacity.Text?.Trim(), out int slots) || slots is < 1 or > 255)

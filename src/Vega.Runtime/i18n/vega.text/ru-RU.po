@@ -3489,8 +3489,8 @@ msgstr "Данные персонажа в исходном мире не был
 msgid "Spawn is protected."
 msgstr "Точка появления защищена."
 
-msgid "Spawn protection radius must be 1–500 tiles."
-msgstr "Радиус защиты точки появления должен составлять от 1 до 500 тайлов."
+msgid "Spawn protection radius must be 1–1000 tiles."
+msgstr "Радиус защиты точки появления должен составлять от 1 до 1000 тайлов."
 
 msgid "Spawn protection: {0}, radius {1} tiles."
 msgstr "Защита точки появления: {0}, радиус {1} тайлов."
@@ -5545,8 +5545,8 @@ msgstr "Разрешить строительство"
 msgid "Spawn protection radius (0 = off)"
 msgstr "Радиус защиты спавна (0 = выкл.)"
 
-msgid "Enter a spawn radius from 0 to 500 tiles."
-msgstr "Введите радиус защиты спавна от 0 до 500 тайлов."
+msgid "Enter a spawn radius from 0 to 1000 tiles."
+msgstr "Введите радиус защиты спавна от 0 до 1000 тайлов."
 
 msgid "On"
 msgstr "Вкл."
