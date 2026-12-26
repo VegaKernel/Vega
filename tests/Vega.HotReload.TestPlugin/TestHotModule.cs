@@ -1,3 +1,5 @@
+using System.Net.Http.Json;
+using System.Text.Json.Serialization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Modules;
 using Vega.Contracts.Scenes;
@@ -148,7 +150,10 @@ public sealed class TestHotModule : VegaPlugin
         public CommandDescriptor Descriptor { get; } = new("hotservice", [], []);
         public async ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken cancellationToken)
         {
-            var result = await service.CallAsync(new ProbeMessage(41), cancellationToken);
+            // Exercise the HTTP extension signature with a source-generated, plugin-owned JsonTypeInfo.
+            using var content = new StringContent("""{"Value":41}""");
+            var request = await content.ReadFromJsonAsync(ProbeJson.Default.ProbeMessage, cancellationToken);
+            var result = await service.CallAsync(request!, cancellationToken);
             return result.Value?.Value == 42 ? CommandExecutionResult.Success : CommandExecutionResult.Failed("service.probe");
         }
     }
@@ -166,3 +171,6 @@ public sealed class TestHotModule : VegaPlugin
 }
 
 internal sealed record ProbeMessage(int Value);
+
+[JsonSerializable(typeof(ProbeMessage))]
+internal sealed partial class ProbeJson : JsonSerializerContext;

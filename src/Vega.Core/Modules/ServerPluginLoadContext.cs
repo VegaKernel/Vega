@@ -38,8 +38,12 @@ internal sealed class ServerPluginLoadContext : AssemblyLoadContext
     {
         // A private copy isolates serializer reflection caches and lets plugin DTOs
         // and their JSON attributes share the same assembly identity.
-        if (assemblyName.Name == typeof(JsonSerializer).Assembly.GetName().Name)
+        if (assemblyName.Name == "System.Text.Json")
             return LoadFromAssemblyPath(typeof(JsonSerializer).Assembly.Location);
+        // HTTP JSON extensions expose JsonTypeInfo<T> and JsonSerializerOptions
+        // in their signatures. They must resolve to the plugin's own JSON types.
+        if (assemblyName.Name == "System.Net.Http.Json")
+            return LoadFromAssemblyPath(typeof(System.Net.Http.Json.HttpContentJsonExtensions).Assembly.Location);
 
         if (assemblyName.Name is not null
             && sharedAssemblies.TryGetValue(assemblyName.Name, out Assembly? sharedAssembly))
