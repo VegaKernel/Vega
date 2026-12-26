@@ -102,6 +102,12 @@ public sealed class PluginPlayer
     /// <returns>Success when the request is sent. The proxy controls admission and completion.</returns>
     public ValueTask<PlayerOperationResult> RedirectToDimensionAsync(string serverName, CancellationToken cancellationToken = default) =>
         players.RedirectToDimensionAsync(Snapshot, serverName, cancellationToken);
+
+    /// <summary>Show this player as a ghost to other observers. Omit enabled to toggle.
+    /// The player's controls, damage, inventory and SSC state are unchanged. The effect ends on death,
+    /// PvP activation, disconnect, world change or plugin unload.</summary>
+    public ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGhostAppearanceAsync(bool? enabled = null,
+        CancellationToken cancellationToken = default) => players.SetGhostAppearanceAsync(Snapshot, enabled, cancellationToken);
     /// <summary>Moves this session within its world.</summary>
     public ValueTask<PlayerOperationResult> TeleportAsync(PlayerPosition destination, CancellationToken cancellationToken = default) =>
         players.TeleportAsync(Snapshot, destination, cancellationToken);

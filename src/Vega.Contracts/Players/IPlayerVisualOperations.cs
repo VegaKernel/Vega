@@ -17,3 +17,10 @@ public interface IPlayerGodModeOperations
     ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGodModeAsync(PlayerSnapshot player, bool? enabled,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>A presentation-only effect owned by one plugin activation and one exact session.</summary>
+public interface IPlayerGhostAppearance
+{
+    ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGhostAppearanceAsync(PlayerSnapshot player,
+        bool? enabled, CancellationToken ownerLifetime, CancellationToken cancellationToken);
+}

@@ -200,6 +200,9 @@ public interface IPluginPlayers
     /// <summary>Redirect the original session through its trusted Dimensions proxy.</summary>
     internal ValueTask<PlayerOperationResult> RedirectToDimensionAsync(PlayerSnapshot player, string serverName, CancellationToken cancellationToken);
 
+    internal ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGhostAppearanceAsync(PlayerSnapshot player,
+        bool? enabled, CancellationToken cancellationToken);
+
     /// <summary>Registers a game-thread player-join callback for this plugin lifetime.</summary>
     void OnJoined(Action<PlayerSessionOpened> handler);
 

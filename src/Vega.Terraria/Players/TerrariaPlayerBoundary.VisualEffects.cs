@@ -10,8 +10,17 @@ using Vega.Terraria.Networking;
 
 namespace Vega.Terraria.Players;
 
-public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IPlayerGodModeOperations
+public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IPlayerGodModeOperations, IPlayerGhostAppearance
 {
+    public async ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGhostAppearanceAsync(PlayerSnapshot player,
+        bool? enabled, CancellationToken ownerLifetime, CancellationToken cancellationToken)
+    {
+        bool next = false;
+        var result = await DispatchAsync("player.ghost-appearance", () => ghosts.Set(player, enabled, ownerLifetime, out next),
+            "player.ghost_failed", cancellationToken).ConfigureAwait(false);
+        return (result, next);
+    }
+
     public ValueTask<PlayerOperationResult> ShowCombatTextAsync(PlayerSnapshot recipient, string text, PlayerSnapshot subject,
         ChatColor color, ISceneVisibilityRuntime visibility, CancellationToken cancellationToken = default)
     {
