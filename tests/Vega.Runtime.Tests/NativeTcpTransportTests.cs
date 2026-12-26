@@ -253,10 +253,20 @@ public sealed class NativeTcpTransportTests
     public void ExplicitAttachSelectsCandidateFactoryAndDisposeRestoresPreviousFactory()
     {
         var previous = Hooks.Netplay.ServerTcpListenerFactory;
+        bool previousUpnp = global::Terraria.Netplay.UseUPNP;
         using var host = new NativeTcpTransportHost(new NativeTcpTransportOptions());
         host.Attach();
-        try { Assert.That(Hooks.Netplay.InvokeCreateServerTcpListener(), Is.SameAs(host.Listener)); }
-        finally { host.Dispose(); }
+        try
+        {
+            global::Terraria.Netplay.UseUPNP = true;
+            Assert.That(Hooks.Netplay.InvokeCreateServerTcpListener(), Is.SameAs(host.Listener));
+            Assert.That(global::Terraria.Netplay.UseUPNP, Is.False);
+        }
+        finally
+        {
+            global::Terraria.Netplay.UseUPNP = previousUpnp;
+            host.Dispose();
+        }
         Assert.That(ReferenceEquals(Hooks.Netplay.ServerTcpListenerFactory, previous), Is.True);
     }
 

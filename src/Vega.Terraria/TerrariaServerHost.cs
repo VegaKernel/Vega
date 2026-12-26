@@ -281,15 +281,8 @@ public static class TerrariaServerHost
             publish(next);
             global::Terraria.Netplay.ListenPort = next;
         });
-        if (previous != port)
-        {
-            if (global::Terraria.Netplay.broadcastThread is { IsAlive: true }) global::Terraria.Netplay.StartBroadCasting();
-            if (global::Terraria.Netplay.UseUPNP)
-            {
-                global::Terraria.Netplay.ClosePort(previous);
-                global::Terraria.Netplay.OpenPort(port);
-            }
-        }
+        if (previous != port && global::Terraria.Netplay.broadcastThread is { IsAlive: true })
+            global::Terraria.Netplay.StartBroadCasting();
         return GetText($"TCP listener active on port {port}.");
     }
 

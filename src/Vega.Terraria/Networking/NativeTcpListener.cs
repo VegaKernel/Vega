@@ -20,7 +20,13 @@ internal sealed class NativeTcpListener(Func<IPEndPoint> bindEndpoint, Func<TcpC
     public void Attach()
     {
         previousFactory = TerrariaRuntime.Hooks.Netplay.ServerTcpListenerFactory;
-        factory = () => this;
+        factory = () =>
+        {
+            // Terraria can re-enable UPnP in its world menu. This hook runs after
+            // that menu and before Netplay checks whether to map the port.
+            global::Terraria.Netplay.UseUPNP = false;
+            return this;
+        };
         TerrariaRuntime.Hooks.Netplay.ServerTcpListenerFactory = factory;
     }
 
