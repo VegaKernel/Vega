@@ -5,6 +5,7 @@ using Terraria.ID;
 using Terraria.Net;
 using Terraria.Net.Sockets;
 using Vega.Contracts.Commands;
+using Vega.Contracts.Items;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
@@ -15,6 +16,10 @@ using Vega.Core.Scenes;
 using Vega.PluginSdk;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Players;
+using Vega.Core.Events;
+using Vega.Terraria.Hooking;
+using TerrariaRuntime;
+using Native = global::Terraria;
 
 namespace Vega.Runtime.Tests.Worlds;
 
@@ -22,6 +27,139 @@ namespace Vega.Runtime.Tests.Worlds;
 [NonParallelizable]
 public sealed class NativeVirtualChestTransferTests
 {
+    [Test]
+    public void SharedChestLootUsesPrivateRepliesAndNeverCommitsProposedSlotChanges()
+    {
+        var previousTiles = Native.Main.tile;
+        var previousChests = Native.Main.chest;
+        var previousCoords = Native.Chest._chestsByCoords;
+        var previousClients = (Native.RemoteClient[])Native.Netplay.Clients.Clone();
+        var previousPlayers = (Native.Player[])Native.Main.player.Clone();
+        int mode = Native.Main.netMode, width = Native.Main.maxTilesX, height = Native.Main.maxTilesY;
+        bool dedicated = Native.Main.dedServ, ssc = Native.Main.ServerSideCharacter;
+        var dispatcher = new InlineDispatcher();
+        var events = new WorldGameplayEventHub();
+        var answers = new List<(PacketTypes Kind, int Target)>();
+        void Observe(object? sender, Hooks.NetMessage.SendDataEventArgs args)
+        {
+            if (args.Event != HookEvent.Before || args.Result == HookResult.Cancel) return;
+            answers.Add(((PacketTypes)args.MsgType, args.RemoteClient));
+            args.Result = HookResult.Cancel;
+        }
+        var buffer = new Native.MessageBuffer();
+        void Request(int slot, PacketTypes kind, params byte[] payload)
+        {
+            answers.Clear();
+            buffer.whoAmI = slot;
+            byte id = buffer.readBuffer[0] = (byte)kind;
+            payload.CopyTo(buffer.readBuffer, 1);
+            int start = 0, offset = 1, length = payload.Length + 1, type = id;
+            Assert.That(Hooks.MessageBuffer.InvokeGetData(buffer, ref id, ref offset, ref start, ref length, ref type, 256),
+                Is.False, "A shared chest request must never reach the vanilla writer");
+        }
+        try
+        {
+            Native.Main.dedServ = true;
+            Native.Main.netMode = 2;
+            Native.Main.ServerSideCharacter = false;
+            Native.Main.maxTilesX = Native.Main.maxTilesY = 64;
+            Native.Main.chest = new Native.Chest[previousChests.Length];
+            Native.Chest._chestsByCoords = [];
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(64, 64));
+            var tile = Native.Main.tile[12, 12];
+            tile.ClearEverything();
+            tile.active(true);
+            tile.type = TileID.Containers;
+            var chest = Native.Chest.CreateWorldChest(7, 12, 12);
+            chest.item[0] = new Native.Item { type = ItemID.Torch, stack = 17 };
+            using var players = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry(), WorldId.Primary);
+            players.Attach();
+            using var policy = events.EnableSharedChestLoot();
+            bool allowed = true;
+            var observer = new SharedObserver();
+            using var hooks = new NativeChestPolicyHooks(players, observer, (_, _, _) => true, _ => allowed,
+                dispatcher, observer, WorldId.Primary, events: events);
+            hooks.Attach();
+            Hooks.NetMessage.SendData += Observe;
+            foreach (int slot in new[] { 3, 4 })
+            {
+                Native.Main.player[slot] = new Native.Player
+                    { active = true, whoAmI = slot, name = $"Player{slot}", position = new(192, 192), chest = -1 };
+                var client = Native.Netplay.Clients[slot] = new Native.RemoteClient { Id = slot };
+                client.Activate(new RecordingSocket());
+                client.State = 10;
+                Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+                Request(slot, PacketTypes.ChestGetContents, 12, 0, 12, 0);
+                Assert.That(Native.Main.player[slot].chest, Is.EqualTo(7));
+                Assert.That(answers, Does.Contain((PacketTypes.ChestOpen, slot)));
+                Assert.That(answers.Count(answer => answer.Kind == PacketTypes.ChestItem), Is.EqualTo(chest.maxItems));
+                Assert.That(answers.All(answer => answer.Target == slot), Is.True);
+            }
+            Request(3, PacketTypes.ChestItem, 7, 0, 0, 0, 0, 0, 0, 0);
+            Assert.That(answers, Is.EqualTo(new[] { (PacketTypes.ChestItem, 3) }));
+            Assert.That(chest.item[0].stack, Is.EqualTo(17));
+            Request(4, PacketTypes.ChestItem, 7, 0, 0, 50, 0, 0, 9, 0);
+            Assert.That(answers, Is.EqualTo(new[] { (PacketTypes.ChestItem, 4) }));
+            Assert.That(chest.item[0].type, Is.EqualTo(ItemID.Torch));
+            Assert.That(chest.item[0].stack, Is.EqualTo(17));
+            Request(4, PacketTypes.ChestOpen, 255, 255, 12, 0, 12, 0, 0);
+            Assert.That(Native.Main.player[4].chest, Is.EqualTo(-1));
+            Assert.That(Native.Main.player[3].chest, Is.EqualTo(7));
+            Request(4, PacketTypes.ChestItem, 7, 0, 0, 0, 0, 0, 0, 0);
+            Assert.That(answers, Is.Empty);
+            allowed = false;
+            Request(4, PacketTypes.ChestGetContents, 12, 0, 12, 0);
+            Assert.That(answers, Is.Empty);
+            allowed = true;
+            Native.Main.ServerSideCharacter = true;
+            Request(4, PacketTypes.ChestGetContents, 12, 0, 12, 0);
+            Assert.That(answers, Is.Empty);
+            Native.Main.ServerSideCharacter = false;
+            players.ConfigureContentRestrictions(new NoTorches());
+            Request(4, PacketTypes.ChestGetContents, 12, 0, 12, 0);
+            Assert.That(answers, Is.Empty);
+            Request(3, PacketTypes.ChestItem, 7, 0, 0, 0, 0, 0, 0, 0);
+            Assert.That(answers, Is.Empty);
+            chest.item[0] = new Native.Item();
+            Native.Main.player[4].position = new(640, 640);
+            Request(4, PacketTypes.ChestGetContents, 12, 0, 12, 0);
+            Assert.That(answers, Is.Empty);
+            policy.Dispose();
+            Request(3, PacketTypes.ChestItem, 7, 0, 0, 0, 0, 0, 0, 0);
+            Assert.That(answers, Is.Empty);
+            Hooks.Main.NotifyDedicatedTickCompleted(System.Diagnostics.Stopwatch.StartNew());
+            Assert.That(Native.Main.player[3].chest, Is.EqualTo(-1));
+        }
+        finally
+        {
+            Hooks.NetMessage.SendData -= Observe;
+            NativeTileTestGrid.Set(previousTiles);
+            Native.Main.chest = previousChests;
+            Native.Chest._chestsByCoords = previousCoords;
+            Native.Main.maxTilesX = width;
+            Native.Main.maxTilesY = height;
+            Native.Main.dedServ = dedicated;
+            Native.Main.netMode = mode;
+            Native.Main.ServerSideCharacter = ssc;
+            previousClients.CopyTo(Native.Netplay.Clients, 0);
+            previousPlayers.CopyTo(Native.Main.player, 0);
+        }
+    }
+
+    private sealed class NoTorches : IContentRestrictionPolicy
+    {
+        public bool IsAllowed(PlayerId player, RestrictedContentKind kind, int type) =>
+            kind != RestrictedContentKind.Item || type != ItemID.Torch;
+    }
+
+    private sealed class SharedObserver : IChestInteractionPolicy, IOperationsLogger
+    {
+        public ValueTask ObserveAsync(ChestIdentity identity, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Unexpected source edit");
+        public void Log(OperationsLogLevel level, string source, string text, Exception? exception = null,
+            string? correlationId = null) => Assert.Fail(text + exception);
+    }
+
     [Test]
     public async Task ManagedGuiPresentsStockChestAndCommitsOnlyBalancedPluginApprovedMovement()
     {

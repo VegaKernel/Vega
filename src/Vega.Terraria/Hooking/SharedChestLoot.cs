@@ -57,6 +57,10 @@ internal sealed class SharedChestLoot(TerrariaPlayerBoundary players, WorldId wo
             var click = packet.AsChestGetContentsView();
             if (!NativeContainerRegistry.TryResolveOrigin(click.TileX, click.TileY, out int index, out var chest) ||
                 !CanRead(player, chest)) return;
+            // The stock client displays the entire chest before sending any inventory changes.
+            // Refuse a mixed chest in full, so a restricted stack never becomes a client-side copy.
+            foreach (var source in chest.item)
+                if (!CanCopy(expected.Id, source)) return;
             // Deliberately omit UsingChest: each client receives its own complete copy.
             Native.NetMessage.SendChestContentsTo(index, slot);
             Native.NetMessage.SendData((int)PacketTypes.ChestOpen, slot, -1, null, index);
@@ -71,10 +75,14 @@ internal sealed class SharedChestLoot(TerrariaPlayerBoundary players, WorldId wo
             reader.Player.SessionId != expected.SessionId) return;
         var item = packet.AsChestItemView();
         if (item.ChestId != player.chest || !NativeContainerRegistry.TryResolveSlot(item.ChestId, out var current) ||
-            !ReferenceEquals(current, reader.Chest) || (uint)item.ItemSlot >= current.maxItems || !CanRead(player, current))
+            !ReferenceEquals(current, reader.Chest) || (uint)item.ItemSlot >= current.maxItems || !CanRead(player, current) ||
+            !CanCopy(expected.Id, current.item[item.ItemSlot]))
             return;
         Native.NetMessage.SendData((int)PacketTypes.ChestItem, slot, -1, null, item.ChestId, item.ItemSlot);
     }
+
+    private bool CanCopy(PlayerId player, Native.Item? item) =>
+        item is not { type: > 0, stack: > 0 } || players.CanGiveItem(player, item.type);
 
     private bool CanRead(Native.Player player, Native.Chest chest) =>
         NativeContainerRegistry.ValidStorage(chest) &&
