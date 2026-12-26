@@ -2259,6 +2259,9 @@ public sealed partial class PluginSdkWorldContextTests
 
     private sealed class RecordingInventory(Func<CancellationToken, ValueTask<PlayerInventorySnapshot?>>? capture = null, WorldId? world = null) : IPlayerInventoryService
     {
+        public ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all,
+            CancellationToken cancellationToken = default) => ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.Applied, expected));
+
         public int ExactWrites { get; private set; }
 
         public ValueTask<InventoryMutationResult> ReplaceSlotsAsync(PlayerInventorySnapshot expected, IReadOnlyList<InventorySlotReplacement> replacements, CancellationToken cancellationToken = default)

@@ -549,6 +549,9 @@ public sealed class AdministrationPrimitiveTests
 
     private sealed class StubInventory(PlayerId playerId, Action? duringCapture = null) : IPlayerInventoryService
     {
+        public ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public ValueTask<InventoryMutationResult> ReplaceSlotsAsync(PlayerInventorySnapshot expected,
             IReadOnlyList<InventorySlotReplacement> replacements, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

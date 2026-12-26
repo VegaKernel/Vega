@@ -116,6 +116,34 @@ public sealed partial class PluginSdkWorldContextTests
             live.Loadouts[2].Armor[0].SetDefaults(ItemID.CopperHelmet);
             Assert.That(await player.CaptureInventoryAsync(scope: InventoryScope.Character), Is.Null);
             Assert.That(await player.CaptureInventoryAsync(), Is.Not.Null);
+
+            live.inventory[0].SetDefaults(ItemID.Wood);
+            live.inventory[0].favorited = true;
+            live.inventory[1].SetDefaults(ItemID.Gel);
+            live.inventory[3].SetDefaults(ItemID.SilverCoin);
+            live.selectedItemState.Select(0);
+            var before = (await player.CaptureInventoryAsync())!;
+            live.selectedItemState.Select(1);
+            packets.Clear();
+            Assert.That((await player.RefillInventoryAsync(before)).Status, Is.EqualTo(InventoryMutationStatus.RevisionConflict));
+            var selected = (await player.CaptureInventoryAsync())!;
+            Assert.That((await player.RefillInventoryAsync(selected)).ErrorCode, Is.EqualTo("inventory.item_banned"));
+            live.preventAllItemPickups = true;
+            Assert.That((await player.RefillInventoryAsync(selected, true)).ErrorCode, Is.EqualTo("inventory.pickup_disabled"));
+            live.preventAllItemPickups = false;
+            Assert.That(packets, Is.Empty);
+            var refill = await player.RefillInventoryAsync(selected, true);
+            Assert.That(refill.IsSuccess, Is.True);
+            Assert.That(refill.Snapshot!.Revision, Is.EqualTo(selected.Revision + 1));
+            Assert.That(live.inventory[0].stack, Is.EqualTo(live.inventory[0].maxStack));
+            Assert.That(live.inventory[0].favorited, Is.True);
+            Assert.That(live.inventory[1].stack, Is.EqualTo(1));
+            Assert.That(live.inventory[2].stack, Is.EqualTo(live.inventory[2].maxStack));
+            Assert.That(live.inventory[3].stack, Is.EqualTo(1));
+            Assert.That(packets.Select(p => p.WireSlot).Distinct(), Is.EquivalentTo(new[] { 0, 2 }));
+            live.selectedItemState.Select(3);
+            Assert.That((await player.RefillInventoryAsync((await player.CaptureInventoryAsync())!)).IsSuccess, Is.True);
+            Assert.That(live.inventory[3].stack, Is.EqualTo(live.inventory[3].maxStack));
         }
         finally
         {

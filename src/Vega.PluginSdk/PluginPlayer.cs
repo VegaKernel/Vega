@@ -126,6 +126,20 @@ public sealed class PluginPlayer
     /// request <see cref="InventoryScope.Character"/> and index the result with <see cref="CharacterInventorySlots"/>.</summary>
     public ValueTask<PlayerInventorySnapshot?> CaptureInventoryAsync(CancellationToken cancellationToken = default,
         InventoryScope scope = InventoryScope.Main) => players.Inventory.CaptureAsync(Snapshot, cancellationToken, scope);
+
+    /// <summary>Fills the selected stack to its native limit. Set <paramref name="all"/> to fill all eligible
+    /// non-coin stacks in the main inventory. A changed selection, session or revision invalidates the request.
+    /// Respects server item restrictions and pickup protection. A successful edit does not imply an SSC checkpoint.</summary>
+    public ValueTask<InventoryMutationResult> RefillInventoryAsync(PlayerInventorySnapshot expected, bool all = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        if (expected.SessionId != SessionId || expected.WorldId != WorldId || expected.PlayerId != Id ||
+            expected.Scope != InventoryScope.Main)
+            throw new ArgumentException("Use the main inventory of this player session.", nameof(expected));
+        return players.Inventory.RefillAsync(expected, all, cancellationToken);
+    }
+
     /// <summary>Conditionally changes an inventory slot using a snapshot of this session.</summary>
     public ValueTask<InventoryMutationResult> ReplaceInventorySlotAsync(PlayerInventorySnapshot expected,
         InventorySlotReplacement replacement, CancellationToken cancellationToken = default) =>

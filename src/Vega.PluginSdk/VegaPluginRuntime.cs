@@ -107,6 +107,18 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginPlayerInventory(IPluginWorldContext context) : IPluginPlayerInventory
     {
+        public ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all, CancellationToken cancellationToken)
+        {
+            var current = context.WorldServices;
+            if (expected.SessionId is null || expected.WorldId != current.WorldId)
+                return ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.RevisionConflict));
+            return current.Inventory is { } inventory
+                ? context.RunWorldOperation((inventory, expected, all),
+                    static (s, token) => s.inventory.RefillAsync(s.expected, s.all, token), cancellationToken)
+                : ValueTask.FromResult(new InventoryMutationResult(InventoryMutationStatus.DispatcherUnavailable,
+                    ErrorCode: "inventory.unavailable"));
+        }
+
         public ValueTask<PlayerInventorySnapshot?> CaptureAsync(
             PlayerId playerId,
             CancellationToken cancellationToken = default, InventoryScope scope = InventoryScope.Main) =>

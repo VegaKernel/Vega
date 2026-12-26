@@ -110,6 +110,10 @@ public readonly record struct InventoryMutationResult(
 
 public interface IPlayerInventoryService
 {
+    /// <summary>Fills the selected stack or eligible non-coin stacks against the observed main inventory.</summary>
+    ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all,
+        CancellationToken cancellationToken = default);
+
     ValueTask<PlayerInventorySnapshot?> CaptureAsync(
         PlayerId playerId,
         CancellationToken cancellationToken = default, InventoryScope scope = InventoryScope.Main);

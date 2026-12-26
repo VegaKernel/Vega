@@ -46,6 +46,21 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
     public ValueTask<InventoryMutationResult> ReplaceSlotAsync(PlayerInventorySnapshot expected, InventorySlotReplacement replacement,
         CancellationToken cancellationToken = default) => ReplaceSlotsAsync(expected, [replacement], cancellationToken);
 
+    public ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        if (expected.Scope != InventoryScope.Main || expected.SessionId is null ||
+            !players.TryGet(expected.PlayerId, out var current) || current is null ||
+            current.SessionId != expected.SessionId || current.WorldId != expected.WorldId)
+            return ValueTask.FromResult(IdentityChanged());
+        return DispatchAsync("inventory.refill",
+            () => ReplaceSlots(current, expected.Revision, [], cancellationToken, InventoryScope.Main, all),
+            cancellationToken,
+            new InventoryMutationResult(InventoryMutationStatus.DispatcherUnavailable, ErrorCode: "inventory.dispatcher_unavailable"),
+            new InventoryMutationResult(InventoryMutationStatus.Cancelled, ErrorCode: "inventory.cancelled"));
+    }
+
     public ValueTask<InventoryMutationResult> ReplaceSlotsAsync(PlayerInventorySnapshot expected, IReadOnlyList<InventorySlotReplacement> replacements,
         CancellationToken cancellationToken = default)
     {
@@ -146,7 +161,7 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
         PlayerSnapshot expected,
         long expectedRevision,
         InventorySlotReplacement[] replacements,
-        CancellationToken cancellationToken, InventoryScope scope)
+        CancellationToken cancellationToken, InventoryScope scope, bool? refillAll = null)
     {
         dispatcher.AssertGameThread();
         if (!players.TryGetSessionPlayer(expected, out var player))
@@ -168,10 +183,39 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
         if (currentRevision != expectedRevision)
             return Conflict(expected, player, currentRevision, inventory, scope, epoch);
 
+        if (refillAll is { } all)
+        {
+            // The plugin's snapshot is only a concurrency token. Derive both identity and limits from live items.
+            if (player.preventAllItemPickups)
+                return new(InventoryMutationStatus.InvalidItem, ErrorCode: "inventory.pickup_disabled");
+            var changes = new List<InventorySlotReplacement>();
+            for (int slot = 0; slot < inventory.Length; slot++)
+            {
+                if (!all && slot != player.selectedItem) continue;
+                var item = inventory[slot];
+                if (item.type <= 0 || item.stack <= 0 || item.stack >= item.maxStack || (all && item.IsACoin)) continue;
+                if (!players.CanGiveItem(expected.Id, item.type))
+                {
+                    if (all) continue;
+                    return new(InventoryMutationStatus.InvalidItem, ErrorCode: "inventory.item_banned");
+                }
+                changes.Add(new(slot, item.type, item.maxStack, item.prefix, item.favorited));
+            }
+            if (changes.Count == 0) return new(InventoryMutationStatus.InvalidItem, ErrorCode: "inventory.no_refill");
+            replacements = changes.ToArray();
+        }
+
         // Stage detached items and the entire result first. No callbacks can observe a partially written live inventory.
         var staged = (Item[])inventory.Clone();
         foreach (var change in replacements)
         {
+            if (refillAll.HasValue)
+            {
+                var copy = inventory[change.Slot].Clone();
+                copy.stack = change.Stack;
+                staged[change.Slot] = copy;
+                continue;
+            }
             if ((uint)change.Slot >= (uint)staged.Length || !TryPrepareReplacement(change, out var item))
                 return new(InventoryMutationStatus.InvalidItem, ErrorCode: "inventory.invalid_item");
             if (item.type != 0 && !players.CanGiveItem(expected.Id, item.type))
