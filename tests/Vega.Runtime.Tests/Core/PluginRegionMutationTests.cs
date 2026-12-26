@@ -52,6 +52,7 @@ public sealed class PluginRegionMutationTests
             Assert.That(changes, Is.Empty, "Callbacks must not run inside the repository mutation.");
             dispatcher.Drain();
             Assert.That(changes.Single().Kind, Is.EqualTo(RegionChangeKind.Created));
+            Assert.That(changes.Single().Actor, Does.Contain("Plugin.RegionFixture"));
             Assert.That((await regions.UpdateAsync(original with { WorldId = foreign }, new(Priority: 3))).Code, Is.EqualTo("region.wrong-world"));
             Assert.That((await regions.UpdateAsync(original with { X = 0 }, new(Width: 100))).Code, Is.EqualTo("region.invalid-bounds"));
             var access = (await regions.SetAccessAsync(original, RegionAccessKind.Member, "bob", true)).After!;
@@ -69,6 +70,7 @@ public sealed class PluginRegionMutationTests
             Assert.That((await regions.DeleteAsync(original)).Code, Is.EqualTo("region.identity-conflict"));
             Assert.That((await database.Regions.CreateAsync(foreign, "other", 1, 1, 3, 3, 0, null, "Server")).Succeeded, Is.True);
             dispatcher.Drain();
+            Assert.That(changes.Single(c => c.Kind == RegionChangeKind.Deleted).Actor, Is.EqualTo("Server"));
             Assert.That(changes.Select(change => change.Kind), Is.EqualTo(new[] { RegionChangeKind.Created,
                 RegionChangeKind.AccessChanged, RegionChangeKind.Updated, RegionChangeKind.Renamed,
                 RegionChangeKind.Deleted, RegionChangeKind.Created }));

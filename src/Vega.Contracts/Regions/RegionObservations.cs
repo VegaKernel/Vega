@@ -7,7 +7,11 @@ public enum RegionChangeKind { Created, Updated, Renamed, AccessChanged, Deleted
 
 /// <summary>A durable local mutation, after the repository transaction committed. Snapshots are detached.</summary>
 public readonly record struct RegionChangedEvent(WorldId WorldId, RegionChangeKind Kind,
-    RegionSnapshot? Before, RegionSnapshot? After);
+    RegionSnapshot? Before, RegionSnapshot? After)
+{
+    /// <summary>Same actor label as the committed audit entry, if available. It may identify a plugin or the console.</summary>
+    public string? Actor { get; init; }
+}
 
 /// <summary>Host-only source of committed local repository mutations. No callback may alter the result.</summary>
 public interface IRegionChangeObservations

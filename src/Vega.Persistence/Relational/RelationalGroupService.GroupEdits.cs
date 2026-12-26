@@ -110,7 +110,7 @@ internal sealed partial class RelationalGroupService
             foreach (var lease in leases)
                 Publish(LeaseGroupRenamed, new RoleLeaseChange("role-lease.group-renamed", actor, lease,
                     lease with { GroupName = newName, Revision = lease.Revision + 1 }));
-            foreach (var region in regions) Publish(RegionGroupRenamed, region);
+            foreach (var region in regions) Publish(RegionGroupRenamed, region with { Actor = actor });
             foreach (var account in accounts)
                 accountService.OnGroupRenamed(actor, account, newName);
             foreach (var group in groups) Publish(GroupChanged, group);

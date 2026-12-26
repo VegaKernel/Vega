@@ -267,7 +267,7 @@ internal sealed class RelationalRegionService(
                         0, 1, cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 ApplyCommitted(worldId, null, after);
-                committed = new(worldId, RegionChangeKind.Created, null, after);
+                committed = new(worldId, RegionChangeKind.Created, null, after) { Actor = actor };
                 return new RegionMutationResult(true, "region.created", After: after);
             }
             catch
@@ -530,7 +530,7 @@ internal sealed class RelationalRegionService(
                     "region.rename" => RegionChangeKind.Renamed,
                     "region.member" or "region.group" => RegionChangeKind.AccessChanged,
                     _ => RegionChangeKind.Updated
-                }, before, after);
+                }, before, after) { Actor = actor };
                 return new RegionMutationResult(true, operation, before, after);
             }
             catch
