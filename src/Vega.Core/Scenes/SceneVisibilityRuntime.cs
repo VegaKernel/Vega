@@ -185,12 +185,15 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         if (layer.Entities.Count != 0) PublishMutation();
     }
 
-    private bool AssignPlayerSession(VisibilityLayerId id, SceneSessionObserver observer)
+    private bool AssignPlayerSession(VisibilityLayerId id, SceneSessionObserver observer, bool replace = true)
     {
         lock (sync)
         {
-            if (!IsCurrent(Get(id).WorldId, observer)) return false;
-            Assign(id, new SceneEntity(SceneEntityKind.Player, observer.Player.Slot));
+            var world = Get(id).WorldId;
+            if (!IsCurrent(world, observer)) return false;
+            var entity = new SceneEntity(SceneEntityKind.Player, observer.Player.Slot);
+            if (!replace && assignments.TryGetValue((world, entity), out var existing)) return existing == id;
+            Assign(id, entity);
             return true;
         }
     }
@@ -288,6 +291,12 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         {
             ObjectDisposedException.ThrowIf(disposed != 0, this);
             return owner.AssignPlayerSession(id, observer);
+        }
+
+        public bool TryAssignPlayerIfUnassigned(SceneSessionObserver observer)
+        {
+            ObjectDisposedException.ThrowIf(disposed != 0, this);
+            return owner.AssignPlayerSession(id, observer, replace: false);
         }
 
         public bool RemovePlayerSession(SceneSessionObserver observer)

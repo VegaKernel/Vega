@@ -126,8 +126,11 @@ public interface IPluginVisibilityLayer : IDisposable
     VisibilityLayerId Id { get; }
     /// <summary>Replaces the sessions that may see entities assigned to this layer.</summary>
     void SetObservers(IEnumerable<SceneSessionObserver> observers);
-    /// <summary>Attempts to assign the specified player session to the visibility layer.</summary>
+    /// <summary>Assigns a current player session, replacing any existing layer assignment.</summary>
     bool AssignPlayer(SceneSessionObserver player);
+    /// <summary>Assigns the current player session only if free or already in this layer.
+    /// Returns false for a retired session, another layer's player or an unsupported host.</summary>
+    bool TryAssignPlayerIfUnassigned(SceneSessionObserver player) => false;
     /// <summary>Removes the specified player session from the layer if present.</summary>
     bool RemovePlayer(SceneSessionObserver player);
     /// <summary>Assigns the NPC in the specified slot to the visibility layer.</summary>
@@ -479,6 +482,7 @@ internal static partial class VegaPluginRuntime
                 Mutate(() => Layer.SetSessionObservers(selected));
             }
             public bool AssignPlayer(SceneSessionObserver player) => Read(() => Layer.AssignPlayerSession(player));
+            public bool TryAssignPlayerIfUnassigned(SceneSessionObserver player) => Read(() => Layer.TryAssignPlayerIfUnassigned(player));
             public bool RemovePlayer(SceneSessionObserver player) => Read(() => Layer.RemovePlayerSession(player));
             public void AssignNpc(int slot) => Mutate(() => Layer.Assign(new SceneEntity(SceneEntityKind.Npc, slot)));
             public void AssignProjectile(int slot) => Mutate(() => Layer.Assign(new SceneEntity(SceneEntityKind.Projectile, slot)));

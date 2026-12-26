@@ -18,6 +18,37 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class PlayerVisibilityReconciliationTests
 {
     [Test]
+    public void ConditionalAssignmentNeverReplacesAnotherLayerOrFollowsAReusedSlot()
+    {
+        var visibility = new SceneVisibilityRuntime();
+        var subject = Player(1);
+        var session = SceneSessionObserver.From(subject);
+        visibility.OpenSession(WorldId.Primary, Open(subject));
+        using var room = visibility.CreateSessionLayer(WorldId.Primary, "room", "sandbox", []);
+        using var hide = visibility.CreateSessionLayer(WorldId.Primary, "hide", "plugin", []);
+
+        bool one = false, two = false;
+        Parallel.Invoke(() => one = room.TryAssignPlayerIfUnassigned(session),
+            () => two = hide.TryAssignPlayerIfUnassigned(session));
+        Assert.That(one ^ two, Is.True);
+        var winner = one ? room : hide;
+        var other = one ? hide : room;
+        long revision = visibility.Revision;
+        Assert.That(winner.TryAssignPlayerIfUnassigned(session), Is.True);
+        Assert.That(other.TryAssignPlayerIfUnassigned(session), Is.False);
+        Assert.That(visibility.Revision, Is.EqualTo(revision));
+        Assert.That(winner.RemovePlayerSession(session), Is.True);
+        Assert.That(other.TryAssignPlayerIfUnassigned(session), Is.True);
+        Assert.That(winner.AssignPlayerSession(session), Is.True);
+        Assert.That(other.RemovePlayerSession(session), Is.False);
+
+        var next = Player(1);
+        visibility.OpenSession(WorldId.Primary, Open(next));
+        Assert.That(winner.TryAssignPlayerIfUnassigned(session), Is.False);
+        Assert.That(other.TryAssignPlayerIfUnassigned(SceneSessionObserver.From(next)), Is.True);
+    }
+
+    [Test]
     public void VisibilityRevisionChangesOnlyWhenAnAssignmentOrSessionChanges()
     {
         var visibility = new SceneVisibilityRuntime();

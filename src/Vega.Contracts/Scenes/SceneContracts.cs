@@ -381,6 +381,9 @@ public interface IVisibilityLayerLease : IDisposable
         throw new NotSupportedException(GetText("Session-bound visibility is unavailable."));
     bool AssignPlayerSession(SceneSessionObserver observer) =>
         throw new NotSupportedException(GetText("Session-bound visibility is unavailable."));
+    /// <summary>Atomically assigns a current session unless another layer owns it.
+    /// Repeating the assignment on its existing layer succeeds without changing the revision.</summary>
+    bool TryAssignPlayerIfUnassigned(SceneSessionObserver observer) => false;
     bool RemovePlayerSession(SceneSessionObserver observer) =>
         throw new NotSupportedException(GetText("Session-bound visibility is unavailable."));
 }
