@@ -46,6 +46,38 @@ public sealed class RegionBuildAuthorizationPolicyTests
     }
 
     [Test]
+    public void HitSwitchUsesRegionAccessAndExposesOnlyAuthorizedExactSessionIntents()
+    {
+        var snapshot = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(160, 160), false, 0)
+        {
+            SessionId = PlayerSessionId.New(),
+            Connection = new(new(4), null, null, ConnectionForwardingProvenance.Direct, ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected)
+        };
+        var events = new WorldGameplayEventHub();
+        var thread = new TilePolicyThread();
+        var policy = new PlayerGameplayIntentPolicy(new FakeDirectory(snapshot), new FakeWorldInteractions(new(10, 10)),
+            events, thread, WorldId.Primary, p => new(p.Position, p.IsHostile, p.Team), new TilePolicyLogger());
+        var seen = new List<PlayerTileInteractionEvent>();
+        bool allow = false;
+        using var subscription = events.SubscribePolicy<PlayerTileInteractionEvent>(e => { seen.Add(e); return allow; });
+        var hit = new HitSwitch { X = 12, Y = 14 };
+        var denied = new PacketProcessorPipeline<PacketView>([CreatePolicy(Region()), policy]);
+        Assert.That(Process(denied, hit).Reason, Is.EqualTo("packet.region.use_denied"));
+        Assert.That(seen, Is.Empty);
+        var region = Region() with { Flags = new Dictionary<string, bool> { ["use"] = true } };
+        var permitted = new PacketProcessorPipeline<PacketView>([CreatePolicy(region), policy]);
+        Assert.That(Process(permitted, hit).Reason, Is.EqualTo("packet.tile_policy.denied"));
+        Assert.That(seen.Single(), Is.EqualTo(new PlayerTileInteractionEvent(WorldId.Primary, snapshot.Id, snapshot.SessionId.Value,
+            TileInteractionKind.Wiring, TileInteractionAccess.Use, new(12, 14), new(12, 14), TileEditOperation.Activate)
+            { Details = new("HitSwitch") }));
+        allow = true;
+        Assert.That(Process(permitted, hit).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        thread.OnThread = false;
+        Assert.That(Process(permitted, hit).Reason, Is.EqualTo("packet.tile_policy.session_unavailable"));
+        Assert.That(seen.Count, Is.EqualTo(2));
+    }
+
+    [Test]
     public async Task PluginTilePolicyObservesTypedIntentsAndOnlyRestrictsPreviouslyAuthorizedOperations()
     {
         var snapshot = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(160, 160), false, 0)

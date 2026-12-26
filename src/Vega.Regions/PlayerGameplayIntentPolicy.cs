@@ -135,7 +135,7 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
         PacketTypes.PlaceTileEntity or PacketTypes.PlaceItemFrame or PacketTypes.RequestTileEntityInteraction or
             PacketTypes.TileEntityDisplayDollItemSync or PacketTypes.TileEntityHatRackItemSync or PacketTypes.FoodPlatterTryPlacing or
             PacketTypes.TEDeadCellsDisplayJar or PacketTypes.TELeashedEntityAnchorPlaceItem => TileInteractionKind.TileEntity,
-        PacketTypes.MassWireOperation => TileInteractionKind.Wiring,
+        PacketTypes.MassWireOperation or PacketTypes.HitSwitch => TileInteractionKind.Wiring,
         _ => TileInteractionKind.Other
     };
 
@@ -166,6 +166,7 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
 
     private static (TileEditOperation?, int?) DescribeEdit(PacketView packet)
     {
+        if (packet.PacketType == PacketTypes.HitSwitch) return (TileEditOperation.Activate, null);
         if (packet.PacketType == PacketTypes.PlaceObject) return (TileEditOperation.PlaceTile, packet.AsPlaceObjectView().Type);
         if (packet.PacketType == PacketTypes.PlaceTileEntity) return (null, (int)packet.AsPlaceTileEntityView().EntityType);
         if (packet.PacketType == PacketTypes.TELeashedEntityAnchorPlaceItem) return (null, packet.AsTELeashedEntityAnchorPlaceItemView().ItemType);

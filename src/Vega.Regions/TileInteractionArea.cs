@@ -38,6 +38,9 @@ internal readonly record struct TileInteractionArea(WorldTilePosition Start, Wor
             case PacketTypes.DoorUse:
                 var doorUse = packet.AsDoorUseView();
                 return At(new(doorUse.TileX, doorUse.TileY), TileInteractionAccess.Use);
+            case PacketTypes.HitSwitch:
+                var hit = packet.AsHitSwitchView();
+                return At(new(hit.X, hit.Y), TileInteractionAccess.Use);
             case PacketTypes.PaintTile:
                 var paintTile = packet.AsPaintTileView();
                 return At(new(paintTile.X, paintTile.Y), TileInteractionAccess.Build);
