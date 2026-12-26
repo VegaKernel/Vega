@@ -1,7 +1,12 @@
+using Multiplicity.Packets;
 using NUnit.Framework;
 using Terraria.ID;
+using Vega.Contracts.Operations;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
+using Vega.Terraria.Hooking;
+using Vega.Terraria.Networking;
+using Vega.Terraria.Players;
 using Vega.Terraria.Worlds;
 using Main = Terraria.Main;
 using Chest = Terraria.Chest;
@@ -11,6 +16,74 @@ namespace Vega.Runtime.Tests.Worlds;
 [TestFixture, NonParallelizable]
 public sealed class NativeContainerRegistryTests
 {
+    [TestCase(true)]
+    [TestCase(false)]
+    public void DresserRulesCoverNativePacketsButAllowChestCloseAndOrdinaryChests(bool seal)
+    {
+        var originalGrid = Main.tile;
+        var originalChests = Main.chest;
+        var originalCoordinates = Chest._chestsByCoords;
+        int width = Main.maxTilesX, height = Main.maxTilesY;
+        try
+        {
+            Main.maxTilesX = Main.maxTilesY = 16;
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(16, 16));
+            Main.chest = new Chest[originalChests.Length];
+            Chest._chestsByCoords = [];
+            Chest.CreateWorldChest(0, 4, 4);
+            Chest.CreateWorldChest(1, 8, 4);
+            foreach (var x in new[] { 4, 8 })
+            {
+                var tile = Main.tile[x, 4];
+                tile.ClearEverything();
+                tile.active(true);
+                tile.type = x == 4 ? TileID.Dressers : TileID.Containers;
+            }
+            var dispatcher = new InlineDispatcher();
+            using var players = new TerrariaPlayerBoundary(dispatcher, new TerrariaConnectionMetadataRegistry(), WorldId.Primary);
+            var observer = new Observer();
+            using var hooks = new NativeChestPolicyHooks(players, observer, (_, _, _) => true, null,
+                dispatcher, observer, WorldId.Primary, seal);
+            hooks.Attach();
+            var buffer = new global::Terraria.MessageBuffer { whoAmI = 0 };
+            bool Allow(PacketTypes kind, params byte[] payload)
+            {
+                byte id = (byte)kind;
+                buffer.readBuffer[0] = id;
+                payload.CopyTo(buffer.readBuffer, 1);
+                int start = 0, offset = 1, length = 1 + payload.Length, type = id;
+                return global::TerrariaRuntime.Hooks.MessageBuffer.InvokeGetData(buffer, ref id, ref offset, ref start,
+                    ref length, ref type, 256);
+            }
+            Assert.That(Allow(PacketTypes.ChestGetContents, 4, 0, 4, 0), Is.EqualTo(!seal));
+            Assert.That(Allow(PacketTypes.ChestGetContents, 8, 0, 4, 0), Is.True);
+            Assert.That(Allow(PacketTypes.ChestOpen, 0, 0, 4, 0, 4, 0, 0), Is.EqualTo(!seal));
+            Assert.That(Allow(PacketTypes.ChestOpen, 255, 255, 4, 0, 4, 0, 0), Is.True);
+            Assert.That(Allow(PacketTypes.ChestItem, 0, 0, 0, 1, 0, 0, 8, 0), Is.EqualTo(!seal));
+            Assert.That(Allow(PacketTypes.ChestItem, 1, 0, 0, 1, 0, 0, 8, 0), Is.True);
+            Assert.That(Allow(PacketTypes.SyncChestSize, 0, 0, 40, 0), Is.EqualTo(!seal));
+            Assert.That(Allow(PacketTypes.ChestName, 0, 0, 4, 0, 4, 0), Is.EqualTo(!seal));
+            Assert.That(Allow(PacketTypes.ChestName, 255, 255, 4, 0, 4, 0), Is.EqualTo(!seal));
+            Assert.That(Allow(PacketTypes.ChestName, 255, 255, 8, 0, 4, 0), Is.True);
+        }
+        finally
+        {
+            NativeTileTestGrid.Set(originalGrid);
+            Main.chest = originalChests;
+            Chest._chestsByCoords = originalCoordinates;
+            Main.maxTilesX = width;
+            Main.maxTilesY = height;
+        }
+    }
+
+    private sealed class Observer : IChestInteractionPolicy, IOperationsLogger
+    {
+        public ValueTask ObserveAsync(ChestIdentity identity, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+        public void Log(OperationsLogLevel level, string source, string text, Exception? exception = null, string? correlationId = null) =>
+            Assert.Fail(text);
+    }
+
     [Test]
     public async Task DetachedDresserObservationRespectsContentsAndItsOwnThreeCellWidth()
     {

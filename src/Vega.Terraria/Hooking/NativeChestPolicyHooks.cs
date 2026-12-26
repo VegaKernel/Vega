@@ -114,14 +114,27 @@ internal sealed class NativeChestPolicyHooks(
                     args.Result = HookResult.Cancel;
                 return;
             }
-
-            chestId = kind switch
+            // Unlike ChestOpen, a ChestName request with ID -1 resolves the container by position.
+            if (kind == PacketTypes.ChestName)
             {
-                PacketTypes.ChestOpen => packet.AsChestOpenView().ChestId,
-                PacketTypes.ChestName => packet.AsChestNameView().ChestId,
-                PacketTypes.SyncChestSize => packet.AsSyncChestSizeView().ChestId,
-                _ => packet.AsChestItemView().ChestId
-            };
+                var request = packet.AsChestNameView();
+                if (request.ChestId == -1)
+                {
+                    if (!dispatcher.IsGameThread || NativeContainerRegistry.IsDresser(request.ChestX, request.ChestY))
+                        args.Result = HookResult.Cancel;
+                    return;
+                }
+                chestId = request.ChestId;
+            }
+            else
+            {
+                chestId = kind switch
+                {
+                    PacketTypes.ChestOpen => packet.AsChestOpenView().ChestId,
+                    PacketTypes.SyncChestSize => packet.AsSyncChestSizeView().ChestId,
+                    _ => packet.AsChestItemView().ChestId
+                };
+            }
         }
         catch (Exception)
         {
