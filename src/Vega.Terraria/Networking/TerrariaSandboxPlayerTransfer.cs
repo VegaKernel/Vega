@@ -124,6 +124,22 @@ public sealed class TerrariaSandboxPlayerTransfer(
 
 public static class DimensionsTransferPacket
 {
+    internal static byte[]? TryCreateNamed(string? serverName)
+    {
+        if (serverName is not { Length: >= 1 and <= 64 }) return null;
+        foreach (char c in serverName)
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-')) return null;
+
+        // Subtype 2 uses BinaryWriter's length-prefixed UTF-8 string. A bounded ASCII key has a one-byte prefix.
+        byte[] packet = new byte[6 + serverName.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(packet, (ushort)packet.Length);
+        packet[2] = (byte)PacketTypes.Placeholder;
+        packet[3] = 2;
+        packet[5] = (byte)serverName.Length;
+        System.Text.Encoding.ASCII.GetBytes(serverName, packet.AsSpan(6));
+        return packet;
+    }
+
     public static byte[] Create(SandboxEndpoint endpoint)
     {
         ArgumentNullException.ThrowIfNull(endpoint);

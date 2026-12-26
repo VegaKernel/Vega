@@ -209,6 +209,61 @@ public sealed partial class PluginSdkWorldContextTests
 
     [Test]
     [NonParallelizable]
+    public async Task NamedDimensionRedirectRequiresTrustedMetadataAndOriginalSocket()
+    {
+        const int slot = 238;
+        var metadata = new TerrariaConnectionMetadataRegistry();
+        metadata.ConfigureDimensions(["127.0.0.1"]);
+        using var boundary = new TerrariaPlayerBoundary(new EventGameThread(), metadata, WorldId.Primary);
+        var previousPlayer = Game.player[slot];
+        var clients = global::Terraria.Netplay.Clients;
+        var previousClients = (global::Terraria.RemoteClient[])clients.Clone();
+        var previousMode = (Game.netMode, Game.myPlayer, Game.dedServ);
+        var packets = new List<byte[]>();
+        try
+        {
+            (Game.netMode, Game.myPlayer, Game.dedServ) = (2, 255, true);
+            for (int i = 0; i < clients.Length; i++) clients[i] ??= new global::Terraria.RemoteClient { Id = i };
+            Game.player[slot] = new global::Terraria.Player { active = true, whoAmI = slot, name = "RedirectFixture" };
+            var client = clients[slot] = new global::Terraria.RemoteClient { Id = slot };
+            client.Activate(new StrikeFixtureSocket(packets.Add));
+            client.State = (int)TerrariaConnectionState.FullyConnected;
+            boundary.Attach();
+            global::TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+            await using var scope = new HotModuleRegistrationScope(
+                new(new CommandDispatcher([]), new NullLogger())
+                {
+                    Players = new(Directory: boundary, Operations: boundary), World = new(Id: WorldId.Primary)
+                }, new("Dimensions.Test", Path.GetTempPath()));
+            Assert.That(scope.Players.TryGet(new(slot), out var player), Is.True);
+            Assert.That((await player!.RedirectToDimensionAsync("fun")).IsSuccess, Is.False);
+            metadata.ObserveInboundDetailed(67, Convert.FromHexString("0000093132372E302E302E32"), slot,
+                TerrariaConnectionState.ProtocolAccepted, "127.0.0.1:12345");
+            foreach (var key in new[] { "", " ", "127.0.0.1:7777", "fun\n", "fun/secret", "a\0b", new string('x', 65) })
+                Assert.That((await player.RedirectToDimensionAsync(key)).IsSuccess, Is.False);
+            client.State = (int)TerrariaConnectionState.SendingWorld;
+            Assert.That((await player.RedirectToDimensionAsync("fun")).IsSuccess, Is.False);
+            client.State = (int)TerrariaConnectionState.FullyConnected;
+            Assert.That((await player.RedirectToDimensionAsync("fun")).IsSuccess, Is.True);
+            metadata.ConfigureDimensions([]);
+            Assert.That((await player.RedirectToDimensionAsync("fun")).IsSuccess, Is.False);
+            metadata.ConfigureDimensions(["127.0.0.1"]);
+            clients[slot] = new global::Terraria.RemoteClient { Id = slot };
+            clients[slot].Activate(new StrikeFixtureSocket(packets.Add));
+            clients[slot].State = (int)TerrariaConnectionState.FullyConnected;
+            Assert.That((await player.RedirectToDimensionAsync("fun")).IsSuccess, Is.False);
+            Assert.That(packets, Is.EqualTo(new[] { Convert.FromHexString("09004302000366756E") }));
+        }
+        finally
+        {
+            Game.player[slot] = previousPlayer;
+            Array.Copy(previousClients, clients, clients.Length);
+            (Game.netMode, Game.myPlayer, Game.dedServ) = previousMode;
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
     public async Task NativeStatusTextUsesZeroProgressAndExactSession()
     {
         const int slot = 238;

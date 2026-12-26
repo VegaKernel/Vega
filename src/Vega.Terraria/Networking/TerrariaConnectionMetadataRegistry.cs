@@ -197,6 +197,15 @@ public sealed class TerrariaConnectionMetadataRegistry
         }
     }
 
+    internal bool CanRedirectToDimension(int slot, string? endpoint)
+    {
+        lock (sync)
+            return connections.TryGetValue(slot, out var metadata) &&
+                metadata.ForwardingProvenance == ConnectionForwardingProvenance.TrustedForwarder &&
+                !string.IsNullOrEmpty(metadata.EffectiveEndpoint) &&
+                TryGetAddress(endpoint, out var peer) && peer is not null && trustedDimensionsPeers.Contains(peer.MapToIPv6());
+    }
+
     private ConnectionMetadataObservation ObserveDimensions(
         ReadOnlySpan<byte> payload,
         int senderSlot,

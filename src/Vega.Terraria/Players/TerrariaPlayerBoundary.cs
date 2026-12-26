@@ -40,6 +40,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	private readonly TerrariaPlayerSoundEffects soundEffects;
 	private readonly WorldId worldId;
 	private readonly TerrariaPlayerDirectory directory;
+	private readonly TerrariaConnectionMetadataRegistry connectionMetadata;
 	internal TerrariaPlayerGodMode GodMode { get; }
 	private bool attached;
 
@@ -56,6 +57,7 @@ public sealed partial class TerrariaPlayerBoundary :
 		ArgumentNullException.ThrowIfNull(dispatcher);
 		ArgumentNullException.ThrowIfNull(connectionMetadata);
 		this.dispatcher = dispatcher;
+		this.connectionMetadata = connectionMetadata;
 		this.worldId = worldId ?? WorldId.Primary;
 		directory = new TerrariaPlayerDirectory(connectionMetadata, this.worldId);
 		directory.Closing += OnSessionClosing;
@@ -79,6 +81,30 @@ public sealed partial class TerrariaPlayerBoundary :
 	}
 
 	public IReadOnlyList<PlayerSnapshot> SnapshotOnlinePlayers() => directory.SnapshotOnlinePlayers();
+
+	public ValueTask<PlayerOperationResult> RedirectToDimensionAsync(PlayerSnapshot player, string serverName,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(player);
+		if (DimensionsTransferPacket.TryCreateNamed(serverName) is not { } packet)
+			return ValueTask.FromResult(PlayerOperationResult.Failed("player.dimensions_invalid_server"));
+		return DispatchAsync("player.dimensions", () =>
+		{
+			if (!TryGetSessionPlayer(player, out _)) return PlayerOperationResult.NotFound();
+			int slot = player.Id.Slot;
+			var client = global::Terraria.Netplay.Clients[slot];
+			var socket = client.Socket;
+			if (!client.IsActive || client.State != (int)TerrariaConnectionState.FullyConnected || socket is null)
+				return PlayerOperationResult.NotFound();
+			if (!connectionMetadata.CanRedirectToDimension(slot, socket.GetRemoteAddress().GetIdentifier()))
+				return PlayerOperationResult.Failed("player.dimensions_untrusted");
+			// Keep the original socket across a possible network-thread slot reset.
+			if (!TryGetSessionPlayer(player, out _) || !ReferenceEquals(socket, client.Socket))
+				return PlayerOperationResult.NotFound();
+			socket.AsyncSend(packet, 0, packet.Length, static _ => { });
+			return PlayerOperationResult.Applied();
+		}, "player.dimensions_send_failed", cancellationToken);
+	}
 
 	public bool TryGetCombatSnapshot(PlayerId playerId, out PlayerCombatSnapshot? snapshot) =>
 		directory.TryGetCombatSnapshot(playerId, out snapshot);

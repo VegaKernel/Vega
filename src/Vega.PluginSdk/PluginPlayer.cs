@@ -95,6 +95,13 @@ public sealed class PluginPlayer
     /// <summary>Disconnects this session.</summary>
     public ValueTask<PlayerOperationResult> KickAsync(string reason, CancellationToken cancellationToken = default) =>
         players.KickAsync(Snapshot, reason, cancellationToken);
+
+    /// <summary>Ask this session's trusted Dimensions proxy to switch to a named server.</summary>
+    /// <param name="serverName">Proxy server key of 1–64 ASCII letters, digits, underscores or hyphens.</param>
+    /// <param name="cancellationToken">Cancels the request before dispatch.</param>
+    /// <returns>Success when the request is sent. The proxy controls admission and completion.</returns>
+    public ValueTask<PlayerOperationResult> RedirectToDimensionAsync(string serverName, CancellationToken cancellationToken = default) =>
+        players.RedirectToDimensionAsync(Snapshot, serverName, cancellationToken);
     /// <summary>Moves this session within its world.</summary>
     public ValueTask<PlayerOperationResult> TeleportAsync(PlayerPosition destination, CancellationToken cancellationToken = default) =>
         players.TeleportAsync(Snapshot, destination, cancellationToken);

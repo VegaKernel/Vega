@@ -26,6 +26,10 @@ public interface IPlayerOperations
         PlayerPosition destination,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Request a named server through the current session's trusted Dimensions proxy.</summary>
+    ValueTask<PlayerOperationResult> RedirectToDimensionAsync(PlayerSnapshot player, string serverName, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(PlayerOperationResult.Failed("player.dimensions_unsupported"));
+
     ValueTask<PlayerOperationResult> ResynchronizeAreaAsync(PlayerSnapshot player, int radius, CancellationToken cancellationToken = default) =>
         ValueTask.FromResult(PlayerOperationResult.Failed("player.sync_unsupported"));
 }

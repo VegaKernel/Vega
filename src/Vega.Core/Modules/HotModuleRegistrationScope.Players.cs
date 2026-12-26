@@ -200,6 +200,9 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default) =>
             RunExactAsync(player, operations is IPlayerNavigation, token => ((IPlayerNavigation)operations!).ToPositionAsync(player, destination, token), cancellationToken);
 
+        public ValueTask<PlayerOperationResult> RedirectToDimensionAsync(PlayerSnapshot player, string serverName, CancellationToken cancellationToken) =>
+            RunExactAsync(player, operations is not null, token => operations!.RedirectToDimensionAsync(player, serverName, token), cancellationToken);
+
         private async ValueTask<PlayerOperationResult> RunExactAsync(PlayerSnapshot player, bool supported,
             Func<CancellationToken, ValueTask<PlayerOperationResult>> operation, CancellationToken token)
         {

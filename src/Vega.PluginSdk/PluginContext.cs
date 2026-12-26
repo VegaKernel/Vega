@@ -197,6 +197,9 @@ public interface IPluginPlayers
     /// <summary>Move only the originally observed session in its hosted world.</summary>
     internal ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default);
 
+    /// <summary>Redirect the original session through its trusted Dimensions proxy.</summary>
+    internal ValueTask<PlayerOperationResult> RedirectToDimensionAsync(PlayerSnapshot player, string serverName, CancellationToken cancellationToken);
+
     /// <summary>Registers a game-thread player-join callback for this plugin lifetime.</summary>
     void OnJoined(Action<PlayerSessionOpened> handler);
 
