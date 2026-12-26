@@ -154,4 +154,7 @@ public interface IPluginTileEvents
     void OnFallingBlockLanded(Action<FallingBlockLandedEvent> handler);
 }
 
-internal interface IPluginWorldEventRegistry : IPluginWorldEvents, IPluginPlayerEvents, IPluginNpcEvents, IPluginRegionEvents, IPluginTileEvents { }
+internal interface IPluginWorldEventRegistry : IPluginWorldEvents, IPluginPlayerEvents, IPluginNpcEvents, IPluginRegionEvents, IPluginTileEvents
+{
+    void EnableSharedChestLoot();
+}

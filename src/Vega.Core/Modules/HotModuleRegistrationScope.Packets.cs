@@ -45,5 +45,13 @@ internal sealed partial class HotModuleRegistrationScope
             owner.RegisterOwned(() => events.SubscribeInboundPolicy(packetId, frame =>
                 owner.stopping.IsCancellationRequested || owner.executionGuard.Allows("network.packet.inbound", allow, frame)));
         }
+
+        public void AllowBroadcast(Func<WorldBroadcast, bool> allow)
+        {
+            ArgumentNullException.ThrowIfNull(allow);
+            if (events is null) throw new NotSupportedException(GetText("World broadcast filtering is unavailable in this host."));
+            owner.RegisterOwned(() => events.SubscribePolicy<WorldBroadcast>(message =>
+                owner.stopping.IsCancellationRequested || owner.executionGuard.Allows("network.packet.broadcast", allow, message)));
+        }
     }
 }

@@ -200,6 +200,8 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginChests(IPluginWorldContext context) : IPluginWorldChests
     {
+        public void EnableSharedLoot() => context.WorldEvents.EnableSharedChestLoot();
+
         public ValueTask<ChestSearchMatch?> FindAtAsync(int x, int y, CancellationToken cancellationToken = default)
         {
             var current = context.WorldServices;

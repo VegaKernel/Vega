@@ -49,7 +49,7 @@ public class InboundDispatch
     {
         int accepted = 0;
         foreach (var rate in rates)
-            if (hub.AllowsInbound(rate, 16)) accepted++;
+            if (hub.AllowsInbound(new(rate, 16))) accepted++;
         return accepted;
     }
 }

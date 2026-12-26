@@ -20,9 +20,12 @@ internal sealed class NativeChestPolicyHooks(
     IGameThreadDispatcher dispatcher,
     IOperationsLogger logger,
     WorldId worldId,
-    bool sealDressers = false) : IDisposable
+    bool sealDressers = false,
+    IWorldGameplayEvents? events = null,
+    bool authoritativeCharacters = false) : IDisposable
 {
     private bool attached;
+    private readonly SharedChestLoot shared = new(players, worldId, sealDressers);
 
     public void Attach()
     {
@@ -34,6 +37,11 @@ internal sealed class NativeChestPolicyHooks(
         On.Terraria.WorldGen.Check3x2 += OnCheckFurniture;
         Hooks.NearbyChest.CanUse += OnNearbyChest;
         Hooks.MessageBuffer.GetData += OnReceiveData;
+        if (events is not null)
+        {
+            players.Closed += shared.OnClosed;
+            Hooks.Main.DedicatedTickCompleted += OnTickCompleted;
+        }
         attached = true;
     }
 
@@ -45,6 +53,11 @@ internal sealed class NativeChestPolicyHooks(
         }
 
         Hooks.MessageBuffer.GetData -= OnReceiveData;
+        if (events is not null)
+        {
+            players.Closed -= shared.OnClosed;
+            Hooks.Main.DedicatedTickCompleted -= OnTickCompleted;
+        }
         Hooks.NearbyChest.CanUse -= OnNearbyChest;
         On.Terraria.WorldGen.Check3x2 -= OnCheckFurniture;
         attached = false;
@@ -52,6 +65,7 @@ internal sealed class NativeChestPolicyHooks(
 
     private bool OnNearbyChest(int slot, global::Terraria.Chest chest, Hooks.NearbyChest.Operation operation)
     {
+        if (events?.SharedChestLootEnabled == true) return false;
         if (!dispatcher.IsGameThread || !NativeGameplayReadinessHooks.IsFullyConnected(slot) ||
             !players.TryGet(new PlayerId(slot), out var player) || player is null || player.WorldId != worldId ||
             !players.TryGetSessionPlayer(player, out var live) || gameplayReady?.Invoke(player) == false ||
@@ -76,6 +90,12 @@ internal sealed class NativeChestPolicyHooks(
             NativeContainerRegistry.TryResolveSlot(chest.index, out var current) && ReferenceEquals(current, chest);
     }
 
+    private void OnTickCompleted(TimeSpan duration)
+    {
+        if (dispatcher.IsGameThread && shared.HasReaders && events?.SharedChestLootEnabled != true)
+            shared.CloseAll();
+    }
+
     private void OnCheckFurniture(On.Terraria.WorldGen.orig_Check3x2 orig, int x, int y, int type)
     {
         // The general native furniture-framing path does not make the same
@@ -91,6 +111,21 @@ internal sealed class NativeChestPolicyHooks(
     {
         if (args.Result == HookResult.Cancel) return;
         var kind = (PacketTypes)args.PacketId;
+        if (events is not null && SharedChestLoot.Handles(kind) &&
+            (events.SharedChestLootEnabled || dispatcher.IsGameThread && shared.HasReader(args.Instance.whoAmI)))
+        {
+            // Packet ownership, regions, item restrictions and tile policies run first.
+            // Never let an invalid packet or failed reply fall through to a native write.
+            args.Result = HookResult.Cancel;
+            if (!dispatcher.IsGameThread || authoritativeCharacters || global::Terraria.Main.ServerSideCharacter ||
+                !events.SharedChestLootEnabled) return;
+            try { shared.Handle(args, kind, gameplayReady); }
+            catch (Exception ex)
+            {
+                logger.Log(OperationsLogLevel.Warning, "chests", ServerText("Shared chest request failed."), ex);
+            }
+            return;
+        }
         if (kind != PacketTypes.ChestItem &&
             !(sealDressers && kind is PacketTypes.ChestGetContents or PacketTypes.ChestOpen or PacketTypes.ChestName or PacketTypes.SyncChestSize))
             return;

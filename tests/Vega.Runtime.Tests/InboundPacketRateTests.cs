@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Multiplicity.Packets;
 using Terraria.Net.Sockets;
 using TerrariaRuntime;
 using Vega.Contracts.Networking;
@@ -8,12 +9,71 @@ using Vega.Core.Modules;
 using Vega.Operations.Logging;
 using Vega.Operations.Metrics;
 using Vega.Terraria.Networking;
+using Vega.Terraria.Hooking;
+using Vega.Terraria.Threading;
 
 namespace Vega.Runtime.Tests;
 
 [NonParallelizable]
 public sealed class InboundPacketRateTests
 {
+    [Test]
+    public void InboundDetailsAreBoundedAndDoNotExposeUnrelatedPayloads()
+    {
+        var bytes = new byte[32];
+        var rate = new InboundPacketRate(new(3), (byte)PacketTypes.Teleport, 1, 1) { IsInWorld = true };
+        bytes[1] = (byte)TeleportOperation.Acknowledge;
+        Assert.That(TerrariaInboundPacketRates.Describe(rate, bytes, 1, 12).IsTeleportAcknowledgement, Is.True);
+        Assert.That(TerrariaInboundPacketRates.Describe(rate, bytes, 1, 0).IsTeleportAcknowledgement, Is.False);
+        Assert.That(TerrariaInboundPacketRates.Describe(rate, bytes, 1, 32).IsTeleportAcknowledgement, Is.False);
+        bytes[1] = 2;
+        Assert.That(TerrariaInboundPacketRates.Describe(rate, bytes, 1, 12).IsTeleportAcknowledgement, Is.False);
+        bytes[1] = (byte)NetworkModuleTypes.NetTextModule;
+        rate = rate with { PacketId = (byte)PacketTypes.LoadNetModule };
+        Assert.That(TerrariaInboundPacketRates.Describe(rate, bytes, 1, 2).IsChatModule, Is.True);
+        Assert.That(TerrariaInboundPacketRates.Describe(rate, bytes, 1, 1).IsChatModule, Is.False);
+        rate = rate with { PacketId = (byte)PacketTypes.ItemDrop };
+        bytes[1] = 144;
+        bytes[2] = 1;
+        Assert.That(TerrariaInboundPacketRates.Describe(rate, bytes, 1, 24).ItemIndex, Is.EqualTo(400));
+        Assert.That(TerrariaInboundPacketRates.Describe(rate, bytes, 1, 2).ItemIndex, Is.Null);
+        rate = rate with { PacketId = (byte)PacketTypes.PlayerUpdate };
+        Assert.That(TerrariaInboundPacketRates.Describe(rate, bytes, 1, 24), Is.EqualTo(new InboundPacketFrame(rate, 24)));
+    }
+
+    [Test]
+    public async Task BroadcastRestrictionsPreserveDirectSendsTeleportAndConsoleAndRetireOnUnload()
+    {
+        var events = new WorldGameplayEventHub();
+        var logger = new StructuredOperationsLogger([]);
+        using var dispatcher = new TerrariaRuntimeGameThreadDispatcher();
+        using var hooks = new NativeGameplayEventHooks(new("test"), events, dispatcher, logger);
+        await using var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), logger) { World = new(Events: events) },
+            new("Fixture.Broadcast", Path.GetTempPath()));
+        static HookResult? Send(PacketTypes packet, int target) =>
+            Hooks.NetMessage.InvokeSendData(new Hooks.NetMessage.SendDataEventArgs
+            {
+                Event = HookEvent.Before, MsgType = (int)packet, RemoteClient = target, IgnoreClient = -1
+            });
+        hooks.Attach();
+        Assert.That(Send(PacketTypes.PlayerUpdate, -1), Is.Not.EqualTo(HookResult.Cancel));
+        Assert.That(events.SharedChestLootEnabled, Is.False);
+        scope.World.Chests.EnableSharedLoot();
+        Assert.That(events.SharedChestLootEnabled, Is.True);
+        var seen = new List<WorldBroadcast>();
+        scope.Packets.AllowBroadcast(message => { seen.Add(message); return false; });
+        Assert.That(Send(PacketTypes.PlayerUpdate, -1), Is.EqualTo(HookResult.Cancel));
+        Assert.That(Send(PacketTypes.PlayerUpdate, 4), Is.Not.EqualTo(HookResult.Cancel));
+        Assert.That(Send(PacketTypes.Teleport, -1), Is.Not.EqualTo(HookResult.Cancel));
+        Assert.That(Hooks.NetMessage.InvokePlayerAnnounce(global::Terraria.Localization.NetworkText.FromLiteral("join"),
+            default, -1, 3, -1, -1), Is.True);
+        Assert.That(seen, Is.EqualTo(new WorldBroadcast[] { new((byte)PacketTypes.PlayerUpdate), new(null) }));
+        await scope.DisposeAsync();
+        Assert.That(events.SharedChestLootEnabled, Is.False);
+        Assert.That(Send(PacketTypes.PlayerUpdate, -1), Is.Not.EqualTo(HookResult.Cancel));
+    }
+
     [Test]
     public async Task PacketConfigKeysResolveOnlySingleNamesForTheActivePlugin()
     {
@@ -43,11 +103,11 @@ public sealed class InboundPacketRateTests
         int calls = 0;
         using var filter = world.SubscribeInboundPolicy(13, _ => { calls++; return true; });
         using (world.SubscribePolicy<InboundPacketRate>(_ => false))
-            Assert.That(world.AllowsInbound(rate, 12), Is.False);
-        Assert.That(otherWorld.AllowsInbound(rate, 12), Is.True);
-        Assert.That(world.AllowsInbound(rate with { PacketId = 14 }, 12), Is.True);
+            Assert.That(world.AllowsInbound(new(rate, 12)), Is.False);
+        Assert.That(otherWorld.AllowsInbound(new(rate, 12)), Is.True);
+        Assert.That(world.AllowsInbound(new(rate with { PacketId = 14 }, 12)), Is.True);
         Assert.That(calls, Is.Zero);
-        Assert.That(world.AllowsInbound(rate, 12), Is.True);
+        Assert.That(world.AllowsInbound(new(rate, 12)), Is.True);
         Assert.That(calls, Is.EqualTo(1));
     }
 

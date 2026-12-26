@@ -11,9 +11,25 @@ public sealed class WorldGameplayEventHubTests
     public void FixedAndGeneralSlotsKeepIdenticalRegistrationAndLifetimeSemantics()
     {
         AssertEventSlot<InboundPacketRate>();
+        AssertEventSlot<WorldBroadcast>();
         AssertEventSlot<PlayerTileChangesCommittedEvent>();
         AssertEventSlot<FallingBlockLandedEvent>();
         AssertEventSlot<NpcKilledEvent>();
+    }
+
+    [Test]
+    public void SharedLootRequiresALiveRegistrationInTheSameWorld()
+    {
+        var world = new WorldGameplayEventHub();
+        var other = new WorldGameplayEventHub();
+        using var first = world.EnableSharedChestLoot();
+        using var second = world.EnableSharedChestLoot();
+        first.Dispose();
+        first.Dispose();
+        Assert.That(other.SharedChestLootEnabled, Is.False);
+        Assert.That(world.SharedChestLootEnabled, Is.True);
+        second.Dispose();
+        Assert.That(world.SharedChestLootEnabled, Is.False);
     }
 
     private static void AssertEventSlot<T>() where T : struct
@@ -78,10 +94,10 @@ public sealed class WorldGameplayEventHubTests
             return true;
         });
         var rate = new InboundPacketRate(new(0), 13, 1, 1);
-        Assert.That(world.AllowsInbound(rate, 16), Is.True);
+        Assert.That(world.AllowsInbound(new(rate, 16)), Is.True);
         Assert.That(observed, Is.EqualTo(new[] { 1, 2, 3 }));
         observed.Clear();
-        Assert.That(world.AllowsInbound(rate, 16), Is.True);
+        Assert.That(world.AllowsInbound(new(rate, 16)), Is.True);
         Assert.That(observed, Is.EqualTo(new[] { 1, 3 }));
     }
 

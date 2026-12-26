@@ -13,10 +13,30 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
     // received frame, including worlds without any plugins. Resolve their slots
     // directly; all other event types still use the existing world-local table.
     private readonly EventSlot<InboundPacketRate> inboundRates = new();
+    private readonly EventSlot<WorldBroadcast> broadcasts = new();
     private readonly EventSlot<PlayerTileChangesCommittedEvent> committedTiles = new();
     private readonly EventSlot<FallingBlockLandedEvent> fallingBlocks = new();
     private readonly EventSlot<InboundPacketFrame>?[] inboundPolicies = new EventSlot<InboundPacketFrame>[256];
     private Func<WorldId, NpcScalingCount>? npcScaling;
+    private int sharedChestUsers;
+
+    public bool SharedChestLootEnabled => Volatile.Read(ref sharedChestUsers) > 0;
+
+    public IDisposable EnableSharedChestLoot()
+    {
+        Interlocked.Increment(ref sharedChestUsers);
+        return new SharedLootRegistration(this);
+    }
+
+    private sealed class SharedLootRegistration(WorldGameplayEventHub hub) : IDisposable
+    {
+        private WorldGameplayEventHub? owner = hub;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref owner, null) is { } current)
+                Interlocked.Decrement(ref current.sharedChestUsers);
+        }
+    }
 
     public WorldGameplayEventHub()
     {
@@ -24,6 +44,7 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
         // The common native probes below can use these references directly,
         // without introducing special cases into the generic event path.
         slots[typeof(InboundPacketRate)] = inboundRates;
+        slots[typeof(WorldBroadcast)] = broadcasts;
         slots[typeof(PlayerTileChangesCommittedEvent)] = committedTiles;
         slots[typeof(FallingBlockLandedEvent)] = fallingBlocks;
     }
@@ -80,8 +101,13 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
         return slot.SubscribePolicy(allow);
     }
 
-    public bool AllowsInbound(InboundPacketRate rate, int payloadLength) =>
-        inboundRates.Allows(rate) && (Volatile.Read(ref inboundPolicies[rate.PacketId])?.Allows(new(rate, payloadLength)) ?? true);
+    public bool HasInboundPolicies(byte packetId) =>
+        inboundRates.HasPolicies || Volatile.Read(ref inboundPolicies[packetId])?.HasPolicies == true;
+
+    public bool AllowsInbound(in InboundPacketFrame frame) =>
+        inboundRates.Allows(frame.Rate) && (Volatile.Read(ref inboundPolicies[frame.Rate.PacketId])?.Allows(frame) ?? true);
+
+    public bool AllowsBroadcast(WorldBroadcast message) => broadcasts.Allows(message);
 
     public bool HasNativeTileObservers() => committedTiles.HasSubscribers || fallingBlocks.HasSubscribers;
 

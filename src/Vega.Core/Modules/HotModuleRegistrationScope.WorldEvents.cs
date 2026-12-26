@@ -9,6 +9,10 @@ internal sealed partial class HotModuleRegistrationScope
 {
     private sealed class PluginWorldEvents(HotModuleRegistrationScope owner, IWorldGameplayEvents? events) : IPluginWorldEventRegistry
     {
+        public void EnableSharedChestLoot() =>
+            owner.RegisterOwned(() => (events ?? throw new NotSupportedException(GetText("World events are unavailable in this host.")))
+                .EnableSharedChestLoot());
+
         private readonly object selectionSync = new();
         private readonly Dictionary<PlayerId, (PlayerSessionId Session, WorldId World, Action<WorldTilePosition> Callback)> selections = [];
         private bool selectionAttached;

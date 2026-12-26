@@ -1,4 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
+using Multiplicity.Packets;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
@@ -39,6 +40,8 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         Hooks.MessageBuffer.ServerProjectileRemoved += ProjectileRemoved;
         Hooks.Main.DedicatedTickCompleted += TickCompleted;
         Hooks.Main.DedicatedWorldSaveCompleted += SaveCompleted;
+        Hooks.NetMessage.PlayerAnnounce += OnPlayerAnnouncement;
+        Hooks.NetMessage.SendData += OnWorldBroadcast;
         AttachPlayerHurtHooks();
         AttachTileChangesHooks();
         AttachFallingBlockHooks();
@@ -63,11 +66,28 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         Hooks.MessageBuffer.ServerProjectileRemoved -= ProjectileRemoved;
         Hooks.Main.DedicatedTickCompleted -= TickCompleted;
         Hooks.Main.DedicatedWorldSaveCompleted -= SaveCompleted;
+        Hooks.NetMessage.PlayerAnnounce -= OnPlayerAnnouncement;
+        Hooks.NetMessage.SendData -= OnWorldBroadcast;
         DetachPlayerHurtHooks();
         DetachTileChangesHooks();
         DetachFallingBlockHooks();
         ResetPlayerStateObservations();
         previousHardmode = null;
+    }
+
+    private void OnPlayerAnnouncement(object? sender, Hooks.NetMessage.PlayerAnnounceEventArgs args)
+    {
+        if (!events.AllowsBroadcast(new(null)))
+            args.Result &= ~Hooks.NetMessage.PlayerAnnounceResult.SendToPlayer;
+    }
+
+    private void OnWorldBroadcast(object? sender, Hooks.NetMessage.SendDataEventArgs args)
+    {
+        if (args.Event != HookEvent.Before || args.Result == HookResult.Cancel || args.RemoteClient != -1 ||
+            (uint)args.MsgType > byte.MaxValue || (PacketTypes)args.MsgType is PacketTypes.Teleport or
+                PacketTypes.Disconnect or PacketTypes.ContinueConnecting or PacketTypes.Status or PacketTypes.CustomServerAck)
+            return;
+        if (!events.AllowsBroadcast(new((byte)args.MsgType))) args.Result = HookResult.Cancel;
     }
 
     private bool Observed<T>() where T : struct => dispatcher.IsGameThread && events.HasSubscribers<T>();

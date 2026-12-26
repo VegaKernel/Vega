@@ -84,7 +84,14 @@ public interface IWorldGameplayEvents
     /// <summary>Subscribes a restrictive policy for one inbound message ID in the current world.</summary>
     IDisposable SubscribeInboundPolicy(byte packetId, Func<InboundPacketFrame, bool> allow);
     /// <summary>Checks global ingress policies and then the policies for this message ID. Any veto stops evaluation.</summary>
-    bool AllowsInbound(InboundPacketRate rate, int payloadLength);
+    bool AllowsInbound(in InboundPacketFrame frame);
+    /// <summary>Fast native probe before decoding optional inbound frame metadata.</summary>
+    bool HasInboundPolicies(byte packetId);
+    /// <summary>Fast native probe for a restrictive broadcast filter.</summary>
+    bool AllowsBroadcast(WorldBroadcast message);
+    /// <summary>Opt into shared loot for the lifetime of this world-local registration.</summary>
+    IDisposable EnableSharedChestLoot();
+    bool SharedChestLootEnabled { get; }
     /// <summary>Native ingress probe: committed tile sampling or falling-block attribution is requested.</summary>
     bool HasNativeTileObservers() => HasSubscribers<PlayerTileChangesCommittedEvent>() || HasSubscribers<FallingBlockLandedEvent>();
 }

@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using Multiplicity.Packets;
+using Multiplicity.Packets.Views;
 using Terraria.Net.Sockets;
 using TerrariaRuntime;
 using Vega.Contracts.Networking;
@@ -59,9 +62,33 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         int slot = args.Instance.whoAmI;
         if (Find(slot) is not { } window) return;
         var sample = window.Sample(new(slot), args.PacketId, clock, receive: true);
-        if (args.Result == HookResult.Cancel || events.AllowsInbound(sample, args.GetPayloadLength())) return;
+        if (args.Result == HookResult.Cancel || !events.HasInboundPolicies(args.PacketId)) return;
+        var frame = Describe(sample with { IsInWorld = NativeGameplayReadinessHooks.IsFullyConnected(slot) },
+            args.Instance.readBuffer, args.ReadOffset, args.GetPayloadLength());
+        if (events.AllowsInbound(frame)) return;
         args.Result = HookResult.Cancel;
         metrics.RecordSecurityDecision(Dropped);
+    }
+
+    internal static InboundPacketFrame Describe(InboundPacketRate rate, byte[] buffer, int offset, int length)
+    {
+        var frame = new InboundPacketFrame(rate, length);
+        if ((uint)offset > (uint)buffer.Length || (uint)length > (uint)(buffer.Length - offset)) return frame;
+        switch ((PacketTypes)rate.PacketId)
+        {
+            case PacketTypes.Teleport when length > 0:
+                // Only the low two operation bits identify an acknowledgement.
+                // Do not materialize a Teleport object. Native validation still applies.
+                return frame with { IsTeleportAcknowledgement = (buffer[offset] & 3) == (int)TeleportOperation.Acknowledge };
+            case PacketTypes.ItemDrop when MultiplicityPacketProcessing.TryParseInboundPayload(
+                rate.PacketId, buffer, offset, length, out var packet):
+                return frame with { ItemIndex = packet.AsItemDropView().ItemIndex };
+            case PacketTypes.LoadNetModule when length >= sizeof(ushort):
+                return frame with { IsChatModule = BinaryPrimitives.ReadUInt16LittleEndian(buffer.AsSpan(offset, length)) ==
+                    (ushort)NetworkModuleTypes.NetTextModule };
+            default:
+                return frame;
+        }
     }
 
     private sealed class Window(ISocket socket, long start, long generation)

@@ -20,4 +20,9 @@ public interface IPluginPackets : IInboundPacketRateReader
     /// Return false to drop the frame. Returning true continues normal validation. Calls can overlap across connections.
     /// Keep the callback short and free of blocking I/O. The host removes it when the plugin retires.</summary>
     void AllowInbound(byte packetId, Func<InboundPacketFrame, bool> allow);
+
+    /// <summary>Restrict native broadcasts in the current world. False suppresses a world-wide SendData
+    /// or the chat copy of a native join/leave announcement. Direct replies and transport messages are excluded.
+    /// Keep the predicate short and thread-safe. Automatically detached on plugin unload.</summary>
+    void AllowBroadcast(Func<WorldBroadcast, bool> allow);
 }

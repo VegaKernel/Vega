@@ -123,7 +123,7 @@ public static class TerrariaServerHost
             validatedReadiness,
             gameThreadDispatcher,
             logger,
-            world.Id, rules.SealDressers);
+            world.Id, rules.SealDressers, world.Events, characters.Authoritative);
         using var sceneNetworkHooks = new NativeSceneNetworkHooks(
             services.Scenes.Runtime,
             services.Scenes.Renderer,

@@ -168,6 +168,11 @@ public interface IPluginWorldTiles
 /// <summary>Reads and conditionally edits native chests in the hosted world.</summary>
 public interface IPluginWorldChests
 {
+    /// <summary>Opt the hosted world into shared loot for this activation. In non-SSC worlds,
+    /// players can take client-side copies from the same unlocked, accessible chest concurrently.
+    /// Source edits and nearby stacking are refused. With SSC, shared access is refused.
+    /// Use only on dedicated giveaway worlds. This does not grant build or inventory permissions.</summary>
+    void EnableSharedLoot();
     /// <summary>Finds a registered canonical chest covering the specified tile, without copying its items.</summary>
     ValueTask<ChestSearchMatch?> FindAtAsync(int x, int y, CancellationToken cancellationToken = default);
     /// <summary>Searches canonical chests by name, area or contained item type. Results are bounded and detached.</summary>
