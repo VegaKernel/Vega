@@ -12,7 +12,7 @@ public sealed partial class TerrariaWorldEnvironmentService(
     internal ValueTask<(string Path, WorldEnvironmentSnapshot World)?> CaptureForResetAsync(WorldId requestedWorld, CancellationToken token) =>
         DispatchAsync<(string, WorldEnvironmentSnapshot)?>("world.reset.capture", () =>
             requestedWorld == worldId && global::Terraria.Main.ActiveWorldFileData is { IsCloudSave: false } file
-                ? (file.Path, Capture()) : null, token);
+                ? (file.Path, Capture()) : null, token, readOnly: true);
 
     public WorldTilePosition? GetSpawnPosition()
     {
@@ -26,12 +26,12 @@ public sealed partial class TerrariaWorldEnvironmentService(
         DispatchAsync(
             "world.environment.capture",
             () => requestedWorldId == worldId ? Capture() : null,
-            cancellationToken);
+            cancellationToken, readOnly: true);
 
     public ValueTask<int?> GetBestiaryKillCountAsync(WorldId requestedWorld, int npcNetId, CancellationToken cancellationToken = default) =>
         DispatchAsync<int?>("world.bestiary.kills", () => requestedWorld == worldId && global::Terraria.Main.ActiveWorldFileData is not null &&
             ContentSamples.NpcBestiaryCreditIdsByNpcNetIds.TryGetValue(npcNetId, out string? credit)
-            ? global::Terraria.Main.BestiaryTracker?.Kills.GetKillCount(credit) : null, cancellationToken);
+            ? global::Terraria.Main.BestiaryTracker?.Kills.GetKillCount(credit) : null, cancellationToken, readOnly: true);
 
     public ValueTask<WorldEnvironmentMutationResult> PatchAsync(
         WorldEnvironmentMutationRequest request,
@@ -256,7 +256,8 @@ public sealed partial class TerrariaWorldEnvironmentService(
         Func<T> action,
         CancellationToken cancellationToken,
         T? unavailable = default,
-        T? cancelled = default)
+        T? cancelled = default,
+        bool readOnly = false)
     {
         if (cancellationToken.IsCancellationRequested)
         {
@@ -291,6 +292,16 @@ public sealed partial class TerrariaWorldEnvironmentService(
             return ValueTask.FromResult(unavailable!);
         }
 
-        return new ValueTask<T>(completion.Task);
+        // There may be no more ticks after shutdown begins. Reads may stop waiting
+        // immediately. A mutation must still report its actual outcome once started.
+        return readOnly && cancellationToken.CanBeCanceled
+            ? WaitForReadAsync(completion.Task, cancellationToken, cancelled!)
+            : new ValueTask<T>(completion.Task);
+    }
+
+    private static async ValueTask<T> WaitForReadAsync<T>(Task<T> read, CancellationToken token, T cancelled)
+    {
+        try { return await read.WaitAsync(token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return cancelled; }
     }
 }

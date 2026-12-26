@@ -13,6 +13,37 @@ namespace Vega.Runtime.Tests.Worlds;
 public sealed class TerrariaWorldEnvironmentMutationTests
 {
     [Test]
+    public async Task CancellingPluginReadsDoesNotNeedAnotherTickOrReportAnUnconfirmedWrite()
+    {
+        var queue = new PausedDispatcher();
+        var world = new TerrariaWorldEnvironmentService(queue, WorldId.Primary);
+        using var stop = new CancellationTokenSource();
+        var snapshot = world.CaptureAsync(WorldId.Primary, stop.Token).AsTask();
+        var kill = world.GetBestiaryKillCountAsync(WorldId.Primary, 4, stop.Token).AsTask();
+        var reset = world.CaptureForResetAsync(WorldId.Primary, stop.Token).AsTask();
+        var write = world.PatchAsync(new(WorldId.Primary, new(IsDaytime: true), "test"), stop.Token).AsTask();
+        Assert.That(queue.Pending, Has.Count.EqualTo(4));
+        stop.Cancel();
+        await Task.WhenAll(snapshot, kill, reset).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.That(await snapshot, Is.Null);
+        Assert.That(await kill, Is.Null);
+        Assert.That(await reset, Is.Null);
+        Assert.That(write.IsCompleted, Is.False);
+        foreach (var callback in queue.Pending) callback();
+        Assert.That((await write).Status, Is.EqualTo(WorldEnvironmentMutationStatus.Cancelled));
+    }
+
+    private sealed class PausedDispatcher : IGameThreadDispatcher
+    {
+        public List<Action> Pending { get; } = [];
+        public bool IsGameThreadKnown => true;
+        public bool IsGameThread => false;
+        public void AssertGameThread() => throw new InvalidOperationException();
+        public bool TryPost(string name, Action action) { Pending.Add(action); return true; }
+        public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
+    }
+
+    [Test]
     public async Task EnvironmentPairsTShockNumericWorldIdWithTheLoadedFileGuid()
     {
         var oldFile = global::Terraria.Main.ActiveWorldFileData;
