@@ -20,7 +20,8 @@ public sealed class NpcCoinPickupAuthorityPolicyTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(decision.Kind, Is.EqualTo(PacketDecisionKind.Violation));
+            Assert.That(decision.Kind, Is.EqualTo(PacketDecisionKind.Reject));
+            Assert.That(decision.Disconnect, Is.False);
             Assert.That(
                 decision.Reason,
                 Is.EqualTo("packet.npc_coin_pickup_server_authoritative"));
@@ -64,7 +65,19 @@ public sealed class NpcCoinPickupAuthorityPolicyTests
             new NpcCoinPickupAuthorityPolicy(),
             DateTimeOffset.UtcNow);
 
-        Assert.That(decision.Kind, Is.EqualTo(PacketDecisionKind.Violation));
+        Assert.That(decision.Kind, Is.EqualTo(PacketDecisionKind.Reject));
+    }
+
+    [Test]
+    public void MalformedNotificationsRemainViolations()
+    {
+        byte[] valid = CreateSyncExtraValuePayload();
+        foreach (var payload in new byte[][] { valid[..^1], [.. valid, 0],
+                     CreateSyncExtraValuePayload(-1), CreateSyncExtraValuePayload(200),
+                     CreateSyncExtraValuePayload(amount: -1), CreateSyncExtraValuePayload(amount: 0),
+                     CreateSyncExtraValuePayload(x: float.NaN), CreateSyncExtraValuePayload(y: float.PositiveInfinity) })
+            Assert.That(Process(PacketTypes.SyncExtraValue, PacketDirection.Inbound, payload).Kind,
+                Is.EqualTo(PacketDecisionKind.Violation));
     }
 
     private static PacketProcessingDecision Process(
@@ -84,14 +97,14 @@ public sealed class NpcCoinPickupAuthorityPolicyTests
         return policy.Process(in context);
     }
 
-    private static byte[] CreateSyncExtraValuePayload()
+    private static byte[] CreateSyncExtraValuePayload(short npc = 42, int amount = 70, float x = 160, float y = 320)
     {
         var packet = new SyncExtraValue
         {
-            NpcIndex = 42,
-            ExtraValue = 70,
-            X = 160,
-            Y = 320
+            NpcIndex = npc,
+            ExtraValue = amount,
+            X = x,
+            Y = y
         };
         using var stream = new MemoryStream();
         packet.ToStream(stream, includeHeader: false);
