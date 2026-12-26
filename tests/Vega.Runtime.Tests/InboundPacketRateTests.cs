@@ -75,6 +75,27 @@ public sealed class InboundPacketRateTests
     }
 
     [Test]
+    public async Task FaultyBroadcastFilterCannotInterruptDeliveryOrSurviveUnload()
+    {
+        var events = new WorldGameplayEventHub();
+        await using var scope = new HotModuleRegistrationScope(
+            new(new CommandDispatcher([]), new StructuredOperationsLogger([])) { World = new(Events: events) },
+            new("Fixture.BroadcastFault", Path.GetTempPath()));
+        int calls = 0;
+        scope.Packets.AllowBroadcast(_ =>
+        {
+            calls++;
+            throw new InvalidOperationException("Test broadcast fault");
+        });
+        var update = new WorldBroadcast((byte)PacketTypes.PlayerUpdate);
+        Assert.That(events.AllowsBroadcast(update), Is.True);
+        Assert.That(calls, Is.EqualTo(1));
+        await scope.DisposeAsync();
+        Assert.That(events.AllowsBroadcast(update), Is.True);
+        Assert.That(calls, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task PacketConfigKeysResolveOnlySingleNamesForTheActivePlugin()
     {
         await using var plugin = new HotModuleRegistrationScope(

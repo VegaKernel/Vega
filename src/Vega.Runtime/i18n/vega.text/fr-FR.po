@@ -4747,7 +4747,16 @@ msgid "World evil is now {0}. Existing tiles are unchanged."
 msgstr "Le biome maléfique du monde est désormais {0}. Les tuiles existantes restent inchangées."
 
 msgid "World gameplay events are unavailable in this host."
-msgstr "Les événements de jeu du monde sont indisponibles sur ce serveur."
+msgstr "Les événements du monde ne sont pas disponibles sur ce serveur."
+
+msgid "World broadcast filtering is unavailable in this host."
+msgstr "Le filtrage des paquets de diffusion est indisponible sur ce serveur."
+
+msgid "Shared chest request failed."
+msgstr "Impossible de traiter la demande d’accès au coffre partagé."
+
+msgid "Pylon preview failed."
+msgstr "Impossible d’afficher l’aperçu du pylône."
 
 msgid "World identity is invalid."
 msgstr "Identifiant de monde invalide."

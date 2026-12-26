@@ -4747,7 +4747,16 @@ msgid "World evil is now {0}. Existing tiles are unchanged."
 msgstr "Bioma maligno del mundo: {0}. Los bloques existentes no se han modificado."
 
 msgid "World gameplay events are unavailable in this host."
-msgstr "Los eventos de juego del mundo no están disponibles en este proceso."
+msgstr "Los eventos del mundo no están disponibles en este servidor."
+
+msgid "World broadcast filtering is unavailable in this host."
+msgstr "Este servidor no permite filtrar los paquetes de difusión."
+
+msgid "Shared chest request failed."
+msgstr "No se pudo procesar la solicitud del cofre compartido."
+
+msgid "Pylon preview failed."
+msgstr "No se pudo mostrar la vista previa del pilón."
 
 msgid "World identity is invalid."
 msgstr "Identificador de mundo no válido."

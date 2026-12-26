@@ -26,7 +26,7 @@ internal sealed partial class HotModuleRegistrationScope
         }
 
         public void EnableSharedChestLoot() =>
-            owner.RegisterOwned(() => (events ?? throw new NotSupportedException(GetText("World events are unavailable in this host.")))
+            owner.RegisterOwned(() => (events ?? throw new NotSupportedException(GetText("World gameplay events are unavailable in this host.")))
                 .EnableSharedChestLoot());
 
         private readonly object selectionSync = new();

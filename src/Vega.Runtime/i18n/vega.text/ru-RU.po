@@ -4747,7 +4747,16 @@ msgid "World evil is now {0}. Existing tiles are unchanged."
 msgstr "Заражение мира: {0}. Существующие тайлы не изменены."
 
 msgid "World gameplay events are unavailable in this host."
-msgstr "События мирового геймплея недоступны в этом хосте."
+msgstr "На этом сервере недоступны события игрового мира."
+
+msgid "World broadcast filtering is unavailable in this host."
+msgstr "На этом сервере недоступна фильтрация широковещательных пакетов."
+
+msgid "Shared chest request failed."
+msgstr "Не удалось обработать запрос к общему сундуку."
+
+msgid "Pylon preview failed."
+msgstr "Не удалось показать место установки пилона."
 
 msgid "World identity is invalid."
 msgstr "Некорректный идентификатор мира."

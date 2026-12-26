@@ -4747,7 +4747,16 @@ msgid "World evil is now {0}. Existing tiles are unchanged."
 msgstr "Böses Biom der Welt: {0}. Bestehende Blöcke bleiben unverändert."
 
 msgid "World gameplay events are unavailable in this host."
-msgstr "Spielereignisse der Welt sind auf diesem Server nicht verfügbar."
+msgstr "Auf diesem Server sind keine Weltereignisse verfügbar."
+
+msgid "World broadcast filtering is unavailable in this host."
+msgstr "Auf diesem Server können Broadcast-Pakete nicht gefiltert werden."
+
+msgid "Shared chest request failed."
+msgstr "Die Anfrage an die gemeinsame Truhe konnte nicht verarbeitet werden."
+
+msgid "Pylon preview failed."
+msgstr "Die Vorschau für den Pylon konnte nicht angezeigt werden."
 
 msgid "World identity is invalid."
 msgstr "Ungültige Welt-ID."
