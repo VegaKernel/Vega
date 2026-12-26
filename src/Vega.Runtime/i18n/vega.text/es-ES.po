@@ -5993,3 +5993,6 @@ msgstr "No se pudo entregar el botín individual del PNJ."
 
 msgid "Teleported to a random location."
 msgstr "Te has teletransportado a un lugar aleatorio."
+
+msgid "No matching accounts."
+msgstr "No se encontraron cuentas que coincidan."

@@ -1,5 +1,8 @@
 namespace Vega.Contracts.Worlds;
 
+/// <summary>Native tile IDs chosen for each ore tier in this world. A negative ID means the tier is not selected yet.</summary>
+public readonly record struct WorldOreTiers(int Copper, int Iron, int Silver, int Gold, int Cobalt, int Mythril, int Adamantite);
+
 public sealed record WorldEnvironmentSnapshot(
     WorldId WorldId,
     int WidthTiles,
@@ -23,6 +26,8 @@ public sealed record WorldEnvironmentSnapshot(
     public DateTime? FileCreationTime { get; init; }
     /// <summary>The numeric worldID stored in the .wld and used by legacy TShock history tables.</summary>
     public int? NativeWorldId { get; init; }
+    /// <summary>Ore variants captured on the game thread, when available from this world.</summary>
+    public WorldOreTiers? OreTiers { get; init; }
     public string? Name { get; init; }
     public int? Seed { get; init; }
     public int? GameMode { get; init; }

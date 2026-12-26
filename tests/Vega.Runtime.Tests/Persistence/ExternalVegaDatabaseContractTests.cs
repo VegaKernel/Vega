@@ -97,6 +97,13 @@ public sealed class ExternalVegaDatabaseContractTests
         Assert.That((await first.Mutes.CreateAsync(mute)).Succeeded, Is.True);
         var region = await first.Regions.CreateAsync(WorldId.Primary, "build-zone", 100, 100, 10, 10, 1, null, "contract-test");
         Assert.That(region.Succeeded, Is.True);
+        var overlap = await first.Regions.CreateExclusiveAsync(WorldId.Primary, "blocked", 109, 109, 2, 2, 0, null, "contract-test");
+        Assert.That(overlap.Code, Is.EqualTo("region.overlap"));
+        var adjacent = await first.Regions.CreateExclusiveAsync(WorldId.Primary, "next", 110, 100, 10, 10, 0, null, "contract-test");
+        Assert.That(adjacent.Succeeded, Is.True);
+        var conflict = await first.Regions.UpdateAsync(adjacent.After!, new RegionUpdate(X: 109) { RequireVacant = true }, "contract-test");
+        Assert.That(conflict.Code, Is.EqualTo("region.overlap"));
+        Assert.That((await first.Regions.DeleteAsync(adjacent.After!, "contract-test")).Succeeded, Is.True);
         var access = await first.Regions.SetAccessAsync(WorldId.Primary, "build-zone", RegionAccessKind.Group,
             "builders", true, region.After!.Revision, "contract-test");
         Assert.That(access.Succeeded, Is.True);
@@ -122,6 +129,11 @@ public sealed class ExternalVegaDatabaseContractTests
         Assert.That(accountPage.Total, Is.EqualTo(1));
         Assert.That((await reopened.Accounts.ReadPageAsync(int.MaxValue, 8)).Accounts, Is.Empty);
         var returning = accountPage.Accounts.Single();
+        var related = await reopened.Accounts.FindRelatedAccountsAsync(System.Net.IPAddress.Parse("192.0.2.25"), "contract-uuid", 1, 8);
+        Assert.That(related.Total, Is.EqualTo(1));
+        Assert.That(related.Names, Is.EqualTo(new[] { returning.DisplayName }));
+        Assert.That((await reopened.Accounts.FindRelatedAccountsAsync(null, "CONTRACT-UUID", 1, 8)).Total, Is.Zero);
+        Assert.That((await reopened.Accounts.FindRelatedAccountsAsync(System.Net.IPAddress.Parse("192.0.2.2"), null, 1, 8)).Total, Is.Zero);
         Assert.That(await reopened.Accounts.IsKnownConnectionAsync(returning, "192.0.2.25", "contract-uuid"), Is.True);
         Assert.That(await reopened.Accounts.IsKnownConnectionAsync(returning, "192.0.2.25", "CONTRACT-UUID"), Is.False);
         Assert.That(await reopened.Accounts.IsKnownConnectionAsync(returning, "192.0.2.26", "contract-uuid"), Is.False);

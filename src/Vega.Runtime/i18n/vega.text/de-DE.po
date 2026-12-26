@@ -5993,3 +5993,6 @@ msgstr "Persönliche NPC-Beute konnte nicht vergeben werden."
 
 msgid "Teleported to a random location."
 msgstr "An einen zufälligen Ort teleportiert."
+
+msgid "No matching accounts."
+msgstr "Keine passenden Konten gefunden."

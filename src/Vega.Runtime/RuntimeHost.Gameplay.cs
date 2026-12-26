@@ -255,7 +255,8 @@ internal static partial class RuntimeHost
                 TerrariaPacketSecurityLimits.WallTypeCount,
                 TerrariaPacketSecurityLimits.ItemTypeCount,
                 TerrariaPacketSecurityLimits.PrefixCount,
-                TerrariaPacketSecurityLimits.PaintColorCount),
+                TerrariaPacketSecurityLimits.PaintColorCount,
+                playerBoundary.CanInsertAnchorItem),
             regionPolicy,
             new NpcCoinPickupAuthorityPolicy(),
             new WorldItemSyncSanityPolicy(
@@ -327,6 +328,10 @@ internal static partial class RuntimeHost
         var userCommand = new UserCommand(accountCommand);
         resources.Own(commandDispatcher.Register(userCommand));
         resources.Own(commandDispatcher.RegisterBatch([new AccountInfoCommand(accountCommand), new AccountInfoCommand(accountCommand, byId: true)]));
+        resources.Own(commandDispatcher.RegisterBatch([
+            new RelatedAccountsCommand(database.Accounts, playerBoundary, "mb"),
+            new RelatedAccountsCommand(database.Accounts, playerBoundary, "mb-ip"),
+            new RelatedAccountsCommand(database.Accounts, playerBoundary, "mb-uuid")]));
         resources.Own(commandDispatcher.RegisterBatch([new TempGroupCommand(accountCommand), new TempGroupCommand(accountCommand, extended: true)]));
         resources.Own(commandDispatcher.Register(new TempStatusCommand(accountCommand)));
         resources.Own(commandDispatcher.Register(

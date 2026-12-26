@@ -167,6 +167,8 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
     private static (TileEditOperation?, int?) DescribeEdit(PacketView packet)
     {
         if (packet.PacketType == PacketTypes.PlaceObject) return (TileEditOperation.PlaceTile, packet.AsPlaceObjectView().Type);
+        if (packet.PacketType == PacketTypes.PlaceTileEntity) return (null, (int)packet.AsPlaceTileEntityView().EntityType);
+        if (packet.PacketType == PacketTypes.TELeashedEntityAnchorPlaceItem) return (null, packet.AsTELeashedEntityAnchorPlaceItemView().ItemType);
         if (packet.PacketType != PacketTypes.Tile) return (null, null);
         var tile = packet.AsTileView();
         return tile.Action switch

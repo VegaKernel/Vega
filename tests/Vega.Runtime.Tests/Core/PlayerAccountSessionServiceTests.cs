@@ -843,6 +843,30 @@ public sealed class PlayerAccountSessionServiceTests
         new SqliteVegaDatabaseOptions(Path.Combine(testDirectory, "vega.db")));
 
     [Test]
+    public async Task RelatedAccountsUseWholeAddressOrExactTokenAndReturnOnlyOnePageOfNames()
+    {
+        var accounts = (await OpenAsync()).Accounts;
+        async Task Add(string name, string token, params string[] addresses)
+        {
+            var current = (await accounts.CreateAsync(name, "example password", "default", "server")).After!;
+            foreach (string ip in addresses)
+                current = (await accounts.RecordLoginWithConnectionAsync(name, DateTimeOffset.UtcNow, current.Revision,
+                    name, ip, token)).After!;
+        }
+        await Add("Alpha", "token", "192.0.2.1", "192.0.2.4");
+        await Add("Beta", "token", "192.0.2.11");
+        await Add("Gamma", "TOKEN", "192.0.2.10", "192.0.2.8");
+        var address = System.Net.IPAddress.Parse("192.0.2.1");
+        Assert.That((await accounts.FindRelatedAccountsAsync(address, null, 1, 8)).Names, Is.EqualTo(new[] { "Alpha" }));
+        var first = await accounts.FindRelatedAccountsAsync(address, "token", 1, 1);
+        Assert.That(first.Names, Is.EqualTo(new[] { "Alpha" }));
+        Assert.That(first.Total, Is.EqualTo(2));
+        Assert.That((await accounts.FindRelatedAccountsAsync(address, "token", 2, 1)).Names, Is.EqualTo(new[] { "Beta" }));
+        Assert.That((await accounts.FindRelatedAccountsAsync(null, "token", int.MaxValue, 8)).Names, Is.Empty);
+        Assert.That((await accounts.FindRelatedAccountsAsync(null, "", 1, 8)).Total, Is.Zero);
+    }
+
+    [Test]
     public async Task ReturningPlayerUsesExactUuidAndAnyPreviouslyAuthenticatedIpUntilPasswordReset()
     {
         var database = await OpenAsync();

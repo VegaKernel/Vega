@@ -108,6 +108,14 @@ public sealed class RegionBuildAuthorizationPolicyTests
             Assert.That(Process(allowedBase, packet).Kind, Is.EqualTo(PacketDecisionKind.Allow));
             Assert.That(accepted[^1].Intent.Details, Is.EqualTo(details));
         }
+        Assert.That(Process(allowedBase, new PlaceTileEntity { X = 12, Y = 14, EntityType = PlaceTileEntityType.KiteAnchor }).Kind,
+            Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(accepted[^1].Intent.Details.Action, Is.EqualTo("PlaceTileEntity"));
+        Assert.That(accepted[^1].Intent.ContentType, Is.EqualTo(9));
+        Assert.That(Process(allowedBase, new TELeashedEntityAnchorPlaceItem { TileX = 12, TileY = 14, ItemType = 4367 }).Kind,
+            Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(accepted[^1].Intent.Details.Action, Is.EqualTo("TELeashedEntityAnchorPlaceItem"));
+        Assert.That(accepted[^1].Intent.ContentType, Is.EqualTo(4367));
         var mannequin = new TileEntityDisplayDollItemSync { PlayerId = 4, TileEntityId = 8, ItemData = new() };
         Assert.That(Process(pluginPolicy, mannequin).Kind, Is.EqualTo(PacketDecisionKind.Allow));
         Assert.That(accepted[^1].Intent.Kind, Is.EqualTo(TileInteractionKind.TileEntity));

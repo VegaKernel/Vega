@@ -5993,3 +5993,6 @@ msgstr "Impossible d’attribuer le butin individuel du PNJ."
 
 msgid "Teleported to a random location."
 msgstr "Téléportation vers un lieu aléatoire réussie."
+
+msgid "No matching accounts."
+msgstr "Aucun compte trouvé."

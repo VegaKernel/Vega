@@ -53,6 +53,49 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         return (entries, total);
     }
 
+    public async ValueTask<(IReadOnlyList<string> Names, int Total)> FindRelatedAccountsAsync(
+        System.Net.IPAddress? address, string? uuid, int page, int size, CancellationToken token = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        if (!Vega.Contracts.Networking.ClientUuidToken.IsValid(uuid) || uuid!.Any(char.IsControl)) uuid = null;
+        if (address is null && uuid is null) return ([], 0);
+        store.EnsureReady();
+        await using var db = await store.OpenAsync(token).ConfigureAwait(false);
+        await using var query = db.CreateCommand();
+        string? ip = address?.ToString();
+        // Quote the entire JSON string so 192.0.2.1 cannot match 192.0.2.10.
+        // Verify the candidates ordinally even on a case-insensitive MySQL collation.
+        var predicates = new List<string>(2);
+        if (ip is not null)
+        {
+            predicates.Add("last_ip = @ip OR known_ips LIKE @known");
+            query.AddParameter("@ip", ip);
+            query.AddParameter("@known", "%\"" + ip + "\"%");
+        }
+        if (uuid is not null)
+        {
+            predicates.Add("COALESCE(last_uuid, client_uuid) = @uuid");
+            query.AddParameter("@uuid", uuid);
+        }
+        query.CommandText = "SELECT COALESCE(display_name, name), last_ip, known_ips, COALESCE(last_uuid, client_uuid) " +
+            "FROM vega_accounts WHERE " + string.Join(" OR ", predicates) + " ORDER BY name;";
+        var names = new List<string>();
+        long offset = (long)(page - 1) * size;
+        int total = 0;
+        await using var reader = await query.ExecuteReaderAsync(token).ConfigureAwait(false);
+        while (await reader.ReadAsync(token).ConfigureAwait(false))
+        {
+            bool sameToken = uuid is not null && !reader.IsDBNull(3) && reader.GetString(3) == uuid;
+            bool sameAddress = ip is not null && ((!reader.IsDBNull(1) && reader.GetString(1) == ip) ||
+                ReadIps(reader.GetValue(2)).Contains(ip, StringComparer.Ordinal));
+            if (!sameToken && !sameAddress) continue;
+            if (total >= offset && names.Count < size) names.Add(reader.GetString(0));
+            total++;
+        }
+        return (names, total);
+    }
+
     public async ValueTask<AccountSnapshot?> FindByNameAsync(
         string name,
         CancellationToken cancellationToken = default)

@@ -537,7 +537,7 @@ public sealed class UserInfoCommand(
         return (account.DisplayName, group);
     }
 
-    private static string IpAddress(string? endpoint) => IPAddress.TryParse(endpoint, out var address) ? address.ToString() :
+    internal static string IpAddress(string? endpoint) => IPAddress.TryParse(endpoint, out var address) ? address.ToString() :
         endpoint is not null && IPEndPoint.TryParse(endpoint, out var parsed) ? parsed.Address.ToString() : "N/A";
 
     internal static string ShortUuid(string? uuid) => string.IsNullOrEmpty(uuid) ? "N/A" : uuid.Length <= 17 ? uuid : $"{uuid[..8]}…{uuid[^8..]}";

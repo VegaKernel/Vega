@@ -1,6 +1,8 @@
 using static Vega.Contracts.Localization.VegaText;
 using Microsoft.Xna.Framework;
 using Terraria.Chat;
+using Terraria.DataStructures;
+using Terraria.GameContent.Tile_Entities;
 using static Vega.Terraria.Players.TerrariaPlayerDirectory;
 using Terraria.ID;
 using Terraria.Localization;
@@ -393,6 +395,11 @@ public sealed partial class TerrariaPlayerBoundary :
 		capacity = chest.maxItems;
 		return true;
 	}
+
+	internal bool CanInsertAnchorItem(int x, int y, int itemType) =>
+		dispatcher.IsGameThread && itemType > 0 && itemType < ItemID.Count &&
+		TileEntity.TryGetAt<TELeashedEntityAnchorWithItem>(x, y, out var anchor) &&
+		anchor.itemType == 0 && anchor.leashedEntity is not { active: true } && anchor.FitsItem(itemType);
 
 	public bool TryGetTileEntityPosition(int tileEntityId, out WorldTilePosition position)
 	{

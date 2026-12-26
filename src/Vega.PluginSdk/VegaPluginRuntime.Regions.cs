@@ -85,15 +85,25 @@ internal static partial class VegaPluginRuntime
                 static (state, token) => state.tiles.CanBuildAsync(state.Snapshot, state.bounds, token), cancellationToken);
         }
 
-        public async ValueTask<RegionMutationResult> CreateAsync(string name, int x, int y, int width, int height, int priority = 0,
-            string? owner = null, CancellationToken cancellationToken = default)
+        public ValueTask<RegionMutationResult> CreateAsync(string name, int x, int y, int width, int height, int priority = 0,
+            string? owner = null, CancellationToken cancellationToken = default) =>
+            CreateCoreAsync(name, x, y, width, height, priority, owner, false, cancellationToken);
+
+        public ValueTask<RegionMutationResult> CreateExclusiveAsync(string name, int x, int y, int width, int height, int priority = 0,
+            string? owner = null, CancellationToken cancellationToken = default) =>
+            CreateCoreAsync(name, x, y, width, height, priority, owner, true, cancellationToken);
+
+        private async ValueTask<RegionMutationResult> CreateCoreAsync(string name, int x, int y, int width, int height, int priority,
+            string? owner, bool exclusive, CancellationToken cancellationToken)
         {
             VegaPluginRuntimeServices current = context.WorldServices;
             if (current.Regions is null) return Unavailable();
             if (!await ValidBoundsAsync(current, x, y, width, height, cancellationToken).ConfigureAwait(false))
                 return new(false, "region.invalid-bounds");
-            return DetachResult(current.WorldId, await context.RunWorldOperation(bound => current.Regions.CreateAsync(current.WorldId, name, x, y, width, height, priority,
-                owner, Actor(context), bound), cancellationToken).ConfigureAwait(false));
+            return DetachResult(current.WorldId, await context.RunWorldOperation(bound => exclusive
+                ? current.Regions.CreateExclusiveAsync(current.WorldId, name, x, y, width, height, priority, owner, Actor(context), bound)
+                : current.Regions.CreateAsync(current.WorldId, name, x, y, width, height, priority, owner, Actor(context), bound),
+                cancellationToken).ConfigureAwait(false));
         }
 
         public async ValueTask<RegionMutationResult> UpdateAsync(RegionSnapshot expected, RegionUpdate update, CancellationToken cancellationToken = default)

@@ -149,6 +149,29 @@ public sealed class SqliteVegaDatabaseTests
     }
 
     [Test]
+    public async Task ExclusiveRegionWritersAcrossTwoHostsCannotClaimTheSameCell()
+    {
+        var first = await OpenAsync();
+        var second = await OpenAsync();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<RegionMutationResult> Reserve(IRegionService regions, string name, int x)
+        {
+            await gate.Task;
+            return await regions.CreateExclusiveAsync(WorldId.Primary, name, x, 30, 5, 5, 0, "alice", "Server");
+        }
+        var pending = Task.WhenAll(Reserve(first.Regions, "home", 10), Reserve(second.Regions, "request", 14));
+        gate.SetResult();
+        var results = await pending;
+        Assert.That(results.Count(r => r.Succeeded), Is.EqualTo(1));
+        Assert.That(results.Single(r => !r.Succeeded).Code, Is.EqualTo("region.overlap"));
+        var winner = results.Single(r => r.Succeeded).After!;
+        var resize = await second.Regions.UpdateAsync(winner, new RegionUpdate(Height: 6) { RequireVacant = true }, "Server");
+        Assert.That(resize.Succeeded, Is.True);
+        var elsewhere = await first.Regions.CreateExclusiveAsync(new("other"), "separate", 10, 30, 10, 10, 0, null, "Server");
+        Assert.That(elsewhere.Succeeded, Is.True);
+    }
+
+    [Test]
     public async Task RegionBackgroundSnapshotObservesRemoteWritesAndFailsClosedWhenUnavailable()
     {
         var db = await OpenAsync();

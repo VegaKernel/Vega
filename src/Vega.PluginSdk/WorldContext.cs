@@ -74,6 +74,10 @@ public interface IPluginRegions
     /// <summary>Creates a protected region using current-world bounds. The host supplies the audit actor.</summary>
     ValueTask<RegionMutationResult> CreateAsync(string name, int x, int y, int width, int height, int priority = 0,
         string? owner = null, CancellationToken cancellationToken = default);
+    /// <summary>Creates a region only on vacant land. The database checks for overlap in the same transaction.
+    /// Sharing an edge is allowed. An intersection returns region.overlap.</summary>
+    ValueTask<RegionMutationResult> CreateExclusiveAsync(string name, int x, int y, int width, int height, int priority = 0,
+        string? owner = null, CancellationToken cancellationToken = default);
     /// <summary>Pass the observed region including its stable ID and revision. Obtain a fresh snapshot on conflict.</summary>
     ValueTask<RegionMutationResult> UpdateAsync(RegionSnapshot expected, RegionUpdate update, CancellationToken cancellationToken = default);
     /// <summary>Renames the region if its identity and revision still match the observed snapshot.</summary>

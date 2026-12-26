@@ -5993,3 +5993,6 @@ msgstr "Не удалось выдать персональную добычу �
 
 msgid "Teleported to a random location."
 msgstr "Телепортация в случайное место выполнена."
+
+msgid "No matching accounts."
+msgstr "Подходящих аккаунтов нет."

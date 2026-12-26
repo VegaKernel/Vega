@@ -176,7 +176,33 @@ internal sealed class RelationalRegionService(
         }
     }
 
-    public async ValueTask<RegionMutationResult> CreateAsync(
+    public ValueTask<RegionMutationResult> CreateAsync(WorldId worldId, string name, int x, int y, int width, int height,
+        int priority, string? owner, string actor, CancellationToken cancellationToken = default) =>
+        CreateCoreAsync(worldId, name, x, y, width, height, priority, owner, actor, false, cancellationToken);
+
+    public ValueTask<RegionMutationResult> CreateExclusiveAsync(WorldId worldId, string name, int x, int y, int width, int height,
+        int priority, string? owner, string actor, CancellationToken cancellationToken = default) =>
+        CreateCoreAsync(worldId, name, x, y, width, height, priority, owner, actor, true, cancellationToken);
+
+    private static async ValueTask<bool> HasOverlapAsync(DbConnection connection, DbTransaction transaction, WorldId world,
+        int x, int y, int width, int height, int exceptId, CancellationToken token)
+    {
+        await using var command = CreateCommand(connection, transaction, """
+            SELECT 1 FROM vega_regions
+            WHERE world_id = @world AND id <> @except
+              AND x < @right AND x + width > @left AND y < @bottom AND y + height > @top
+            LIMIT 1;
+            """);
+        command.AddParameter("@world", world.Value);
+        command.AddParameter("@except", exceptId);
+        command.AddParameter("@left", x);
+        command.AddParameter("@top", y);
+        command.AddParameter("@right", checked(x + width));
+        command.AddParameter("@bottom", checked(y + height));
+        return await command.ExecuteScalarAsync(token).ConfigureAwait(false) is not null;
+    }
+
+    private async ValueTask<RegionMutationResult> CreateCoreAsync(
         WorldId worldId,
         string name,
         int x,
@@ -186,6 +212,7 @@ internal sealed class RelationalRegionService(
         int priority,
         string? owner,
         string actor,
+        bool exclusive,
         CancellationToken cancellationToken = default)
     {
         ValidateWorld(worldId);
@@ -199,7 +226,8 @@ internal sealed class RelationalRegionService(
         try
         {
             await using DbConnection connection = await openAsync(cancellationToken).ConfigureAwait(false);
-            await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken)
+            await using DbTransaction transaction = await connection.BeginTransactionAsync(
+                exclusive ? IsolationLevel.Serializable : IsolationLevel.Unspecified, cancellationToken)
                 .ConfigureAwait(false);
             try
             {
@@ -207,6 +235,9 @@ internal sealed class RelationalRegionService(
                 {
                     return new RegionMutationResult(false, "region.exists");
                 }
+
+                if (exclusive && await HasOverlapAsync(connection, transaction, worldId, x, y, width, height, -1, cancellationToken).ConfigureAwait(false))
+                    return new RegionMutationResult(false, "region.overlap");
 
                 int id = await AllocateIdAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
                 await using (DbCommand command = CreateCommand(connection, transaction,
@@ -244,6 +275,11 @@ internal sealed class RelationalRegionService(
                 await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
+        }
+        catch (DbException ex) when (exclusive && ex.SqlState is "40001" or "40P01")
+        {
+            // A concurrent serializable writer won. Do not approve the stale request.
+            return new(false, "region.revision-conflict");
         }
         finally
         {
@@ -335,7 +371,7 @@ internal sealed class RelationalRegionService(
                 command.AddParameter("@flags", flags);
                 return await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
             },
-            cancellationToken: cancellationToken, expectedId: expectedId);
+            cancellationToken: cancellationToken, expectedId: expectedId, vacancy: update.RequireVacant ? update : null);
     }
 
     public ValueTask<RegionMutationResult> SetAccessAsync(
@@ -426,7 +462,8 @@ internal sealed class RelationalRegionService(
         bool delete = false,
         CancellationToken cancellationToken = default,
         string? renameTo = null,
-        int? expectedId = null)
+        int? expectedId = null,
+        RegionUpdate? vacancy = null)
     {
         ValidateWorld(worldId);
         string normalizedName = Normalize(name, nameof(name));
@@ -438,7 +475,8 @@ internal sealed class RelationalRegionService(
         try
         {
             await using DbConnection connection = await openAsync(cancellationToken).ConfigureAwait(false);
-            await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken)
+            await using DbTransaction transaction = await connection.BeginTransactionAsync(
+                vacancy is not null ? IsolationLevel.Serializable : IsolationLevel.Unspecified, cancellationToken)
                 .ConfigureAwait(false);
             try
             {
@@ -458,6 +496,14 @@ internal sealed class RelationalRegionService(
                     return new RegionMutationResult(false, "region.revision-conflict", before);
                 }
 
+                if (vacancy is not null)
+                {
+                    int x = vacancy.X ?? before.X, y = vacancy.Y ?? before.Y;
+                    int width = vacancy.Width ?? before.Width, height = vacancy.Height ?? before.Height;
+                    ValidateBounds(x, y, width, height);
+                    if (await HasOverlapAsync(connection, transaction, worldId, x, y, width, height, before.Id, cancellationToken).ConfigureAwait(false))
+                        return new RegionMutationResult(false, "region.overlap", before);
+                }
                 if (renameTo is not null)
                 {
                     if (normalizedName.Equals(renameTo, StringComparison.OrdinalIgnoreCase))
@@ -492,6 +538,10 @@ internal sealed class RelationalRegionService(
                 await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
                 throw;
             }
+        }
+        catch (DbException ex) when (vacancy is not null && ex.SqlState is "40001" or "40P01")
+        {
+            return new(false, "region.revision-conflict");
         }
         finally
         {

@@ -14,7 +14,8 @@ public enum TileEditOperation { BreakTile, PlaceTile, ReplaceTile, BreakWall, Pl
     AddActuator, RemoveActuator, ChangeShape, FrameTrack, Activate, LogicGate, Other }
 
 /// <summary>One exact player session's validated interaction intent before native processing.
-/// Start/End are requested anchor positions; an object or wiring operation can affect additional tiles.</summary>
+/// Start/End are requested anchor positions. ContentType is the tile entity type for PlaceTileEntity
+/// and the inserted item type for TELeashedEntityAnchorPlaceItem. See Details.Action to distinguish them.</summary>
 public readonly record struct PlayerTileInteractionEvent(WorldId WorldId, PlayerId PlayerId, PlayerSessionId SessionId,
     TileInteractionKind Kind, TileInteractionAccess Access, WorldTilePosition Start, WorldTilePosition End,
     TileEditOperation? Operation = null, int? ContentType = null)

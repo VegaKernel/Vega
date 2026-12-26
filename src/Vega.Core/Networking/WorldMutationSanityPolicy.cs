@@ -17,7 +17,8 @@ public sealed class WorldMutationSanityPolicy(
     int wallTypeCount,
     int itemTypeCount,
     int prefixCount,
-    int paintColorCount = 32) : IPacketProcessor<PacketView>
+    int paintColorCount = 32,
+    Func<int, int, int, bool>? canInsertAnchorItem = null) : IPacketProcessor<PacketView>
 {
     private const int MaximumStack = 9_999;
 
@@ -286,9 +287,11 @@ public sealed class WorldMutationSanityPolicy(
             return position;
         }
 
-        return value.ItemType < 0 || value.ItemType >= itemTypeCount
-            ? PacketProcessingDecision.Violation("packet.leashed_entity.item_type_out_of_range")
-            : PacketProcessingDecision.Allow;
+        if (value.ItemType <= 0 || value.ItemType >= itemTypeCount)
+            return PacketProcessingDecision.Violation("packet.leashed_entity.item_type_out_of_range");
+        return canInsertAnchorItem?.Invoke(value.TileX, value.TileY, value.ItemType) == true
+            ? PacketProcessingDecision.Allow
+            : PacketProcessingDecision.Reject("packet.leashed_entity.anchor_unavailable");
     }
 
     private PacketProcessingDecision ValidateTilePicking(SyncTilePickingView value) =>

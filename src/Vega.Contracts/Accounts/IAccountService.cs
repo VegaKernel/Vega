@@ -4,6 +4,11 @@ public interface IAccountService
 {
     IReadOnlyList<AccountSnapshot> SnapshotAccounts();
 
+    /// <summary>Returns account names matching either a known IP or the current client token.
+    /// For moderation only. A match does not establish identity or authorize login.</summary>
+    ValueTask<(IReadOnlyList<string> Names, int Total)> FindRelatedAccountsAsync(
+        System.Net.IPAddress? address, string? uuid, int page, int size, CancellationToken token = default);
+
     ValueTask<(IReadOnlyList<AccountSnapshot> Accounts, int Total)> ReadPageAsync(int page, int size, CancellationToken token = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);

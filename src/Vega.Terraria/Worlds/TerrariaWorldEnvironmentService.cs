@@ -1,6 +1,7 @@
 using Terraria.ID;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
+using Ores = Terraria.WorldGen.SavedOreTiers;
 
 namespace Vega.Terraria.Worlds;
 
@@ -233,6 +234,7 @@ public sealed partial class TerrariaWorldEnvironmentService(
             FileIdentity = global::Terraria.Main.ActiveWorldFileData?.UniqueId,
             FileCreationTime = global::Terraria.Main.ActiveWorldFileData?.CreationTime,
             NativeWorldId = global::Terraria.Main.ActiveWorldFileData?.WorldId,
+            OreTiers = new WorldOreTiers(Ores.Copper, Ores.Iron, Ores.Silver, Ores.Gold, Ores.Cobalt, Ores.Mythril, Ores.Adamantite),
             Name = global::Terraria.Main.worldName,
             Seed = global::Terraria.Main.ActiveWorldFileData?.Seed,
             GameMode = global::Terraria.Main.GameMode,

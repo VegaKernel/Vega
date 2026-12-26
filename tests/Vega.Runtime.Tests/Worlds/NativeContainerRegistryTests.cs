@@ -16,6 +16,31 @@ namespace Vega.Runtime.Tests.Worlds;
 [TestFixture, NonParallelizable]
 public sealed class NativeContainerRegistryTests
 {
+    [Test]
+    public void AnchorAcceptsOneCompatibleItemOnlyWhileRegistered()
+    {
+        var key = new global::Terraria.DataStructures.Point16(7, 8);
+        var registry = global::Terraria.DataStructures.TileEntity.ByPosition;
+        registry.TryGetValue(key, out var previous);
+        using var players = new TerrariaPlayerBoundary(new InlineDispatcher(), new TerrariaConnectionMetadataRegistry(), WorldId.Primary);
+        try
+        {
+            registry.Remove(key);
+            Assert.That(players.CanInsertAnchorItem(7, 8, ItemID.KiteBlue), Is.False);
+            var kite = new global::Terraria.GameContent.Tile_Entities.TEKiteAnchor { Position = key };
+            registry[key] = kite;
+            Assert.That(players.CanInsertAnchorItem(7, 8, ItemID.Torch), Is.False);
+            Assert.That(players.CanInsertAnchorItem(7, 8, ItemID.KiteBlue), Is.True);
+            kite.itemType = ItemID.KiteBunny;
+            Assert.That(players.CanInsertAnchorItem(7, 8, ItemID.KiteBlue), Is.False);
+        }
+        finally
+        {
+            if (previous is null) registry.Remove(key);
+            else registry[key] = previous;
+        }
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void DresserRulesCoverNativePacketsButAllowChestCloseAndOrdinaryChests(bool seal)

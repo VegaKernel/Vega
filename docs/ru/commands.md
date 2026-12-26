@@ -38,9 +38,14 @@
 
 ## Аккаунты, группы и модерация
 
+Поиск связанных аккаунтов доступен с правом `multiboxing`. Команда `/mb` использует адрес и UUID текущего подключения, для офлайн-аккаунта берёт последние известные значения. Достаточно совпадения одного признака. В выборке учитывается история IP новой базы Vega. Общий адрес или UUID сам по себе не доказывает, что аккаунтами пользуется один человек.
+
 | Команда и алиасы | Синтаксис | Права для вызова (любое из перечисленных) | Откуда |
 |---|---|---|---|
 | `/register` | `register <password>`<br>`register <account> <password>` | `vega.account.register` | Игрок |
+| `/mb` | `mb <player> [page]` | `multiboxing` | Оба |
+| `/mb-ip` | `mb-ip <ip> [page]` | `multiboxing` | Оба |
+| `/mb-uuid` | `mb-uuid <uuid> [page]` | `multiboxing` | Оба |
 | `/login` | `login <password>`<br>`login <account> <password>` | `vega.account.login` | Игрок |
 | `/logout` | `logout` | `vega.account.logout` | Игрок |
 | `/password` | `password <current> <new>` | `vega.account.changepassword` | Игрок |

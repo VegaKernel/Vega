@@ -31,6 +31,11 @@ public interface IRegionService
         string actor,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Creates a region only if its rectangle is still free in the same world at commit.</summary>
+    ValueTask<RegionMutationResult> CreateExclusiveAsync(WorldId worldId, string name, int x, int y, int width, int height,
+        int priority, string? owner, string actor, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(new RegionMutationResult(false, "region.exclusive-unavailable"));
+
     ValueTask<RegionMutationResult> DeleteAsync(
         WorldId worldId,
         string name,
@@ -81,7 +86,11 @@ public sealed record RegionUpdate(
     string? Owner = null,
     bool ClearOwner = false,
     string? Flag = null,
-    bool? FlagValue = null);
+    bool? FlagValue = null)
+{
+    /// <summary>Reject overlap with any other region in this world when committing the updated bounds.</summary>
+    public bool RequireVacant { get; init; }
+}
 
 public enum RegionAccessKind
 {
