@@ -355,8 +355,10 @@ public sealed class ServerPluginHotReloadHostTests
         string probeKey = "Vega.ServerPlugin:" + Path.GetFileNameWithoutExtension(file);
         string gate = Path.Combine(directory, phase);
         var dispatcher = new CommandDispatcher([]);
+        // Only staging is under test here. Reclaiming the unrelated plugin can require
+        // several background collections, so give it the normal unload budget.
         using var host = new ServerPluginHotReloadHost(directory,
-            new ServerPluginHotReloadOptions(true, 100, 500) { StartupTimeoutMilliseconds = 500 },
+            ServerPluginHotReloadOptions.Default with { Enabled = true, StartupTimeoutMilliseconds = 500 },
             new ServerPluginHostServices(dispatcher, new RecordingLogger()));
         if (!initial) host.Start();
         File.WriteAllText(gate, "hold");
@@ -374,7 +376,9 @@ public sealed class ServerPluginHotReloadHostTests
             Assert.That(dispatcher.CanDispatch("hotprobe"), Is.EqualTo(!initial));
             Assert.That((await host.ReloadAsync(file)).Succeeded, Is.False);
             Assert.That(File.ReadAllText(Path.Combine(directory, "constructor.calls")), Is.EqualTo("1"));
-            Assert.That((await host.ReloadAsync("healthy.dll")).Succeeded, Is.True);
+            var healthy = await host.ReloadAsync("healthy.dll").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(healthy.Succeeded, Is.True, healthy.Message);
+            Assert.That((await Dispatch(dispatcher, "healthyprobe")).Status, Is.EqualTo(CommandExecutionStatus.Success));
 
             // The late worker keeps its reservation until rejected-image disposal has also finished.
             string disposalGate = Path.Combine(directory, "dispose");
@@ -382,7 +386,9 @@ public sealed class ServerPluginHotReloadHostTests
             File.Delete(gate);
             await WaitUntilAsync(() => File.Exists(disposalGate + ".calls"));
             Assert.That((await host.ReloadAsync(file)).Succeeded, Is.False);
-            Assert.That((await host.UnloadAsync("healthy.dll")).Succeeded, Is.True);
+            var unloaded = await host.UnloadAsync("healthy.dll").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(unloaded.Succeeded, Is.True, unloaded.Message);
+            Assert.That(dispatcher.CanDispatch("healthyprobe"), Is.False);
             Assert.That(dispatcher.CanDispatch("hotprobe"), Is.EqualTo(!initial));
         }
         finally
@@ -431,8 +437,10 @@ public sealed class ServerPluginHotReloadHostTests
     {
         DeployTestPlugins();
         var dispatcher = new CommandDispatcher([]);
+        // The same deadline covers both the deliberate stall and collection on retry.
+        // Keep the five-second outer bound even on a two-core runner.
         using var host = new ServerPluginHotReloadHost(directory,
-            new ServerPluginHotReloadOptions(true, 100, 500),
+            new ServerPluginHotReloadOptions(true, 100, 1500),
             new ServerPluginHostServices(dispatcher, new RecordingLogger()));
         host.Start();
         string data = Path.Combine(directory, ".data", "Vega.Test.HotPlugin");
