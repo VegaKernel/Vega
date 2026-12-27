@@ -87,10 +87,8 @@ public static class TerrariaServerHost
         Func<PlayerSnapshot, bool>? validatedReadiness = characters.GameplayReadiness is null ? null : player =>
             gameThreadDispatcher.IsGameThread && NativeGameplayReadinessHooks.IsFullyConnected(player.Id.Slot) &&
             playerBoundary.TryGetSessionPlayer(player, out _) && characters.GameplayReadiness(player);
-        using var gameplayRules = rules.PvpMode != WorldPvpMode.Normal || rules.RespawnSeconds > 0 || rules.RespawnBossSeconds > 0 ||
-            rules.DisableSpectate || rules.ForceSoftcore || rules.SupportJourneyClients || rules.DisableTombstones ||
-            rules.PvpRestrictions is not null || rules.TeleportByPing
-            ? new NativeWorldGameplayRules(rules, playerBoundary, services.Players.Authorization, services.Commands.Dispatcher, validatedReadiness) : null;
+        using var gameplayRules = new NativeWorldGameplayRules(rules, playerBoundary, services.Players.Authorization,
+            services.Commands.Dispatcher, validatedReadiness, world.Events);
         using var gameplayReadinessHooks = validatedReadiness is null ? null : new NativeGameplayReadinessHooks(
             playerBoundary, validatedReadiness, logger, characters.Authoritative);
         using var playerPacketSecurityHooks = new NativePlayerPacketSecurityHooks(
@@ -188,7 +186,7 @@ public static class TerrariaServerHost
             localHandoff?.Attach(orderedTransport);
             playerPacketSecurityHooks.Attach();
             reservedSlots?.Attach();
-            gameplayRules?.Attach();
+            gameplayRules.Attach();
             consoleCommandHooks.Attach();
             playerCommandHooks.Attach();
             chestPolicyHooks.Attach();

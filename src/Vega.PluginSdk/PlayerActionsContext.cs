@@ -8,6 +8,7 @@ internal interface IPluginPlayerActions
 {
     /// <summary>Reports whether the host can change player health and apply buffs.</summary>
     bool VitalsAvailable { get; }
+    ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot player, CancellationToken cancellationToken);
     /// <summary>Reports whether the host can deliver native items to players.</summary>
     bool ItemDeliveryAvailable { get; }
     /// <summary>Reports whether the host can refresh world tiles for a player session.</summary>

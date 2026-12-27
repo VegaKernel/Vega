@@ -23,6 +23,29 @@ public sealed class TerrariaWorldEntityMaintenance(IGameThreadDispatcher dispatc
         return null;
     }
 
+    public int CopyProjectiles(WorldId worldId, Span<WorldProjectileSnapshot> destination)
+    {
+        RequireOwnedWorld(worldId);
+        dispatcher.AssertGameThread();
+        var shots = global::Terraria.Main.projectile;
+        int count = 0;
+        for (int i = 0; i < Math.Min(global::Terraria.Main.maxProjectiles, shots.Length); i++)
+        {
+            if (shots[i] is not { active: true } shot) continue;
+            if (count < destination.Length)
+                destination[count] = new(shot.key, shot.type, shot.owner, new(shot.position.X, shot.position.Y),
+                    shot.velocity.X, shot.velocity.Y, shot.damage, shot.knockBack, shot.ai[0], shot.ai[1], shot.ai[2], Traits(shot)) { Slot = i };
+            count++;
+        }
+        return count;
+    }
+
+    internal static ProjectileTraits ProjectileDefaults(int type) =>
+        global::Terraria.ID.ContentSamples.ProjectilesByType.TryGetValue(type, out var shot) ? Traits(shot) : default;
+
+    private static ProjectileTraits Traits(global::Terraria.Projectile shot) =>
+        new(shot.type == global::Terraria.ID.ProjectileID.WireKite, shot.minion ? shot.minionSlots : 0, shot.sentry);
+
     public WorldEntityCleanupSnapshot Snapshot(WorldId worldId)
     {
         RequireOwnedWorld(worldId);

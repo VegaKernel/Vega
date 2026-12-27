@@ -6023,3 +6023,54 @@ msgstr "Телепортация в случайное место выполне
 
 msgid "No matching accounts."
 msgstr "Подходящих аккаунтов нет."
+
+msgid "Log display enabled."
+msgstr "Показ журнала включён."
+
+msgid "Log display disabled."
+msgstr "Показ журнала выключен."
+
+msgid "Usage: /{0}"
+msgstr "Используйте /{0}"
+
+msgid "Unknown group: {0}."
+msgstr "Группа «{0}» не найдена."
+
+msgid "Permission data is unavailable."
+msgstr "Сведения о правах временно недоступны."
+
+msgid "Members of {0} ({1}/{2}, {3} total): {4}"
+msgstr "Группа {0} · страница {1}/{2} · всего участников {3}. {4}"
+
+msgid "/{0} — page {1}/{2} ({3} results)"
+msgstr "/{0} · страница {1}/{2} · найдено {3}"
+
+msgid "Imported name {0} → {1}"
+msgstr "Прежнее право {0} → {1}"
+
+msgid "{0} — allowed ({1})"
+msgstr "{0} — разрешено ({1})"
+
+msgid "{0} — denied ({1})"
+msgstr "{0} — запрещено ({1})"
+
+msgid "{0} has no rules or parent."
+msgstr "У группы {0} нет правил и родительской группы."
+
+msgid "{0} has wildcard access (*)."
+msgstr "У группы {0} действует право *."
+
+msgid "{0} denies * and also has explicit grants."
+msgstr "В группе {0} запрет * перекрывает явные разрешения."
+
+msgid "{0} grants and denies {1}."
+msgstr "В группе {0} право {1} одновременно разрешено и запрещено."
+
+msgid "{0} has a cycle or exceeds the hierarchy limit at {1}."
+msgstr "В иерархии {0} обнаружен цикл или превышена глубина у группы {1}."
+
+msgid "{0} has a missing parent: {1}."
+msgstr "У группы {0} отсутствует родитель {1}."
+
+msgid "{0} already inherits {1} from {2}."
+msgstr "Группа {0} уже наследует {1} от {2}."

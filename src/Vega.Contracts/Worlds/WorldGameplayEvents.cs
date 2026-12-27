@@ -10,7 +10,11 @@ public enum IceRodEffect { None, Boulder, BouncyBoulder, RollingCactus, Explosio
 public enum PlayerItemChangeKind { InventorySlot, NewWorldDrop, ChestSlot }
 /// <summary>Validated client intent in an entered world. Slot is the player slot, proposed world item index, or chest slot.</summary>
 public readonly record struct PlayerItemChangeRequest(WorldId WorldId, PlayerId PlayerId, PlayerSessionId SessionId,
-    PlayerItemChangeKind Kind, int Slot, int ItemType, int Stack, byte Prefix, int? ChestId = null);
+    PlayerItemChangeKind Kind, int Slot, int ItemType, int Stack, byte Prefix, int? ChestId = null)
+{
+    /// <summary>Squared distance in tiles from the current player position. Only meaningful for NewWorldDrop.</summary>
+    public double DropDistanceSquared { get; init; }
+}
 
 /// <summary>Native generation identity, not an optimistic mutation revision.</summary>
 public readonly record struct NpcEventSnapshot(WorldId WorldId, int Slot, int Generation, int Type,
@@ -44,6 +48,27 @@ public readonly record struct NpcTransformingEvent(NpcEventSnapshot Npc, int Req
 public readonly record struct NpcLootCreatingEvent(NpcEventSnapshot Npc, int ItemType, int Stack, int Prefix,
     PlayerPosition RequestedPosition);
 public readonly record struct NpcLootDroppedEvent(NpcEventSnapshot Npc, int ItemSlot, int ItemType, int Stack, byte Prefix);
+
+/// <summary>Opaque signature of a validated in-world character update, useful for short-lived duplicate detection.
+/// InventorySlot is null for PlayerInfo. Never persist signatures or use them for authorization.</summary>
+public readonly record struct PlayerStateSyncRequest(WorldId WorldId, PlayerId PlayerId, PlayerSessionId SessionId,
+    int? InventorySlot, ulong Fingerprint);
+
+/// <summary>Native projectile classification. MinionSlots is zero for ordinary projectiles.</summary>
+public readonly record struct ProjectileTraits(bool IsWireKite, float MinionSlots, bool IsSentry);
+
+/// <summary>Detached projectile state in pixels, with velocity in pixels per tick. Key identifies the network
+/// projectile. Owner is a reusable player slot and does not establish the current player's session.</summary>
+public readonly record struct WorldProjectileSnapshot(int Key, int Type, int Owner, PlayerPosition Position,
+    float VelocityX, float VelocityY, int Damage, float KnockBack, float AI0, float AI1, float AI2, ProjectileTraits Traits)
+{
+    /// <summary>Native slot in a captured world snapshot. A client request has no assigned slot.</summary>
+    public int? Slot { get; init; }
+}
+
+/// <summary>Validated projectile creation or update, before native mutation. Only a later synchronization confirms it.</summary>
+public readonly record struct ProjectileSyncRequest(WorldId WorldId, PlayerId PlayerId, PlayerSessionId SessionId,
+    WorldProjectileSnapshot Projectile, int MaxMinions, int MaxSentries);
 
 /// <summary>Detached native projectile at synchronization, removal or impact. Owner is a reusable player slot.</summary>
 public readonly record struct ProjectileEventSnapshot(WorldId WorldId, int Slot, int Key, int Type, int Owner,

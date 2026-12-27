@@ -14,6 +14,8 @@ public sealed record ServerPluginHotReloadOptions(
     public int FaultWindowSeconds { get; init; } = 60;
     /// <summary>Plugin name to explicit group names it may assign or replace. Empty means read-only identity.</summary>
     public Dictionary<string, string[]> IdentityGroupAssignments { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Trusted, primary-world account recovery providers. Never enable this for untrusted plugins.</summary>
+    public string[] AccountRecoveryPlugins { get; init; } = [];
     /// <summary>Exact plugin names permitted to inspect and edit offline primary inventories.</summary>
     public string[] OfflineInventoryPlugins { get; init; } = [];
     /// <summary>Trusted account bridges and canonical commands each can invoke. A single "*" permits all commands within account permissions.</summary>
@@ -36,6 +38,9 @@ public sealed record ServerPluginHotReloadOptions(
             .ToDictionary(group => group.Key, group => group.Single().Value is ["*"] ? ["*"] : group.Single().Value
                 .Where(name => name is { Length: > 0 and <= 96 } && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), StringComparer.OrdinalIgnoreCase),
+        AccountRecoveryPlugins = (candidate?.AccountRecoveryPlugins ?? []).Where(name => !string.IsNullOrWhiteSpace(name)
+            && name.Length <= 255 && !name.Any(char.IsControl)).Select(name => name.Trim()).Where(name => name != "*")
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
         OfflineInventoryPlugins = (candidate?.OfflineInventoryPlugins ?? []).Where(name => !string.IsNullOrWhiteSpace(name)
             && name.Length <= 255 && !name.Any(char.IsControl)).Select(name => name.Trim()).Where(name => name != "*")
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),

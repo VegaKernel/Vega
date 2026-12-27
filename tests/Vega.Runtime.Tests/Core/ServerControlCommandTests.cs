@@ -11,20 +11,22 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class ServerControlCommandTests
 {
     [Test]
-    public async Task SaveAndShutdownUseOneAuthorizedServerControlBoundary()
+    public async Task SaveAndShutdownRequireIndependentPermissions()
     {
         var control = new RecordingServerControl();
         var dispatcher = new CommandDispatcher([
             new SaveCommand(control),
-            new ShutdownCommand(control)
+            new ShutdownCommand(control), new ShutdownCommand(control, save: false)
         ]);
-        var denied = new Principal("player", []);
+        var saver = new Principal("builder", ["vega.world.save"]);
         var operatorPrincipal = new Principal("operator", ["vega.cfg.maintenance"]);
 
         CommandExecutionResult deniedSave = await dispatcher.DispatchAsync(
-            Invocation("save", [], denied));
-        CommandExecutionResult saved = await dispatcher.DispatchAsync(
             Invocation("save", [], operatorPrincipal));
+        Assert.That((await dispatcher.DispatchAsync(Invocation("off", [], saver))).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await dispatcher.DispatchAsync(Invocation("off-nosave", [], saver))).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        CommandExecutionResult saved = await dispatcher.DispatchAsync(
+            Invocation("save", [], saver));
         CommandExecutionResult stopped = await dispatcher.DispatchAsync(
             Invocation("stop", ["Planned", "maintenance"], operatorPrincipal));
 

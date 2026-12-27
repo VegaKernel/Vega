@@ -23,7 +23,8 @@ internal sealed record VegaPluginRuntimeServices(
     IBossDamageHistory? BossDamage = null,
     IWorldMapColors? Map = null,
     IWorldBotService? Bots = null,
-    Func<IWorldScenePresentation>? CreatePresentation = null)
+    Func<IWorldScenePresentation>? CreatePresentation = null,
+    Func<WorldId, Span<WorldProjectileSnapshot>, int>? CopyProjectiles = null)
 {
     public static VegaPluginRuntimeServices Empty { get; } = new(
         WorldId.Primary,
@@ -62,6 +63,13 @@ internal static partial class VegaPluginRuntime
     private sealed class PluginWorld(IPluginWorldContext context) : IPluginWorld
     {
         public IPluginWorldEvents Events => context.WorldEvents;
+        public int CopyProjectiles(Span<WorldProjectileSnapshot> destination)
+        {
+            ObjectDisposedException.ThrowIf(!context.IsActive, context);
+            var current = context.WorldServices;
+            return current.CopyProjectiles?.Invoke(current.WorldId, destination)
+                ?? throw new NotSupportedException("Projectile snapshots are unavailable in this host.");
+        }
 
         public WorldId Current { get; } = context.WorldServices.WorldId;
         public IPluginWorldEnvironment Environment { get; } = new PluginEnvironment(context);

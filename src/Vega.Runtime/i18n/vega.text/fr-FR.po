@@ -6023,3 +6023,54 @@ msgstr "Téléportation vers un lieu aléatoire réussie."
 
 msgid "No matching accounts."
 msgstr "Aucun compte trouvé."
+
+msgid "Log display enabled."
+msgstr "Affichage du journal activé."
+
+msgid "Log display disabled."
+msgstr "Affichage du journal désactivé."
+
+msgid "Usage: /{0}"
+msgstr "Utilisez /{0}"
+
+msgid "Unknown group: {0}."
+msgstr "Groupe « {0} » introuvable."
+
+msgid "Permission data is unavailable."
+msgstr "Les autorisations sont temporairement indisponibles."
+
+msgid "Members of {0} ({1}/{2}, {3} total): {4}"
+msgstr "Groupe {0} · page {1}/{2} · {3} membres. {4}"
+
+msgid "/{0} — page {1}/{2} ({3} results)"
+msgstr "/{0} · page {1}/{2} · {3} résultats"
+
+msgid "Imported name {0} → {1}"
+msgstr "Ancienne autorisation {0} → {1}"
+
+msgid "{0} — allowed ({1})"
+msgstr "{0} — autorisé ({1})"
+
+msgid "{0} — denied ({1})"
+msgstr "{0} — refusé ({1})"
+
+msgid "{0} has no rules or parent."
+msgstr "Le groupe {0} n’a ni règles ni groupe parent."
+
+msgid "{0} has wildcard access (*)."
+msgstr "Le groupe {0} dispose de l’autorisation *."
+
+msgid "{0} denies * and also has explicit grants."
+msgstr "Dans {0}, le refus * annule les autorisations explicites."
+
+msgid "{0} grants and denies {1}."
+msgstr "{0} autorise et refuse {1}."
+
+msgid "{0} has a cycle or exceeds the hierarchy limit at {1}."
+msgstr "Cycle ou profondeur excessive dans la hiérarchie de {0} au niveau de {1}."
+
+msgid "{0} has a missing parent: {1}."
+msgstr "Le groupe parent {1} de {0} est introuvable."
+
+msgid "{0} already inherits {1} from {2}."
+msgstr "{0} hérite déjà de {1} via {2}."

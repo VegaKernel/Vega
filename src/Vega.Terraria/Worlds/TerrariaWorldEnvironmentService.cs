@@ -1,3 +1,6 @@
+using Terraria.GameContent.Creative;
+using Terraria.GameContent.NetModules;
+using Terraria.Net;
 using Terraria.ID;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
@@ -60,6 +63,22 @@ public sealed partial class TerrariaWorldEnvironmentService(
         }
 
         WorldEnvironmentPatch patch = request.Patch;
+        if (patch.ToggleTimeFreeze)
+        {
+            if (patch != new WorldEnvironmentPatch { ToggleTimeFreeze = true })
+                return Invalid("world.environment.combined_time_freeze");
+            var power = CreativePowerManager.Instance.GetPower<CreativePowers.FreezeTime>();
+            if (power is null) return Invalid("world.environment.time_freeze_unavailable");
+            power.SetPowerInfo(!power.Enabled);
+            clock?.Reset(worldId);
+            if (global::Terraria.Main.netMode == 2)
+            {
+                var packet = NetCreativePowersModule.PreparePacket(power.PowerId, 1);
+                packet.Writer.Write(power.Enabled);
+                NetManager.Instance.Broadcast(packet);
+            }
+            return new(WorldEnvironmentMutationStatus.Applied, Capture());
+        }
         if (patch.StartHardmode || patch.ToggleHardmode) return ApplyHardmode(patch);
         if (patch.NativeEvent is { } nativeEvent)
         {
@@ -232,6 +251,7 @@ public sealed partial class TerrariaWorldEnvironmentService(
             DateTimeOffset.UtcNow)
         {
             FileIdentity = global::Terraria.Main.ActiveWorldFileData?.UniqueId,
+            IsTimeFrozen = CreativePowerManager.Instance.GetPower<CreativePowers.FreezeTime>()?.Enabled == true,
             FileCreationTime = global::Terraria.Main.ActiveWorldFileData?.CreationTime,
             NativeWorldId = global::Terraria.Main.ActiveWorldFileData?.WorldId,
             OreTiers = new WorldOreTiers(Ores.Copper, Ores.Iron, Ores.Silver, Ores.Gold, Ores.Cobalt, Ores.Mythril, Ores.Adamantite),

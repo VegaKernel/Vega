@@ -62,6 +62,7 @@ public sealed class PluginCallbackBoundaryTests
             "TileUiLayout.Button", "TileUiLayout.Drag", "TileUiLayout.Container",
             "TileUiContainer.Button", "TileUiContainer.Drag", "TileUiContainer.Container",
             "IPluginRest.RegisterQuery", "IPluginRest.RegisterAction",
+            "IPluginWorldEvents.AllowProjectileSync", "IPluginPlayerEvents.AllowPlayerStateSync",
             "IPluginWorldEvents.OnTickCompleted", "IPluginWorldEvents.OnSaveCompleted",
             "IPluginWorldEvents.OnHardmodeChanged",
             "IPluginPlayerEvents.OnPlayerVitalsChanged", "IPluginPlayerEvents.OnPlayerDeathObserved",

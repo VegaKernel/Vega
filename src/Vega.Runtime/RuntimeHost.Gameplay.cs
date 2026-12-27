@@ -219,8 +219,9 @@ internal static partial class RuntimeHost
         resources.Own(foundation.CommandDispatcher.Register(regionCommand));
         var intents = new PlayerGameplayIntentPolicy(playerBoundary, playerBoundary, world.WorldEvents, foundation.GameThreadDispatcher, runtimeWorldId,
             player => playerBoundary.TryGetSessionPlayer(player, out var native)
-                ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team) : null,
-            foundation.Logger, playerBoundary.CorrectDeniedItem);
+                ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team,
+                    native.maxMinions, native.maxTurrets) : null,
+            foundation.Logger, playerBoundary.CorrectDeniedItem, TerrariaWorldEntityMaintenance.ProjectileDefaults);
         var regionPolicy = new RegionBuildAuthorizationPolicy(identity.Database.Regions, playerBoundary, foundation.PlayerAuthorization,
             identity.AccountSessions, playerBoundary, world.BuildProtection, regionCommand, (player, first, last, message) =>
             {
@@ -334,8 +335,9 @@ internal static partial class RuntimeHost
             new RelatedAccountsCommand(database.Accounts, playerBoundary, "mb-uuid")]));
         resources.Own(commandDispatcher.RegisterBatch([new TempGroupCommand(accountCommand), new TempGroupCommand(accountCommand, extended: true)]));
         resources.Own(commandDispatcher.Register(new TempStatusCommand(accountCommand)));
-        resources.Own(commandDispatcher.Register(
-            new GroupCommand(database.Authorization)));
+        resources.Own(commandDispatcher.Register(new GroupCommand(database.Authorization)));
+        resources.Own(commandDispatcher.RegisterBatch(PermissionInspector.Commands(
+            database.Authorization, database.Accounts, commandDispatcher)));
         resources.Own(commandDispatcher.Register(new RestrictionCommand(restrictions, RestrictedContentKind.Item,
             name => TerrariaReferenceDataExporter.ResolveContentName(RestrictedContentKind.Item, name), database.Authorization)));
         resources.Own(commandDispatcher.Register(new RestrictionCommand(restrictions, RestrictedContentKind.Projectile,

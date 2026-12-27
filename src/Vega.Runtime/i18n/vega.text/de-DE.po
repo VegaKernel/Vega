@@ -6023,3 +6023,54 @@ msgstr "An einen zufälligen Ort teleportiert."
 
 msgid "No matching accounts."
 msgstr "Keine passenden Konten gefunden."
+
+msgid "Log display enabled."
+msgstr "Protokollanzeige aktiviert."
+
+msgid "Log display disabled."
+msgstr "Protokollanzeige deaktiviert."
+
+msgid "Usage: /{0}"
+msgstr "Verwende /{0}"
+
+msgid "Unknown group: {0}."
+msgstr "Gruppe „{0}“ nicht gefunden."
+
+msgid "Permission data is unavailable."
+msgstr "Berechtigungen sind vorübergehend nicht verfügbar."
+
+msgid "Members of {0} ({1}/{2}, {3} total): {4}"
+msgstr "Gruppe {0} · Seite {1}/{2} · {3} Mitglieder. {4}"
+
+msgid "/{0} — page {1}/{2} ({3} results)"
+msgstr "/{0} · Seite {1}/{2} · {3} Ergebnisse"
+
+msgid "Imported name {0} → {1}"
+msgstr "Bisheriges Recht {0} → {1}"
+
+msgid "{0} — allowed ({1})"
+msgstr "{0} — erlaubt ({1})"
+
+msgid "{0} — denied ({1})"
+msgstr "{0} — verweigert ({1})"
+
+msgid "{0} has no rules or parent."
+msgstr "Gruppe {0} hat weder Regeln noch eine übergeordnete Gruppe."
+
+msgid "{0} has wildcard access (*)."
+msgstr "Gruppe {0} hat das Recht *."
+
+msgid "{0} denies * and also has explicit grants."
+msgstr "In {0} hebt das Verbot * alle ausdrücklichen Freigaben auf."
+
+msgid "{0} grants and denies {1}."
+msgstr "{0} erlaubt und verbietet {1}."
+
+msgid "{0} has a cycle or exceeds the hierarchy limit at {1}."
+msgstr "Hierarchie von {0} enthält bei {1} einen Zyklus oder zu viele Ebenen."
+
+msgid "{0} has a missing parent: {1}."
+msgstr "Übergeordnete Gruppe {1} von {0} fehlt."
+
+msgid "{0} already inherits {1} from {2}."
+msgstr "{0} erbt {1} bereits von {2}."

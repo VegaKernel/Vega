@@ -8,8 +8,14 @@ using Vega.Terraria.Worlds;
 
 namespace Vega.Terraria.Players;
 
-public sealed partial class TerrariaPlayerBoundary
+public sealed partial class TerrariaPlayerBoundary : IPlayerPvpOperations
 {
+    internal Func<PlayerSnapshot, PlayerOperationResult>? PvpToggle { get; set; }
+
+    public ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
+        DispatchAsync("player.pvp", () => PvpToggle?.Invoke(player) ?? PlayerOperationResult.DispatcherUnavailable(),
+            "pvp.failed", cancellationToken);
+
     public Contracts.Scenes.SceneBounds? ExistingObjectBounds(int x, int y)
     {
         if (!dispatcher.IsGameThread || !global::Terraria.WorldGen.InWorld(x,y) || !NativeTileAccess.TryGet(global::Terraria.Main.tile, x, y, out var tile) ||

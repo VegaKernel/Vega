@@ -52,6 +52,10 @@
 | `/setup` | `setup <registered-account>` | `vega.accounts.manage` | Консоль |
 | `/account` | `account list [page]`<br>`show <name>`<br>`create\|add <name> <password> [group]`<br>`delete\|del <name>`<br>`group <name> <group>`<br>`password <name> <new-password>`<br>`temp <name> <group> <duration>`<br>`temp-clear <name>`<br>`temp-list`<br>`temp-info <account>`<br>`help` | `vega.accounts.manage` | Оба |
 | `/user` | `user help`<br>`add <name> <password> <group>`<br>`del <name>`<br>`password <name> <password>`<br>`group <name> <group>` | `vega.superadmin.user`<br>`vega.accounts.manage` | Оба |
+| `/perm` | `perm <permission> [page]` | `vega.superadmin.user` | Оба |
+| `/checkperms` | `checkperms [page]` | `vega.superadmin.user` | Оба |
+| `/gu`, `/groupusers` | `gu <group> [page]` | `vega.admin.userinfo` | Оба |
+| `/grouptree`, `/grouphierarchy` | `grouptree [page]` | `vega.admin.userinfo` | Оба |
 | `/group` | `group help [page]`<br>`list [page]`<br>`show <name>`<br>`listperm <name> [page]`<br>`create <name> [parent]`<br>`add <name> [permissions...]`<br>`delete\|del <name>`<br>`rename <name> <new-name>`<br>`parent <name> [parent\|none]`<br>`grant\|addperm\|deny\|revoke\|delperm <name\|*> <permissions...>`<br>`prefix\|suffix\|color <name> [value\|none]` | `vega.groups.manage`<br>`vega.admin.group` | Оба |
 | `/tempg`, `/tg` | `tempg add <account name/id> <group> [duration]`<br>`tempg del <account>`<br>`tempg info <account>`<br>`tempg list [page]`<br>`tempg help`<br>`<account> clear` | `vega.accounts.manage`<br>`vega.admin.tempgroup` | Оба |
 | `/tempgroup` | `tempgroup <username> <new group> [time]`<br>`<account> clear`<br>`add\|del\|info\|list\|help` (как у `/tempg`) | `vega.accounts.manage`<br>`vega.admin.tempgroup` | Оба |
@@ -173,13 +177,13 @@
 | `/checkupdates` | `checkupdates` | `vega.cfg.maintenance` | Оба |
 | `/tps`, `/tpsstats`, `/tpsalerts`, `/tpsreset`, `/tpsmetrics` | `tps`<br>`tpsstats`<br>`tpsalerts`<br>`tpsreset`<br>`tpsmetrics` | `tickrate.check`<br>`tickrate.admin` | Оба |
 | `/config`, `/configuration` | `config show`<br>`config validate`<br>`config reload` | `vega.config.manage` | Оба |
-| `/reload` | `reload` | `vega.config.manage` | Оба |
+| `/reload` | `reload` | `vega.cfg.reload`, `vega.config.manage` | Оба |
 | `/rest` | `rest status`<br>`listusers`<br>`destroytokens` | `vega.operations.rest.manage` | Оба |
 | `/plugin`, `/plugins` | `plugin [list]`<br>`plugin reload <name-or-dll>`<br>`plugin unload <name-or-dll>` | `server.plugins.manage` | Оба |
 | `/softrestart`, `/restartmodules`, `/modules` | `softrestart confirm`<br>`softrestart <module> [module...]`<br>`modules restart ...` | `vega.server.soft-restart` | Оба |
 | `/serverpassword` | `serverpassword <password>`<br>`serverpassword clear`<br>`serverpassword set <password>` | `vega.cfg.password` | Оба |
 | `/displaylogs` | `displaylogs [count:1..20] [information\|warning\|error\|critical]` | `vega.operations.logs` | Оба |
-| `/save` | `save` | `vega.cfg.maintenance` | Оба |
+| `/save` | `save` | `vega.world.save` | Оба |
 | `/backup`, `/backupnow` | `backup`<br>`backup status` | `vega.server.backup` | Оба |
 | `/off`, `/exit`, `/stop` | `off [reason]` | `vega.cfg.maintenance` | Оба |
 | `/off-nosave`, `/exit-nosave`, `/stop-nosave` | `off-nosave [reason]` | `vega.cfg.maintenance.nosave` | Оба |
@@ -275,3 +279,50 @@
 при выключенном SSC, но не обещает успешное применение в client-character mode.
 
 `/wipe` действует только в текущем физическом мире: основной мир или песочница уровня 2 с явно включённым модулем Wipe. Игрок должен оставаться в этой же сессии, мире и сохранять права до подтверждения, генерации и фиксации. Без `seed:` генерируется случайный сид; без `size:` сохраняется размер текущего мира. `evil:0` означает случайный вариант, `evil:1` — багрянец, `evil:2` — искажение. Новый мир генерируется отдельно, старый сохраняется как резервная копия при следующем запуске.
+
+## Поиск аномалий прав
+
+Команды инспектора встроены в Vega. При обновлении уберите старую `PermInspector.dll` из `ServerPlugins`, чтобы избежать повторной регистрации.
+
+- `/checkperms` показывает пустые группы, лишние повторения унаследованных прав, конфликты, действие `*` вне superadmin, запреты `!*` вместе с разрешениями, отсутствующих родителей и ошибки иерархии. Просмотр не изменяет группы. Унаследованная маска может быть намеренной. Прежде чем удалять повтор, проверьте, останется ли право после смены родителя.
+- `/perm vega.players.heal` перечисляет подходящие команды, их модули и результат проверки конкретного права по группам. Знак `!` обозначает запрет, `↑` — правило предка. Вывод учитывает прежнее имя `vega.heal`. Временные роли и отдельные проверки целей и подкоманд накладываются при исполнении.
+- `/grouptree` показывает наследование, `/gu admin 2` — вторую страницу постоянных участников группы admin, включая офлайн-аккаунты. В списке участников до 20 имён на страницу. В остальных отчётах до 8 строк.
+- `/displaylogs` без аргументов в игре включает или выключает вывод журнала в текущем подключении. При высокой нагрузке вывод ограничен пятью записями в секунду. `/displaylogs 10 warning` выводит последние предупреждения и ошибки.
+
+## Перенос разрешений TShock
+
+Сохранение мира требует `vega.world.save`. Остановка с сохранением использует `vega.cfg.maintenance`, без сохранения — отдельное `vega.cfg.maintenance.nosave`. Перечитать настройки можно с `vega.cfg.reload` без доступа к `/config`. Старое право администрирования конфигурации также подходит. Право просмотра IP в `/ui` остаётся отдельным.
+
+Правила из таблицы действуют при проверке нового права, включая наследование и маски. Запрет при проверке любого из двух имён имеет приоритет. Сервер не переписывает строки групп. Плагины должны запрашивать новое имя.
+
+| Импортированное имя | Право Vega |
+| --- | --- |
+| `vega.admin.viewlogs` | `vega.operations.logs` |
+| `vega.annoy` | `vega.players.annoy` |
+| `vega.annoy` | `vega.players.rocket` |
+| `vega.annoy` | `vega.players.firework` |
+| `vega.cfg.whitelist` | `vega.admin.whitelist` |
+| `vega.npc.butcher` | `vega.world.butcher` |
+| `vega.npc.rename` | `vega.world.renamenpc` |
+| `vega.npc.spawnboss` | `vega.world.spawnboss` |
+| `vega.npc.spawnmob` | `vega.world.spawnmob` |
+| `vega.npc.clearanglerquests` | `vega.world.clearangler` |
+| `vega.world.toggleexpert` | `vega.world.mode` |
+| `vega.world.sethalloween` | `vega.world.forcehalloween` |
+| `vega.world.setxmas` | `vega.world.forcexmas` |
+| `vega.world.switchevil` | `vega.world.evil` |
+| `vega.world.settleliquids` | `vega.world.settle` |
+| `vega.world.time.set` | `vega.world.time` |
+| `vega.buff.self` | `vega.players.buff` |
+| `vega.clear` | `vega.world.clear` |
+| `vega.buff.others` | `vega.players.buff.others` |
+| `vega.godmode` | `vega.players.godmode` |
+| `vega.heal` | `vega.players.heal` |
+| `vega.kill` | `vega.players.kill` |
+| `vega.rest.manage` | `vega.operations.rest.manage` |
+| `vega.slap` | `vega.players.slap` |
+| `vega.cfg.createdumps` | `vega.world.reference` |
+| `vega.synclocalarea` | `vega.world.sync` |
+| `vega.respawn` | `vega.players.respawn` |
+| `vega.godmode.other` | `vega.players.godmode.others` |
+| `vega.respawn.other` | `vega.players.respawn.others` |

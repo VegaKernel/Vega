@@ -227,7 +227,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             var invocation = new CommandInvocation(
                 command.Name,
                 command.Arguments,
-                new PlayerCommandPrincipal(player, players, authorization, account),
+                new PlayerCommandPrincipal(player, players, authorization, account, accountSessions, gameplayReadiness),
                 output,
                 command.Silent)
             {
@@ -319,12 +319,17 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         private readonly IPlayerAuthorizationService authorization;
         private readonly IPlayerDirectory players;
         private readonly WorldId world;
+        private readonly Func<PlayerSnapshot, bool>? gameplayReadiness;
+        private readonly IPlayerAccountSessionService sessions;
+        private readonly long? authenticationEpoch;
 
         public PlayerCommandPrincipal(
             PlayerSnapshot player,
             IPlayerDirectory players,
             IPlayerAuthorizationService authorization,
-            AccountSnapshot? account)
+            AccountSnapshot? account,
+            IPlayerAccountSessionService sessions,
+            Func<PlayerSnapshot, bool>? gameplayReadiness)
         {
             PlayerName = player.Name;
             PlayerId = player.Id;
@@ -332,6 +337,9 @@ internal sealed class NativePlayerCommandHooks : IDisposable
             world = player.WorldId;
             this.players = players;
             this.authorization = authorization;
+            this.gameplayReadiness = gameplayReadiness;
+            this.sessions = sessions;
+            authenticationEpoch = account is null ? null : sessions.GetAuthenticationEpoch(player);
             Name = account?.Name ?? player.Name;
             AccountName = account?.Name;
             CultureSubjectId = CultureSubject(player.Id);
@@ -350,6 +358,11 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         public string PlayerName { get; }
 
         public string? AccountName { get; }
+
+        public bool CanDeferCommands => authenticationEpoch.HasValue && SessionId is not null &&
+            players.TryGet(PlayerId, out var current) && current is not null && current.SessionId == SessionId &&
+            current.WorldId == world && sessions.GetAuthenticationEpoch(current) == authenticationEpoch &&
+            (gameplayReadiness is null || gameplayReadiness(current));
 
         public bool HasPermission(string permission) =>
             players.TryGet(PlayerId, out var current) && current is not null && current.SessionId == SessionId && current.WorldId == world &&

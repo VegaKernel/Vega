@@ -1,5 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Frozen;
+using Vega.Contracts.Bans;
+using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Players;
@@ -14,7 +16,7 @@ internal sealed partial class HotModuleRegistrationScope
     private sealed class PluginIdentity(HotModuleRegistrationScope owner, WorldId? worldId, IPlayerDirectory? directory,
         IPlayerAccountSessionService? authentication, IAccountService? accounts, IAuthorizationService? groups,
         IPlayerAuthorizationService? playerPermissions, IGameThreadDispatcher? gameThread, IRoleLeaseService? roleLeases,
-        IReadOnlyList<string>? identityAssignmentGroups, IOfflineInventoryService? offlineInventory) : IPluginIdentity
+        IReadOnlyList<string>? identityAssignmentGroups, IBanService? recoveryBans, IOfflineInventoryService? offlineInventory) : IPluginIdentity
     {
         public bool AccountsAvailable => accounts is not null;
         public bool GroupsAvailable => groups is not null;
@@ -25,6 +27,54 @@ internal sealed partial class HotModuleRegistrationScope
         public bool TemporaryGroupChangesAvailable => gameThread is not null && roleLeases is IRoleLeaseChangeSource;
         private readonly HashSet<string> assignable = new(identityAssignmentGroups ?? [], StringComparer.OrdinalIgnoreCase);
         public bool GroupAssignmentsAvailable => accounts is not null && groups is not null && assignable.Count != 0;
+        public bool AccountRecoveryAvailable => recoveryBans is not null && accounts is not null && groups is not null;
+
+        public ValueTask<PluginIdentityMutationResult> ResetPasswordAsync(PluginAccountIdentity expected, string password,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(password);
+            return RecoverAsync(expected, password, cancellationToken);
+        }
+
+        public ValueTask<PluginIdentityMutationResult> ToggleSelfBanAsync(PluginAccountIdentity expected,
+            CancellationToken cancellationToken = default) => RecoverAsync(expected, null, cancellationToken);
+
+        private ValueTask<PluginIdentityMutationResult> RecoverAsync(PluginAccountIdentity expected, string? password, CancellationToken cancellationToken)
+        {
+            Ensure(AccountRecoveryAvailable);
+            ArgumentNullException.ThrowIfNull(expected);
+            return owner.work.ReadServiceAsync<PluginIdentityMutationResult>(token => new(Task.Run<PluginIdentityMutationResult>(async () =>
+            {
+                var account = await accounts!.FindByIdAsync(expected.Id, token).ConfigureAwait(false);
+                if (account is null || Detach(account) != expected ||
+                    !groups!.HasPermission(account.GroupName, "vega.account.changepassword"))
+                    return new(false, "account.changed");
+                var now = DateTimeOffset.UtcNow;
+                if (password is not null)
+                {
+                    var lease = roleLeases?.FindActive(account.Id, now);
+                    var result = await accounts.ChangePasswordAsync(account.Name, password, account.Revision, owner.logSource, token,
+                        new AccountGroupCheck(account.Id, now, lease?.Id, lease?.Revision)).ConfigureAwait(false);
+                    return new(result.Succeeded, result.Code, result.After is null ? null : Detach(result.After));
+                }
+
+                string issuer = $"{owner.logSource}:self:{account.Id.Value}";
+                var own = recoveryBans!.SnapshotActive(now).Where(b => b.CreatedBy == issuer &&
+                    b.Subject.Kind == GlobalBanSubjectKind.Account &&
+                    b.Subject.Value.Equals(account.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (own.Length == 0)
+                {
+                    bool created = await recoveryBans.CreateAsync(new(GlobalBanId.New(), new(GlobalBanSubjectKind.Account, account.Name),
+                        "Account locked by its owner.", issuer, now, null, 1), token).ConfigureAwait(false);
+                    return created ? new(true, "account.locked") : new(false, "account.lock-failed");
+                }
+                foreach (var entry in own)
+                    if (!await recoveryBans.RevokeAsync(new(entry.Id, issuer, now, checked(entry.Revision + 1)), token).ConfigureAwait(false))
+                        return new(false, "account.unlock-failed");
+                return new(true, "account.unlocked");
+            }, token)), cancellationToken);
+        }
+
         public bool OfflineInventoryAvailable => offlineInventory is not null;
 
         public ValueTask<OfflineInventoryResult> CaptureOfflineInventoryAsync(AccountId account, CancellationToken cancellationToken = default,
@@ -143,6 +193,15 @@ internal sealed partial class HotModuleRegistrationScope
                 Interlocked.Exchange(ref active, null);
                 detach(Observe);
             });
+        }
+
+        public ValueTask<(IReadOnlyList<string> Names, int Total)> ReadGroupMembersAsync(
+            string groupName, int page = 1, int size = 20, CancellationToken cancellationToken = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(groupName);
+            Ensure(AccountsAvailable);
+            return owner.work.ReadServiceAsync<(IReadOnlyList<string>, int)>(token => new(Task.Run(async () =>
+                await accounts!.ReadGroupMembersAsync(groupName, page, size, token).ConfigureAwait(false), token)), cancellationToken);
         }
 
         public ValueTask<PluginAccountIdentity?> FindAccountAsync(string name, CancellationToken cancellationToken = default)

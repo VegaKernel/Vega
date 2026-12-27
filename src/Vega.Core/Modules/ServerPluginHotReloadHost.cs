@@ -446,6 +446,7 @@ public sealed class ServerPluginHotReloadHost :
             FaultWindow = TimeSpan.FromSeconds(options.FaultWindowSeconds),
             OnQuarantine = () => QueueFaultRetirement(assemblyPath, activationId),
             AssignableGroups = options.IdentityGroupAssignments.GetValueOrDefault(name),
+            AllowAccountRecovery = options.AccountRecoveryPlugins.Contains(name, StringComparer.OrdinalIgnoreCase),
             AllowOfflineInventory = options.OfflineInventoryPlugins.Contains(name, StringComparer.OrdinalIgnoreCase)
         };
         return new HotModuleRegistrationScope(services, activation, pluginServices, loadContext);

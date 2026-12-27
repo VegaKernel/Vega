@@ -4,6 +4,10 @@ public interface IAccountService
 {
     IReadOnlyList<AccountSnapshot> SnapshotAccounts();
 
+    /// <summary>One-based page of permanent group members, including offline accounts. Only names are returned.</summary>
+    ValueTask<(IReadOnlyList<string> Names, int Total)> ReadGroupMembersAsync(
+        string groupName, int page, int size, CancellationToken token = default);
+
     /// <summary>Returns account names matching either a known IP or the current client token.
     /// For moderation only. A match does not establish identity or authorize login.</summary>
     ValueTask<(IReadOnlyList<string> Names, int Total)> FindRelatedAccountsAsync(

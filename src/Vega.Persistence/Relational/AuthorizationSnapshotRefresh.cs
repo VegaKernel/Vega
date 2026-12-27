@@ -17,7 +17,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
     {
         internal static readonly Snapshot Empty = new(new([], 0), [], [], -1);
         public bool Available => observed >= 0;
-        internal IReadOnlyList<GroupSnapshot> Groups => rules.List;
+        public IReadOnlyList<GroupSnapshot> Groups => rules.List;
         internal bool IsFresh => observed >= 0 && Environment.TickCount64 - observed < 1000;
 
         public string? ResolveGroup(AccountId? account, string sessionGroup, bool includeLeases, DateTimeOffset now)

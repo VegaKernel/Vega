@@ -53,6 +53,32 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         return (entries, total);
     }
 
+    public async ValueTask<(IReadOnlyList<string> Names, int Total)> ReadGroupMembersAsync(
+        string groupName, int page, int size, CancellationToken token = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, 100);
+        string group = NormalizeName(groupName, nameof(groupName));
+        store.EnsureReady();
+        await using var db = await store.OpenAsync(token).ConfigureAwait(false);
+        await using var tx = await db.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, token).ConfigureAwait(false);
+        await using var count = CreateCommand(db, tx, "SELECT COUNT(*) FROM vega_accounts WHERE group_name = @group;");
+        count.AddParameter("@group", group);
+        int total = Convert.ToInt32(await count.ExecuteScalarAsync(token).ConfigureAwait(false), CultureInfo.InvariantCulture);
+        long offset = (long)(page - 1) * size;
+        if (offset >= total) return ([], total);
+        await using var query = CreateCommand(db, tx,
+            "SELECT COALESCE(NULLIF(display_name, ''), name) FROM vega_accounts WHERE group_name = @group ORDER BY name LIMIT @size OFFSET @offset;");
+        query.AddParameter("@group", group);
+        query.AddParameter("@size", size);
+        query.AddParameter("@offset", offset);
+        await using var reader = await query.ExecuteReaderAsync(token).ConfigureAwait(false);
+        var names = new List<string>(size);
+        while (await reader.ReadAsync(token).ConfigureAwait(false)) names.Add(reader.GetString(0));
+        return (names.AsReadOnly(), total);
+    }
+
     public async ValueTask<(IReadOnlyList<string> Names, int Total)> FindRelatedAccountsAsync(
         System.Net.IPAddress? address, string? uuid, int page, int size, CancellationToken token = default)
     {

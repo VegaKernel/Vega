@@ -137,6 +137,8 @@ internal sealed partial class HotModuleRegistrationScope
             owner.RegisterOwned(() => events.RegisterNpcScaling(world => owner.stopping.IsCancellationRequested ? default :
                 owner.executionGuard.InvokePolicy("world.npc.scaling", guarded, world)));
         }
+        public void AllowProjectileSync(Func<ProjectileSyncRequest, bool> allow) => RegisterPolicy("world.projectile.policy", allow);
+        public void AllowPlayerStateSync(Func<PlayerStateSyncRequest, bool> allow) => RegisterPolicy("world.player.sync.policy", allow);
         public void AllowPlayerItemChange(Func<PlayerItemChangeRequest, bool> allow) => RegisterPolicy("world.item.policy", allow);
         public void OnNpcKilled(Action<NpcKilledEvent> handler) => Register("world.npc.killed", handler);
         public void OnNpcStrikeCompleted(Action<NpcStrikeCompletedEvent> handler) => Register("world.npc.strike-completed", handler);

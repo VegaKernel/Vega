@@ -3,14 +3,19 @@ using Vega.Contracts.Messaging;
 
 namespace Vega.PluginSdk;
 
+/// <summary>Run the caller's requested command on the game thread. Stop repeating on any non-success status.</summary>
+public delegate ValueTask<CommandExecutionStatus> DeferredPlayerCommand(CancellationToken cancellationToken = default);
+
 /// <summary>Arguments, caller and standard replies for a registered plugin command.</summary>
 public readonly struct PluginCommandContext
 {
-    internal PluginCommandContext(CommandInvocation invocation, PluginPlayer? player, string syntax)
+    private readonly IPluginCommands? commands;
+    internal PluginCommandContext(CommandInvocation invocation, PluginPlayer? player, string syntax, IPluginCommands? commands = null)
     {
         Invocation = invocation;
         Player = player;
         Syntax = syntax;
+        this.commands = commands;
     }
 
     internal CommandInvocation Invocation { get; }
@@ -22,6 +27,12 @@ public readonly struct PluginCommandContext
     public IReadOnlyList<string> Arguments => Invocation.Arguments;
     /// <summary>Registered command syntax.</summary>
     public string Syntax { get; }
+    /// <summary>Prepare a command from the caller's arguments starting at the given zero-based index.
+    /// Returns null for unauthenticated or elevated callers, sensitive commands and denied actions.
+    /// Invoke from Tasks.Every on the game thread. The host rechecks the original session, login,
+    /// role, permissions and target registration on every call, and delivers replies to that player.</summary>
+    public DeferredPlayerCommand? PrepareDeferredCommand(int argumentIndex) =>
+        commands?.PrepareDeferredCommand(this, argumentIndex);
     /// <summary>Informational response.</summary>
     public CommandExecutionResult Reply(string text) => PluginReply.Info(text);
     /// <summary>Localized informational response.</summary>

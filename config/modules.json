@@ -6,5 +6,6 @@
   "faultThreshold": 5,
   "faultWindowSeconds": 60,
   "offlineInventoryPlugins": [],
+  "accountRecoveryPlugins": [],
   "accountCommands": {}
 }

@@ -36,6 +36,8 @@ public sealed record WorldEnvironmentSnapshot(
     public int? DefaultMaxSpawns { get; init; }
     public bool ForceHalloween { get; init; }
     public bool ForceChristmas { get; init; }
+    /// <summary>Whether Terraria's shared time-freeze power is currently enabled.</summary>
+    public bool IsTimeFrozen { get; init; }
     public IReadOnlyList<NativeWorldEvent> NativeEvents { get; init; } = [];
 }
 
@@ -59,7 +61,11 @@ public sealed record WorldEnvironmentPatch(
     NativeWorldEventChange? NativeEvent = null,
     bool StartHardmode = false,
     string? ClearAnglerPlayer = null,
-    bool ToggleHardmode = false);
+    bool ToggleHardmode = false)
+{
+    /// <summary>Atomically switch the native time-freeze power. Submit as a standalone patch.</summary>
+    public bool ToggleTimeFreeze { get; init; }
+}
 
 public enum NativeWorldEvent { SlimeRain, Sandstorm, PumpkinMoon, FrostMoon, GoblinArmy, SnowLegion, PirateInvasion, MartianMadness, Meteor, LanternNight, MeteorShower, CoinRain, FullMoon, BloodMoon, Eclipse, Rain, CurrentInvasion }
 public sealed record NativeWorldEventChange(NativeWorldEvent Event, bool Enabled, bool Toggle = false, int? Wave = null)

@@ -5,12 +5,21 @@ using Vega.Contracts.Operations;
 
 namespace Vega.Core.Commands.System;
 
-/// <summary>Bounded recent process logs; no persistent subscription or exception stack data.</summary>
-public sealed class DisplayLogsCommand(IOperationsLogStore logs) : ICommandHandler
+/// <summary>Bounded recent process logs and opt-in live output for the requesting session.</summary>
+public sealed class DisplayLogsCommand(IOperationsLogStore logs, LiveLogFeed? live = null) : ICommandHandler
 {
-    public CommandDescriptor Descriptor { get; } = new("displaylogs", [], ["vega.operations.logs"], Syntax: "displaylogs [count:1..20] [information|warning|error|critical]") { HelpText = "Shows recent server log entries." };
+    public CommandDescriptor Descriptor { get; } = new("displaylogs", [], ["vega.operations.logs"], Syntax: "displaylogs [count:1..20] [information|warning|error|critical]") { HelpText = "Toggles live log messages in game or shows recent entries by count." };
     public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
     {
+        if (live is not null && invocation.Arguments.Count == 0 &&
+            invocation.Principal is IPlayerCommandPrincipal { SessionId: { } session } player)
+        {
+            token.ThrowIfCancellationRequested();
+            var response = live.Toggle(player.PlayerId, session)
+                ? MessageDescriptor.Info("displaylogs.enabled").WithDefaultText("Log display enabled.")
+                : MessageDescriptor.Info("displaylogs.disabled").WithDefaultText("Log display disabled.");
+            return ValueTask.FromResult(CommandExecutionResult.WithMessages(response));
+        }
         int count = 10;
         OperationsLogLevel level = OperationsLogLevel.Information;
         var args = invocation.Arguments;
@@ -25,7 +34,7 @@ public sealed class DisplayLogsCommand(IOperationsLogStore logs) : ICommandHandl
             ? [MessageDescriptor.Info("displaylogs.empty").WithDefaultText("No matching log entries.")] : messages));
     }
 
-    private static string SingleLine(string text)
+    internal static string SingleLine(string text)
     {
         string line = text.ReplaceLineEndings(" ");
         return line.Length <= 350 ? line : line[..350] + "…";

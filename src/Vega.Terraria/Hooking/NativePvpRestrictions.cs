@@ -43,6 +43,15 @@ internal sealed class NativePvpRestrictions(WorldPvpRestrictions rules, Terraria
 
     private bool Bypass(int slot) => authorization.HasPermission(new PlayerId(slot), "pvpchecks.ignore");
 
+    internal bool PrepareToggle(int slot, Native.Player player, bool enabled)
+    {
+        if (enabled && InvalidGear(player) && !Bypass(slot)) return false;
+        if (rules.ClearProjectilesOnToggle) ClearOwnedProjectiles(slot);
+        lastEquipmentCheck[slot] = Native.Main.GameUpdateCount - 30;
+        lastSolarEffect[slot] = Native.Main.GameUpdateCount - 180;
+        return true;
+    }
+
     internal void Check(Hooks.MessageBuffer.GetDataEventArgs args, PacketTypes type, int slot, Native.Player player)
     {
         if (type == PacketTypes.TogglePvp)
@@ -50,15 +59,11 @@ internal sealed class NativePvpRestrictions(WorldPvpRestrictions rules, Terraria
             if (!Parse(args, out var toggle)) return;
             var request = toggle.AsTogglePvpView();
             if (request.PlayerId != slot || request.PvpEnabled == player.hostile) return;
-            if (request.PvpEnabled && InvalidGear(player) && !Bypass(slot))
+            if (!PrepareToggle(slot, player, request.PvpEnabled))
             {
                 args.Result = HookResult.Cancel;
                 Native.NetMessage.TrySendData((int)PacketTypes.TogglePvp, slot, -1, null, slot);
-                return;
             }
-            if (rules.ClearProjectilesOnToggle) ClearOwnedProjectiles(slot);
-            lastEquipmentCheck[slot] = Native.Main.GameUpdateCount - 30;
-            lastSolarEffect[slot] = Native.Main.GameUpdateCount - 180;
             return;
         }
 

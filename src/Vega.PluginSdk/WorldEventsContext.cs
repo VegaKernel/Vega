@@ -15,6 +15,10 @@ public interface IPluginWorldEvents
 
     /// <summary>Read-only native save result, delivered on the owning game thread. Off-thread save notifications use bounded dispatch.</summary>
     void OnSaveCompleted(Action<WorldSaveCompletedEvent> handler);
+    /// <summary>Veto a player projectile creation or update on the game thread after the built-in checks.
+    /// A veto removes the predicted projectile on the sender. No client buffers are exposed.</summary>
+    void AllowProjectileSync(Func<ProjectileSyncRequest, bool> allow);
+
     /// <summary>Observe newly synchronized projectiles. Use <see cref="ProjectileEventSnapshot.OwnerSessionId"/>
     /// to distinguish a verified network owner from a reused slot.</summary>
     void OnProjectileSynchronized(Action<ProjectileSynchronizedEvent> handler);
@@ -55,6 +59,10 @@ public interface IPluginPlayerEvents
 
     /// <summary>Additional deny-only restriction on a player's requested hostility or team change.</summary>
     void AllowPlayerPvpChange(Func<PlayerPvpChangeRequestedEvent, bool> allow);
+
+    /// <summary>Restrict in-world PlayerInfo and inventory slot synchronizations after built-in validation.
+    /// Does not run on the initial character upload. Runs synchronously on the game thread.</summary>
+    void AllowPlayerStateSync(Func<PlayerStateSyncRequest, bool> allow);
 
     /// <summary>Registers a predicate that may deny a requested player item change.</summary>
     void AllowPlayerItemChange(Func<PlayerItemChangeRequest, bool> allow);

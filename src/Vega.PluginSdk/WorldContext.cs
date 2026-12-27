@@ -13,6 +13,10 @@ public interface IPluginWorld
 
     /// <summary>Gets the identifier of the world hosted by this process.</summary>
     WorldId Current { get; }
+    /// <summary>Copies active projectiles into caller storage on the game thread. Returns the total number active,
+    /// even when the destination is too small. Only the first min(total, destination.Length) entries are written.
+    /// Use from a world event or Tasks.Post. No live Terraria references are retained.</summary>
+    int CopyProjectiles(Span<WorldProjectileSnapshot> destination);
     /// <summary>Reads and changes the hosted world's environment.</summary>
     IPluginWorldEnvironment Environment { get; }
     /// <summary>Read-only tile, wall, item and paint definitions. Use Tasks.WhenReady at startup.

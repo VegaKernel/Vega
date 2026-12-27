@@ -61,7 +61,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         worldServices = host.NativeWorld ?? (world.Id is { } id
             ? VegaPluginRuntimeServices.Empty with { WorldId = id } : VegaPluginRuntimeServices.Empty);
         World = VegaPluginRuntime.CreateWorld(this);
-        Commands = new PluginCommands(this, host.Commands);
+        Commands = new PluginCommands(this, host.Commands, identity.Sessions, identity.Permissions, players.GameThread);
         geoIp = new(this, host.GeoIp, players.Directory, world.Id);
         Players = new PluginPlayers(this, players.Directory, players.Messenger, players.Operations, players.Lifecycle, world.Id);
         WorldEvents = new PluginWorldEvents(this, world.Events);
@@ -70,6 +70,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
             identity.Sessions, world.Chat, host.Commands as ICommandCompletionObservations, host.Commands as ICommandPolicyEvents, identity);
         Identity = new PluginIdentity(this, world.Id, players.Directory, identity.Sessions, identity.Accounts,
             identity.Groups, identity.Permissions, players.GameThread, identity.RoleLeases, activation.AssignableGroups,
+            activation.AllowAccountRecovery && world.Id == WorldId.Primary ? identity.RecoveryBans : null,
             activation.AllowOfflineInventory && world.Id == WorldId.Primary ? identity.OfflineInventory : null);
         Statistics = new PluginStatistics(this, world.Id, players.Directory, world.Playtime);
         Warps = new PluginWarps(this, world.Id, world.Warps);

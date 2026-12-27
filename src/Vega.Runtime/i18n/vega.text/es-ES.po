@@ -6023,3 +6023,54 @@ msgstr "Te has teletransportado a un lugar aleatorio."
 
 msgid "No matching accounts."
 msgstr "No se encontraron cuentas que coincidan."
+
+msgid "Log display enabled."
+msgstr "Se activó el registro en el chat."
+
+msgid "Log display disabled."
+msgstr "Se desactivó el registro en el chat."
+
+msgid "Usage: /{0}"
+msgstr "Usa /{0}"
+
+msgid "Unknown group: {0}."
+msgstr "No se encontró el grupo «{0}»."
+
+msgid "Permission data is unavailable."
+msgstr "Los permisos no están disponibles por el momento."
+
+msgid "Members of {0} ({1}/{2}, {3} total): {4}"
+msgstr "Grupo {0} · página {1}/{2} · {3} miembros. {4}"
+
+msgid "/{0} — page {1}/{2} ({3} results)"
+msgstr "/{0} · página {1}/{2} · {3} resultados"
+
+msgid "Imported name {0} → {1}"
+msgstr "Permiso anterior {0} → {1}"
+
+msgid "{0} — allowed ({1})"
+msgstr "{0} — permitido ({1})"
+
+msgid "{0} — denied ({1})"
+msgstr "{0} — denegado ({1})"
+
+msgid "{0} has no rules or parent."
+msgstr "El grupo {0} no tiene reglas ni grupo superior."
+
+msgid "{0} has wildcard access (*)."
+msgstr "El grupo {0} tiene el permiso *."
+
+msgid "{0} denies * and also has explicit grants."
+msgstr "En {0}, la denegación * anula los permisos explícitos."
+
+msgid "{0} grants and denies {1}."
+msgstr "{0} permite y deniega {1}."
+
+msgid "{0} has a cycle or exceeds the hierarchy limit at {1}."
+msgstr "En la jerarquía de {0} hay un ciclo o se superó el límite de niveles en {1}."
+
+msgid "{0} has a missing parent: {1}."
+msgstr "Falta el grupo superior {1} de {0}."
+
+msgid "{0} already inherits {1} from {2}."
+msgstr "{0} ya hereda {1} de {2}."

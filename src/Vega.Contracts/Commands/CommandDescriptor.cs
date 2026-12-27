@@ -9,6 +9,9 @@ public sealed record CommandDescriptor(
     bool AllowServer = true,
     string Syntax = "")
 {
+    /// <summary>Name of the plugin that registered the command, or null for a built-in command.</summary>
+    public string? PluginName { get; init; }
+
     /// <summary>Optional English description shown by /help. The command syntax is used when omitted.</summary>
     public string? HelpText { get; init; }
 

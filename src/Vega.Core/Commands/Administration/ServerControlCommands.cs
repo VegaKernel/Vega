@@ -10,7 +10,7 @@ public sealed class SaveCommand(IServerControl server) : ICommandHandler
     public CommandDescriptor Descriptor { get; } = new(
         "save",
         Array.Empty<string>(),
-        ["vega.cfg.maintenance"],
+        ["vega.world.save"],
         Syntax: "save") { HelpText = "Saves the world file." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(

@@ -97,6 +97,52 @@ public sealed class ServerInformationCommandsTests
         Assert.That(exporter.Last, Is.EqualTo((world, WorldReferenceKind.Tile)));
     }
 
+    [Test]
+    public async Task LiveLogsRecheckSessionAndPermissionBeforeDelivery()
+    {
+        var player = Player(7, "Alex", WorldId.Primary, 0, 0);
+        var online = new[] { player };
+        var fixture = new FeedFixture();
+        var feed = new LiveLogFeed(new Directory(online), fixture, fixture, fixture);
+        var dispatcher = new CommandDispatcher([new DisplayLogsCommand(new BoundedOperationsLogStore(), feed)]);
+        var invocation = new CommandInvocation("displaylogs", [], new Principal(player), new Output());
+        await dispatcher.DispatchAsync(invocation);
+        var record = new OperationsLogRecord(1, DateTimeOffset.UtcNow, OperationsLogLevel.Information, "host", "entry", "sensitive");
+        feed.Emit(record);
+        fixture.Pending.Dequeue()();
+        Assert.That(fixture.Lines.Single(), Does.Contain("entry").And.Not.Contain("sensitive"));
+        feed.Emit(record);
+        fixture.Allowed = false;
+        fixture.Pending.Dequeue()();
+        fixture.Allowed = true;
+        feed.Emit(record);
+        Assert.That(fixture.Pending, Is.Empty);
+        await dispatcher.DispatchAsync(invocation);
+        feed.Emit(record);
+        online[0] = player with { SessionId = PlayerSessionId.New() };
+        fixture.Pending.Dequeue()();
+        Assert.That(fixture.Lines, Has.Count.EqualTo(1));
+    }
+
+    private sealed class FeedFixture : IPlayerMessenger, Vega.Contracts.Authorization.IPlayerAuthorizationService,
+        Vega.Contracts.Threading.IGameThreadDispatcher
+    {
+        public bool Allowed = true;
+        public readonly Queue<Action> Pending = new();
+        public readonly List<string> Lines = [];
+        public bool HasPermission(PlayerId playerId, string permission) => Allowed;
+        public bool IsGameThreadKnown => true;
+        public bool IsGameThread => true;
+        public void AssertGameThread() { }
+        public bool TryPost(string name, Action action) { Pending.Enqueue(action); return true; }
+        public bool TrySchedule(string name, Func<bool> step) => false;
+        public ValueTask<PlayerOperationResult> SendMessageAsync(PlayerId id, string message, CancellationToken token = default)
+        {
+            Lines.Add(message);
+            return ValueTask.FromResult(PlayerOperationResult.Applied());
+        }
+    }
+
     private sealed class Exporter : IWorldReferenceDataExporter
     {
         public (WorldId, WorldReferenceKind)? Last { get; private set; }

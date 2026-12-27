@@ -41,6 +41,7 @@ public sealed record ServerPluginHostServices(ICommandRegistry Commands, IOperat
         public IUserCommandEvents? UserCommands { get; init; }
         public IUserInfoContributions? UserInfo { get; init; }
         public ICharacterNamePolicyEvents? CharacterNames { get; init; }
+        internal Vega.Contracts.Bans.IBanService? RecoveryBans { get; init; }
         public IOfflineInventoryService? OfflineInventory { get; init; }
     }
 

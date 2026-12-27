@@ -13,6 +13,7 @@ public interface IGroupPermissionReader
 /// <summary>One committed database view of membership, temporary roles and inherited permissions.</summary>
 internal interface IPlayerPermissionSnapshot : IGroupPermissionReader
 {
+    IReadOnlyList<GroupSnapshot> Groups { get; }
     bool Available { get; }
     string? ResolveGroup(AccountId? account, string sessionGroup, bool includeLeases, DateTimeOffset now);
 }

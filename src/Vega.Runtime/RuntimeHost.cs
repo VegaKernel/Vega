@@ -237,10 +237,11 @@ internal static partial class RuntimeHost
         var networkMetrics = new NetworkMetricsCounter();
         var securitySignals = new BoundedSecuritySignalStore();
         var logStore = new BoundedOperationsLogStore();
-        resources.Own(commandDispatcher.Register(new DisplayLogsCommand(logStore)));
+        var liveLogs = new LiveLogFeed(playerBoundary, playerBoundary, playerAuthorization, gameThreadDispatcher);
+        resources.Own(commandDispatcher.Register(new DisplayLogsCommand(logStore, liveLogs)));
         var consoleSink = new ConsoleOperationsLogSink();
         JsonFileOperationsLogSink? fileSink = TryCreateFileSink(backendLaunch);
-        var sinks = new List<IOperationsLogSink> { logStore };
+        var sinks = new List<IOperationsLogSink> { logStore, liveLogs };
         if (launch.UiOptions.EffectiveMode == OperationsUiMode.Plain)
         {
             sinks.Add(consoleSink);

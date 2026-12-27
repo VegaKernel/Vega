@@ -30,6 +30,16 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
                 return false;
             }
 
+            // Honor exclusions in either spelling, including a legacy deny under a wildcard.
+            // No derived grants are written back to the database.
+            var decision = Resolve(groupName, permission);
+            if (decision == false) return false;
+            if (!ImportedPermissions.LegacyByCurrent.TryGetValue(permission, out string? imported)) return decision == true;
+            return Resolve(groupName, imported) ?? decision ?? false;
+        }
+
+        private bool? Resolve(string groupName, string permission)
+        {
             string? current = groupName;
             for (int depth = 0; depth < 64 && current is not null && ByName.TryGetValue(current, out var rules); depth++)
             {
@@ -37,7 +47,7 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
                 current = rules.Group.ParentName;
             }
 
-            return false;
+            return null;
         }
     }
 

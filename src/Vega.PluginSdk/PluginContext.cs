@@ -92,6 +92,8 @@ public interface IVegaPluginContext
 /// <summary>Registers commands and reads command metadata from the host.</summary>
 public interface IPluginCommands
 {
+    internal DeferredPlayerCommand? PrepareDeferredCommand(PluginCommandContext source, int argumentIndex);
+
     /// <summary>Command policies and completion observations.</summary>
     IPluginCommandEvents Events { get; }
 

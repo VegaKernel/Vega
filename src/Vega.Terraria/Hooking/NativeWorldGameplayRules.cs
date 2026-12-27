@@ -9,6 +9,7 @@ using TerrariaRuntime;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Players;
+using Vega.Contracts.Worlds;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Worlds;
 using Vega.Terraria.Players;
@@ -18,7 +19,8 @@ using PlayerHooks = On.Terraria.Player;
 namespace Vega.Terraria.Hooking;
 
 internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, TerrariaPlayerBoundary players,
-    IPlayerAuthorizationService authorization, ICommandDispatcher commands, Func<PlayerSnapshot, bool>? gameplayReady = null) : IDisposable
+    IPlayerAuthorizationService authorization, ICommandDispatcher commands, Func<PlayerSnapshot, bool>? gameplayReady,
+    IWorldGameplayEvents? events) : IDisposable
 {
     private readonly NativePvpRestrictions? restrictions = rules.PvpRestrictions is { } pvp
         ? new(pvp, players, authorization) : null;
@@ -37,11 +39,15 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
             players.RespawnRequested += OnAdminRespawn;
             Hooks.Main.DedicatedTickCompleted += OnTick;
         }
-        Hooks.MessageBuffer.GetData += OnPacket;
+        players.PvpToggle = TogglePvp;
+        if (rules.PvpMode != WorldPvpMode.Normal || ControlsRespawn || rules.DisableSpectate || rules.ForceSoftcore ||
+            rules.SupportJourneyClients || rules.DisableTombstones || restrictions is not null || rules.TeleportByPing)
+            Hooks.MessageBuffer.GetData += OnPacket;
     }
 
     public void Dispose()
     {
+        players.PvpToggle = null;
         Hooks.MessageBuffer.GetData -= OnPacket;
         if (rules.PvpMode != WorldPvpMode.Normal || rules.ForceSoftcore) Hooks.Netplay.ServerPlayerEnteringWorld -= OnEnter;
         if (restrictions is not null && commands is ICommandPolicyEvents policies)
@@ -52,6 +58,33 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
             players.RespawnRequested -= OnAdminRespawn;
             Hooks.Main.DedicatedTickCompleted -= OnTick;
         }
+    }
+
+    private PlayerOperationResult TogglePvp(PlayerSnapshot target)
+    {
+        if (rules.PvpMode != WorldPvpMode.Normal) return PlayerOperationResult.Failed("pvp.forced_mode");
+        int slot = target.Id.Slot;
+        if (target.SessionId is not { } session || !NativeGameplayReadinessHooks.IsFullyConnected(slot) ||
+            !players.TryGetSessionPlayer(target, out var live) || live.dead || live.ghost || gameplayReady?.Invoke(target) == false)
+            return PlayerOperationResult.NotFound();
+        bool enabled = !live.hostile;
+        if (events is not null)
+        {
+            var intent = new PlayerPvpChangeRequestedEvent(target.WorldId, target.Id, session,
+                new(live.position.X, live.position.Y), PlayerPvpChangeKind.Hostility, live.hostile, live.team, enabled);
+            events.Publish(intent);
+            if (!events.Allows(intent)) return PlayerOperationResult.Failed("pvp.denied");
+            // Callbacks may have changed the session, stance or position covered by their decision.
+            if (!players.TryGetSessionPlayer(target, out var current) || current != live || live.hostile == enabled ||
+                live.team != intent.Team || live.position.X != intent.Position.X || live.position.Y != intent.Position.Y ||
+                live.dead || live.ghost || gameplayReady?.Invoke(target) == false)
+                return PlayerOperationResult.Failed("pvp.state_changed");
+        }
+        if (restrictions?.PrepareToggle(slot, live, enabled) == false)
+            return PlayerOperationResult.Failed("pvp.invalid_gear");
+        live.hostile = enabled;
+        Native.NetMessage.TrySendData((int)PacketTypes.TogglePvp, -1, -1, null, slot);
+        return PlayerOperationResult.Applied();
     }
 
     private void OnEnter(int slot, ISocket socket)

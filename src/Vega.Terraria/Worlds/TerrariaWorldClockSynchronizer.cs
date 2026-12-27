@@ -1,4 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
+using Terraria.GameContent.Creative;
 using Terraria.ID;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
@@ -55,9 +56,11 @@ public sealed class TerrariaWorldClockSynchronizer(
         }
     }
 
-    private void OnTick()
+    internal void OnTick()
     {
-        if (global::Terraria.Main.gameMenu)
+        // Re-anchor after a native Journey freeze as well as a server-initiated one.
+        if (global::Terraria.Main.gameMenu ||
+            CreativePowerManager.Instance.GetPower<CreativePowers.FreezeTime>()?.Enabled == true)
         {
             if (observedWorld)
             {

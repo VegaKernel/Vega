@@ -147,6 +147,7 @@ internal static partial class RuntimeHost
             world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions,
             BossDamage: new TerrariaBossDamageHistory(foundation.GameThreadDispatcher, runtimeWorldId),
             Map: new TerrariaWorldMapColors(foundation.GameThreadDispatcher, runtimeWorldId, foundation.Lifecycle), Bots: characters.WorldBots,
+            CopyProjectiles: world.WorldEntities.CopyProjectiles,
             CreatePresentation: () => new TerrariaWorldScenePresentation(foundation.GameThreadDispatcher, runtimeWorldId, playerBoundary));
         var windows = new PluginWindowRegistry(inspectionPages);
         var pluginServices = new ServerPluginHostServices(commandDispatcher, logger)
@@ -167,6 +168,7 @@ internal static partial class RuntimeHost
                 foundation.PlayerAuthorization, database.RoleLeases)
             {
                 UserInfo = identity.UserInfo, UserCommands = identity.UserCommands, CharacterNames = admission.CharacterNames,
+                RecoveryBans = runtimeWorldId == WorldId.Primary && !launch.BackendLaunch.IsBackend ? identity.BanService : null,
                 OfflineInventory = runtimeWorldId == WorldId.Primary && !launch.BackendLaunch.IsBackend &&
                     admission.PrimaryCharacterOptions.Enabled && admission.SscAccess is { } access &&
                     admission.SandboxSscStore is ISandboxSscAdmissionStore store && hotReloadOptions.OfflineInventoryPlugins.Length > 0

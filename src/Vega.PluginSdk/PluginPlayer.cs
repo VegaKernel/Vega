@@ -39,6 +39,12 @@ public sealed class PluginPlayer
     public int MaxLife => Snapshot.MaxLife;
     /// <summary>Whether the observed character was dead.</summary>
     public bool IsDead => Snapshot.IsDead;
+    /// <summary>Whether this character had PvP enabled at the time of observation.</summary>
+    public bool IsHostile => Snapshot.IsHostile;
+    /// <summary>Toggle PvP on the game thread for this exact session. Forced world modes, readiness,
+    /// gear restrictions and registered PvP vetoes still apply. Check the caller's permissions first.</summary>
+    public ValueTask<PlayerOperationResult> TogglePvpAsync(CancellationToken cancellationToken = default) =>
+        players.Actions.TogglePvpAsync(Snapshot, cancellationToken);
     /// <summary>Redacted current connection metadata, or null for a retired session.</summary>
     public PlayerConnectionSummary? ConnectionSummary => players.TryGetConnectionSummary(Snapshot, out var summary) ? summary : null;
     /// <summary>Returns the current effective IP address of this exact session, without a port.

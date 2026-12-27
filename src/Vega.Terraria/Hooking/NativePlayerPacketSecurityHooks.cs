@@ -158,7 +158,8 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
             else if (decision.Kind != PacketDecisionKind.Allow)
             {
                 RecordRejection(args, slot, decision);
-                if (decision.Reason is "restriction.item_use" or "restriction.projectile" or "restriction.tile" &&
+                if (decision.Reason is "restriction.item_use" or "restriction.projectile" or "restriction.tile" or
+                    "packet.projectile_policy.denied" or "packet.projectile_policy.failed" &&
                     connectionState == TerrariaConnectionState.FullyConnected &&
                     MultiplicityPacketProcessing.TryParseInboundPayload(args.PacketId, args.Instance.readBuffer,
                         args.ReadOffset, payloadLength, out var rejected))

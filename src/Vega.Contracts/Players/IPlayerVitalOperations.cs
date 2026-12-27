@@ -1,5 +1,11 @@
 namespace Vega.Contracts.Players;
 
+/// <summary>Session-bound hostility changes subject to the host's native and plugin policies.</summary>
+public interface IPlayerPvpOperations
+{
+    ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot player, CancellationToken cancellationToken = default);
+}
+
 public interface IPlayerVitalOperations
 {
     ValueTask<PlayerOperationResult> HealAsync(PlayerSnapshot player, int amount, CancellationToken cancellationToken = default);

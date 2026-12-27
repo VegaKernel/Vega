@@ -52,7 +52,12 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
 
     public ValueTask<CommandExecutionResult> DispatchAsync(
         CommandInvocation invocation,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => DispatchCore(invocation, cancellationToken);
+
+    internal ICommandHandler? Resolve(string name) => Volatile.Read(ref handlers).GetValueOrDefault(name);
+
+    internal ValueTask<CommandExecutionResult> DispatchCore(CommandInvocation invocation, CancellationToken cancellationToken,
+        ICommandHandler? expected = null, Func<bool>? stillAuthorized = null)
     {
         ArgumentNullException.ThrowIfNull(invocation);
 
@@ -65,6 +70,8 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
         }
 
         CommandDescriptor descriptor = handler.Descriptor;
+        if (expected is not null && !ReferenceEquals(handler, expected))
+            return ValueTask.FromResult(new CommandExecutionResult(CommandExecutionStatus.Forbidden, "command.registration_changed"));
         // Resolve aliases and check the grant against the exact handler retained for this call.
         if (invocation.Principal is AccountCommandPrincipal delegated && !delegated.Allows(descriptor))
             return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden,
@@ -109,6 +116,9 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
             if (descriptor.Permissions.Count > 0 && !descriptor.Permissions.Any(invocation.Principal.HasPermission))
                 return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden, "command.permission_denied", GetText("You do not have permission to use this command.")));
         }
+
+        if (stillAuthorized is not null && !stillAuthorized())
+            return ValueTask.FromResult(new CommandExecutionResult(CommandExecutionStatus.Forbidden, "command.permission_denied"));
 
         var player = invocation.Principal as IPlayerCommandPrincipal;
         CommandCompletedObservation? observation = Completed is not null && (invocation.Principal.IsServer || player?.SessionId is not null)

@@ -51,6 +51,16 @@ public interface IPluginIdentity
     bool TemporaryGroupChangesAvailable { get; }
     /// <summary>Explicit per-plugin server configuration permits assignment of specific groups.</summary>
     bool GroupAssignmentsAvailable { get; }
+    /// <summary>True only for explicitly trusted account recovery providers in the primary world.</summary>
+    bool AccountRecoveryAvailable { get; }
+    /// <summary>Replace a verified owner's password at the expected account revision and invalidate saved login metadata.
+    /// Callers must verify ownership independently. Never log the password.</summary>
+    ValueTask<PluginIdentityMutationResult> ResetPasswordAsync(PluginAccountIdentity expected, string password,
+        CancellationToken cancellationToken = default);
+    /// <summary>Toggle only the verified owner's account lock created by this provider. Never removes moderator bans.
+    /// Success codes are account.locked and account.unlocked.</summary>
+    ValueTask<PluginIdentityMutationResult> ToggleSelfBanAsync(PluginAccountIdentity expected,
+        CancellationToken cancellationToken = default);
     /// <summary>True in the primary SSC process for plugins explicitly listed in modules.json.</summary>
     bool OfflineInventoryAvailable { get; }
     /// <summary>Reads the existing primary SSC inventory by account ID. An active account cannot be edited offline.</summary>
@@ -77,6 +87,10 @@ public interface IPluginIdentity
 
     /// <summary>Looks up an account by name and returns its public identity when found.</summary>
     ValueTask<PluginAccountIdentity?> FindAccountAsync(string name, CancellationToken cancellationToken = default);
+    /// <summary>Lists permanent members, including offline accounts. Pages start at one and contain at most 100 names.
+    /// Check the caller's permissions before sharing account names.</summary>
+    ValueTask<(IReadOnlyList<string> Names, int Total)> ReadGroupMembersAsync(
+        string groupName, int page = 1, int size = 20, CancellationToken cancellationToken = default);
     /// <summary>Looks up an account by its persistent identifier.</summary>
     ValueTask<PluginAccountIdentity?> FindAccountByIdAsync(AccountId id, CancellationToken cancellationToken = default);
     /// <summary>Resolves the authenticated account for the observed player session.</summary>

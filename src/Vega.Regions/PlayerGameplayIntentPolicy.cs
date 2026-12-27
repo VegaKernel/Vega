@@ -10,12 +10,13 @@ using Vega.Contracts.Worlds;
 namespace Vega.Regions;
 
 /// <summary>Host-only current native state, captured after revalidating an exact player snapshot.</summary>
-public readonly record struct CurrentPlayerIntentState(PlayerPosition Position, bool IsHostile, int Team);
+public readonly record struct CurrentPlayerIntentState(PlayerPosition Position, bool IsHostile, int Team, int MaxMinions = 0, int MaxSentries = 0);
 
 /// <summary>Supplementary typed plugin restrictions. Register after built-in checks; a plugin may only deny.</summary>
 public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players, IWorldInteractionState interactions,
     IWorldGameplayEvents events, IGameThreadDispatcher dispatcher, WorldId world, Func<PlayerSnapshot, CurrentPlayerIntentState?> currentState,
-    IOperationsLogger logger, Action<PlayerSnapshot, PlayerItemChangeRequest>? correctItem = null) : IPacketProcessor<PacketView>
+    IOperationsLogger logger, Action<PlayerSnapshot, PlayerItemChangeRequest>? correctItem = null,
+    Func<int, ProjectileTraits>? projectileDefaults = null) : IPacketProcessor<PacketView>
 {
     public PacketProcessingDecision Process(scoped in PacketProcessingContext<PacketView> context)
     {
@@ -26,6 +27,10 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
             var itemDecision = ProcessItem(in context, id);
             if (itemDecision.Kind != PacketDecisionKind.Allow) return itemDecision;
         }
+        if (context.Packet.PacketType == PacketTypes.ProjectileNew)
+            return events.HasPolicies<ProjectileSyncRequest>() ? ProcessProjectile(in context, id) : PacketProcessingDecision.Allow;
+        if (context.Packet.PacketType is PacketTypes.PlayerSlot or PacketTypes.PlayerInfo)
+            return events.HasPolicies<PlayerStateSyncRequest>() ? ProcessSync(in context, id) : PacketProcessingDecision.Allow;
         if (context.Packet.PacketType is PacketTypes.TogglePvp or PacketTypes.PlayerTeam or PacketTypes.TeamChangeFromUI)
             return ProcessPvp(in context, id);
         bool restricted = events.HasPolicies<PlayerTileInteractionEvent>();

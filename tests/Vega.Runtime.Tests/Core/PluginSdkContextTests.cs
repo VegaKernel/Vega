@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Vega.Contracts.Authorization;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Items;
@@ -18,6 +19,131 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class PluginSdkContextTests
 {
+
+    [Test]
+    public async Task GroupPagesRecoveryAndPersonalLocksAreScopedToTrustedPrimaryProvider()
+    {
+        var tmp = Directory.CreateTempSubdirectory("vega-owner-");
+        try
+        {
+            var db = await Vega.Persistence.Sqlite.SqliteVegaDatabase.OpenAsync(new(Path.Combine(tmp.FullName, "db.sqlite")));
+            await db.Accounts.CreateAsync("Beta", "original password", "default", "Server");
+            await db.Accounts.CreateAsync("Alpha", "original password", "default", "Server");
+            await db.Accounts.CreateAsync("Owner", "original password", "superadmin", "Server");
+            var bans = new Vega.Core.Bans.GlobalBanService(db.GlobalBans);
+            var host = new ServerPluginHostServices(new CommandDispatcher([]), new RecordingLogger())
+            {
+                World = new(WorldId.Primary),
+                Identity = new(Accounts: db.Accounts, Groups: db.Authorization, RoleLeases: db.RoleLeases) { RecoveryBans = bans }
+            };
+            var plugin = new PluginActivation("Security", tmp.FullName);
+            await using var untrusted = new HotModuleRegistrationScope(host, plugin);
+            var user = (await untrusted.Identity.FindAccountAsync("Beta"))!;
+            Assert.Throws<NotSupportedException>(() => { _ = untrusted.Identity.ToggleSelfBanAsync(user); });
+            Assert.Throws<NotSupportedException>(() => { _ = untrusted.Identity.ResetPasswordAsync(user, "new password"); });
+            plugin = plugin with { AllowAccountRecovery = true };
+            await using var isolated = new HotModuleRegistrationScope(host with { World = new(new WorldId("arena")) }, plugin);
+            Assert.That(isolated.Identity.AccountRecoveryAvailable, Is.False);
+            await using var trusted = new HotModuleRegistrationScope(host, plugin);
+            var identity = trusted.Identity;
+            var page = await identity.ReadGroupMembersAsync("DEFAULT", 2, 1);
+            Assert.That(page.Total, Is.EqualTo(2));
+            Assert.That(page.Names.Single(), Is.EqualTo("beta").IgnoreCase);
+            Assert.That((await identity.ReadGroupMembersAsync("default", int.MaxValue)).Names, Is.Empty);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await identity.ReadGroupMembersAsync("default", 1, 101));
+            Assert.That((await identity.ResetPasswordAsync(user, "new strong password")).Succeeded, Is.True);
+            Assert.That((await identity.ResetPasswordAsync(user, "stale password")).Succeeded, Is.False);
+            Assert.That(await db.Accounts.VerifyPasswordAsync("Beta", "new strong password"), Is.True);
+            Assert.That((await identity.ToggleSelfBanAsync(user)).Succeeded, Is.False);
+            user = (await identity.FindAccountAsync("Beta"))!;
+            var now = DateTimeOffset.UtcNow;
+            var adminBan = new Vega.Contracts.Cluster.Events.GlobalBanCreated(
+                Vega.Contracts.Cluster.Events.GlobalBanId.New(), new(Vega.Contracts.Cluster.Events.GlobalBanSubjectKind.Account, user.Name),
+                "admin ban", "operator", now, null, 1);
+            Assert.That(await bans.CreateAsync(adminBan), Is.True);
+            Assert.That((await identity.ToggleSelfBanAsync(user)).Code, Is.EqualTo("account.locked"));
+            Assert.That((await identity.ToggleSelfBanAsync(user)).Code, Is.EqualTo("account.unlocked"));
+            Assert.That(bans.SnapshotActive(DateTimeOffset.UtcNow).Single().Id, Is.EqualTo(adminBan.BanId));
+            trusted.Commands.Register("ownerprobe", "owner.test", ctx => ctx.Reply("ok"));
+            Assert.That(trusted.Commands.Snapshot().Single().PluginName, Is.EqualTo("Security"));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            tmp.Delete(true);
+        }
+    }
+
+    [Test]
+    public async Task ImportedPermissionNamesNeverGrantServerManagementOrOverrideADenial()
+    {
+        var tmp = Directory.CreateTempSubdirectory("vega-roles-");
+        try
+        {
+            var db = await Vega.Persistence.Sqlite.SqliteVegaDatabase.OpenAsync(new(Path.Combine(tmp.FullName, "db.sqlite")));
+            var groups = db.Authorization;
+            var old = new Dictionary<string, PermissionEffect?>();
+            foreach (var key in new[] { "vega.admin.viewlogs", "vega.godmode.other", "vega.respawn", "vega.annoy",
+                "vega.cfg.reload", "vega.world.save", "vega.npc.spawnmob", "vega.buff.others", "vega.clear" })
+                old[key] = PermissionEffect.Grant;
+            old["vega.players.rocket"] = PermissionEffect.Deny;
+            old["vega.world.*"] = PermissionEffect.Deny;
+            Assert.That((await groups.CreateGroupWithPermissionsAsync("staff41", old, "Server")).Succeeded, Is.True);
+            Assert.That((await groups.CreateGroupAsync("junior41", "staff41", "Server")).Succeeded, Is.True);
+            foreach (var key in new[] { "vega.operations.logs", "vega.players.godmode.others", "vega.players.respawn",
+                "vega.players.firework", "vega.players.buff.others", "vega.world.save" })
+                Assert.That(groups.HasPermission("junior41", key), Is.True, key);
+            foreach (var key in new[] { "vega.players.rocket", "vega.players.respawn.others", "vega.world.spawnmob",
+                "vega.world.clear", "vega.world.clear.all", "vega.cfg.maintenance", "vega.cfg.maintenance.nosave", "vega.config.manage" })
+                Assert.That(groups.HasPermission("junior41", key), Is.False, key);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            tmp.Delete(true);
+        }
+    }
+
+    [Test]
+    public async Task BuiltInInspectorSeparatesGrantDenialAndInheritanceWithoutChangingTheRules()
+    {
+        var tmp = Directory.CreateTempSubdirectory("vega-inspector-");
+        try
+        {
+            var db = await Vega.Persistence.Sqlite.SqliteVegaDatabase.OpenAsync(new(Path.Combine(tmp.FullName, "db.sqlite")));
+            var groups = db.Authorization;
+            await groups.CreateGroupWithPermissionsAsync("aa", new Dictionary<string, PermissionEffect?> { ["*"] = PermissionEffect.Grant, ["tool.edit"] = PermissionEffect.Deny,
+                ["vega.heal"] = PermissionEffect.Deny }, "Server");
+            Assert.That(groups.HasPermission("aa", "vega.players.heal"), Is.False);
+            await groups.CreateGroupAsync("ab", "aa", "Server");
+            await groups.CreateGroupAsync("ac", null, "Server");
+            await db.Accounts.CreateAsync("Alice", "new strong password", "ab", "Server");
+            var before = groups.SnapshotGroups().Select(g => (g.Name, g.Revision)).ToArray();
+            var commands = new CommandDispatcher([]);
+            using var registration = commands.RegisterBatch(Vega.Core.Commands.Administration.PermissionInspector.Commands(groups, db.Accounts, commands));
+            var host = new ServerPluginHostServices(commands, new RecordingLogger()) { World = new(WorldId.Primary) };
+            await using var plugin = new HotModuleRegistrationScope(host, new("Tools", tmp.FullName));
+            plugin.Commands.Register("edit", "tool.edit", cmd => cmd.Reply("ok"));
+            async Task<IReadOnlyList<MessageDescriptor>> Run(string name, params string[] args) =>
+                (await commands.DispatchAsync(new(name, args, Principal.Instance, Output.Instance))).Messages!;
+            var explain = await Run("perm", "tool.edit");
+            Assert.That(explain.Any(m => m.Key == "inspector.command" && m.Arguments.Contains("Tools")), Is.True);
+            Assert.That(explain.Count(m => m.Key == "inspector.denied" && m.Arguments[0] is "aa" or "ab"), Is.EqualTo(2));
+            var issues = await Run("checkperms");
+            Assert.That(issues.Any(m => m.Key == "inspector.full" && m.Arguments.Contains("ab")), Is.True);
+            Assert.That(issues.Any(m => m.Key == "inspector.empty" && m.Arguments.Contains("ac")), Is.True);
+            Assert.That((await Run("gu", "ab")).Single().Arguments.Last(), Is.EqualTo("alice").IgnoreCase);
+            Assert.That((await Run("groupusers", "ab", "999")).Single().Arguments[1], Is.EqualTo(1));
+            Assert.That((await Run("grouphierarchy")).Any(m => m.Key == "inspector.node" && m.Arguments.Contains("  ab")), Is.True);
+            Assert.That((await Run("checkperms", "0")).Single().Key, Is.EqualTo("inspector.usage"));
+            Assert.That(groups.SnapshotGroups().Select(g => (g.Name, g.Revision)), Is.EqualTo(before));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            tmp.Delete(true);
+        }
+    }
 
     private sealed record BridgeRequest(int AccountId, string Name, string GroupName, string Command);
 
@@ -514,6 +640,8 @@ public sealed class PluginSdkContextTests
             Assert.That((await handle!.GiveAsync("1", 2, 0)).IsSuccess, Is.True);
             Assert.That((await handle!.GiveAsync("1", -1)).ErrorCode, Is.EqualTo("item.invalid_request"));
             Assert.That(native.Delivered, Is.EqualTo(new[] { "heal:10", "buff:1:10", "kill", "slap:1", "respawn", "give:1:2:0" }));
+            Assert.That((await handle.TogglePvpAsync()).IsSuccess, Is.True);
+            Assert.That(native.Delivered.Last(), Is.EqualTo("pvp"));
             int accepted = native.Accepted;
             Assert.That((await actions.HealAsync(original with { SessionId = null }, 1)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
             Assert.That((await actions.HealAsync(original with { WorldId = new("other") }, 1)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
@@ -530,6 +658,7 @@ public sealed class PluginSdkContextTests
             players.Current = replacement;
             native.Flush();
             Assert.That((await queued).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
+            Assert.That((await handle.TogglePvpAsync()).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
             Assert.That((await actions.HealAsync(original, 1)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
 
             Task<PlayerOperationResult> committed = actions.HealAsync(replacement, 15).AsTask();
@@ -545,7 +674,7 @@ public sealed class PluginSdkContextTests
             Assert.That((await linkedPending).Status, Is.EqualTo(PlayerOperationStatus.Cancelled));
             Assert.That((await committed).Status, Is.EqualTo(PlayerOperationStatus.Applied));
             await retirement;
-            Assert.That(native.Delivered, Has.Count.EqualTo(7));
+            Assert.That(native.Delivered, Has.Count.EqualTo(8));
         }
         finally { native.Flush(); await scope.DisposeAsync(); }
         Assert.That((await actions.HealAsync(original, 1)).Status, Is.EqualTo(PlayerOperationStatus.Cancelled));
@@ -665,7 +794,7 @@ public sealed class PluginSdkContextTests
         Assert.That((await actions.CustomItems.GiveAsync(player, "anything")).Status, Is.EqualTo(PlayerOperationStatus.DispatcherUnavailable));
     }
 
-    private sealed class PlayerActionsFixture(RecordingPlayers players) : IPlayerOperations, IPlayerVitalOperations, IPlayerItemDelivery, IPlayerCustomWorldItemDelivery
+    private sealed class PlayerActionsFixture(RecordingPlayers players) : IPlayerOperations, IPlayerVitalOperations, IPlayerPvpOperations, IPlayerItemDelivery, IPlayerCustomWorldItemDelivery
     {
         public bool Defer { get; set; }
         public int Accepted { get; private set; }
@@ -690,6 +819,7 @@ public sealed class PluginSdkContextTests
             return new(completion.Task);
         }
         public ValueTask<PlayerOperationResult> HealAsync(PlayerSnapshot p, int amount, CancellationToken t = default) => Deliver(p, $"heal:{amount}", t);
+        public ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot p, CancellationToken t = default) => Deliver(p, "pvp", t);
         public ValueTask<PlayerOperationResult> BuffAsync(PlayerSnapshot p, string buff, int seconds, CancellationToken t = default) => Deliver(p, $"buff:{buff}:{seconds}", t);
         public ValueTask<PlayerOperationResult> KillAsync(PlayerSnapshot p, CancellationToken t = default) => Deliver(p, "kill", t);
         public ValueTask<PlayerOperationResult> SlapAsync(PlayerSnapshot p, int damage, CancellationToken t = default) => Deliver(p, $"slap:{damage}", t);
@@ -737,14 +867,102 @@ public sealed class PluginSdkContextTests
 
     private sealed class ActivityPrincipal(PlayerId playerId, PlayerSessionId sessionId) : IPlayerCommandPrincipal
     {
+        public bool CanDeferCommands { get; set; }
+        public string? Denied { get; set; }
         public PlayerId PlayerId => playerId;
         public PlayerSessionId? SessionId => sessionId;
         public string PlayerName => "fixture";
-        public string? AccountName => null;
+        public string? AccountName => CanDeferCommands ? "fixture" : null;
         public string Name => PlayerName;
         public string CultureSubjectId => "fixture";
         public bool IsServer => false;
-        public bool HasPermission(string permission) => true;
+        public bool HasPermission(string permission) => Denied != permission;
+    }
+
+    private sealed class DeferredPermissions : Vega.Contracts.Authorization.IPlayerAuthorizationService
+    {
+        public string Group = "staff";
+        public bool Elevated;
+        public bool HasPermission(PlayerId id, string permission) => true;
+        public string? GetAssignedGroupName(PlayerId id, PlayerSessionId session) => Group;
+        public string? GetEffectiveGroupName(PlayerId id) => Elevated ? "superadmin" : Group;
+    }
+
+    [Test]
+    public async Task DeferredCommandsRecheckActorRegistrationAndPolicies()
+    {
+        var session = PlayerSessionId.New();
+        var player = new PlayerSnapshot(new(1), "fixture", false, 100, 100, 20, 20, new(0, 0), false, 0)
+            { WorldId = WorldId.Primary, SessionId = session };
+        var dispatcher = new CommandDispatcher([]);
+        var caller = new ActivityPrincipal(player.Id, session) { CanDeferCommands = true };
+        var roles = new DeferredPermissions();
+        var auth = new ActivityAuth();
+        var binding = new PlayerAccountBinding(player.Id, session, new(22), Guid.NewGuid());
+        auth.Establish(binding);
+        await using var scope = new HotModuleRegistrationScope(
+            new(dispatcher, new RecordingLogger())
+            {
+                Players = new(Directory: new RecordingPlayers { Current = player }, GameThread: new ImmediateDispatcher()),
+                World = new(Id: WorldId.Primary), Identity = new(Sessions: auth, Permissions: roles)
+            }, new("Fixture.Timer", Path.GetTempPath()));
+        DeferredPlayerCommand? deferred = null;
+        scope.Commands.Register("timer", "fixture.timer", cmd =>
+        {
+            deferred = cmd.PrepareDeferredCommand(1);
+            return CommandExecutionResult.Success;
+        });
+        int fired = 0;
+        scope.Commands.Register("go", "fixture.go", cmd =>
+        {
+            Assert.That(cmd.Arguments, Is.EqualTo(new[] { "two words" }));
+            Assert.That(cmd.Player?.SessionId, Is.EqualTo(session));
+            fired++;
+            return CommandExecutionResult.Success;
+        }, ["travel"]);
+        scope.Commands.Register("sudo", "fixture.go", _ => CommandExecutionResult.Success, ["elevate"]);
+        async Task Queue(string command) => await dispatcher.DispatchAsync(
+            new("timer", ["1s", command, "two words"], caller, Output.Instance));
+        await Queue("/elevate");
+        Assert.That(deferred, Is.Null);
+        await Queue("/timer");
+        Assert.That(deferred, Is.Null);
+        caller.CanDeferCommands = false;
+        await Queue("/go");
+        Assert.That(deferred, Is.Null);
+        caller.CanDeferCommands = true;
+        await Queue(new string('x', 2049));
+        Assert.That(deferred, Is.Null);
+        var firstRegistration = dispatcher.Register(new ProbeCommand());
+        await Queue(".sdkprobe");
+        var originalCommand = deferred!;
+        firstRegistration.Dispose();
+        using var secondRegistration = dispatcher.Register(new ProbeCommand());
+        Assert.That(await originalCommand(), Is.EqualTo(CommandExecutionStatus.Forbidden));
+        await Queue("/travel");
+        var run = deferred!;
+        Assert.That(await run(), Is.EqualTo(CommandExecutionStatus.Success));
+        roles.Elevated = true;
+        Assert.That(await run(), Is.EqualTo(CommandExecutionStatus.Forbidden));
+        roles.Elevated = false;
+        roles.Group = "helper";
+        Assert.That(await run(), Is.EqualTo(CommandExecutionStatus.Forbidden));
+        roles.Group = "staff";
+        caller.Denied = "fixture.timer";
+        Assert.That(await run(), Is.EqualTo(CommandExecutionStatus.Forbidden));
+        caller.Denied = "fixture.go";
+        Assert.That(await run(), Is.EqualTo(CommandExecutionStatus.Forbidden));
+        caller.Denied = null;
+        dispatcher.BeforePlayerCommand += _ =>
+        {
+            auth.Establish(binding with { AuthenticationId = Guid.NewGuid() });
+            return CommandPolicyDecision.Allow;
+        };
+        Assert.That(await run(), Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That(await run(), Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That(fired, Is.EqualTo(1));
+        await scope.DisposeAsync();
+        Assert.That(await run(), Is.Not.EqualTo(CommandExecutionStatus.Success));
     }
 
     private sealed class DeferredCommand : ICommandHandler

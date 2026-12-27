@@ -69,7 +69,7 @@ internal static class DefaultGroups
         ]),
         new("trustedadmin", "admin",
         [
-            "vega.cfg.maintenance", "vega.npc.butcher", "vega.item.spawn", "vega.item.give", "vega.heal",
+            "vega.cfg.maintenance", "vega.world.save", "vega.npc.butcher", "vega.item.spawn", "vega.item.give", "vega.heal",
             "vega.admin.noban", "vega.item.usebanned", "vega.ignore.sendtilesquare", "vega.buff.self",
             "vega.buff.others", "vega.clear", "vega.npc.clearanglerquests", "vega.godmode",
             "vega.godmode.other", "vega.ignore.damage", "vega.ignore.hp", "vega.ignore.removetile",
