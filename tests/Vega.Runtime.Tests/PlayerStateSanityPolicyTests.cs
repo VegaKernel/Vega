@@ -41,6 +41,8 @@ public sealed class PlayerStateSanityPolicyTests
     }
 
     [TestCase(50_001f)]
+    [TestCase(129f)]
+    [TestCase(float.NaN)]
     [TestCase(float.PositiveInfinity)]
     public void InvalidVelocityIsViolation(float value)
     {
@@ -54,6 +56,28 @@ public sealed class PlayerStateSanityPolicyTests
         });
 
         Assert.That(decision.Reason, Is.EqualTo("packet.player.invalid_velocity"));
+    }
+
+    [TestCase(-128f, true)]
+    [TestCase(128f, true)]
+    [TestCase(-129f, false)]
+    [TestCase(129f, false)]
+    [TestCase(float.NegativeInfinity, false)]
+    [TestCase(float.NaN, false)]
+    public void PlayerAndPortalMovementsUseTheSameVelocityLimit(float speed, bool allowed)
+    {
+        var movement = Process(new PlayerUpdate
+        {
+            PlayerId = 7, PositionX = 320, PositionY = 320,
+            MovementFlags = UpdatePlayerMovementFlags.HasVelocity, VelocityY = speed
+        });
+        var portal = ProcessPortal(new PlayerTeleportPortal
+        {
+            PlayerId = 7, PortalColorIndex = 0,
+            NewPositionX = 320, NewPositionY = 320, VelocityY = speed
+        });
+        Assert.That(movement.Kind == PacketDecisionKind.Allow, Is.EqualTo(allowed));
+        Assert.That(portal.Kind == PacketDecisionKind.Allow, Is.EqualTo(allowed));
     }
 
     [Test]

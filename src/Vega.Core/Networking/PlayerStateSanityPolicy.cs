@@ -12,8 +12,10 @@ public sealed class PlayerStateSanityPolicy(
     Func<int> worldHeight,
     Func<int> inventorySlotCount) : IPacketProcessor<PacketView>
 {
-    private const float MaximumAbsoluteVelocity = 50_000f;
     private const int TileSize = 16;
+    // Velocity is displacement per tick. Leave ample headroom for boosts and knockback.
+    // Teleports have a separate destination and must not encode the trip as velocity.
+    private const float MaximumAbsoluteVelocity = 8 * TileSize;
 
     public PacketProcessingDecision Process(scoped in PacketProcessingContext<PacketView> context)
     {
@@ -38,9 +40,7 @@ public sealed class PlayerStateSanityPolicy(
             return PacketProcessingDecision.Violation("packet.player.non_finite_position");
         }
 
-        if (!float.IsFinite(player.VelocityX) || !float.IsFinite(player.VelocityY) ||
-            MathF.Abs(player.VelocityX) > MaximumAbsoluteVelocity ||
-            MathF.Abs(player.VelocityY) > MaximumAbsoluteVelocity)
+        if (!ValidVelocity(player.VelocityX, player.VelocityY))
         {
             return PacketProcessingDecision.Violation("packet.player.invalid_velocity");
         }
@@ -61,6 +61,9 @@ public sealed class PlayerStateSanityPolicy(
             : PacketProcessingDecision.Allow;
     }
 
+    private static bool ValidVelocity(float x, float y) =>
+        MathF.Abs(x) <= MaximumAbsoluteVelocity && MathF.Abs(y) <= MaximumAbsoluteVelocity;
+
     private PacketProcessingDecision ValidatePortal(PlayerTeleportPortalView portal)
     {
         if (portal.PortalColorIndex is < 0 or > 511)
@@ -73,9 +76,10 @@ public sealed class PlayerStateSanityPolicy(
             return PacketProcessingDecision.Violation("packet.portal.non_finite_position");
         }
 
-        if (!float.IsFinite(portal.VelocityX) || !float.IsFinite(portal.VelocityY))
+        if (!ValidVelocity(portal.VelocityX, portal.VelocityY))
         {
-            return PacketProcessingDecision.Violation("packet.portal.non_finite_velocity");
+            return PacketProcessingDecision.Violation(float.IsFinite(portal.VelocityX) && float.IsFinite(portal.VelocityY)
+                ? "packet.portal.invalid_velocity" : "packet.portal.non_finite_velocity");
         }
 
         int width = worldWidth();
