@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Text;
 using Vega.Runtime;
 
 var processStartedAt = Stopwatch.GetTimestamp();
@@ -13,7 +14,32 @@ string[] assemblyDirectories =
 string[] assemblyExtensions = [".dll", ".exe"];
 System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += ResolveFromRuntimeDirectories;
 
-return RuntimeHost.Run(args, processStartedAt);
+// Install UTF-8 before the log sink captures stdout/stderr. Terraria switches the
+// console code page during startup, but an existing TextWriter keeps its encoder.
+Encoding? previousOutput = null;
+if (OperatingSystem.IsWindows() && !Console.IsOutputRedirected)
+{
+    try
+    {
+        var output = Console.OutputEncoding;
+        if (output.CodePage != Encoding.UTF8.CodePage)
+        {
+            Console.OutputEncoding = new UTF8Encoding(false);
+            previousOutput = output;
+        }
+    }
+    catch (IOException) { } // The terminal may already be detached.
+}
+
+try { return RuntimeHost.Run(args, processStartedAt); }
+finally
+{
+    if (previousOutput is not null)
+    {
+        try { Console.OutputEncoding = previousOutput; }
+        catch (IOException) { }
+    }
+}
 
 Assembly? ResolveFromRuntimeDirectories(System.Runtime.Loader.AssemblyLoadContext context, AssemblyName assemblyName)
 {

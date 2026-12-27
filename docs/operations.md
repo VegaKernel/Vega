@@ -4,6 +4,8 @@ Vega exposes operational state through immutable contracts in `Vega.Contracts` a
 
 ## Runtime modes
 
+Once the world is ready, the console title shows the server name, online players, capacity and listening port, for example `Vega | Fun | 3/235 | Port 1001`. Watchdog passes its configured name through `VEGA_SERVER_NAME`. Standalone servers use the current world name unless that variable is set. Vega uses UTF-8 for an attached Windows console and restores its previous output encoding on exit. Redirected streams keep their original encoding.
+
 New installations use Russian for server and player messages. Vega includes English, Russian, German, French and Spanish. Set `defaultCulture` in `config/server.json`
 to `en-US`, `ru-RU`, `de-DE`, `fr-FR` or `es-ES` to select the language of Vega diagnostics.
 Open **Language** (Alt+L) to change the terminal interface immediately. Vega saves the choice in `config/tui.json`.
