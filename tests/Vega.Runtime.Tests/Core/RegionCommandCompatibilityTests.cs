@@ -120,6 +120,18 @@ public sealed class RegionCommandCompatibilityTests
         var region = db.Regions.SnapshotRegions(Arena).Single();
         Assert.That((region.X, region.Y, region.Width, region.Height), Is.EqualTo((8, 18, 13, 13)));
         Assert.That(region.Owner, Is.EqualTo(account.Name));
+
+        // The next packet must see the new protection without a reload, including both corners.
+        var visitor = new PlayerFixture(player with { SessionId = PlayerSessionId.New(), Name = "Visitor" },
+            (await db.Accounts.CreateAsync("Visitor", "visitor-password", "default", "Server")).After!)
+            { RegionManagement = false };
+        var visitorPolicy = new RegionBuildAuthorizationPolicy(db.Regions, visitor, visitor, visitor);
+        foreach (var (x, y) in new (short, short)[] { (8, 18), (14, 25), (20, 30) })
+            Assert.That(RegionBuildAuthorizationPolicyTests.Process(visitorPolicy,
+                new Tile { Action = TileAction.KillTile, TileX = x, TileY = y }).Reason, Is.EqualTo("packet.region.build_denied"));
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(visitorPolicy,
+            new Tile { Action = TileAction.KillTile, TileX = 21, TileY = 30 }).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+
         Assert.That((await Run("info", "selection", "-d", "2")).Status, Is.EqualTo(CommandExecutionStatus.Failed));
         Assert.That(previews, Is.Empty);
         Assert.That((await Run("info", "selection", "-d")).Status, Is.EqualTo(CommandExecutionStatus.Success));
