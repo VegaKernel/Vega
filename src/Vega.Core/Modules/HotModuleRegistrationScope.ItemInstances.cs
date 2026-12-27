@@ -152,7 +152,7 @@ internal sealed partial class HotModuleRegistrationScope
             if (!authentication!.TryRunWithBinding(binding, () =>
                 authentication.TryGetAccount(binding.PlayerId, out var account) && account is { RegisteredUtc: { } registered } && account.Id == binding.AccountId
                     ? new CustomItemOwner?(new(account.Id, registered.ToUniversalTime())) : null, out var observed) || observed is not { } value ||
-                value.AccountId.Value <= 0 || value.RegisteredUtc == default) return false;
+                value.AccountId.Value == 0 || value.RegisteredUtc == default) return false;
             identity = value;
             return true;
         }
@@ -167,7 +167,7 @@ internal sealed partial class HotModuleRegistrationScope
         {
             var instance = JsonSerializer.Deserialize(document.Json, CustomItemInstanceJsonContext.Default.CustomItemInstance);
             if (instance is null || instance.FormatVersion != 1 || instance.Id == Guid.Empty || Key(instance.Id) != document.Key ||
-                instance.Owner.AccountId.Value <= 0 || instance.Owner.RegisteredUtc == default || instance.DefinitionVersion < 1 ||
+                instance.Owner.AccountId.Value == 0 || instance.Owner.RegisteredUtc == default || instance.DefinitionVersion < 1 ||
                 instance.Definition is null || instance.Definition.Stack != 1 || !ValidItemRecipe(instance.Definition) ||
                 instance.IssuedUtc == default || instance.UpdatedUtc < instance.IssuedUtc || document.Revision <= 0)
                 throw new InvalidDataException(GetText("Invalid persistent custom item instance; ownership was not changed."));

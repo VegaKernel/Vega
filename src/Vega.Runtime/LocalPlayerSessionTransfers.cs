@@ -172,8 +172,8 @@ internal sealed class LocalPlayerSessionTransfers : IDisposable
     {
         bool guest = !string.IsNullOrWhiteSpace(offer.PlayerName) &&
             string.Equals(offer.Ticket.AccountId, $"guest:{offer.PlayerName}", StringComparison.Ordinal);
-        bool account = int.TryParse(offer.Ticket.AccountId, System.Globalization.NumberStyles.None,
-            System.Globalization.CultureInfo.InvariantCulture, out int accountId) && accountId > 0;
+        bool account = int.TryParse(offer.Ticket.AccountId, System.Globalization.NumberStyles.AllowLeadingSign,
+            System.Globalization.CultureInfo.InvariantCulture, out int accountId) && accountId != 0;
         if (!Ready || offer.Ticket.TargetWorldId != world || offer.Ticket.SscLeaseId.HasValue != authoritative ||
             !ClientUuidToken.IsValid(offer.ClientUuid) || offer.Slot >= byte.MaxValue ||
             !(account || guest && !authoritative && !requiresLogin) ||

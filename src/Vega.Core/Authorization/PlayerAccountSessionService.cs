@@ -169,7 +169,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
 
     private async ValueTask<PlayerAccountSessionResult> EstablishTrustedTransferCoreAsync(PlayerId playerId, PlayerSessionId? expected, string accountId, CancellationToken cancellationToken)
     {
-        if (!int.TryParse(accountId, out int numericId) || numericId <= 0)
+        if (!int.TryParse(accountId, out int numericId) || numericId == 0)
         {
             return PlayerAccountSessionResult.Failure("account.invalid-transfer-identity");
         }
@@ -588,7 +588,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     {
         if (connection.ForwardingProvenance == ConnectionForwardingProvenance.UntrustedForwardingMetadata) return null;
         return connection.TrustedTransferAccountId is { } transfer
-            ? int.TryParse(transfer, out int id) && id > 0
+            ? int.TryParse(transfer, out int id) && id != 0
                 ? await accounts.FindByIdAsync(new(id), token).ConfigureAwait(false) : null
             : await FindKnownAccountAsync(name, ClientAddress(connection.EffectiveEndpoint), connection.ClientUuid, token).ConfigureAwait(false);
     }

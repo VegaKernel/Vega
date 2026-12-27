@@ -34,7 +34,7 @@ internal sealed class OfflineInventoryService(IAccountService accounts, IPlayerD
         InventorySlotReplacement[]? changes, string? actor, CancellationToken token)
     {
         if (!Enum.IsDefined(scope)) return new(OfflineInventoryStatus.Rejected);
-        if (account.Value <= 0 || await accounts.FindByIdAsync(account, token).ConfigureAwait(false) is null)
+        if (account.Value == 0 || await accounts.FindByIdAsync(account, token).ConfigureAwait(false) is null)
             return new(OfflineInventoryStatus.NotFound);
         string key = account.Value.ToString(CultureInfo.InvariantCulture);
         SandboxSscStateSnapshot? state;

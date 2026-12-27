@@ -62,7 +62,7 @@ internal sealed class RelationalPlaytimeStore(
         command.CommandText = Insert + "\n" + (mysql ? OnDuplicate : OnConflict);
         foreach (PlayerPlaytimeCheckpoint checkpoint in checkpoints)
         {
-            if (checkpoint.AuthenticationId == Guid.Empty || checkpoint.SessionId.Value == Guid.Empty || checkpoint.AccountId.Value <= 0 ||
+            if (checkpoint.AuthenticationId == Guid.Empty || checkpoint.SessionId.Value == Guid.Empty || checkpoint.AccountId.Value == 0 ||
                 checkpoint.Elapsed < TimeSpan.Zero || string.IsNullOrWhiteSpace(checkpoint.WorldId.Value) || checkpoint.WorldId.Value.Length > 255)
                 throw new ArgumentException(GetText("Invalid gameplay checkpoint."), nameof(checkpoints));
             command.Parameters.Clear();
@@ -82,7 +82,7 @@ internal sealed class RelationalPlaytimeStore(
     public async ValueTask<PlayerPlaytimeSummary> ReadAsync(AccountId account, WorldId world, CancellationToken cancellationToken = default)
     {
         ensureReady();
-        if (account.Value <= 0 || string.IsNullOrWhiteSpace(world.Value) || world.Value.Length > 255)
+        if (account.Value == 0 || string.IsNullOrWhiteSpace(world.Value) || world.Value.Length > 255)
             throw new ArgumentException(GetText("Invalid playtime scope."));
         await using DbConnection connection = await open(cancellationToken).ConfigureAwait(false);
         await using DbCommand command = connection.CreateCommand();

@@ -102,7 +102,7 @@ internal sealed class RelationalHomeStore(Func<CancellationToken, ValueTask<DbCo
     public async ValueTask<int> ImportAsync(WorldId world, Guid worldFile, IReadOnlyList<PlayerHome> homes, CancellationToken token)
     {
         if (homes.Count > 100_000 || homes.Any(home => home.WorldId != world || home.WorldFileId != worldFile ||
-            home.AccountId.Value <= 0 || !PlayerHome.IsValidName(home.Name) || !float.IsFinite(home.Position.X) || !float.IsFinite(home.Position.Y) ||
+            home.AccountId.Value == 0 || !PlayerHome.IsValidName(home.Name) || !float.IsFinite(home.Position.X) || !float.IsFinite(home.Position.Y) ||
             home.Position.X < 0 || home.Position.Y < 0) || homes.Select(home => (home.AccountId, home.Name.ToLowerInvariant())).Distinct().Count() != homes.Count)
             throw new InvalidDataException(GetText("Homes import contains invalid or duplicate entries."));
         ValidateScope(new AccountId(1), world, worldFile);
@@ -164,7 +164,7 @@ internal sealed class RelationalHomeStore(Func<CancellationToken, ValueTask<DbCo
 
     private static void ValidateScope(AccountId account, WorldId world, Guid file)
     {
-        if (account.Value <= 0 || string.IsNullOrWhiteSpace(world.Value) || world.Value.Length > 255 || file == Guid.Empty)
+        if (account.Value == 0 || string.IsNullOrWhiteSpace(world.Value) || world.Value.Length > 255 || file == Guid.Empty)
             throw new ArgumentException(GetText("Invalid home scope."));
     }
 }

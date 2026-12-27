@@ -247,7 +247,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         // its state. An unrelated account's pending write is not a dependency.
         await finalWrites.Pending(session.AccountId).WaitAsync(cancellationToken).ConfigureAwait(false);
         if (!IsCurrent(session)) return;
-        if (accountAccess is not null && int.TryParse(session.AccountId, NumberStyles.None, CultureInfo.InvariantCulture, out int id) && id > 0)
+        if (accountAccess is not null && int.TryParse(session.AccountId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int id) && id != 0)
         {
             var access = accountAccess.TryEnterSession(new(id));
             lock (sync)
@@ -271,7 +271,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             await InitializePrimaryAsync(session, cancellationToken).ConfigureAwait(false);
             return;
         }
-        if (int.TryParse(session.AccountId, out int numericAccountId) && numericAccountId > 0)
+        if (int.TryParse(session.AccountId, out int numericAccountId) && numericAccountId != 0)
         {
             PlayerAccountBinding? authenticated = await accounts.EstablishTrustedTransferBindingAsync(
                 session.Player,

@@ -89,6 +89,62 @@ public sealed class PluginSdkContextTests
     }
 
     [Test]
+    public async Task BridgeUsesSignedAccountIdsAndEnforcesUserGroupRules()
+    {
+        var tmp = Directory.CreateTempSubdirectory("vega-bridge-group-");
+        try
+        {
+            var path = Path.Combine(tmp.FullName, "bridge.sqlite");
+            var db = await Vega.Persistence.Sqlite.SqliteVegaDatabase.OpenAsync(new(path));
+            await db.Accounts.CreateAsync("Manager", "test strong password", "superadmin", "Server");
+            await db.Accounts.CreateAsync("Target", "test strong password", "default", "Server");
+            using (var sql = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + path))
+            {
+                await sql.OpenAsync();
+                using var update = sql.CreateCommand();
+                update.CommandText = "UPDATE vega_accounts SET id=-19 WHERE name='manager'";
+                Assert.That(await update.ExecuteNonQueryAsync(), Is.EqualTo(1));
+            }
+            db = await Vega.Persistence.Sqlite.SqliteVegaDatabase.OpenAsync(new(path));
+            using var refresh = db.StartAuthorizationRefresh();
+            var manager = (await db.Accounts.FindByIdAsync(new(-19)))!;
+            var target = (await db.Accounts.FindByNameAsync("Target"))!;
+            var rules = new Dictionary<string, HashSet<string>> { ["superadmin"] = ["default"] };
+            var users = new Vega.Modules.Administration.UserCommand(new(db.Accounts, db.Authorization, db.RoleLeases, groupAssignments: rules));
+            var host = new ServerPluginHostServices(new CommandDispatcher([users]), new RecordingLogger())
+            {
+                Localization = new Vega.Core.Localization.LocalizationService("en-US"),
+                World = new(WorldId.Primary), Identity = new(Accounts: db.Accounts, Groups: db.Authorization)
+            };
+            var registry = new PluginServiceRegistry();
+            var options = ServerPluginHotReloadOptions.Normalize(new(true, 500, 2000)
+            {
+                AccountCommands = new() { ["Bridge"] = ["*"] }
+            });
+            AccountCommandService.Register(registry, host, options.AccountCommands, default);
+            await using var bridge = new HotModuleRegistrationScope(host, new("Bridge", tmp.FullName), registry);
+            var service = bridge.Services.Bind<BridgeRequest, string>(AccountCommandService.Address);
+            var request = new BridgeRequest(-19, manager.Name, "superadmin", "user group Target superadmin");
+            var ordinary = request with { AccountId = target.Id.Value, Name = target.Name, GroupName = "default" };
+            Assert.That((await service.CallAsync(ordinary, default)).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
+            Assert.That((await service.CallAsync(request with { AccountId = 0 }, default)).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
+            await service.CallAsync(request, default);
+            Assert.That((await db.Accounts.FindByNameAsync("Target"))!.GroupName, Is.EqualTo("default"));
+            rules["superadmin"].Add("superadmin");
+            var result = await service.CallAsync(request, default);
+            Assert.That(result.Status, Is.EqualTo(PluginServiceStatus.Success), result.Value);
+            Assert.That((await db.Accounts.FindByNameAsync("Target"))!.GroupName, Is.EqualTo("superadmin"), result.Value);
+            await db.Accounts.SetGroupAsync(manager.Name, "default", manager.Revision, "Server");
+            Assert.That((await service.CallAsync(request, default)).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            tmp.Delete(true);
+        }
+    }
+
+    [Test]
     public async Task ScopedOperationsShareProcessBudgetAndReleaseAfterCompletion()
     {
         var limit = new PluginTaskLimit(2);

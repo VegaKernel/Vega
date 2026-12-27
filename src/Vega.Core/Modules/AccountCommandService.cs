@@ -36,7 +36,7 @@ internal static class AccountCommandService
             try
             {
                 var input = JsonSerializer.Deserialize<Request>(payload, JsonSerializerOptions.Web);
-                if (input is not { AccountId: > 0, GroupName.Length: > 0, Command.Length: > 0 and <= 2048 } ||
+                if (input is not { AccountId: not 0, GroupName.Length: > 0, Command.Length: > 0 and <= 2048 } ||
                     input.Command.Any(char.IsControl) || !CommandTextParser.TryParse(input.Command, out var parsed) ||
                     parsed.Name.Length > 96 || parsed.Name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-')))
                     return denied;

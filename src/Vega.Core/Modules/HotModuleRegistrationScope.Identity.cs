@@ -118,7 +118,7 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<RoleLeaseSnapshot?> FindTemporaryGroupAsync(AccountId account, CancellationToken cancellationToken = default)
         {
             Ensure(roleLeases is not null);
-            if (account.Value <= 0) throw new ArgumentOutOfRangeException(nameof(account));
+            if (account.Value == 0) throw new ArgumentOutOfRangeException(nameof(account));
             return owner.work.ReadServiceAsync<RoleLeaseSnapshot?>(token => new(Task.Run(() => roleLeases!.FindActive(account, DateTimeOffset.UtcNow), token)), cancellationToken);
         }
 
@@ -160,7 +160,7 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PluginAccountIdentity?> FindAccountByIdAsync(AccountId id, CancellationToken cancellationToken = default)
         {
             Ensure(AccountsAvailable);
-            if (id.Value <= 0) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id.Value == 0) throw new ArgumentOutOfRangeException(nameof(id));
             return owner.work.ReadServiceAsync<PluginAccountIdentity?>(token => new(Task.Run(async () =>
             {
                 AccountSnapshot? account = await accounts!.FindByIdAsync(id, token).ConfigureAwait(false);

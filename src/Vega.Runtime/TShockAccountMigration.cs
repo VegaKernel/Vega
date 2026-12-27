@@ -25,7 +25,7 @@ internal static class TShockAccountMigration
             string name = reader.GetString(1);
             string hash = reader.GetString(2);
             string group = reader.GetString(3);
-            if (id <= 0 || string.IsNullOrWhiteSpace(name) || name.Length > 255 || name != name.Trim() || accounts.Count == 100_000)
+            if (id == 0 || string.IsNullOrWhiteSpace(name) || name.Length > 255 || name != name.Trim() || accounts.Count == 100_000)
                 throw new InvalidDataException(GetText($"TShock account {id} has an unsupported identity or the import limit was exceeded."));
             if (!LegacyPasswordHash.IsSupported(hash))
                 throw new InvalidDataException(GetText($"TShock account {id} has an unsupported password encoding or work factor; reset that credential in TShock first."));

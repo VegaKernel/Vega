@@ -8,7 +8,7 @@ public readonly record struct NpcAccountScope(WorldId World, string Scope, Accou
     public NpcEconomyProviderAddress? EconomyProvider { get; init; }
     /// <summary>Host-stamped descriptor name of the actor owner for named economy calls; not a player identity.</summary>
     public string? CallerPlugin { get; init; }
-    public bool IsValid => !string.IsNullOrWhiteSpace(World.Value) && Account.Value > 0 && IsValidName(Scope) &&
+    public bool IsValid => !string.IsNullOrWhiteSpace(World.Value) && Account.Value != 0 && IsValidName(Scope) &&
         (EconomyProvider is null || EconomyProvider.IsValid);
     public static bool IsValidName(string? value) => NpcDialogueDefinition.ValidId(value);
 }

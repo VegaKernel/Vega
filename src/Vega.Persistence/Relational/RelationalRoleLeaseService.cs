@@ -442,6 +442,6 @@ internal sealed class RelationalRoleLeaseService(
 
     private static void ValidateAccountId(AccountId accountId)
     {
-        if (accountId.Value <= 0) throw new ArgumentOutOfRangeException(nameof(accountId));
+        if (accountId.Value == 0) throw new ArgumentOutOfRangeException(nameof(accountId));
     }
 }

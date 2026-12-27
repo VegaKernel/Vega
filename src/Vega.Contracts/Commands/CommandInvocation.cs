@@ -24,6 +24,13 @@ public interface ICommandPrincipal
     bool HasPermission(string permission);
 }
 
+/// <summary>A verified account invoking a command without a player session or console privileges.</summary>
+public interface IAccountCommandPrincipal : ICommandPrincipal
+{
+    /// <summary>The current permanent group verified by the host for this invocation.</summary>
+    string GroupName { get; }
+}
+
 public interface ICommandOutput
 {
     ValueTask InfoAsync(string message, CancellationToken cancellationToken = default);

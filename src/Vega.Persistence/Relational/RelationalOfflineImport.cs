@@ -16,7 +16,7 @@ internal sealed class RelationalOfflineImport(
     public async ValueTask<int> ImportAccountsAsync(IReadOnlyList<LegacyAccountImport> imports, CancellationToken token)
     {
         ensureReady();
-        if (imports.Any(row => row.Id <= 0 || string.IsNullOrWhiteSpace(row.Name) || row.Name.Length > 255 ||
+        if (imports.Any(row => row.Id == 0 || string.IsNullOrWhiteSpace(row.Name) || row.Name.Length > 255 ||
                 row.Name != row.Name.Trim().ToLowerInvariant() || string.IsNullOrWhiteSpace(row.Group) ||
                 row.Group != row.Group.Trim().ToLowerInvariant() || !LegacyPasswordHash.IsSupported(row.PasswordHash)) ||
             imports.Select(row => row.Id).Distinct().Count() != imports.Count ||

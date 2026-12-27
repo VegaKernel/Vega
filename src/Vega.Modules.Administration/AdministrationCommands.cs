@@ -341,8 +341,14 @@ public sealed class AccountCommand(
     private bool GroupPolicyAllows(ICommandPrincipal principal, ReadOnlySpan<string> targetGroups)
     {
         if (groupAssignments is null) return true;
-        if (principal is not IPlayerCommandPrincipal { AccountName: not null, SessionId: { } session } player ||
-            playerAuthorization?.GetAssignedGroupName(player.PlayerId, session) is not { } source) return false;
+        string? source = principal switch
+        {
+            IPlayerCommandPrincipal { AccountName: not null, SessionId: { } session } player =>
+                playerAuthorization?.GetAssignedGroupName(player.PlayerId, session),
+            IAccountCommandPrincipal account => account.GroupName,
+            _ => null
+        };
+        if (source is null) return false;
         var allowed = groupAssignments.FirstOrDefault(entry => entry.Key.Equals(source, StringComparison.OrdinalIgnoreCase)).Value;
         if (allowed is null) return false;
         if (allowed.Contains("*")) return true;
