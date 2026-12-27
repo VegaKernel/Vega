@@ -15,6 +15,7 @@ public sealed record WorldGameplayRules(WorldPvpMode PvpMode = WorldPvpMode.Norm
     public Dictionary<string, string>? CommandAliases { get; init; }
     public bool FixRussianCommandLayout { get; init; }
     public bool DisableSpectate { get; init; }
+    public bool DisableTombstones { get; init; }
     public bool SealDressers { get; init; }
     public bool TeleportByPing { get; init; }
     public PersonalNpcLoot? PersonalNpcLoot { get; init; }

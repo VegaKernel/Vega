@@ -20,6 +20,8 @@ public readonly record struct PlayerTileInteractionEvent(WorldId WorldId, Player
     TileInteractionKind Kind, TileInteractionAccess Access, WorldTilePosition Start, WorldTilePosition End,
     TileEditOperation? Operation = null, int? ContentType = null)
 {
+    /// <summary>True for a selection click already denied by build or region protection. Observation cannot authorize the edit.</summary>
+    public bool BlockedByProtection { get; init; }
     /// <summary>Exact native action and its parameters for journal and inspection plugins.</summary>
     public TileInteractionDetails Details { get; init; }
 }

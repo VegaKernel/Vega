@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using Terraria.DataStructures;
+using Terraria.ID;
 using Terraria.Net.Sockets;
 using TerrariaRuntime;
 using Vega.Contracts.Authorization;
@@ -22,6 +23,7 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
     private readonly NativePvpRestrictions? restrictions = rules.PvpRestrictions is { } pvp
         ? new(pvp, players, authorization) : null;
     private readonly Dictionary<int, (ISocket Socket, long Deadline)> respawns = [];
+    private readonly RejectedContentStateCorrection? tombstones = rules.DisableTombstones ? new() : null;
     private bool ControlsRespawn => rules.RespawnSeconds != 0 || rules.RespawnBossSeconds != 0;
 
     public void Attach()
@@ -29,10 +31,10 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
         if (rules.PvpMode != WorldPvpMode.Normal || rules.ForceSoftcore) Hooks.Netplay.ServerPlayerEnteringWorld += OnEnter;
         if (restrictions is not null && commands is ICommandPolicyEvents policies)
             policies.BeforePlayerCommand += restrictions.CheckCommand;
+        if (ControlsRespawn || rules.DisableTombstones) PlayerHooks.KillMe += OnKill;
         if (ControlsRespawn)
         {
             players.RespawnRequested += OnAdminRespawn;
-            PlayerHooks.KillMe += OnKill;
             Hooks.Main.DedicatedTickCompleted += OnTick;
         }
         Hooks.MessageBuffer.GetData += OnPacket;
@@ -44,10 +46,10 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
         if (rules.PvpMode != WorldPvpMode.Normal || rules.ForceSoftcore) Hooks.Netplay.ServerPlayerEnteringWorld -= OnEnter;
         if (restrictions is not null && commands is ICommandPolicyEvents policies)
             policies.BeforePlayerCommand -= restrictions.CheckCommand;
+        if (ControlsRespawn || rules.DisableTombstones) PlayerHooks.KillMe -= OnKill;
         if (ControlsRespawn)
         {
             players.RespawnRequested -= OnAdminRespawn;
-            PlayerHooks.KillMe -= OnKill;
             Hooks.Main.DedicatedTickCompleted -= OnTick;
         }
     }
@@ -75,6 +77,15 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
     {
         if (args.Result == HookResult.Cancel) return;
         var type = (PacketTypes)args.PacketId;
+        if (tombstones is not null && type == PacketTypes.ProjectileNew &&
+            MultiplicityPacketProcessing.TryParseInboundPayload(args.PacketId, args.Instance.readBuffer,
+                args.ReadOffset, args.GetPayloadLength(), out var spawn) && IsTombstone(spawn.AsProjectileNewView().Type))
+        {
+            args.Result = HookResult.Cancel;
+            if ((uint)args.Instance.whoAmI < Native.Main.maxPlayers)
+                tombstones.Restore(spawn, args.Instance.whoAmI, "restriction.projectile");
+            return;
+        }
         if (restrictions is not null || rules.DisableSpectate)
         {
             int source = args.Instance.whoAmI;
@@ -157,12 +168,30 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
         if (respawns.Remove(slot)) Native.Main.player[slot].respawnTimer = 0;
     }
 
+    internal static bool IsTombstone(int type) => type is ProjectileID.Tombstone
+        or >= ProjectileID.GraveMarker and <= ProjectileID.Obelisk
+        or >= ProjectileID.RichGravestone1 and <= ProjectileID.RichGravestone5;
+
     private void OnKill(PlayerHooks.orig_KillMe orig, Native.Player player, PlayerDeathReason reason,
         double damage, int direction, bool pvp)
     {
         bool wasDead = player.dead;
         orig(player, reason, damage, direction, pvp);
-        if (wasDead || !player.dead || player.difficulty == 2 || (uint)player.whoAmI >= Native.Main.maxPlayers ||
+        if (wasDead || !player.dead) return;
+        if (rules.DisableTombstones)
+        {
+            // Vanilla creates the projectile on the server during KillMe. Despawn it
+            // before its first AI update. Kill() would place the grave in the world.
+            foreach (var projectile in Native.Main.projectile)
+            {
+                if (projectile is not { active: true } || !IsTombstone(projectile.type) ||
+                    projectile.owner != Native.Main.myPlayer) continue;
+                int key = (int)projectile.key;
+                projectile.Despawn();
+                Native.NetMessage.TrySendData((int)PacketTypes.ProjectileDestroy, -1, -1, null, key, float.NaN, float.NaN);
+            }
+        }
+        if (!ControlsRespawn || player.difficulty == 2 || (uint)player.whoAmI >= Native.Main.maxPlayers ||
             Native.Netplay.Clients[player.whoAmI] is not { State: 10 } client) return;
         int seconds = rules.RespawnSeconds;
         if (seconds != rules.RespawnBossSeconds)

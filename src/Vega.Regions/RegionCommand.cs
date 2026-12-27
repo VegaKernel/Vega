@@ -29,7 +29,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             ? this with { First = point, Awaiting = 0, Expires = now + SelectionLifetime }
             : this with { Second = point, Awaiting = 0, Expires = now + SelectionLifetime };
     }
-    private const string Syntax = "region list [page] | show <name> | info <name> [-d] [page] | create <name> <x> <y> <width> <height> [priority] [owner] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject> | allow|remove|allowg|removeg <subject> <region> | flag <name> <flag> <true|false> | protect <region> <true|false> | set <1/2> [x y] | clear | define <name> | name [-u] [-z] [-p] | name <x> <y> | tp <name>";
+    private const string Syntax = "region list [page] | show <name> | info <name> [-d] [page] | create <name> [<x> <y> <width> <height> [priority] [owner]] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject> | allow|remove|allowg|removeg <subject> <region> | flag <name> <flag> <true|false> | protect <region> <true|false> | set <1/2> [x y] | clear | define <name> | name [-u] [-z] [-p] | name <x> <y> | tp <name>";
     private static readonly string[] HelpEntries = Syntax["region ".Length..].Split(" | ");
     public CommandDescriptor Descriptor { get; } = new(
         "region",
@@ -61,6 +61,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             "list" => List(invocation),
             "show" => Show(invocation),
             "info" => await RegionInfoAsync(invocation, cancellationToken).ConfigureAwait(false),
+            "create" when invocation.Arguments.Count == 2 => await DefineAsync(invocation, cancellationToken).ConfigureAwait(false),
             "create" => await CreateAsync(invocation, cancellationToken).ConfigureAwait(false),
             "delete" => await DeleteAsync(invocation, cancellationToken).ConfigureAwait(false),
             "rename" => await RenameAsync(invocation, cancellationToken).ConfigureAwait(false),

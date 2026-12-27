@@ -317,7 +317,31 @@ public sealed class AccountCommandTests
         Assert.That((await other.RoleLeases.RevokeAsync(replacement.After!.Id, replacement.After.Revision, "Server")).Succeeded, Is.True);
     }
 
-    private sealed class DelegatingPrincipal : IPlayerCommandPrincipal, IPlayerAuthorizationService
+    [Test]
+    public async Task DelegationSkipsOnlyExactInheritedGrantsDeniedToTheTarget()
+    {
+        var db = await SqliteVegaDatabase.OpenAsync(new SqliteVegaDatabaseOptions(Path.Combine(directory, "vega.db")));
+        await db.Authorization.CreateGroupAsync("lower", null, "Server");
+        await db.Authorization.CreateGroupAsync("member", "lower", "Server");
+        await db.Authorization.CreateGroupAsync("staff", "member", "Server");
+        await db.Accounts.CreateAsync("Alice", "correct horse battery staple", "member", "Server");
+        async Task Change(string group, PermissionEffect? effect)
+        {
+            long revision = db.Authorization.SnapshotGroups().Single(g => g.Name == group).Revision;
+            Assert.That((await db.Authorization.SetPermissionAsync(group, "test.login", effect, revision, "Server")).Succeeded);
+        }
+        await Change("lower", PermissionEffect.Grant);
+        await Change("member", PermissionEffect.Deny);
+        var principal = new DelegatingPrincipal("test.login");
+        var command = new AccountCommand(db.Accounts, db.Authorization, db.RoleLeases);
+        var assign = new CommandInvocation("account", ["group", "Alice", "staff"], principal, NullOutput.Instance);
+        Assert.That((await command.ExecuteAsync(assign, default)).ErrorCode, Is.Null);
+        await Change("member", null);
+        Assert.That((await command.ExecuteAsync(assign with { Arguments = ["temp", "Alice", "member", "1h"] }, default)).ErrorCode,
+            Is.EqualTo("command.account.delegation-denied"));
+    }
+
+    private sealed class DelegatingPrincipal(string? excluded = null) : IPlayerCommandPrincipal, IPlayerAuthorizationService
     {
         public Vega.Contracts.Players.PlayerSessionId? SessionId { get; } = Vega.Contracts.Players.PlayerSessionId.New();
         public string? GetAssignedGroupName(Vega.Contracts.Players.PlayerId player, Vega.Contracts.Players.PlayerSessionId session) =>
@@ -325,7 +349,7 @@ public sealed class AccountCommandTests
         public bool HasPermission(Vega.Contracts.Players.PlayerId player, string permission) => HasPermission(permission);
         public string Name => "Op";
         public bool IsServer => false;
-        public bool HasPermission(string permission) => true;
+        public bool HasPermission(string permission) => permission != excluded;
         public string CultureSubjectId => "Op";
         public Vega.Contracts.Players.PlayerId PlayerId => new(0);
         public string PlayerName => "Op";

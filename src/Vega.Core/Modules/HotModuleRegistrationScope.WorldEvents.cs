@@ -61,6 +61,10 @@ internal sealed partial class HotModuleRegistrationScope
                 if (!selectionAttached)
                 {
                     owner.RegisterOwned(() => events.SubscribePolicy<PlayerTileInteractionEvent>(Select));
+                    owner.RegisterOwned(() => events.Subscribe<PlayerTileInteractionEvent>(intent =>
+                    {
+                        if (intent.BlockedByProtection) Select(intent);
+                    }));
                     owner.Players.OnLeft(closed =>
                     {
                         lock (selectionSync)

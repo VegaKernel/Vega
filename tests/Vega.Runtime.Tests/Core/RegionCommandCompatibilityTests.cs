@@ -86,8 +86,9 @@ public sealed class RegionCommandCompatibilityTests
         Assert.That(stored.Flags["protected"], Is.True);
     }
 
-    [Test]
-    public async Task SelectionAndTeleportRequireExactSessionWorldAndPermission()
+    [TestCase("define")]
+    [TestCase("create")]
+    public async Task SelectionAndTeleportRequireExactSessionWorldAndPermission(string create)
     {
         var db = await OpenAsync();
         var account = (await db.Accounts.CreateAsync("Alice", "fixture-password", "default", "Server")).After!;
@@ -114,7 +115,8 @@ public sealed class RegionCommandCompatibilityTests
             Is.EqualTo("packet.region.point_selected"));
         Assert.That(corrected, Is.EqualTo(new WorldTilePosition[] { new(8,18), new(20,30) }));
         Assert.That(feedback.All(message => message?.Key == "command.region.point-set"), Is.True);
-        Assert.That((await Run("define", "selection")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(command.Descriptor.Aliases, Does.Not.Contain("re"), "RegionExt.Requests owns /re.");
+        Assert.That((await Run(create, "selection")).Status, Is.EqualTo(CommandExecutionStatus.Success));
         var region = db.Regions.SnapshotRegions(Arena).Single();
         Assert.That((region.X, region.Y, region.Width, region.Height), Is.EqualTo((8, 18, 13, 13)));
         Assert.That(region.Owner, Is.EqualTo(account.Name));

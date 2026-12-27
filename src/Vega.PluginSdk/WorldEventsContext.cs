@@ -136,7 +136,7 @@ public interface IPluginTileEvents
     /// the session, item, projectile, build area and cooldown. Return None to preserve ordinary ice placement.</summary>
     void ConfigureIceRod(string permission, Func<PlayerSessionId, IceRodEffect> select);
 
-    /// <summary>Observe a validated player interaction intent before native processing (not a committed edit).</summary>
+    /// <summary>Observe an interaction attempt. BlockedByProtection marks rejected tile clicks and wire selections. Use OnPlayerTileChangesCommitted to track edits.</summary>
     void OnTileInteractionRequested(Action<PlayerTileInteractionEvent> handler);
 
     /// <summary>Detached actual changed tile cells within the observed native interaction bounds; not a complete world-edit journal.</summary>

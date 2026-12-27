@@ -418,15 +418,22 @@ public sealed class AccountCommand(
 
         var groups = authorization.SnapshotGroups()
             .ToDictionary(static group => group.Name, StringComparer.OrdinalIgnoreCase);
+        // An inherited grant denied by the target group (e.g. guest login) is not delegated.
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string target in targetGroups)
         {
             visited.Clear();
+            HashSet<string>? shadowed = null;
             string? current = target;
             while (current is not null)
             {
-                if (!visited.Add(current) || !groups.TryGetValue(current, out var group) ||
-                    group.Permissions.Any(permission => !principal.HasPermission(permission))) return false;
+                if (!visited.Add(current) || !groups.TryGetValue(current, out var group)) return false;
+                foreach (var permission in group.Permissions)
+                    if (shadowed?.Contains(permission) != true && !principal.HasPermission(permission)) return false;
+                // Only exact denies from this same snapshot can mask a later grant.
+                // A partial denial never grants the right to delegate an entire wildcard.
+                foreach (var denied in group.DeniedPermissions)
+                    if (!denied.Contains('*')) (shadowed ??= new(StringComparer.OrdinalIgnoreCase)).Add(denied);
                 current = group.ParentName;
             }
         }

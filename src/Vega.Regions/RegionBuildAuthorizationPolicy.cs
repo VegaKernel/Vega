@@ -19,7 +19,8 @@ public sealed class RegionBuildAuthorizationPolicy(
     IWorldInteractionState? worldInteractions = null,
     WorldBuildProtection? worldProtection = null,
     RegionCommand? selection = null,
-    Action<PlayerSnapshot, WorldTilePosition, WorldTilePosition, MessageDescriptor?>? correct = null) : IPacketProcessor<PacketView>
+    Action<PlayerSnapshot, WorldTilePosition, WorldTilePosition, MessageDescriptor?>? correct = null,
+    PlayerGameplayIntentPolicy? intents = null) : IPacketProcessor<PacketView>
 {
     public const string BypassPermission = "vega.regions.bypass";
     public const string BuildPermission = "vega.world.modify";
@@ -72,7 +73,7 @@ public sealed class RegionBuildAuthorizationPolicy(
             return PacketProcessingDecision.Reject("packet.region.player_unavailable");
         }
 
-        var (first, last, interaction) = target;
+        var (first, last, _) = target;
         bool rectangle = context.Packet.PacketType == PacketTypes.TileSendSquare;
         bool regionBypass = BypassesRegions(playerId);
         if (rectangle && (last.X - first.X >= 4 || last.Y - first.Y >= 4) &&
@@ -87,7 +88,18 @@ public sealed class RegionBuildAuthorizationPolicy(
             return new(PacketDecisionKind.Handled, "packet.region.point_selected");
         }
 
-        var footprint = GetObjectFootprint(context.Packet, first.X, first.Y);
+        var result = Authorize(context.Packet, player, target, regionBypass, rectangle);
+        if (result.Kind == PacketDecisionKind.Reject && context.Packet.PacketType is PacketTypes.Tile or PacketTypes.MassWireOperation)
+            intents?.ObserveProtectedClick(in context, target);
+        return result;
+    }
+
+    private PacketProcessingDecision Authorize(PacketView packet, PlayerSnapshot player, TileInteractionArea target,
+        bool regionBypass, bool rectangle)
+    {
+        var (first, last, interaction) = target;
+        PlayerId playerId = player.Id;
+        var footprint = GetObjectFootprint(packet, first.X, first.Y);
         if (footprint is { } area)
         {
             first = new(area.X, area.Y);
@@ -108,7 +120,7 @@ public sealed class RegionBuildAuthorizationPolicy(
             return Deny(interaction == TileInteractionAccess.Use ? "packet.region.use_denied" : "packet.region.build_denied",
                 player, first, rectangle ? last : first);
 
-        if (context.Packet.PacketType == PacketTypes.MassWireOperation)
+        if (packet.PacketType == PacketTypes.MassWireOperation)
         {
             return IsMassWireAllowed(snapshot, first.X, first.Y, last.X, last.Y, player, playerId)
                 ? PacketProcessingDecision.Allow

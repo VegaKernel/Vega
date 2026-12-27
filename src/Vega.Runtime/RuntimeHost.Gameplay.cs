@@ -217,19 +217,19 @@ internal static partial class RuntimeHost
         var regionCommand = new RegionCommand(identity.Database.Regions, playerBoundary, playerBoundary, identity.Database.Accounts,
             identity.Database.Authorization, world.WorldEnvironment, identity.AccountSessions, world.SceneRenderer.ShowRegionBoundaryAsync);
         resources.Own(foundation.CommandDispatcher.Register(regionCommand));
+        var intents = new PlayerGameplayIntentPolicy(playerBoundary, playerBoundary, world.WorldEvents, foundation.GameThreadDispatcher, runtimeWorldId,
+            player => playerBoundary.TryGetSessionPlayer(player, out var native)
+                ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team) : null,
+            foundation.Logger, playerBoundary.CorrectDeniedItem);
         var regionPolicy = new RegionBuildAuthorizationPolicy(identity.Database.Regions, playerBoundary, foundation.PlayerAuthorization,
             identity.AccountSessions, playerBoundary, world.BuildProtection, regionCommand, (player, first, last, message) =>
             {
                 playerBoundary.CorrectBuildInteraction(player, first, last);
                 if (message is not null)
                     _ = playerBoundary.SendChatMessageAsync(player, foundation.Localization.Format(message, foundation.Localization.Resolve($"player:{player.Id.Slot}")), ChatColor.ForSeverity(message.Severity));
-            });
+            }, intents);
         world.WorldTiles.ConfigureSectionEditing((editor, bounds) =>
             playerBoundary.TryGetSessionPlayer(editor, out _) && regionPolicy.CanEditSection(editor, bounds), world.WorldEvents);
-        var intents = new PlayerGameplayIntentPolicy(playerBoundary, playerBoundary, world.WorldEvents, foundation.GameThreadDispatcher, runtimeWorldId,
-            player => playerBoundary.TryGetSessionPlayer(player, out var native)
-                ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team) : null,
-            foundation.Logger, playerBoundary.CorrectDeniedItem);
         bool CanUseNearbyChest(PlayerSnapshot player, WorldTilePosition origin, string action) =>
             !world.Scenes.IsManagedChestSlot(runtimeWorldId, player.Id) &&
             !world.Scenes.TryResolveTile(runtimeWorldId, player.Id, origin.X, origin.Y, out _, out _) &&

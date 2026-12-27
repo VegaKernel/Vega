@@ -40,9 +40,7 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
         if (player?.SessionId is not { } session)
             return restricted ? PacketProcessingDecision.Reject("packet.tile_policy.session_unavailable") : PacketProcessingDecision.Allow;
 
-        var (operation, contentType) = DescribeEdit(context.Packet);
-        var intent = new PlayerTileInteractionEvent(world, id, session, Kind(context.Packet.PacketType),
-            target.Access, target.Start, target.End, operation, contentType) { Details = DescribeAction(context.Packet) };
+        var intent = DescribeInteraction(context.Packet, target, id, session);
         var decision = ObserveAndDecide(intent, player, observed, restricted, "packet.tile_policy");
         if (committed && decision.Kind == PacketDecisionKind.Allow)
         {
@@ -50,6 +48,23 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
             catch (Exception ex) { logger.Log(OperationsLogLevel.Warning, "gameplay-intent", ServerText("Unable to observe accepted tile interaction."), ex); }
         }
         return decision;
+    }
+
+    private PlayerTileInteractionEvent DescribeInteraction(PacketView packet, TileInteractionArea target, PlayerId id, PlayerSessionId session)
+    {
+        var (operation, contentType) = DescribeEdit(packet);
+        return new(world, id, session, Kind(packet.PacketType), target.Access, target.Start, target.End, operation, contentType)
+        { Details = DescribeAction(packet) };
+    }
+
+    // Region checks run before normal plugin policies. Report only validated selection gestures,
+    // never publish a commit or consult mutating policies for an already rejected edit.
+    internal void ObserveProtectedClick(scoped in PacketProcessingContext<PacketView> context, TileInteractionArea target)
+    {
+        if (!events.HasSubscribers<PlayerTileInteractionEvent>() || context.PlayerId is not { } id ||
+            Resolve(id, context.ConnectionId, out _)?.SessionId is not { } session) return;
+        try { events.Publish(DescribeInteraction(context.Packet, target, id, session) with { BlockedByProtection = true }); }
+        catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "gameplay-intent", ServerText("Gameplay intent observation failed."), ex); }
     }
 
     /// <summary>One candidate in a native nearby operation. Exclusion must not cancel the entire request.</summary>

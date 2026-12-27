@@ -46,6 +46,37 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
     }
 
     [Test]
+    public void BlockedTileAndWireSelectionNeverAuthorizesBuildingOrRunsMutationPolicies()
+    {
+        var player = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(160, 160), false, 0)
+        {
+            SessionId = PlayerSessionId.New(),
+            Connection = new(new(4), null, null, ConnectionForwardingProvenance.Direct, ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected)
+        };
+        var events = new WorldGameplayEventHub();
+        var players = new FakeDirectory(player);
+        var intents = new PlayerGameplayIntentPolicy(players, new FakeWorldInteractions(new(10, 10)),
+            events, new TilePolicyThread(), WorldId.Primary, p => new(p.Position, p.IsHostile, p.Team), new TilePolicyLogger());
+        var seen = new List<PlayerTileInteractionEvent>();
+        using var observation = events.Subscribe<PlayerTileInteractionEvent>(seen.Add);
+        int calls = 0;
+        using var policy = events.SubscribePolicy<PlayerTileInteractionEvent>(_ => { calls++; return true; });
+        var region = new RegionBuildAuthorizationPolicy(new FakeRegions(Region()), players, new FakeAuthorization([]), intents: intents);
+        var pipeline = new PacketProcessorPipeline<PacketView>([region, intents]);
+        Assert.That(Process(pipeline, new Tile { Action = TileAction.KillTile, TileX = 14, TileY = 15 }).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(pipeline, new MassWireOperation { StartX = 12, StartY = 14, EndX = 13, EndY = 14,
+            ToolMode = MassWireOperationToolMode.Blue }).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(pipeline, new HitSwitch { X = 12, Y = 14 }).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(calls, Is.Zero);
+        Assert.That(seen, Has.Count.EqualTo(2));
+        Assert.That(seen.All(e => e.BlockedByProtection && e.SessionId == player.SessionId), Is.True);
+        Assert.That(seen[1].Details.Wiring, Is.EqualTo(WiringToolMode.Blue));
+        Assert.That(Process(pipeline, new Tile { Action = TileAction.KillTile, TileX = 42, TileY = 42 }).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(calls, Is.EqualTo(1));
+        Assert.That(seen.Last().BlockedByProtection, Is.False);
+    }
+
+    [Test]
     public void HitSwitchUsesRegionAccessAndExposesOnlyAuthorizedExactSessionIntents()
     {
         var snapshot = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(160, 160), false, 0)

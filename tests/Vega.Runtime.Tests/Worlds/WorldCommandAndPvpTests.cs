@@ -45,17 +45,26 @@ public sealed class WorldCommandAndPvpTests
     }
 
     [Test]
+    public void TombstoneFilterOnlyTargetsTheElevenGraveProjectiles()
+    {
+        Assert.That(Enumerable.Range(0, 2048).Where(NativeWorldGameplayRules.IsTombstone),
+            Is.EqualTo(new[] { 43, 201, 202, 203, 204, 205, 527, 528, 529, 530, 531 }));
+    }
+
+    [Test]
     public void RulesAreWorldLocalAndSurviveProtectionChanges()
     {
         string file = Path.GetTempFileName();
         try
         {
-            File.WriteAllText(file, """{"primary":{"forceSoftcore":true,"commandAliases":{"ci":"clear item 30000"},"pvpRestrictions":{"weapons":[{"type":7,"allowedPrefix":50}]}}}""");
+            File.WriteAllText(file, """{"primary":{"forceSoftcore":true,"disableTombstones":true,"commandAliases":{"ci":"clear item 30000"},"pvpRestrictions":{"weapons":[{"type":7,"allowedPrefix":50}]}}}""");
             WorldGameplayRules.SavePrimaryBuildProtection(file, new(false, true, 200));
             var rules = WorldGameplayRules.Load(file, WorldId.Primary);
             Assert.That(rules.CommandAliases!["ci"], Is.EqualTo("clear item 30000"));
             Assert.That(rules.PvpRestrictions!.Weapons.Single().AllowedPrefix, Is.EqualTo(50));
             Assert.That(rules.ForceSoftcore, Is.True);
+            Assert.That(rules.DisableTombstones, Is.True);
+            Assert.That(WorldGameplayRules.Load(file, new WorldId("arena")).DisableTombstones, Is.False);
             Assert.That(WorldGameplayRules.Load(file, new WorldId("arena")), Is.EqualTo(new WorldGameplayRules()));
             File.WriteAllText(file, """{"primary":{"pvpMode":"Always","pvpRestrictions":{"blockPortals":true}}}""");
             Assert.Throws<InvalidDataException>(() => WorldGameplayRules.Load(file, WorldId.Primary));
