@@ -344,6 +344,11 @@ public sealed class ServerPluginHotReloadHostTests
         Assert.That(host.Read().IsMonitored, Is.False);
     }
 
+    // Start is synchronous in RuntimeHost. A pool worker waiting for Start plus the
+    // deliberately blocked plugin would starve a two-worker pool until it grows.
+    private static Task StartHostAsync(ServerPluginHotReloadHost host) =>
+        Task.Factory.StartNew(host.Start, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     [TestCase("constructor", false)]
     [TestCase("descriptor", false)]
     [TestCase("constructor", true)]
@@ -365,7 +370,7 @@ public sealed class ServerPluginHotReloadHostTests
         AppContext.SetData(probeKey, directory);
         try
         {
-            if (initial) await Task.Run(host.Start).WaitAsync(TimeSpan.FromSeconds(5));
+            if (initial) await StartHostAsync(host).WaitAsync(TimeSpan.FromSeconds(5));
             else
             {
                 var replacement = await Task.Run(async () => await host.ReloadAsync(file)).WaitAsync(TimeSpan.FromSeconds(5));
@@ -374,6 +379,7 @@ public sealed class ServerPluginHotReloadHostTests
 
             Assert.That(File.ReadAllText(gate + ".calls"), Is.EqualTo("1"));
             Assert.That(dispatcher.CanDispatch("hotprobe"), Is.EqualTo(!initial));
+            Assert.That(dispatcher.CanDispatch("healthyprobe"), Is.True);
             Assert.That((await host.ReloadAsync(file)).Succeeded, Is.False);
             Assert.That(File.ReadAllText(Path.Combine(directory, "constructor.calls")), Is.EqualTo("1"));
             var healthy = await host.ReloadAsync("healthy.dll").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -419,7 +425,7 @@ public sealed class ServerPluginHotReloadHostTests
             new ServerPluginHostServices(dispatcher, new RecordingLogger()));
         try
         {
-            await Task.Run(host.Start).WaitAsync(TimeSpan.FromSeconds(5));
+            await StartHostAsync(host).WaitAsync(TimeSpan.FromSeconds(5));
             Assert.That(File.ReadAllText(gate + ".calls"), Is.EqualTo("1"));
             Assert.That(File.ReadAllText(Path.Combine(directory, "descriptor.calls")), Is.EqualTo("1"));
             Assert.That((await host.ReloadAsync(duplicate)).Succeeded, Is.False);
@@ -528,7 +534,7 @@ public sealed class ServerPluginHotReloadHostTests
             new ServerPluginHostServices(dispatcher, new RecordingLogger()));
         try
         {
-            await Task.Run(host.Start).WaitAsync(TimeSpan.FromSeconds(6));
+            await StartHostAsync(host).WaitAsync(TimeSpan.FromSeconds(6));
             Assert.That(host.SnapshotModules().Single(m => m.Name == "Vega.Test.HotPlugin").State, Is.EqualTo(ModuleLoadState.Degraded));
             Assert.That(dispatcher.CanDispatch("healthyprobe"), Is.True);
         }
