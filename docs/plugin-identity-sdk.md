@@ -4,6 +4,12 @@
 
 `OnAccountChanged`, `OnGroupChanged` and `OnTemporaryGroupChanged` observe successful committed mutations in the current process. Their messages include operation, actor and detached before/after values. SDK callbacks are posted to the game-thread queue, isolated from the SQL writer, and retired with the plugin activation. The bounded queue can drop events; snapshots remain authoritative. Separate server processes and automatic expiry of a lease are not an event replication stream. Permanent group reassignment updates current local authenticated sessions immediately.
 
+## Commands from an authenticated external account
+
+A primary-world host can grant an identity bridge a set of canonical command names in the `accountCommands` field of `config/modules.json`. By default the set is empty. For example, `{"accountCommands":{"TelegramBot":["playing","help"]}}` enables those command families, including aliases. Restart the server after changing this setting.
+
+The trusted plugin binds `new PluginServiceAddress("Vega.Host", "account-command", 1)` with a request record containing `int AccountId`, `string Name`, `string GroupName`, `string Command` and receives a string. The bridge must authenticate the sender, resolve a current external link, and restrict destinations. Grant this capability only to code you trust to identify the sender. The host verifies the persisted account and permanent group against an admission snapshot, resolves the alias once, checks the family and the ordinary permissions, then runs the command without a console principal or player slot. Consider every alias and subcommand when granting access. Only include handlers that work without a player session and produce output appropriate for the destination. Output is capped at 3,900 UTF-16 code units. A denied or unavailable request must not be retried as a console command.
+
 ## Editing stored items
 
 Enable primary SSC in `config/primary-character-persistence.json` and list the exact plugin name in `config/modules.json`, for example `"offlineInventoryPlugins": ["InvSee"]`. The default is an empty list. The entry grants access to all accounts, including private banks. The plugin must authorize the invoking administrator and restrict the recipients of its output. Use the primary server for these operations.

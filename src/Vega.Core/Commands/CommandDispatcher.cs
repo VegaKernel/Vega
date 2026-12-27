@@ -65,6 +65,10 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
         }
 
         CommandDescriptor descriptor = handler.Descriptor;
+        // Resolve aliases and check the grant against the exact handler retained for this call.
+        if (invocation.Principal is AccountCommandPrincipal delegated && !delegated.Allows(descriptor))
+            return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden,
+                "command.permission_denied", GetText("You do not have permission to use this command.")));
         if (!descriptor.AllowPlayer && !invocation.Principal.IsServer)
             return ValueTask.FromResult(CreateFailure(CommandExecutionStatus.Forbidden, "command.console_only", GetText("This command requires the server console.")));
         if (!descriptor.AllowServer && invocation.Principal.IsServer)

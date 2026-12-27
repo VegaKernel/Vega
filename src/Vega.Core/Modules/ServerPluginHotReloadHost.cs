@@ -38,6 +38,8 @@ public sealed class ServerPluginHotReloadHost :
         this.directory = Path.GetFullPath(directory);
         this.options = ServerPluginHotReloadOptions.Normalize(options);
         this.services = services;
+        if (this.options.AccountCommands.Count != 0)
+            AccountCommandService.Register(pluginServices, services, this.options.AccountCommands, shutdown.Token);
         services.RegisterDebugRoots();
         logger = services.Logger;
         staging = new(this.options, shutdown.Token, logger);

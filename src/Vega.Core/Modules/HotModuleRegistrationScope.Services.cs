@@ -81,6 +81,8 @@ internal sealed partial class HotModuleRegistrationScope
         {
             ArgumentNullException.ThrowIfNull(handler);
             var address = new PluginServiceAddress(pluginName, name, version);
+            if (pluginName.Equals(AccountCommandService.Address.Provider, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The host service namespace is reserved.");
             owner.RegisterOwned(() => registry.Register(address, () => owner.executionGuard.AcceptsCallbacks, Invoke, allowedPlugins));
 
             async ValueTask<PluginServiceRegistry.Response> Invoke(PluginServiceCaller caller, byte[] payload, CancellationToken callerToken)

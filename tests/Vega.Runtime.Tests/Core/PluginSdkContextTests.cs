@@ -18,6 +18,76 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class PluginSdkContextTests
 {
+
+    private sealed record BridgeRequest(int AccountId, string Name, string GroupName, string Command);
+
+    [Test]
+    public async Task AccountBridgeChecksCallerWorldCanonicalCommandAndCurrentGroup()
+    {
+        var tmp = Directory.CreateTempSubdirectory("vega-commands-");
+        try
+        {
+            var db = await Vega.Persistence.Sqlite.SqliteVegaDatabase.OpenAsync(new(Path.Combine(tmp.FullName, "db.sqlite")));
+            using var refresh = db.StartAuthorizationRefresh();
+            await db.Accounts.CreateAsync("Test", "test strong password", "default", "Server");
+            var user = (await db.Accounts.FindByNameAsync("test"))!;
+            var registry = new PluginServiceRegistry();
+            var host = new ServerPluginHostServices(new CommandDispatcher([]), new RecordingLogger())
+            {
+                Localization = new Vega.Core.Localization.LocalizationService("en-US"),
+                World = new(WorldId.Primary), Identity = new(Accounts: db.Accounts, Groups: db.Authorization)
+            };
+            var options = ServerPluginHotReloadOptions.Normalize(new(true, 500, 2000)
+            {
+                AccountCommands = new() { ["Bridge"] = ["players", "staff", "console", "ingame", "*"] }
+            });
+            AccountCommandService.Register(registry, host, options.AccountCommands, default);
+            await using var bridge = new HotModuleRegistrationScope(host, new("Bridge", tmp.FullName), registry);
+            int calls = 0;
+            foreach (var command in new CommandDescriptor[]
+            {
+                new("players", ["online"], ["vega.canchat"]),
+                new("staff", [], ["vega.admin.kick"]),
+                new("console", [], []) { AllowPlayer = false },
+                new("ingame", [], [], AllowServer: false),
+                new("notgranted", [], [])
+            })
+            {
+                bridge.Commands.Register(command, (ctx, _) =>
+                {
+                    calls++;
+                    Assert.That(ctx.Player, Is.Null);
+                    Assert.That(ctx.Principal.IsServer, Is.False);
+                    Assert.That(ctx.Principal.Name, Is.EqualTo(user.Name));
+                    return ValueTask.FromResult(CommandExecutionResult.WithMessages(
+                        MessageDescriptor.Info("test.response").WithDefaultText("approved")));
+                });
+            }
+            var request = new BridgeRequest(user.Id.Value, user.Name, user.GroupName, "online");
+            var service = bridge.Services.Bind<BridgeRequest, string>(AccountCommandService.Address);
+            var reply = await service.CallAsync(request, default);
+            Assert.That(reply.Status, Is.EqualTo(PluginServiceStatus.Success));
+            Assert.That(reply.Value, Is.EqualTo("approved"));
+            foreach (var denied in new[]{ "staff", "console", "ingame", "notgranted", "online\noff" })
+                Assert.That((await service.CallAsync(request with { Command = denied }, default)).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
+            Assert.That((await service.CallAsync(request with { GroupName = "superadmin" }, default)).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
+            foreach (var (name, world) in new[] { ("Other", "primary"), ("Bridge", "other") })
+            {
+                await using var other = new HotModuleRegistrationScope(host with { World = new(new WorldId(world)) }, new(name, tmp.FullName), registry);
+                var untrusted = other.Services.Bind<BridgeRequest, string>(AccountCommandService.Address);
+                Assert.That((await untrusted.CallAsync(request, default)).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
+            }
+            await db.Accounts.SetGroupAsync(user.Name, "guest", user.Revision, "Server");
+            Assert.That((await service.CallAsync(request, default)).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
+            Assert.That(calls, Is.EqualTo(1));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            tmp.Delete(true);
+        }
+    }
+
     [Test]
     public async Task ScopedOperationsShareProcessBudgetAndReleaseAfterCompletion()
     {
