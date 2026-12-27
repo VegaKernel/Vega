@@ -73,10 +73,30 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
         }
     }
 
+    internal static bool TryMatchJourneyMode(Span<byte> payload, bool journeyWorld)
+    {
+        // The player name is variable-length. Validate the entire PlayerInfo layout first.
+        // The difficulty byte is followed by the torch/cart and consumable unlock flags.
+        PlayerDifficultyFlags flags;
+        try { flags = PlayerInfoView.FromPayload(payload).DifficultyFlags; }
+        catch (InvalidDataException) { return false; }
+        payload[^3] = (byte)(journeyWorld
+            ? flags | PlayerDifficultyFlags.Creative
+            : flags & ~PlayerDifficultyFlags.Creative);
+        return true;
+    }
+
     private void OnPacket(object? sender, Hooks.MessageBuffer.GetDataEventArgs args)
     {
         if (args.Result == HookResult.Cancel) return;
         var type = (PacketTypes)args.PacketId;
+        if (type == PacketTypes.PlayerInfo && rules.SupportJourneyClients)
+        {
+            // Vanilla checks the mode on every PlayerInfo, before ServerPlayerEnteringWorld.
+            if (!TryMatchJourneyMode(args.Instance.readBuffer.AsSpan(args.ReadOffset, args.GetPayloadLength()), Native.Main.IsJourneyMode))
+                args.Result = HookResult.Cancel;
+            return;
+        }
         if (tombstones is not null && type == PacketTypes.ProjectileNew &&
             MultiplicityPacketProcessing.TryParseInboundPayload(args.PacketId, args.Instance.readBuffer,
                 args.ReadOffset, args.GetPayloadLength(), out var spawn) && IsTombstone(spawn.AsProjectileNewView().Type))

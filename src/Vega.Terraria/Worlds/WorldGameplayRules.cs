@@ -21,6 +21,8 @@ public sealed record WorldGameplayRules(WorldPvpMode PvpMode = WorldPvpMode.Norm
     public PersonalNpcLoot? PersonalNpcLoot { get; init; }
     public TownNpcSettings? TownNpcs { get; init; }
     public bool ForceSoftcore { get; init; }
+    /// <summary>Match the incoming character's Journey bit to this world for the current session.</summary>
+    public bool SupportJourneyClients { get; init; }
     public WorldPvpRestrictions? PvpRestrictions { get; init; }
     /// <summary>Measured native wiring work allowed per second of wall time. Zero disables the guard.</summary>
     public int WiringWorkBudgetMillisecondsPerSecond { get; init; } = 250;

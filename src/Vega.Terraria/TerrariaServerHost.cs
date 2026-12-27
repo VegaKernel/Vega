@@ -88,7 +88,8 @@ public static class TerrariaServerHost
             gameThreadDispatcher.IsGameThread && NativeGameplayReadinessHooks.IsFullyConnected(player.Id.Slot) &&
             playerBoundary.TryGetSessionPlayer(player, out _) && characters.GameplayReadiness(player);
         using var gameplayRules = rules.PvpMode != WorldPvpMode.Normal || rules.RespawnSeconds > 0 || rules.RespawnBossSeconds > 0 ||
-            rules.DisableSpectate || rules.ForceSoftcore || rules.PvpRestrictions is not null || rules.TeleportByPing
+            rules.DisableSpectate || rules.ForceSoftcore || rules.SupportJourneyClients || rules.DisableTombstones ||
+            rules.PvpRestrictions is not null || rules.TeleportByPing
             ? new NativeWorldGameplayRules(rules, playerBoundary, services.Players.Authorization, services.Commands.Dispatcher, validatedReadiness) : null;
         using var gameplayReadinessHooks = validatedReadiness is null ? null : new NativeGameplayReadinessHooks(
             playerBoundary, validatedReadiness, logger, characters.Authoritative);

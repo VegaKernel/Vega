@@ -1,3 +1,4 @@
+using Multiplicity.Packets;
 using NUnit.Framework;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
@@ -44,6 +45,31 @@ public sealed class WorldCommandAndPvpTests
         Assert.Throws<InvalidDataException>(() => PlayerCommandNames.ParseAliases(new() { ["r1"] = "help\nkick" }));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void JourneyCompatibilityPreservesAllOtherPlayerInfoFields(bool journeyWorld)
+    {
+        foreach (var difficulty in new[] { PlayerDifficultyFlags.None, PlayerDifficultyFlags.Mediumcore,
+                     PlayerDifficultyFlags.Hardcore, PlayerDifficultyFlags.Creative })
+        {
+            using var buffer = new MemoryStream();
+            new PlayerInfo
+            {
+                Name = "Ёжик 🦔", PlayerId = 7, DifficultyFlags = difficulty | PlayerDifficultyFlags.ExtraAccessory,
+                TorchAndCartFlags = (PlayerTorchAndCartFlags)9, ConsumableUnlockFlags = (PlayerConsumableUnlockFlags)65
+            }.ToStream(buffer, includeHeader: false);
+            var bytes = buffer.ToArray();
+            var expected = bytes.ToArray();
+            if (journeyWorld) expected[^3] |= 8;
+            else expected[^3] &= 0xf7;
+            Assert.That(NativeWorldGameplayRules.TryMatchJourneyMode(bytes, journeyWorld), Is.True);
+            Assert.That(bytes, Is.EqualTo(expected));
+            var truncated = bytes[..^1];
+            Assert.That(NativeWorldGameplayRules.TryMatchJourneyMode(truncated, !journeyWorld), Is.False);
+            Assert.That(truncated, Is.EqualTo(expected[..^1]));
+        }
+    }
+
     [Test]
     public void TombstoneFilterOnlyTargetsTheElevenGraveProjectiles()
     {
@@ -57,12 +83,14 @@ public sealed class WorldCommandAndPvpTests
         string file = Path.GetTempFileName();
         try
         {
-            File.WriteAllText(file, """{"primary":{"forceSoftcore":true,"disableTombstones":true,"commandAliases":{"ci":"clear item 30000"},"pvpRestrictions":{"weapons":[{"type":7,"allowedPrefix":50}]}}}""");
+            File.WriteAllText(file, """{"primary":{"forceSoftcore":true,"supportJourneyClients":true,"disableTombstones":true,"commandAliases":{"ci":"clear item 30000"},"pvpRestrictions":{"weapons":[{"type":7,"allowedPrefix":50}]}}}""");
             WorldGameplayRules.SavePrimaryBuildProtection(file, new(false, true, 200));
             var rules = WorldGameplayRules.Load(file, WorldId.Primary);
             Assert.That(rules.CommandAliases!["ci"], Is.EqualTo("clear item 30000"));
             Assert.That(rules.PvpRestrictions!.Weapons.Single().AllowedPrefix, Is.EqualTo(50));
             Assert.That(rules.ForceSoftcore, Is.True);
+            Assert.That(rules.SupportJourneyClients, Is.True);
+            Assert.That(WorldGameplayRules.Load(file, new WorldId("arena")).SupportJourneyClients, Is.False);
             Assert.That(rules.DisableTombstones, Is.True);
             Assert.That(WorldGameplayRules.Load(file, new WorldId("arena")).DisableTombstones, Is.False);
             Assert.That(WorldGameplayRules.Load(file, new WorldId("arena")), Is.EqualTo(new WorldGameplayRules()));

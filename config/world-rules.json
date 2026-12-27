@@ -1,6 +1,7 @@
 {
   "primary": {
     "pvpMode": "normal",
+    "supportJourneyClients": false,
     "respawnSeconds": 0,
     "respawnBossSeconds": 0,
     "reservedSlots": 0,
