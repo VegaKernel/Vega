@@ -230,6 +230,16 @@ def run(options, case, Bot):
         bind = proxy / "bind-loopback.cjs"
         bind.write_text("const s=require('node:net').Server.prototype,l=s.listen;"
                         "s.listen=function(port,...args){return l.call(this,port,'::ffff:127.0.0.1',...args)};")
+        if options.early_ping:
+            # A live client can send a heartbeat while Dimensions switches backends, even
+            # before the forwarded IP arrives. Reproduce the ordering on loopback only.
+            with bind.open("a", encoding="utf-8") as js:
+                js.write("const p=require('node:net').Socket.prototype,w=p.write;"
+                         f"const backends=new Set([{primary},{arena}]);let joins=0;"
+                         "p.write=function(b,...args){"
+                         "if(backends.has(this.remotePort)&&Buffer.isBuffer(b)&&b[2]===67&&++joins>1){"
+                         "w.call(this,Buffer.from([3,0,154]));console.log('fixture early ping');}"
+                         "return w.call(this,b,...args)};")
         template = (options.dimensions / "configuration/config.yaml.quickstart").read_text(encoding="utf-8")
         routes = f"  - listenPort: {front}\n    routingServers:\n" + "".join(
             f'      - name: {key}\n        serverIP: "127.0.0.1"\n        serverPort: {port}\n        hidden: false\n        isVanilla: false\n'
@@ -340,12 +350,15 @@ def run(options, case, Bot):
         transfer("primary")
         final = committed()
         assert final["items"] == expected and final["maxLife"] == 160 and final["maxMana"] == 40
+        if options.early_ping:
+            assert (case / "proxy.log").read_bytes().count(b"fixture early ping") >= 2
         record("passed", final)
 
 
 if __name__ == "__main__":
     import sys
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--early-ping", action="store_true", help="Send an empty Ping before the forwarded IP on backend changes.")
     parser.add_argument("--provider", required=True, choices=["mysql", "postgresql"])
     for option, help_text in [
         ("server", "Clean win-x64 Vega publish"), ("world", "Test .wld to copy"),

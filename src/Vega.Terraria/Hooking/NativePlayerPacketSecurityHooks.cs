@@ -74,6 +74,14 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         int slot = args.Instance.whoAmI;
         TerrariaConnectionState connectionState = GetConnectionState(slot);
         int payloadLength = args.GetPayloadLength();
+        if (IsJoiningPing(connectionState, args.PacketId, payloadLength))
+        {
+            // Dimensions can relay the previous world's heartbeat before it forwards the
+            // player's IP. Vanilla would disconnect the joining client. Do not reply or
+            // advance admission, and leave malformed and in-world packets untouched.
+            args.Result = HookResult.Cancel;
+            return;
+        }
         try
         {
             ConnectionMetadataObservation metadata = connectionMetadata.ObserveInboundDetailed(
@@ -282,6 +290,10 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
     internal static bool ShouldApplyPreWorldInventory(TerrariaConnectionState connectionState, byte packetId) =>
         connectionState >= TerrariaConnectionState.ProtocolAccepted && connectionState < TerrariaConnectionState.FullyConnected &&
         (PacketTypes)packetId is PacketTypes.PlayerSlot or PacketTypes.SyncLoadout;
+
+    internal static bool IsJoiningPing(TerrariaConnectionState state, byte packetId, int payloadLength) =>
+        packetId == (byte)PacketTypes.Ping && payloadLength == 0 &&
+        state is >= TerrariaConnectionState.ProtocolAccepted and < TerrariaConnectionState.FullyConnected;
 
     internal static bool ShouldApplyAdmission(TerrariaConnectionState connectionState, byte packetId) =>
         connectionState < TerrariaConnectionState.FullyConnected && packetId == global::Terraria.ID.MessageID.RequestWorldData;

@@ -9,6 +9,19 @@ namespace Vega.Runtime.Tests;
 [TestFixture]
 public sealed class NativePlayerPacketSecurityHooksTests
 {
+    [TestCase(TerrariaConnectionState.PasswordChallenge, PacketTypes.Ping, 0, false)]
+    [TestCase(TerrariaConnectionState.AwaitingHello, PacketTypes.Ping, 0, false)]
+    [TestCase(TerrariaConnectionState.ProtocolAccepted, PacketTypes.Ping, 0, true)]
+    [TestCase(TerrariaConnectionState.WorldRequested, PacketTypes.Ping, 0, true)]
+    [TestCase(TerrariaConnectionState.SendingWorld, PacketTypes.Ping, 0, true)]
+    [TestCase(TerrariaConnectionState.FullyConnected, PacketTypes.Ping, 0, false)]
+    [TestCase(TerrariaConnectionState.ProtocolAccepted, PacketTypes.Ping, 1, false)]
+    [TestCase(TerrariaConnectionState.ProtocolAccepted, PacketTypes.Placeholder, 0, false)]
+    [TestCase(TerrariaConnectionState.ProtocolAccepted, PacketTypes.PlayerUpdate, 0, false)]
+    public void OnlyEmptyHeartbeatsDuringWorldHandshakeAreDiscarded(
+        TerrariaConnectionState state, PacketTypes type, int length, bool ignored) =>
+        Assert.That(NativePlayerPacketSecurityHooks.IsJoiningPing(state, (byte)type, length), Is.EqualTo(ignored));
+
     [TestCase((int)TerrariaConnectionState.AwaitingHello, PacketTypes.PlayerHp, false)]
     [TestCase((int)TerrariaConnectionState.FullyConnected - 1, PacketTypes.PlayerMana, false)]
     [TestCase((int)TerrariaConnectionState.FullyConnected, PacketTypes.PlayerHp, true)]
