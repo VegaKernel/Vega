@@ -4896,14 +4896,14 @@ msgstr "Вы можете использовать /wa для переключе
 msgid "You can't mute {0}!"
 msgstr "Вы не можете запретить игроку {0} писать в чат!"
 
-msgid "You cannot assign group '{0}' because it grants authority you do not hold."
-msgstr "Нельзя назначить группу «{0}»: она предоставляет права, которых у вас нет."
+msgid "Group rules do not allow creating an account in '{0}'."
+msgstr "Правила групп запрещают вам создавать аккаунты в группе «{0}»."
 
-msgid "You cannot assign or replace a group above your authority."
-msgstr "Нельзя назначить или заменить группу с правами, превышающими ваши."
+msgid "Group rules do not allow this group change."
+msgstr "Правила сервера запрещают такую смену группы."
 
-msgid "You cannot assign temporary group '{0}' because it grants authority you do not hold."
-msgstr "Нельзя назначить временную группу «{0}»: она предоставляет права, которых у вас нет."
+msgid "Group rules do not allow this temporary assignment to '{0}'."
+msgstr "Правила групп запрещают вам временно назначать этому аккаунту группу «{0}»."
 
 msgid "You cannot change this account's password."
 msgstr "У вас нет прав для изменения пароля этого аккаунта."
@@ -4911,8 +4911,8 @@ msgstr "У вас нет прав для изменения пароля это�
 msgid "You cannot delegate authority that you do not hold."
 msgstr "Нельзя выдать права, которых у вас нет."
 
-msgid "You cannot delete an account above your authority."
-msgstr "У вас нет прав для удаления этого аккаунта."
+msgid "Group rules do not allow deleting this account."
+msgstr "Правила групп запрещают вам удалять этот аккаунт."
 
 msgid "You cannot kick a player with kick immunity."
 msgstr "Нельзя отключить игрока, защищённого от исключения."

@@ -25,11 +25,13 @@ Optional `data/ControlGroupOption.json` at the server installation root, read at
 }
 ```
 
-When configured, the allowlist applies to account creation, permanent group changes, temporary grants and revocations, account deletion and administrative password changes. This includes `/user del`, `/user password`, `/account delete`, `/account password` and their aliases. The caller must have the command permission and be able to delegate the affected groups, including inherited permissions. Temporary assignments check the permanent group, the requested group and any existing assignment being replaced. Concurrent account or temporary assignment changes invalidate the grant.
+When configured, the allowlist applies to account creation, permanent group changes, temporary grants and revocations, account deletion and administrative password changes. This includes `/user del`, `/user password`, `/account delete`, `/account password` and their aliases. Callers need the command and subcommand permissions. The allowlist controls which groups they can manage, even if those groups have permissions the caller lacks. Temporary assignments check the permanent group, the requested group and any existing assignment being replaced. Concurrent account or temporary assignment changes invalidate the grant.
 
 Deletion, password resets and permanent group changes also account for the current temporary group. These commands recheck the observed account and lease in the write transaction. A concurrent grant invalidates an earlier observation of no temporary group.
 
-An unlisted delegating group is denied. The server console is exempt. The allowlist is optional and grants no permissions. Restart after editing it. Administrative REST and direct data-service calls retain their own authorization rules.
+With a file present, an unlisted source group is denied and `*` permits every target group. Without the file, command permissions alone allow assignments to any existing group, including `superadmin`. The server console is exempt. Restart after editing the file.
+
+Linked Telegram accounts use their permanent group. In-game sessions use the assigned group before session elevation. On servers sharing an account table, a permanent change applies across servers. Check the permissions of each target group on every server before allowing it. Editing group definitions with `/group`, administrative REST and direct data-service calls retain their own authorization rules.
 
 ## Persistence
 

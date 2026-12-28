@@ -110,11 +110,11 @@ public sealed class AccountCommand(
         }
 
         string group = invocation.Arguments.Count == 4 ? invocation.Arguments[3] : "default";
-        if (!CanDelegate(invocation.Principal, group))
+        if (!GroupPolicyAllows(invocation.Principal, group))
         {
             return Failure(
                 "command.account.delegation-denied",
-                "You cannot assign group '{0}' because it grants authority you do not hold.",
+                "Group rules do not allow creating an account in '{0}'.",
                 group);
         }
 
@@ -145,7 +145,7 @@ public sealed class AccountCommand(
 
         if (!CanManage(invocation.Principal, before, out var check))
         {
-            return Failure("command.account.delegation-denied", "You cannot delete an account above your authority.");
+            return Failure("command.account.delegation-denied", "Group rules do not allow deleting this account.");
         }
 
         AccountMutationResult result = await accounts.DeleteAsync(
@@ -174,7 +174,7 @@ public sealed class AccountCommand(
 
         if (!CanManage(invocation.Principal, before, out var check, invocation.Arguments[2]))
         {
-            return Failure("command.account.delegation-denied", "You cannot assign or replace a group above your authority.");
+            return Failure("command.account.delegation-denied", "Group rules do not allow this group change.");
         }
 
         AccountMutationResult result = await accounts.SetGroupAsync(
@@ -244,7 +244,7 @@ public sealed class AccountCommand(
         {
             return Failure(
                 "command.account.delegation-denied",
-                "You cannot assign temporary group '{0}' because it grants authority you do not hold.",
+                "Group rules do not allow this temporary assignment to '{0}'.",
                 group);
         }
 
@@ -291,7 +291,7 @@ public sealed class AccountCommand(
             return Failure("role-lease.not-found", "This account has no active temporary group.");
         }
 
-        if (!CanDelegate(invocation.Principal, account.GroupName, lease.GroupName))
+        if (!GroupPolicyAllows(invocation.Principal, account.GroupName, temporary: lease.GroupName))
         {
             return Failure("command.account.delegation-denied", "You cannot revoke this temporary group.");
         }
@@ -338,9 +338,9 @@ public sealed class AccountCommand(
     private static bool IsTempGroupInvocation(CommandInvocation invocation) =>
         invocation.Name.Equals("tg", StringComparison.OrdinalIgnoreCase) || invocation.Name.Equals("tempg", StringComparison.OrdinalIgnoreCase) || invocation.Name.Equals("tempgroup", StringComparison.OrdinalIgnoreCase);
 
-    private bool GroupPolicyAllows(ICommandPrincipal principal, ReadOnlySpan<string> targetGroups)
+    private bool GroupPolicyAllows(ICommandPrincipal principal, string group, string? replacement = null, string? temporary = null)
     {
-        if (groupAssignments is null) return true;
+        if (principal.IsServer || groupAssignments is null) return true;
         string? source = principal switch
         {
             IPlayerCommandPrincipal { AccountName: not null, SessionId: { } session } player =>
@@ -351,10 +351,10 @@ public sealed class AccountCommand(
         if (source is null) return false;
         var allowed = groupAssignments.FirstOrDefault(entry => entry.Key.Equals(source, StringComparison.OrdinalIgnoreCase)).Value;
         if (allowed is null) return false;
-        if (allowed.Contains("*")) return true;
-        foreach (string target in targetGroups)
-            if (!allowed.Contains(target, StringComparer.OrdinalIgnoreCase)) return false;
-        return true;
+        return allowed.Contains("*") ||
+            (allowed.Contains(group, StringComparer.OrdinalIgnoreCase) &&
+             (replacement is null || allowed.Contains(replacement, StringComparer.OrdinalIgnoreCase)) &&
+             (temporary is null || allowed.Contains(temporary, StringComparer.OrdinalIgnoreCase)));
     }
 
     private CommandExecutionResult ListTemporaryGroups(CommandInvocation invocation)
@@ -404,40 +404,7 @@ public sealed class AccountCommand(
         var now = clock.GetUtcNow();
         var active = roleLeases?.FindActive(account.Id, now);
         check = new(account.Id, now, active?.Id, active?.Revision);
-        if (newGroup is null)
-            return active is null ? CanDelegate(principal, account.GroupName) : CanDelegate(principal, account.GroupName, active.GroupName);
-        return active is null
-            ? CanDelegate(principal, account.GroupName, newGroup)
-            : CanDelegate(principal, account.GroupName, newGroup, active.GroupName);
-    }
-
-    private bool CanDelegate(ICommandPrincipal principal, params ReadOnlySpan<string> targetGroups)
-    {
-        if (principal.IsServer) return true;
-        if (!GroupPolicyAllows(principal, targetGroups)) return false;
-
-        var groups = authorization.SnapshotGroups()
-            .ToDictionary(static group => group.Name, StringComparer.OrdinalIgnoreCase);
-        // An inherited grant denied by the target group (e.g. guest login) is not delegated.
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string target in targetGroups)
-        {
-            visited.Clear();
-            HashSet<string>? shadowed = null;
-            string? current = target;
-            while (current is not null)
-            {
-                if (!visited.Add(current) || !groups.TryGetValue(current, out var group)) return false;
-                foreach (var permission in group.Permissions)
-                    if (shadowed?.Contains(permission) != true && !principal.HasPermission(permission)) return false;
-                // Only exact denies from this same snapshot can mask a later grant.
-                // A partial denial never grants the right to delegate an entire wildcard.
-                foreach (var denied in group.DeniedPermissions)
-                    if (!denied.Contains('*')) (shadowed ??= new(StringComparer.OrdinalIgnoreCase)).Add(denied);
-                current = group.ParentName;
-            }
-        }
-        return true;
+        return GroupPolicyAllows(principal, account.GroupName, newGroup, active?.GroupName);
     }
 
     private static CommandExecutionResult Mutation(AccountMutationResult result, string successText) =>

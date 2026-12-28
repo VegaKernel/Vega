@@ -4896,14 +4896,14 @@ msgstr "Utilisez /wa pour modifier ce réglage."
 msgid "You can't mute {0}!"
 msgstr "Impossible de rendre {0} muet !"
 
-msgid "You cannot assign group '{0}' because it grants authority you do not hold."
-msgstr "Vous ne pouvez pas attribuer le groupe « {0} » : il confère des droits que vous ne possédez pas."
+msgid "Group rules do not allow creating an account in '{0}'."
+msgstr "Les règles de groupe ne vous autorisent pas à créer de compte dans le groupe « {0} »."
 
-msgid "You cannot assign or replace a group above your authority."
-msgstr "Vous ne pouvez pas attribuer ou remplacer un groupe disposant de plus de droits que vous."
+msgid "Group rules do not allow this group change."
+msgstr "Les règles de groupe ne vous autorisent pas à effectuer ce changement de groupe."
 
-msgid "You cannot assign temporary group '{0}' because it grants authority you do not hold."
-msgstr "Vous ne pouvez pas attribuer le groupe temporaire « {0} » : il confère des droits que vous ne possédez pas."
+msgid "Group rules do not allow this temporary assignment to '{0}'."
+msgstr "Les règles de groupe ne vous autorisent pas à attribuer temporairement le groupe « {0} » à ce compte."
 
 msgid "You cannot change this account's password."
 msgstr "Vous ne pouvez pas changer le mot de passe de ce compte."
@@ -4911,8 +4911,8 @@ msgstr "Vous ne pouvez pas changer le mot de passe de ce compte."
 msgid "You cannot delegate authority that you do not hold."
 msgstr "Vous ne pouvez pas déléguer des pouvoirs que vous ne détenez pas."
 
-msgid "You cannot delete an account above your authority."
-msgstr "Vous ne pouvez pas supprimer un compte disposant de plus de droits que vous."
+msgid "Group rules do not allow deleting this account."
+msgstr "Les règles de groupe ne vous autorisent pas à supprimer ce compte."
 
 msgid "You cannot kick a player with kick immunity."
 msgstr "Vous ne pouvez pas expulser un joueur protégé contre l'expulsion."

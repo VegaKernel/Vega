@@ -317,28 +317,39 @@ public sealed class AccountCommandTests
         Assert.That((await other.RoleLeases.RevokeAsync(replacement.After!.Id, replacement.After.Revision, "Server")).Succeeded, Is.True);
     }
 
-    [Test]
-    public async Task DelegationSkipsOnlyExactInheritedGrantsDeniedToTheTarget()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task GroupAssignmentsDoNotRequireTheOperatorsOwnPermissions(bool configured)
     {
-        var db = await SqliteVegaDatabase.OpenAsync(new SqliteVegaDatabaseOptions(Path.Combine(directory, "vega.db")));
-        await db.Authorization.CreateGroupAsync("lower", null, "Server");
-        await db.Authorization.CreateGroupAsync("member", "lower", "Server");
-        await db.Authorization.CreateGroupAsync("staff", "member", "Server");
-        await db.Accounts.CreateAsync("Alice", "correct horse battery staple", "member", "Server");
-        async Task Change(string group, PermissionEffect? effect)
+        var db = await SqliteVegaDatabase.OpenAsync(new(Path.Combine(directory, "vega.db")));
+        var group = (await db.Authorization.CreateGroupAsync("staff", "default", "Server")).After!;
+        const string marker = "server.staff.moderator";
+        Assert.That((await db.Authorization.SetPermissionAsync(group.Name, marker, PermissionEffect.Grant,
+            group.Revision, "Server")).Succeeded, Is.True);
+        await db.Accounts.CreateAsync("Alice", "original password", "default", "Server");
+
+        var player = new DelegatingPrincipal(marker);
+        var rules = configured ? new Dictionary<string, HashSet<string>> { ["moderator"] = ["default", "staff"] } : null;
+        var account = new AccountCommand(db.Accounts, db.Authorization, db.RoleLeases,
+            groupAssignments: rules, playerAuthorization: player);
+        var dispatcher = new CommandDispatcher([account, new UserCommand(account)]);
+        var assign = new CommandInvocation("user", ["group", "Alice", "staff"], player, NullOutput.Instance);
+        Assert.That((await dispatcher.DispatchAsync(assign)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await db.Accounts.FindByNameAsync("Alice"))!.GroupName, Is.EqualTo("staff"));
+
+        var remove = assign with { Arguments = ["group", "Alice", "default"] };
+        if (rules is not null)
         {
-            long revision = db.Authorization.SnapshotGroups().Single(g => g.Name == group).Revision;
-            Assert.That((await db.Authorization.SetPermissionAsync(group, "test.login", effect, revision, "Server")).Succeeded);
+            rules["moderator"].Remove("staff");
+            Assert.That((await dispatcher.DispatchAsync(remove)).ErrorCode, Is.EqualTo("command.account.delegation-denied"));
+            rules["moderator"].Add("staff");
         }
-        await Change("lower", PermissionEffect.Grant);
-        await Change("member", PermissionEffect.Deny);
-        var principal = new DelegatingPrincipal("test.login");
-        var command = new AccountCommand(db.Accounts, db.Authorization, db.RoleLeases);
-        var assign = new CommandInvocation("account", ["group", "Alice", "staff"], principal, NullOutput.Instance);
-        Assert.That((await command.ExecuteAsync(assign, default)).ErrorCode, Is.Null);
-        await Change("member", null);
-        Assert.That((await command.ExecuteAsync(assign with { Arguments = ["temp", "Alice", "member", "1h"] }, default)).ErrorCode,
-            Is.EqualTo("command.account.delegation-denied"));
+
+        Assert.That((await dispatcher.DispatchAsync(remove)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        var temp = assign with { Name = "account", Arguments = ["temp", "Alice", "staff", "1h"] };
+        Assert.That((await dispatcher.DispatchAsync(temp)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await dispatcher.DispatchAsync(temp with { Arguments = ["temp-clear", "Alice"] })).Status,
+            Is.EqualTo(CommandExecutionStatus.Success));
     }
 
     private sealed class DelegatingPrincipal(string? excluded = null) : IPlayerCommandPrincipal, IPlayerAuthorizationService

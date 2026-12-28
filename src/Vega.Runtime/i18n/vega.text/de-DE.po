@@ -4896,14 +4896,14 @@ msgstr "Mit /wa kannst du diese Einstellung umschalten."
 msgid "You can't mute {0}!"
 msgstr "Du kannst {0} nicht stummschalten!"
 
-msgid "You cannot assign group '{0}' because it grants authority you do not hold."
-msgstr "Du kannst Gruppe „{0}“ nicht zuweisen, da sie Berechtigungen enthält, die du selbst nicht hast."
+msgid "Group rules do not allow creating an account in '{0}'."
+msgstr "Die Gruppenregeln erlauben dir nicht, Konten in der Gruppe „{0}“ zu erstellen."
 
-msgid "You cannot assign or replace a group above your authority."
-msgstr "Du kannst keine Gruppe mit mehr Befugnissen als deinen eigenen zuweisen oder ersetzen."
+msgid "Group rules do not allow this group change."
+msgstr "Die Gruppenregeln erlauben dir diesen Gruppenwechsel nicht."
 
-msgid "You cannot assign temporary group '{0}' because it grants authority you do not hold."
-msgstr "Du kannst die temporäre Gruppe „{0}“ nicht zuweisen, da sie Berechtigungen enthält, die du selbst nicht hast."
+msgid "Group rules do not allow this temporary assignment to '{0}'."
+msgstr "Die Gruppenregeln erlauben dir nicht, diesem Konto vorübergehend die Gruppe „{0}“ zuzuweisen."
 
 msgid "You cannot change this account's password."
 msgstr "Du darfst das Passwort dieses Kontos nicht ändern."
@@ -4911,8 +4911,8 @@ msgstr "Du darfst das Passwort dieses Kontos nicht ändern."
 msgid "You cannot delegate authority that you do not hold."
 msgstr "Du kannst keine Berechtigungen weitergeben, die du selbst nicht hast."
 
-msgid "You cannot delete an account above your authority."
-msgstr "Du darfst kein Konto mit höheren Befugnissen löschen."
+msgid "Group rules do not allow deleting this account."
+msgstr "Die Gruppenregeln erlauben dir nicht, dieses Konto zu löschen."
 
 msgid "You cannot kick a player with kick immunity."
 msgstr "Dieser Spieler ist gegen Kicks geschützt."

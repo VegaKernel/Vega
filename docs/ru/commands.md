@@ -198,7 +198,8 @@
 |---|---|
 | `/help <имя>`, `/aliases <имя>` | `/help` фильтрует команды по правам и типу вызывающего. `/aliases` показывает алиасы по точному имени, в том числе для закрытой команды. |
 | `/user add`, `del`, `password`, `group` | Для игрока с `vega.superadmin.user` дополнительно требуется соответственно `vega.superadmin.user.add`, `vega.superadmin.user.delete`, `vega.superadmin.user.password` или `vega.superadmin.user.group`. Право `vega.accounts.manage` открывает все четыре действия. `/user help` фильтрует их по тем же правилам. |
-| `/group`, `/account`, `/user`, `/tempg`, `/tempgroup` | При делегировании игрок должен сам обладать выдаваемыми правами, в том числе унаследованными правами назначаемой группы. Для групповых назначений также учитывается список разрешённых целевых групп из `ControlGroupOption.json`, когда он настроен. |
+| `/group` | При изменении самих групп нельзя передавать права, которых у вас нет. |
+| `/account`, `/user`, `/tempg`, `/tempgroup` | Для управления аккаунтом нужны права на команду и подкоманду. Файл `data/ControlGroupOption.json` ограничивает список групп, которыми можно управлять. Без файла можно назначить любую существующую группу, включая `superadmin`. Права назначаемой группы с правами администратора не сравниваются. |
 | `/accountinfo`, `/ai-id` | Для ID и группы нужно одно из `vega.accounts.inspect`, `vega.accounts.manage`, `vega.accountinfo.details`. Внутри этого блока для IP дополнительно нужно `vega.players.sensitive` или `vega.accountinfo.details.ip`, для UUID — `vega.players.sensitive` или `vega.accountinfo.details.uuid`. |
 | `/userinfo` (`/ui`) | IP и доступные данные GeoIP открывает `vega.players.sensitive` или `vega.admin.userinfo.ip`. Короткий UUID открывает `vega.players.sensitive` или `vega.accountinfo.details.uuid`. Для поля платформы достаточно права вызова. |
 | `/playing -i` | Идентификаторы игроков требуют `vega.admin.seeplayerids`. |

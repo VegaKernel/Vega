@@ -222,7 +222,14 @@ public sealed class PluginSdkContextTests
         {
             var path = Path.Combine(tmp.FullName, "bridge.sqlite");
             var db = await Vega.Persistence.Sqlite.SqliteVegaDatabase.OpenAsync(new(path));
-            await db.Accounts.CreateAsync("Manager", "test strong password", "superadmin", "Server");
+            var created = await db.Authorization.CreateGroupWithPermissionsAsync("operator", new Dictionary<string, PermissionEffect?>
+            {
+                ["vega.superadmin.user"] = PermissionEffect.Grant,
+                ["vega.superadmin.user.group"] = PermissionEffect.Grant
+            }, "Server");
+            Assert.That(created.Succeeded, Is.True);
+            Assert.That(db.Authorization.HasPermission("operator", "*"), Is.False);
+            await db.Accounts.CreateAsync("Manager", "test strong password", "operator", "Server");
             await db.Accounts.CreateAsync("Target", "test strong password", "default", "Server");
             using (var sql = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + path))
             {
@@ -235,7 +242,7 @@ public sealed class PluginSdkContextTests
             using var refresh = db.StartAuthorizationRefresh();
             var manager = (await db.Accounts.FindByIdAsync(new(-19)))!;
             var target = (await db.Accounts.FindByNameAsync("Target"))!;
-            var rules = new Dictionary<string, HashSet<string>> { ["superadmin"] = ["default"] };
+            var rules = new Dictionary<string, HashSet<string>> { ["operator"] = ["default"] };
             var users = new Vega.Modules.Administration.UserCommand(new(db.Accounts, db.Authorization, db.RoleLeases, groupAssignments: rules));
             var host = new ServerPluginHostServices(new CommandDispatcher([users]), new RecordingLogger())
             {
@@ -250,13 +257,13 @@ public sealed class PluginSdkContextTests
             AccountCommandService.Register(registry, host, options.AccountCommands, default);
             await using var bridge = new HotModuleRegistrationScope(host, new("Bridge", tmp.FullName), registry);
             var service = bridge.Services.Bind<BridgeRequest, string>(AccountCommandService.Address);
-            var request = new BridgeRequest(-19, manager.Name, "superadmin", "user group Target superadmin");
+            var request = new BridgeRequest(-19, manager.Name, "operator", "user group Target superadmin");
             var ordinary = request with { AccountId = target.Id.Value, Name = target.Name, GroupName = "default" };
             Assert.That((await service.CallAsync(ordinary, default)).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
             Assert.That((await service.CallAsync(request with { AccountId = 0 }, default)).Status, Is.EqualTo(PluginServiceStatus.AccessDenied));
             await service.CallAsync(request, default);
             Assert.That((await db.Accounts.FindByNameAsync("Target"))!.GroupName, Is.EqualTo("default"));
-            rules["superadmin"].Add("superadmin");
+            rules["operator"].Add("superadmin");
             var result = await service.CallAsync(request, default);
             Assert.That(result.Status, Is.EqualTo(PluginServiceStatus.Success), result.Value);
             Assert.That((await db.Accounts.FindByNameAsync("Target"))!.GroupName, Is.EqualTo("superadmin"), result.Value);
