@@ -202,11 +202,6 @@ internal static partial class RuntimeHost
     {
         var runtimeWorldId = foundation.RuntimeWorldId;
         var playerBoundary = foundation.PlayerBoundary;
-        var gameplayEnforcement = resources.Own(new GameplayEnforcementPolicy(
-            characters.GameplayOptions,
-            foundation.PlayerAuthorization,
-            playerBoundary,
-            playerBoundary, TerrariaPacketSecurityLimits.IsDead));
         var packetRateLimits = resources.Own(new PacketRateLimitPolicy(playerBoundary, characters.GameplayOptions.ActionLimits));
         var inventoryPolicy = new PlayerInventorySanityPolicy(
             static () => TerrariaPacketSecurityLimits.CharacterSlotCount,
@@ -222,6 +217,23 @@ internal static partial class RuntimeHost
                 ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team,
                     native.maxMinions, native.maxTurrets) : null,
             foundation.Logger, playerBoundary.CorrectDeniedItem, TerrariaWorldEntityMaintenance.ProjectileDefaults);
+        var mutations = new WorldMutationSanityPolicy(
+            static () => TerrariaPacketSecurityLimits.WorldWidth,
+            static () => TerrariaPacketSecurityLimits.WorldHeight,
+            static () => TerrariaPacketSecurityLimits.ChestCount,
+            static () => TerrariaPacketSecurityLimits.QuickStackSlotCount,
+            TerrariaPacketSecurityLimits.TileTypeCount,
+            TerrariaPacketSecurityLimits.WallTypeCount,
+            TerrariaPacketSecurityLimits.ItemTypeCount,
+            TerrariaPacketSecurityLimits.PrefixCount,
+            TerrariaPacketSecurityLimits.PaintColorCount,
+            playerBoundary.CanInsertAnchorItem);
+        var gameplayEnforcement = resources.Own(new GameplayEnforcementPolicy(
+            characters.GameplayOptions,
+            foundation.PlayerAuthorization,
+            playerBoundary,
+            playerBoundary, TerrariaPacketSecurityLimits.IsDead,
+            context => intents.ObserveDistantClick(context, mutations)));
         var regionPolicy = new RegionBuildAuthorizationPolicy(identity.Database.Regions, playerBoundary, foundation.PlayerAuthorization,
             identity.AccountSessions, playerBoundary, world.BuildProtection, regionCommand, (player, first, last, message) =>
             {
@@ -247,17 +259,7 @@ internal static partial class RuntimeHost
             new TileEntityInteractionAuthorityPolicy(playerBoundary),
             new SceneInteractionAuthorityPolicy(world.Scenes, runtimeWorldId, playerBoundary),
             new SceneEntityInteractionAuthorityPolicy(world.Visibility, runtimeWorldId),
-            new WorldMutationSanityPolicy(
-                static () => TerrariaPacketSecurityLimits.WorldWidth,
-                static () => TerrariaPacketSecurityLimits.WorldHeight,
-                static () => TerrariaPacketSecurityLimits.ChestCount,
-                static () => TerrariaPacketSecurityLimits.QuickStackSlotCount,
-                TerrariaPacketSecurityLimits.TileTypeCount,
-                TerrariaPacketSecurityLimits.WallTypeCount,
-                TerrariaPacketSecurityLimits.ItemTypeCount,
-                TerrariaPacketSecurityLimits.PrefixCount,
-                TerrariaPacketSecurityLimits.PaintColorCount,
-                playerBoundary.CanInsertAnchorItem),
+            mutations,
             regionPolicy,
             new NpcCoinPickupAuthorityPolicy(),
             new WorldItemSyncSanityPolicy(

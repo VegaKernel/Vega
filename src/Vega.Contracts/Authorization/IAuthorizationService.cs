@@ -22,6 +22,8 @@ internal interface IPlayerPermissionSnapshotSource
 {
     IPlayerPermissionSnapshot? PlayerPermissionSnapshot { get; }
     IPlayerPermissionSnapshot? ReadAdmissionSnapshot(AccountId account);
+    IGroupPermissionReader ReadStartupGroups();
+    GroupSnapshot? RecentChatGroup(AccountId? account, string sessionGroup, bool includeLeases, DateTimeOffset now);
 }
 
 public interface IAuthorizationService : IGroupPermissionReader

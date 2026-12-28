@@ -164,6 +164,18 @@ trash and loadouts. Use `CharacterInventorySlots` offsets. Equipment in use live
 `Armor` and `Dye`, and the buffer corresponding to `CurrentLoadoutIndex` stays empty.
 Bank and trash updates go to the owner. Check `IsServerAuthoritative` for exchanges.
 
+For a private read-only inspection on an SSC server, call
+`await viewer.PreviewBackpackAsync(slots, token)` with 58 ordered
+`InventorySlotReplacement` values (0–57). The cursor is excluded. Check the viewer’s
+permission and both login bindings first. Keep the returned `IDisposable` with the
+inspection and dispose it on close, logout or permission loss. The method returns
+`null` if the viewer cannot start a preview, for example with a chest open or
+an item on the cursor. Chat remains available while gameplay input pauses.
+The preview expires after 60 seconds or on plugin retirement. Vega resends the
+viewer’s current inventory and waits for a client acknowledgement before resuming
+gameplay. A missing acknowledgement after ten seconds requires a reconnect.
+Use the revision-checked edit methods for deliberate changes to the subject.
+
 For both scopes, authoritative SSC must finish loading the character for the
 current login. Until then, capture returns `null` and edits return
 `ssc.authenticated_session_not_ready`. Login or logout invalidates earlier revisions,

@@ -6074,3 +6074,15 @@ msgstr "Übergeordnete Gruppe {1} von {0} fehlt."
 
 msgid "{0} already inherits {1} from {2}."
 msgstr "{0} erbt {1} bereits von {2}."
+
+msgid "Permissions are refreshing. Please retry your command."
+msgstr "Die Berechtigungen werden aktualisiert. Bitte wiederhole den Befehl gleich noch einmal."
+
+msgid "{0} has joined."
+msgstr "{0} hat den Server betreten."
+
+msgid "{0} has joined. IP: {1}"
+msgstr "{0} hat den Server betreten. IP: {1}"
+
+msgid "Inventory sync failed. Please reconnect."
+msgstr "Inventar konnte nicht synchronisiert werden. Bitte verbinde dich erneut."

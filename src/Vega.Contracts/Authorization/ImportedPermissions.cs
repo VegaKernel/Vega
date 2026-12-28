@@ -7,6 +7,9 @@ internal static class ImportedPermissions
 {
     internal static readonly FrozenDictionary<string, string> LegacyByCurrent = new Dictionary<string, string>
     {
+        ["vega.restrictions.bypass.item"] = "vega.item.usebanned",
+        ["vega.restrictions.bypass.projectile"] = "vega.projectiles.usebanned",
+        ["vega.restrictions.bypass.tile"] = "vega.tiles.usebanned",
         ["vega.operations.logs"] = "vega.admin.viewlogs",
         ["vega.players.annoy"] = "vega.annoy",
         ["vega.players.rocket"] = "vega.annoy",

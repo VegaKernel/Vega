@@ -14,6 +14,7 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
     private readonly IPlayerDirectory players;
     private readonly IPlayerSessionLifecycle sessions;
     private readonly Func<PlayerId, bool> isDead;
+    private readonly Action<PacketProcessingContext<PacketView>>? observeDistantClick;
     private readonly Dictionary<PlayerId, DateTimeOffset> lastDeaths = [];
     private bool disposed;
 
@@ -21,12 +22,14 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
         GameplayEnforcementOptions options,
         IPlayerAuthorizationService authorization,
         IPlayerDirectory players,
-        IPlayerSessionLifecycle sessions, Func<PlayerId, bool> isDead)
+        IPlayerSessionLifecycle sessions, Func<PlayerId, bool> isDead,
+        Action<PacketProcessingContext<PacketView>>? observeDistantClick = null)
     {
         this.options = options ?? throw new ArgumentNullException(nameof(options));
         this.authorization = authorization ?? throw new ArgumentNullException(nameof(authorization));
         this.players = players ?? throw new ArgumentNullException(nameof(players));
         this.isDead = isDead;
+        this.observeDistantClick = observeDistantClick;
         this.sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         sessions.Closed += OnSessionClosed;
     }
@@ -69,12 +72,13 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
             return PacketProcessingDecision.Reject("packet.gameplay.repeated_death");
         }
 
-        return player is not null &&
-            options.MaximumInteractionDistanceTiles > 0 &&
-            TryGetInteractionTile(context.Packet, out int tileX, out int tileY) &&
-            !IsWithinDistance(player.Position, tileX, tileY, options.MaximumInteractionDistanceTiles)
-                ? PacketProcessingDecision.Reject("packet.gameplay.interaction_too_far")
-                : PacketProcessingDecision.Allow;
+        if (player is null || options.MaximumInteractionDistanceTiles <= 0 ||
+            !BeyondReach(context.Packet, player.Position, options.MaximumInteractionDistanceTiles))
+            return PacketProcessingDecision.Allow;
+
+        if (type is PacketTypes.Tile or PacketTypes.MassWireOperation)
+            observeDistantClick?.Invoke(context);
+        return PacketProcessingDecision.Reject("packet.gameplay.interaction_too_far");
     }
 
     private static readonly PacketProcessingDecision DeadModification = PacketProcessingDecision.Reject("packet.gameplay.dead_modification");
@@ -134,9 +138,15 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
         }
     }
 
-    private static bool TryGetInteractionTile(PacketView packet, out int tileX, out int tileY)
+    private static bool BeyondReach(PacketView packet, PlayerPosition position, int maximumTiles)
     {
-        (tileX, tileY) = packet.PacketType switch
+        if (packet.PacketType == PacketTypes.MassWireOperation)
+        {
+            var wire = packet.AsMassWireOperationView();
+            return !IsWithinDistance(position, wire.StartX, wire.StartY, maximumTiles) ||
+                !IsWithinDistance(position, wire.EndX, wire.EndY, maximumTiles);
+        }
+        (int tileX, int tileY) = packet.PacketType switch
         {
             PacketTypes.Tile => (packet.AsTileView().TileX, packet.AsTileView().TileY),
             PacketTypes.PlaceObject => (packet.AsPlaceObjectView().X, packet.AsPlaceObjectView().Y),
@@ -147,11 +157,9 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
             PacketTypes.SignNew => (packet.AsSignNewView().X, packet.AsSignNewView().Y),
             PacketTypes.PlaceChest => (packet.AsPlaceChestView().TileX, packet.AsPlaceChestView().TileY),
             PacketTypes.LiquidSet => (packet.AsLiquidSetView().X, packet.AsLiquidSetView().Y),
-            PacketTypes.MassWireOperation =>
-                (packet.AsMassWireOperationView().EndX, packet.AsMassWireOperationView().EndY),
             _ => (int.MinValue, int.MinValue)
         };
-        return tileX != int.MinValue;
+        return tileX != int.MinValue && !IsWithinDistance(position, tileX, tileY, maximumTiles);
     }
 
     private static bool IsWithinDistance(

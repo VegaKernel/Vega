@@ -253,7 +253,7 @@ Native world settings: `worldmode [normal|expert|master]`, `spawnrate [1..60000]
 
 `accountinfo <account>` (`ai`, `vega.accounts.inspect` or `vega.accounts.manage`) uses the existing read-only account service. `tempgroup <account> <group> <duration>` / `tempgroup <account> clear` / `tempgroup list` manage bounded persistent account role leases. `sync [radius:1..16]` sends the local native tile state to the caller's current session; `sync <player> [radius]` additionally requires `vega.world.sync.others`.
 
-`displaylogs [count:1..20] [information|warning|error|critical]` (`vega.operations.logs`) reads a bounded recent log slice without exception stacks. `dump-reference-data [item|npc|buff|projectile|tile|all]` (`vega.world.reference`) exports the native symbolic ID catalog to `data/reference/<kind>.json` in the current runtime, without reading world or character data.
+`displaylogs [count:1..20] [information|warning|error|critical]` (`vega.operations.logs`) reads a bounded recent log slice without exception stacks. In game, `/displaylogs` without arguments toggles live updates for the current session. Join notices include the effective IP address only for viewers with `vega.admin.userinfo.ip` or `vega.players.sensitive`. A brief permission refresh suspends delivery while preserving the subscription. `dump-reference-data [item|npc|buff|projectile|tile|all]` (`vega.world.reference`) exports the native symbolic ID catalog to `data/reference/<kind>.json` in the current runtime, without reading world or character data.
 
 ## 8. Lifecycle and readiness
 

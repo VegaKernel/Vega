@@ -124,13 +124,46 @@ public sealed class ServerInformationCommandsTests
         Assert.That(fixture.Lines, Has.Count.EqualTo(1));
     }
 
+    [Test]
+    public async Task JoinLogsRequireIpPermissionAndSurviveBriefRefreshGaps()
+    {
+        var player = Player(7, "Alex", WorldId.Primary, 0, 0);
+        var target = Player(8, "Sam", WorldId.Primary, 0, 0) with { RemoteEndpoint = "192.0.2.1:4000" };
+        var online = new[] { player, target };
+        var fixture = new FeedFixture { Refreshing = true };
+        var feed = new LiveLogFeed(new Directory(online), fixture, fixture, fixture);
+        var dispatcher = new CommandDispatcher([new DisplayLogsCommand(new BoundedOperationsLogStore(), feed)]);
+        await dispatcher.DispatchAsync(new("displaylogs", [], new Principal(player), new Output()));
+        feed.OnJoined(target);
+        fixture.Pending.Dequeue()();
+        Assert.That(fixture.Lines, Is.Empty);
+        fixture.Refreshing = false;
+        feed.OnJoined(target);
+        fixture.Pending.Dequeue()();
+        Assert.That(fixture.Lines.Single(), Does.Contain("Sam").And.Not.Contain("192.0.2.1"));
+        feed.Emit(new OperationsLogRecord(1, DateTimeOffset.UtcNow, OperationsLogLevel.Information,
+            "terraria-console", "Sam has joined.", null));
+        Assert.That(fixture.Pending, Is.Empty);
+        fixture.ShowIp = true;
+        feed.OnJoined(target);
+        fixture.Pending.Dequeue()();
+        Assert.That(fixture.Lines.Last(), Does.Contain("IP: 192.0.2.1").And.Not.Contain(":4000"));
+        feed.OnJoined(target);
+        online[1] = target with { SessionId = PlayerSessionId.New() };
+        fixture.Pending.Dequeue()();
+        Assert.That(fixture.Lines.Count, Is.EqualTo(2));
+    }
+
     private sealed class FeedFixture : IPlayerMessenger, Vega.Contracts.Authorization.IPlayerAuthorizationService,
         Vega.Contracts.Threading.IGameThreadDispatcher
     {
         public bool Allowed = true;
         public readonly Queue<Action> Pending = new();
         public readonly List<string> Lines = [];
-        public bool HasPermission(PlayerId playerId, string permission) => Allowed;
+        public bool Refreshing, ShowIp;
+        public bool IsAwaitingRefresh(PlayerId playerId, PlayerSessionId sessionId) => Refreshing;
+        public bool HasPermission(PlayerId playerId, string permission) => Allowed && !Refreshing &&
+            (permission == "vega.operations.logs" || ShowIp && permission == "vega.admin.userinfo.ip");
         public bool IsGameThreadKnown => true;
         public bool IsGameThread => true;
         public void AssertGameThread() { }

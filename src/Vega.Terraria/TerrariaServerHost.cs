@@ -97,7 +97,7 @@ public static class TerrariaServerHost
             logger,
             services.Network.Metrics,
             services.Network.SecuritySignals,
-            characters.JoinInventoryPolicy);
+            characters.JoinInventoryPolicy, playerBoundary.Previews);
         using var consoleCommandHooks = new NativeConsoleCommandHooks(
             services.Commands.Dispatcher,
             services.Commands.Localization,
@@ -114,6 +114,7 @@ public static class TerrariaServerHost
             playerBoundary,
             services.Players.Accounts,
             services.Commands.Chat,
+            gameThreadDispatcher,
             validatedReadiness, rules);
         using var chestPolicyHooks = new NativeChestPolicyHooks(
             playerBoundary,

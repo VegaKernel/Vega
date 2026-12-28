@@ -108,6 +108,10 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
     public IPlayerPermissionSnapshot? ReadAdmissionSnapshot(Vega.Contracts.Accounts.AccountId account) =>
         Refresh?.ReadAdmissionSnapshot(account);
 
+    public IGroupPermissionReader ReadStartupGroups() => ReadGroupIndex();
+    public GroupSnapshot? RecentChatGroup(Vega.Contracts.Accounts.AccountId? account, string sessionGroup,
+        bool includeLeases, DateTimeOffset now) => Refresh?.RecentChatGroup(account, sessionGroup, includeLeases, now);
+
     internal AuthorizationSnapshotRefresh? Refresh;
 
     public ValueTask<GroupMutationResult> CreateGroupAsync(

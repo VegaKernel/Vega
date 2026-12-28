@@ -13,7 +13,13 @@ internal sealed class RejectedContentStateCorrection
 {
     private readonly RejectedNpcStateCorrection npc = new();
 
-    internal void Restore(PacketView packet, int slot, string reason)
+    // A predicted killing blow hides the NPC locally regardless of which policy rejected it.
+    internal static bool ShouldRestore(PacketTypes type, string? reason) =>
+        type is PacketTypes.NpcStrike or PacketTypes.NpcItemStrike or PacketTypes.NpcAddBuff ||
+        reason is "restriction.item_use" or "restriction.projectile" or "restriction.tile" or
+            "packet.projectile_policy.denied" or "packet.projectile_policy.failed";
+
+    internal void Restore(PacketView packet, int slot, string? reason)
     {
         switch (packet.PacketType)
         {

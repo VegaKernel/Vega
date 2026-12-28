@@ -10,6 +10,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Moderation;
 using Vega.Contracts.Worlds;
+using Vega.Contracts.Threading;
 using Vega.Terraria.Worlds;
 
 namespace Vega.Terraria.Hooking;
@@ -32,6 +33,8 @@ internal sealed class NativePlayerCommandHooks : IDisposable
     private readonly IChatPipeline chat;
     private readonly Func<PlayerSnapshot, bool>? gameplayReadiness;
     private readonly PlayerCommandNames? commandNames;
+    private readonly IGameThreadDispatcher gameThread;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<PlayerSessionId, byte> waiting = new();
     private bool attached;
 
     public NativePlayerCommandHooks(
@@ -45,6 +48,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         IPlayerSessionLifecycle sessions,
         IPlayerAccountSessionService accountSessions,
         IChatPipeline chat,
+        IGameThreadDispatcher gameThread,
         Func<PlayerSnapshot, bool>? gameplayReadiness = null,
         WorldGameplayRules? rules = null)
     {
@@ -58,6 +62,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         this.sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         this.accountSessions = accountSessions ?? throw new ArgumentNullException(nameof(accountSessions));
         this.chat = chat ?? throw new ArgumentNullException(nameof(chat));
+        this.gameThread = gameThread;
         this.gameplayReadiness = gameplayReadiness;
         if (rules is { FixRussianCommandLayout: true } or { CommandAliases.Count: > 0 })
             commandNames = new(rules);
@@ -110,7 +115,11 @@ internal sealed class NativePlayerCommandHooks : IDisposable
                 if (commandNames is not null) command = commandNames.Resolve(command, dispatcher);
                 if (dispatcher.CanDispatch(command.Name))
                 {
-                    _ = ExecuteAsync(player, command);
+                    var session = player.SessionId.Value;
+                    if (waiting.ContainsKey(session) || authorization.IsAwaitingRefresh(playerId, session))
+                        DeferUntilRefresh(player, session, command);
+                    else
+                        _ = ExecuteAsync(player, command);
                     return;
                 }
             }
@@ -206,6 +215,34 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         if (name is not null) return text.Length == 0 ? "/" + name : "/" + name + " " + text;
         // Terraria routes unrecognized IDs to Say. Apply the same chat and moderation rules there.
         return nativeCommand is "Roll" or "RPS" or "Emoji" ? string.Empty : text;
+    }
+
+    // Never authorize a command against expired rules. Keep at most one pending command per session.
+    private void DeferUntilRefresh(PlayerSnapshot player, PlayerSessionId session, ParsedCommandText command)
+    {
+        var epoch = accountSessions.GetAuthenticationEpoch(player);
+        if (epoch.HasValue && waiting.TryAdd(session, 0))
+        {
+            long deadline = Environment.TickCount64 + 1500;
+            if (gameThread.TrySchedule("command.permissions", () =>
+            {
+                bool expired = Environment.TickCount64 >= deadline;
+                if (attached && !expired && authorization.IsAwaitingRefresh(player.Id, session)) return false;
+                waiting.TryRemove(session, out _);
+                if (!attached || accountSessions.GetAuthenticationEpoch(player) != epoch) return true;
+                if (expired) RefreshWarning(player);
+                else _ = ExecuteAsync(player, command);
+                return true;
+            })) return;
+            waiting.TryRemove(session, out _);
+        }
+        RefreshWarning(player);
+    }
+
+    private void RefreshWarning(PlayerSnapshot player)
+    {
+        using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(player.Id)));
+        _ = messenger.SendChatMessageAsync(player, GetText("Permissions are refreshing. Please retry your command."), ChatColor.ForSeverity(MessageSeverity.Warning));
     }
 
     private async Task ExecuteAsync(

@@ -1,4 +1,6 @@
 using Vega.Contracts.Authorization;
+using Vega.Core.Commands.Administration;
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Threading;
@@ -30,6 +32,8 @@ public sealed class LiveLogFeed(IPlayerDirectory players, IPlayerMessenger chat,
     public void Emit(OperationsLogRecord record)
     {
         if (!active || record.Level < OperationsLogLevel.Information) return;
+        // The world-entry hook sends the localized, permission-filtered version to this audience.
+        if (record.Source == "terraria-console" && record.Text.EndsWith(" has joined.", StringComparison.Ordinal)) return;
         KeyValuePair<PlayerId, PlayerSessionId>[] audience;
         lock (gate)
         {
@@ -43,12 +47,25 @@ public sealed class LiveLogFeed(IPlayerDirectory players, IPlayerMessenger chat,
         dispatcher.TryPost("logs.live", () => Send(audience, line));
     }
 
-    private void Send(KeyValuePair<PlayerId, PlayerSessionId>[] audience, string line)
+    public void OnJoined(PlayerSnapshot entered)
+    {
+        if (!active || entered.SessionId is null) return;
+        KeyValuePair<PlayerId, PlayerSessionId>[] audience;
+        lock (gate) audience = subscriptions.ToArray();
+        dispatcher.TryPost("logs.join", () =>
+        {
+            if (!players.TryGet(entered.Id, out var joined) || joined?.SessionId != entered.SessionId) return;
+            Send(audience, string.Empty, joined);
+        });
+    }
+
+    private void Send(KeyValuePair<PlayerId, PlayerSessionId>[] audience, string line, PlayerSnapshot? joined = null)
     {
         foreach (var (id, session) in audience)
         {
             var valid = players.TryGet(id, out var player) && player?.SessionId == session &&
                 permissions.HasPermission(id, "vega.operations.logs");
+            if (!valid && permissions.IsAwaitingRefresh(id, session)) continue;
             lock (gate)
             {
                 if (!subscriptions.TryGetValue(id, out var current) || current != session) continue;
@@ -58,6 +75,14 @@ public sealed class LiveLogFeed(IPlayerDirectory players, IPlayerMessenger chat,
                     active = subscriptions.Count > 0;
                     continue;
                 }
+            }
+            if (joined is not null)
+            {
+                var name = DisplayLogsCommand.SingleLine(joined.Name).Replace('[', '［').Replace(']', '］');
+                line = (permissions.HasPermission(id, "vega.players.sensitive") || permissions.HasPermission(id, "vega.admin.userinfo.ip")) &&
+                    BanCommand.TryGetIpAddress(joined.Connection?.EffectiveEndpoint ?? joined.RemoteEndpoint, out var ip)
+                    ? ForPlayer(id, $"{name} has joined. IP: {ip}")
+                    : ForPlayer(id, $"{name} has joined.");
             }
             _ = chat.SendMessageAsync(player!, line);
         }

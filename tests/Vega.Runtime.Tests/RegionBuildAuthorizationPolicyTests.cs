@@ -46,6 +46,47 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
     }
 
     [Test]
+    public async Task NewRegionBlocksNonMembersAndGuestsImmediatelyAndAfterReopen()
+    {
+        var directory = Directory.CreateTempSubdirectory("vega-region-");
+        try
+        {
+            var options = new Vega.Persistence.Sqlite.SqliteVegaDatabaseOptions(Path.Combine(directory.FullName, "regions.db"));
+            var db = await Vega.Persistence.Sqlite.SqliteVegaDatabase.OpenAsync(options);
+            var world = WorldId.Primary;
+            var visitors = new FakeDirectory();
+            var building = new FakeAuthorization([]);
+            var edit = new Tile { Action = TileAction.KillTile, TileX = 15, TileY = 15 };
+            var owner = new FakeAccountSessions();
+            var guest = new FakeAccountSessions(false);
+            var visitor = new FakeAccountSessions(name: "visitor");
+            PacketDecisionKind Try(IRegionService regions, IPlayerAccountSessionService sessions, Tile tile) =>
+                Process(new RegionBuildAuthorizationPolicy(regions, visitors, building, sessions), tile).Kind;
+            void Check(IRegionService regions)
+            {
+                Assert.That(Try(regions, owner, edit), Is.EqualTo(PacketDecisionKind.Allow));
+                Assert.That(Try(regions, guest, edit), Is.EqualTo(PacketDecisionKind.Reject));
+                Assert.That(Try(regions, visitor, edit), Is.EqualTo(PacketDecisionKind.Reject));
+                Assert.That(Try(regions, visitor, new Tile { Action = TileAction.PlaceTile, Value = 1, TileX = 19, TileY = 19 }),
+                    Is.EqualTo(PacketDecisionKind.Reject));
+                Assert.That(Try(regions, visitor, new Tile { Action = TileAction.KillTile, TileX = 20, TileY = 19 }),
+                    Is.EqualTo(PacketDecisionKind.Allow));
+            }
+            Assert.That(Try(db.Regions, visitor, edit), Is.EqualTo(PacketDecisionKind.Allow));
+            var created = await db.Regions.CreateAsync(world, "house", 10, 10, 10, 10, 0, "alice", "alice");
+            Assert.That(created.Succeeded, Is.True);
+            Check(db.Regions);
+            var reopened = await Vega.Persistence.Sqlite.SqliteVegaDatabase.OpenAsync(options);
+            Check(reopened.Regions);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            directory.Delete(true);
+        }
+    }
+
+    [Test]
     public void BlockedTileAndWireSelectionNeverAuthorizesBuildingOrRunsMutationPolicies()
     {
         var player = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(160, 160), false, 0)
@@ -71,6 +112,28 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
         Assert.That(seen, Has.Count.EqualTo(2));
         Assert.That(seen.All(e => e.BlockedByProtection && e.SessionId == player.SessionId), Is.True);
         Assert.That(seen[1].Details.Wiring, Is.EqualTo(WiringToolMode.Blue));
+
+        var sanity = new WorldMutationSanityPolicy(() => 100, () => 100, () => 10, () => 59, 100, 100, 100, 10);
+        using var range = new GameplayEnforcementPolicy(GameplayEnforcementOptions.Default with { Enabled = true, MaximumInteractionDistanceTiles = 20 },
+            new FakeAuthorization([]), players, players, _ => false, context => intents.ObserveDistantClick(context, sanity));
+        var restricted = new PacketProcessorPipeline<PacketView>([range, sanity, region, intents]);
+        Assert.That(Process(restricted, new Tile { Action = TileAction.KillTile, TileX = 31, TileY = 15 }).Reason,
+            Is.EqualTo("packet.gameplay.interaction_too_far"));
+        Assert.That(Process(restricted, new MassWireOperation { StartX = 10, StartY = 10, EndX = 42, EndY = 30,
+            ToolMode = MassWireOperationToolMode.Blue }).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(restricted, new Tile { Action = TileAction.PlaceTile, TileX = 31, TileY = 15, Value = 101 }).Kind,
+            Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(restricted, new Tile { Action = TileAction.KillTile, TileX = 100, TileY = 15 }).Kind,
+            Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(restricted, new MassWireOperation { StartX = 42, StartY = 10, EndX = 10, EndY = 10,
+            ToolMode = MassWireOperationToolMode.Red }).Reason, Is.EqualTo("packet.gameplay.interaction_too_far"));
+        Assert.That(seen, Has.Count.EqualTo(5));
+        Assert.That(seen.All(e => e.BlockedByProtection && e.SessionId == player.SessionId), Is.True);
+        Assert.That(calls, Is.Zero);
+        Assert.That(Process(restricted, new Tile { Action = TileAction.KillTile, TileX = 30, TileY = 30 }).Kind,
+            Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(calls, Is.EqualTo(1));
+        calls = 0;
         Assert.That(Process(pipeline, new Tile { Action = TileAction.KillTile, TileX = 42, TileY = 42 }).Kind, Is.EqualTo(PacketDecisionKind.Allow));
         Assert.That(calls, Is.EqualTo(1));
         Assert.That(seen.Last().BlockedByProtection, Is.False);
@@ -626,8 +689,10 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
         public string? GetEffectiveGroupName(PlayerId playerId) => granted.FirstOrDefault(p => p.StartsWith("vega.group.", StringComparison.Ordinal))?["vega.group.".Length..];
     }
 
-    private sealed class FakeDirectory(PlayerSnapshot? snapshot = null) : IPlayerDirectory
+    private sealed class FakeDirectory(PlayerSnapshot? snapshot = null) : IPlayerDirectory, IPlayerSessionLifecycle
     {
+        public event Action<PlayerSessionOpened>? Opened { add { } remove { } }
+        public event Action<PlayerSessionClosed>? Closed { add { } remove { } }
         private readonly PlayerSnapshot Player = snapshot ?? new(
             new PlayerId(4),
             "Player",
@@ -704,11 +769,11 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
         Assert.That(Process(authenticated, operation).Kind, Is.EqualTo(PacketDecisionKind.Allow));
     }
 
-    private sealed class FakeAccountSessions(bool authenticated = true) : IPlayerAccountSessionService
+    private sealed class FakeAccountSessions(bool authenticated = true, string name = "alice") : IPlayerAccountSessionService
     {
         public bool TryGetAccount(PlayerId playerId, out AccountSnapshot? account)
         {
-            account = authenticated ? new AccountSnapshot(new AccountId(1), "alice", "default", null) { Revision = 1 } : null;
+            account = authenticated ? new AccountSnapshot(new AccountId(1), name, "default", null) { Revision = 1 } : null;
             return authenticated;
         }
 

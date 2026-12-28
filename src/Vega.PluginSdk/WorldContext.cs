@@ -268,6 +268,8 @@ public interface IPluginWorldSchematics
 /// <summary>Reads player inventory snapshots and conditionally replaces slots.</summary>
 internal interface IPluginPlayerInventory
 {
+    ValueTask<IDisposable?> PreviewBackpackAsync(PlayerSnapshot viewer, IReadOnlyList<InventorySlotReplacement> items, CancellationToken cancellationToken);
+
     ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all, CancellationToken cancellationToken);
 
     /// <summary>Captures an inventory snapshot for the player in the specified slot.</summary>

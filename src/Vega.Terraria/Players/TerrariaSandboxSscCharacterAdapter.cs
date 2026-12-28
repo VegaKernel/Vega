@@ -454,7 +454,7 @@ public sealed partial class TerrariaSandboxSscCharacterAdapter(IGameThreadDispat
             .Append(state.Trash)
             .Concat(state.Loadouts.SelectMany(static loadout => loadout.Armor.Concat(loadout.Dye)));
 
-    private static void SyncCharacter(global::Terraria.Player player, bool broadcast = true)
+    internal static void SyncInventory(global::Terraria.Player player, bool broadcast)
     {
         int index = player.whoAmI;
         global::Terraria.NetMessage.SendData(
@@ -491,7 +491,12 @@ public sealed partial class TerrariaSandboxSscCharacterAdapter(IGameThreadDispat
             SyncSlots(index, PlayerItemSlotID.Loadout3_Armor_0, player.Loadouts[2].Armor.Length, broadcast);
             SyncSlots(index, PlayerItemSlotID.Loadout3_Dye_0, player.Loadouts[2].Dye.Length, broadcast);
         }
+    }
 
+    private static void SyncCharacter(global::Terraria.Player player, bool broadcast = true)
+    {
+        SyncInventory(player, broadcast);
+        int index = player.whoAmI;
         global::Terraria.NetMessage.SendData(4, index, -1, NetworkText.FromLiteral(player.name), index);
         global::Terraria.NetMessage.SendData(42, index, -1, NetworkText.Empty, index);
         global::Terraria.NetMessage.SendData(16, index, -1, NetworkText.Empty, index);

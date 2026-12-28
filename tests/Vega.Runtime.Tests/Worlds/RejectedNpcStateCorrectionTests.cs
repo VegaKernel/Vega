@@ -61,6 +61,7 @@ public sealed class RejectedNpcStateCorrectionTests
 
     [TestCase("restriction.item_use")]
     [TestCase("restriction.projectile")]
+    [TestCase("packet.combat.damage_limit")]
     public void RejectedHitRestoresOnlyTheAttackingClientsAuthoritativeNpcState(string reason)
     {
         const int npcSlot = 7, playerSlot = 2;
@@ -81,6 +82,8 @@ public sealed class RejectedNpcStateCorrectionTests
             new NpcStrike { NpcSlot = npcSlot, Damage = 10 }.ToStream(bytes, includeHeader: false);
             var packet = PacketView.FromPayload(PacketTypes.NpcStrike, bytes.ToArray());
             var correction = new RejectedContentStateCorrection();
+            Assert.That(RejectedContentStateCorrection.ShouldRestore(packet.PacketType, reason), Is.True);
+            Assert.That(RejectedContentStateCorrection.ShouldRestore(PacketTypes.PlayerUpdate, "packet.combat.damage_limit"), Is.False);
             correction.Restore(packet, playerSlot, reason);
             correction.Restore(packet, playerSlot, reason);
             Assert.That(sent, Is.EqualTo(new[]

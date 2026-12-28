@@ -27,8 +27,10 @@ public sealed record AuthenticationOptions(string GuestGroup = "guest", string R
 
     internal void ValidateGroups(IAuthorizationService groups)
     {
+        // Loading the world can outlast a live snapshot. Validate configuration against the database once.
+        var rules = groups is IPlayerPermissionSnapshotSource source ? source.ReadStartupGroups() : groups;
         foreach (string name in new[] { GuestGroup, RegistrationGroup })
-            if (string.IsNullOrWhiteSpace(name) || !groups.TryGetGroup(name, out _))
+            if (string.IsNullOrWhiteSpace(name) || !rules.TryGetGroup(name, out _))
                 throw new InvalidDataException(GetText($"Unknown authentication group '{name}'."));
     }
 }

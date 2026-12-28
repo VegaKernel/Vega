@@ -1,4 +1,6 @@
 using Microsoft.Data.Sqlite;
+using Vega.Contracts.Players;
+using Vega.Core.Authorization;
 using NUnit.Framework;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Cluster.Events;
@@ -34,6 +36,68 @@ public sealed class SqliteVegaDatabaseTests
         {
             Directory.Delete(testDirectory, recursive: true);
         }
+    }
+
+    private sealed class Sessions : IPlayerSessionLifecycle
+    {
+        public event Action<PlayerSessionOpened>? Opened { add { } remove { } }
+        public event Action<PlayerSessionClosed>? Closed { add { } remove { } }
+    }
+
+    [Test]
+    public async Task DelayedMembershipRefreshKeepsOnlyTheChatStyleAndRechecksRevocations()
+    {
+        var db = await OpenAsync();
+        var group = await db.Authorization.CreateGroupWithPermissionsAsync("helper",
+            new Dictionary<string, PermissionEffect?> { ["fixture.edit"] = PermissionEffect.Grant }, "operator");
+        var account = (await db.Accounts.CreateAsync("Fixture", "test strong password", "helper", "operator")).After!;
+        using var pause = new ManualResetEventSlim(true);
+        var source = (IOnlineAccountRefreshSource)db.Accounts;
+        source.OnlineAccountsRequested += () => { pause.Wait(5000); return [account]; };
+        using var refresh = db.StartAuthorizationRefresh();
+        using var auth = new PlayerSessionAuthorizationService(new Sessions());
+        var player = new PlayerId(3);
+        var session = PlayerSessionId.New();
+        auth.ReplaceAccountGroup(player, "helper", db.Authorization, account.Id, db.RoleLeases, session);
+        Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.True);
+        pause.Reset();
+        try
+        {
+            Assert.That(() => auth.IsAwaitingRefresh(player, session), Is.True.After(4000, 25));
+            var presentation = auth.GetChatGroup(player, session);
+            Assert.That(presentation?.Name, Is.EqualTo("helper"));
+            Assert.That(presentation!.Permissions, Is.Empty);
+            Assert.That(auth.GetChatGroup(player, PlayerSessionId.New()), Is.Null);
+            Assert.That(auth.GetEffectiveGroupName(player, session), Is.Null);
+            Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.False);
+            var external = await OpenAsync();
+            Assert.That((await external.Authorization.SetPermissionAsync("helper", "fixture.edit", PermissionEffect.Deny,
+                group.After!.Revision, "operator")).Succeeded, Is.True);
+        }
+        finally { pause.Set(); }
+        Assert.That(() => auth.IsAwaitingRefresh(player, session), Is.False.After(4000, 25));
+        Assert.That(auth.GetEffectiveGroupName(player, session), Is.EqualTo("helper"));
+        Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.False);
+    }
+
+    [TestCase("item", "item")]
+    [TestCase("projectile", "projectiles")]
+    [TestCase("tile", "tiles")]
+    public async Task ImportedRestrictionGrantsRespectExplicitDenials(string kind, string legacy)
+    {
+        var groups = (await OpenAsync()).Authorization;
+        var current = $"vega.restrictions.bypass.{kind}";
+        var old = $"vega.{legacy}.usebanned";
+        var parent = await groups.CreateGroupWithPermissionsAsync("veteran",
+            new Dictionary<string, PermissionEffect?> { [old] = PermissionEffect.Grant }, "operator");
+        var child = await groups.CreateGroupAsync("junior", "veteran", "operator");
+        Assert.That(groups.HasPermission("junior", current), Is.True);
+        Assert.That(groups.HasPermission("junior", "vega.restrictions.bypass.*"), Is.False);
+        await groups.SetPermissionAsync("junior", current, PermissionEffect.Deny, child.After!.Revision, "operator");
+        Assert.That(groups.HasPermission("junior", current), Is.False);
+        Assert.That(groups.HasPermission("veteran", current), Is.True);
+        await groups.SetPermissionAsync("veteran", old, PermissionEffect.Deny, parent.After!.Revision, "operator");
+        Assert.That(groups.HasPermission("veteran", current), Is.False);
     }
 
     [Test]

@@ -43,6 +43,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	private readonly TerrariaPlayerDirectory directory;
 	private readonly TerrariaConnectionMetadataRegistry connectionMetadata;
 	internal TerrariaPlayerGodMode GodMode { get; }
+	internal InventoryPreviews Previews { get; } = new();
 	private bool attached;
 
 	public TerrariaPlayerBoundary(IGameThreadDispatcher dispatcher)
@@ -347,6 +348,7 @@ public sealed partial class TerrariaPlayerBoundary :
 	private void OnUpdate(global::Terraria.Main instance, HookEvents.Terraria.Main.UpdateEventArgs args)
 	{
 		RefreshOnGameThread();
+		Previews.Update();
 		GodMode.ObserveNpcContacts();
         if (contentRestrictions is { HasRestrictions: true } restrictions)
             EnforceHeldItemRestrictions(restrictions);
@@ -364,6 +366,7 @@ public sealed partial class TerrariaPlayerBoundary :
 		if ((uint)slot < (uint)projectileSuppression.Length) projectileSuppression[slot] = default;
 		soundEffects.Stop(closing.SessionId);
 		ghosts.Remove(slot, closing.SessionId);
+		Previews.Remove(slot, closing.SessionId);
 		GodMode.Clear(slot, closing.SessionId);
 		try { Closing?.Invoke(closing); }
 		catch (Exception ex) { Console.Error.WriteLine(ServerText($"Vega pre-reset session capture failed: {ex}")); }

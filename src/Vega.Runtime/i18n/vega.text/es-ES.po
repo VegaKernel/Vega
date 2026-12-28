@@ -6074,3 +6074,15 @@ msgstr "Falta el grupo superior {1} de {0}."
 
 msgid "{0} already inherits {1} from {2}."
 msgstr "{0} ya hereda {1} de {2}."
+
+msgid "Permissions are refreshing. Please retry your command."
+msgstr "Se están actualizando los permisos. Vuelve a intentar el comando en unos segundos."
+
+msgid "{0} has joined."
+msgstr "{0} ha entrado en el servidor."
+
+msgid "{0} has joined. IP: {1}"
+msgstr "{0} ha entrado en el servidor. IP: {1}"
+
+msgid "Inventory sync failed. Please reconnect."
+msgstr "No se pudo sincronizar el inventario. Vuelve a conectarte."

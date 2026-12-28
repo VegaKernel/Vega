@@ -73,7 +73,14 @@ public sealed class PlayerSessionAuthorizationService :
 				? GetEffectiveGroup(session, out _, allowElevation: false) : null;
 	}
 
-	/// <summary>Presentation of the same current effective group used by permission resolution.</summary>
+	public bool IsAwaitingRefresh(PlayerId playerId, PlayerSessionId sessionId)
+	{
+		lock (sync)
+			return !disposed && permissions.TryGetValue(playerId, out var session) && session.SessionId == sessionId &&
+				session.Authorization is IPlayerPermissionSnapshotSource { PlayerPermissionSnapshot.Available: false };
+	}
+
+	/// <summary>Chat presentation may outlive permission expiry briefly, without carrying any grants.</summary>
 	public GroupSnapshot? GetChatGroup(PlayerId playerId, PlayerSessionId sessionId)
 	{
 		lock (sync)
@@ -81,6 +88,8 @@ public sealed class PlayerSessionAuthorizationService :
 			if (disposed || !permissions.TryGetValue(playerId, out SessionPermissions? session) ||
 				session.SessionId != sessionId || session.Authorization is null || session.GroupName is null) return null;
 			string? effectiveGroup = GetEffectiveGroup(session, out var rules);
+			if (rules is IPlayerPermissionSnapshot { Available: false } && session.Authorization is IPlayerPermissionSnapshotSource source)
+				return source.RecentChatGroup(session.AccountId, session.GroupName, session.RoleLeases is not null, timeProvider.GetUtcNow());
 			if (effectiveGroup is null) return null;
 			return rules!.TryGetGroup(effectiveGroup, out GroupSnapshot? group) ? group : null;
 		}
@@ -91,7 +100,7 @@ public sealed class PlayerSessionAuthorizationService :
 		var now = timeProvider.GetUtcNow();
 		var snapshot = (session.Authorization as IPlayerPermissionSnapshotSource)?.PlayerPermissionSnapshot;
 		rules = (IGroupPermissionReader?)snapshot ?? session.Authorization;
-		if (session.GroupName is null) return null;
+		if (session.GroupName is null || snapshot is { Available: false }) return null;
 		string? group;
 		if (snapshot is not null)
 			group = snapshot.ResolveGroup(session.AccountId, session.GroupName, session.RoleLeases is not null, now);

@@ -6,6 +6,7 @@ using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Terraria.Networking;
+using Vega.Terraria.Players;
 
 namespace Vega.Terraria.Hooking;
 
@@ -14,6 +15,7 @@ namespace Vega.Terraria.Hooking;
 /// </summary>
 internal sealed class NativePlayerPacketSecurityHooks : IDisposable
 {
+    private readonly InventoryPreviews? previews;
     private readonly IPacketProcessor<PacketView> packetProcessor;
     private readonly TerrariaConnectionMetadataRegistry connectionMetadata;
     private readonly IOperationsLogger logger;
@@ -29,7 +31,8 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         IOperationsLogger logger,
         INetworkMetricsRecorder metrics,
         ISecuritySignalRecorder securitySignals,
-        IPacketProcessor<PacketView>? joinInventoryPolicy = null)
+        IPacketProcessor<PacketView>? joinInventoryPolicy = null,
+        InventoryPreviews? previews = null)
     {
         this.packetProcessor = packetProcessor ??
             throw new ArgumentNullException(nameof(packetProcessor));
@@ -40,6 +43,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         this.securitySignals = securitySignals ??
             throw new ArgumentNullException(nameof(securitySignals));
         this.joinInventoryPolicy = joinInventoryPolicy;
+        this.previews = previews;
     }
 
     public void Attach()
@@ -74,6 +78,14 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         int slot = args.Instance.whoAmI;
         TerrariaConnectionState connectionState = GetConnectionState(slot);
         int payloadLength = args.GetPayloadLength();
+        if (connectionState == TerrariaConnectionState.FullyConnected && previews is { Active: true } &&
+            ((uint)args.ReadOffset > (uint)args.Instance.readBuffer.Length ||
+             (uint)payloadLength > (uint)(args.Instance.readBuffer.Length - args.ReadOffset) ||
+             previews.Blocks(slot, (PacketTypes)args.PacketId, args.Instance.readBuffer.AsSpan(args.ReadOffset, payloadLength))))
+        {
+            args.Result = HookResult.Cancel;
+            return;
+        }
         if (IsJoiningPing(connectionState, args.PacketId, payloadLength))
         {
             // Dimensions can relay the previous world's heartbeat before it forwards the
@@ -158,8 +170,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
             else if (decision.Kind != PacketDecisionKind.Allow)
             {
                 RecordRejection(args, slot, decision);
-                if (decision.Reason is "restriction.item_use" or "restriction.projectile" or "restriction.tile" or
-                    "packet.projectile_policy.denied" or "packet.projectile_policy.failed" &&
+                if (RejectedContentStateCorrection.ShouldRestore((PacketTypes)args.PacketId, decision.Reason) &&
                     connectionState == TerrariaConnectionState.FullyConnected &&
                     MultiplicityPacketProcessing.TryParseInboundPayload(args.PacketId, args.Instance.readBuffer,
                         args.ReadOffset, payloadLength, out var rejected))

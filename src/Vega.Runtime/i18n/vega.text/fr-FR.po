@@ -6074,3 +6074,15 @@ msgstr "Le groupe parent {1} de {0} est introuvable."
 
 msgid "{0} already inherits {1} from {2}."
 msgstr "{0} hérite déjà de {1} via {2}."
+
+msgid "Permissions are refreshing. Please retry your command."
+msgstr "Mise à jour des permissions en cours. Réessayez la commande dans quelques secondes."
+
+msgid "{0} has joined."
+msgstr "{0} a rejoint le serveur."
+
+msgid "{0} has joined. IP: {1}"
+msgstr "{0} a rejoint le serveur. IP: {1}"
+
+msgid "Inventory sync failed. Please reconnect."
+msgstr "Échec de la synchronisation de l’inventaire. Reconnectez-vous."

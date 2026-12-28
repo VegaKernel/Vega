@@ -6074,3 +6074,15 @@ msgstr "У группы {0} отсутствует родитель {1}."
 
 msgid "{0} already inherits {1} from {2}."
 msgstr "Группа {0} уже наследует {1} от {2}."
+
+msgid "Permissions are refreshing. Please retry your command."
+msgstr "Права обновляются. Повторите команду через пару секунд."
+
+msgid "{0} has joined."
+msgstr "{0} зашёл на сервер."
+
+msgid "{0} has joined. IP: {1}"
+msgstr "{0} зашёл на сервер. IP: {1}"
+
+msgid "Inventory sync failed. Please reconnect."
+msgstr "Не удалось синхронизировать инвентарь. Переподключитесь."

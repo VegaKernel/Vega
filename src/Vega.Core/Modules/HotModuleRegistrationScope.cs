@@ -16,6 +16,7 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
 
     private VegaPluginRuntimeServices worldServices;
     bool IPluginWorldContext.IsActive => executionGuard.AcceptsCallbacks;
+    CancellationToken IPluginWorldContext.ActivationStopping => stopping;
     string IPluginWorldContext.PluginName => pluginName;
     private readonly string pluginName;
     VegaPluginRuntimeServices IPluginWorldContext.WorldServices => executionGuard.AcceptsCallbacks

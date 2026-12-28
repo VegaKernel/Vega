@@ -62,8 +62,16 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
         { Details = DescribeAction(packet) };
     }
 
-    // Region checks run before normal plugin policies. Report only validated selection gestures,
-    // never publish a commit or consult mutating policies for an already rejected edit.
+    // The range guard runs before ordinary bounds and content validation.
+    public void ObserveDistantClick(scoped in PacketProcessingContext<PacketView> context, IPacketProcessor<PacketView> sanity)
+    {
+        if (context.Packet.PacketType is PacketTypes.Tile or PacketTypes.MassWireOperation &&
+            sanity.Process(in context).Kind == PacketDecisionKind.Allow &&
+            TileInteractionArea.FromPacket(context.Packet, interactions) is { } target)
+            ObserveProtectedClick(in context, target);
+    }
+
+    // Only notify observers. Never publish a commit or run mutation policies for a rejected edit.
     internal void ObserveProtectedClick(scoped in PacketProcessingContext<PacketView> context, TileInteractionArea target)
     {
         if (!events.HasSubscribers<PlayerTileInteractionEvent>() || context.PlayerId is not { } id ||

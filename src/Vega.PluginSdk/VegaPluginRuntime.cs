@@ -39,6 +39,7 @@ internal sealed record VegaPluginRuntimeServices(
 internal interface IPluginWorldContext : IVegaPluginContext, IHotModuleContext
 {
     bool IsActive { get; }
+    CancellationToken ActivationStopping { get; }
     string PluginName { get; }
     VegaPluginRuntimeServices WorldServices { get; }
     ValueTask<T> RunWorldOperation<TState, T>(TState state, Func<TState, CancellationToken, ValueTask<T>> operation, CancellationToken caller);
@@ -125,6 +126,16 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginPlayerInventory(IPluginWorldContext context) : IPluginPlayerInventory
     {
+        public ValueTask<IDisposable?> PreviewBackpackAsync(PlayerSnapshot viewer, IReadOnlyList<InventorySlotReplacement> items,
+            CancellationToken cancellationToken)
+        {
+            var current = context.WorldServices;
+            return viewer.SessionId is not null && viewer.WorldId == current.WorldId && current.Inventory is { } inventory
+                ? context.RunWorldOperation((inventory, viewer, items, context.ActivationStopping),
+                    static (s, token) => s.inventory.PreviewBackpackAsync(s.viewer, s.items, s.ActivationStopping, token), cancellationToken)
+                : ValueTask.FromResult<IDisposable?>(null);
+        }
+
         public ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all, CancellationToken cancellationToken)
         {
             var current = context.WorldServices;

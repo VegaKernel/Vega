@@ -238,6 +238,7 @@ internal static partial class RuntimeHost
         var securitySignals = new BoundedSecuritySignalStore();
         var logStore = new BoundedOperationsLogStore();
         var liveLogs = new LiveLogFeed(playerBoundary, playerBoundary, playerAuthorization, gameThreadDispatcher);
+        playerBoundary.EnteredWorld += liveLogs.OnJoined;
         resources.Own(commandDispatcher.Register(new DisplayLogsCommand(logStore, liveLogs)));
         JsonFileOperationsLogSink? fileSink = TryCreateFileSink(backendLaunch);
         var sinks = new List<IOperationsLogSink> { logStore, liveLogs };

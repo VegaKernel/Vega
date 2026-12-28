@@ -110,6 +110,10 @@ public readonly record struct InventoryMutationResult(
 
 public interface IPlayerInventoryService
 {
+    /// <summary>Show a private, read-only SSC backpack until disposal or activation shutdown.</summary>
+    ValueTask<IDisposable?> PreviewBackpackAsync(PlayerSnapshot viewer, IReadOnlyList<InventorySlotReplacement> items,
+        CancellationToken activation, CancellationToken cancellationToken) => ValueTask.FromResult<IDisposable?>(null);
+
     /// <summary>Fills the selected stack or eligible non-coin stacks against the observed main inventory.</summary>
     ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all,
         CancellationToken cancellationToken = default);
