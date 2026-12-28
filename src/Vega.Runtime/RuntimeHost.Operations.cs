@@ -237,6 +237,8 @@ internal static partial class RuntimeHost
             foundation.Localization,
             foundation.Localization,
             foundation.RuntimeWorldId);
+        if (OperatingSystem.IsWindows() && !launch.BackendLaunch.IsBackend)
+            resources.Own(DailyShutdownSignals.Connect(operationsCommands, logger));
         var startupProgress = foundation.StartupProgress;
         var terminalUi = resources.Own(new TerminalUiHost(
             snapshots,
@@ -245,6 +247,7 @@ internal static partial class RuntimeHost
             startupProgress,
             startupProgress,
             commandCatalog: foundation.CommandDispatcher,
+            initialLogLevel: launch.ServerConfiguration.Current.ConsoleLogLevel,
             pages: plugins.Windows,
             operators: new(playerBoundary, admission.SandboxControl, (source, target, token) =>
                 source.WorldId == foundation.RuntimeWorldId
@@ -259,6 +262,8 @@ internal static partial class RuntimeHost
             }));
         startupProgress.Attach(() => terminalUi.IsRunning);
         terminalUi.Started += startupProgress.AcquireConsoleOwnership;
+        terminalUi.Started += _ => logger.Log(OperationsLogLevel.Information, "terminal-ui",
+            $"TUI ready, consoleLogLevel={launch.ServerConfiguration.Current.ConsoleLogLevel}");
         terminalUi.Stopped += startupProgress.ResumeConsole;
         var uiGate = resources.Own(new TerminalUiReadinessGate(
             lifecycle,

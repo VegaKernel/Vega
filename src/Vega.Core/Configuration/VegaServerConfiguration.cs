@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Vega.Contracts.Operations;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Core.Configuration;
@@ -21,7 +22,10 @@ public sealed record VegaServerConfiguration(
     bool MentionsEnabled = true,
     bool UuidLoginEnabled = true,
     bool DisableHardmode = false,
-    string? ChatFormat = null);
+    string? ChatFormat = null)
+{
+    public string? ConsoleLogLevel { get; init; }
+}
 
 public sealed record EffectiveConfigurationValue(string DisplayValue, string Source);
 
@@ -32,7 +36,10 @@ public sealed record EffectiveVegaServerConfiguration(
     bool MentionsEnabled = true,
     bool UuidLoginEnabled = true,
     bool DisableHardmode = false,
-    CompositeFormat? ChatFormat = null);
+    CompositeFormat? ChatFormat = null)
+{
+    public OperationsLogLevel ConsoleLogLevel { get; init; } = OperationsLogLevel.Information;
+}
 
 public sealed class VegaServerConfigurationState
 {
@@ -104,8 +111,13 @@ public static class VegaServerConfigurationStore
         ArgumentNullException.ThrowIfNull(environment);
 
         VegaServerConfiguration file = LoadFile(path);
+        var level = OperationsLogLevel.Information;
+        if (file.ConsoleLogLevel is { } name && (!Enum.TryParse(name, true, out level) ||
+            !level.ToString().Equals(name, StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(level)))
+            throw new InvalidDataException("consoleLogLevel must be Trace, Debug, Information, Warning, Error or Critical.");
         var arguments = commandLine.ToList();
         var values = new Dictionary<string, EffectiveConfigurationValue>(StringComparer.OrdinalIgnoreCase);
+        values["consoleLogLevel"] = new(level.ToString(), file.ConsoleLogLevel is null ? "Vega/default" : "config/server.json");
         var defaults = new WorldSpawnDefaults();
         var spawn = new WorldSpawnDefaults(file.DefaultSpawnRate ?? defaults.DefaultSpawnRate, file.DefaultMaximumSpawns ?? defaults.DefaultMaximumSpawns);
         if (!spawn.IsValid) throw new InvalidDataException(GetText("defaultSpawnRate must be 0..60000 and defaultMaximumSpawns must be 0..200."));
@@ -122,7 +134,8 @@ public static class VegaServerConfigurationStore
 
         return new EffectiveVegaServerConfiguration(
             Array.AsReadOnly(arguments.ToArray()),
-            new Dictionary<string, EffectiveConfigurationValue>(values, StringComparer.OrdinalIgnoreCase), spawn, file.MentionsEnabled, file.UuidLoginEnabled, file.DisableHardmode, ParseChatFormat(file.ChatFormat));
+            new Dictionary<string, EffectiveConfigurationValue>(values, StringComparer.OrdinalIgnoreCase), spawn, file.MentionsEnabled, file.UuidLoginEnabled, file.DisableHardmode, ParseChatFormat(file.ChatFormat))
+            { ConsoleLogLevel = level };
     }
 
     private static CompositeFormat? ParseChatFormat(string? format)

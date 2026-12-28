@@ -42,9 +42,10 @@ public sealed partial class TerminalUiHost : IDisposable
         IUnhandledOperationsCommandSink? unhandledCommands = null,
         ICommandCatalog? commandCatalog = null,
         string? layoutPath = null,
-        TerminalUiOperatorServices? operators = null, IOperatorPageSource? pages = null)
+        TerminalUiOperatorServices? operators = null, IOperatorPageSource? pages = null,
+        OperationsLogLevel initialLogLevel = OperationsLogLevel.Information)
     {
-        viewModel = new OperationsDashboardViewModel(snapshots, commands, unhandledCommands);
+        viewModel = new OperationsDashboardViewModel(snapshots, commands, unhandledCommands, initialLogLevel);
         this.commandCatalog = commandCatalog;
         this.commands = commands;
         this.operators = operators;

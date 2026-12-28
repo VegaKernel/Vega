@@ -239,12 +239,11 @@ internal static partial class RuntimeHost
         var logStore = new BoundedOperationsLogStore();
         var liveLogs = new LiveLogFeed(playerBoundary, playerBoundary, playerAuthorization, gameThreadDispatcher);
         resources.Own(commandDispatcher.Register(new DisplayLogsCommand(logStore, liveLogs)));
-        var consoleSink = new ConsoleOperationsLogSink();
         JsonFileOperationsLogSink? fileSink = TryCreateFileSink(backendLaunch);
         var sinks = new List<IOperationsLogSink> { logStore, liveLogs };
         if (launch.UiOptions.EffectiveMode == OperationsUiMode.Plain)
         {
-            sinks.Add(consoleSink);
+            sinks.Add(new ConsoleOperationsLogSink(launch.ServerConfiguration.Current.ConsoleLogLevel));
         }
 
         if (fileSink is not null)

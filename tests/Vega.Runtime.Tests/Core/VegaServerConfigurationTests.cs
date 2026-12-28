@@ -3,6 +3,7 @@ using Vega.Core.Configuration;
 using Vega.Core.Messaging;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Messaging;
+using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 
@@ -27,6 +28,16 @@ public sealed class VegaServerConfigurationTests
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [Test]
+    public void ConsoleVerbosityDefaultsToInformationAndRequiresANamedLevel()
+    {
+        EffectiveVegaServerConfiguration Load(string json) => VegaServerConfigurationStore.Compose(Write(json), [], _ => null);
+        Assert.That(Load("{}").ConsoleLogLevel, Is.EqualTo(OperationsLogLevel.Information));
+        Assert.That(Load("""{"consoleLogLevel":"debug"}""").ConsoleLogLevel, Is.EqualTo(OperationsLogLevel.Debug));
+        Assert.Throws<InvalidDataException>(() => Load("""{"consoleLogLevel":"1"}"""));
+        Assert.Throws<InvalidDataException>(() => Load("""{"consoleLogLevel":"unexpected"}"""));
     }
 
     [Test]

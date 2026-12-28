@@ -9,10 +9,11 @@ namespace Vega.TerminalUI;
 public sealed class OperationsDashboardViewModel(
     IOperationsSnapshotProvider snapshots,
     IOperationsCommandService commands,
-    IUnhandledOperationsCommandSink? unhandledCommands = null)
+    IUnhandledOperationsCommandSink? unhandledCommands = null,
+    OperationsLogLevel initialLogLevel = OperationsLogLevel.Information)
 {
     internal const int ConsoleHistory = 2_000;
-    private OperationsLogFilter logFilter = new(Limit: ConsoleHistory);
+    private OperationsLogFilter logFilter = new(MinimumLevel: initialLogLevel, Limit: ConsoleHistory);
     private OperationsSnapshot? displayed;
     private IReadOnlyList<OperationsLogRecord>? pausedLogs;
 

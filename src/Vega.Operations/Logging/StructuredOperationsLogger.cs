@@ -46,7 +46,7 @@ public sealed class StructuredOperationsLogger : IOperationsLogger
     }
 }
 
-public sealed class ConsoleOperationsLogSink : IOperationsLogSink
+public sealed class ConsoleOperationsLogSink(OperationsLogLevel minimumLevel = OperationsLogLevel.Information) : IOperationsLogSink
 {
     private static readonly object Sync = new();
     private readonly TextWriter output = Console.Out;
@@ -56,7 +56,7 @@ public sealed class ConsoleOperationsLogSink : IOperationsLogSink
     {
         ArgumentNullException.ThrowIfNull(record);
         // Native text has already been written to the underlying console by the capture writer.
-        if (record.Source == "terraria-console") return;
+        if (record.Level < minimumLevel || record.Source == "terraria-console") return;
         string line = $"{record.Timestamp:O} [{record.Level}] {record.Source}: {record.Text}";
 
         lock (Sync)

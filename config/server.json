@@ -11,5 +11,6 @@
   "uuidLoginEnabled": true,
   "disableHardmode": false,
   "uiMode": "auto",
+  "consoleLogLevel": "Information",
   "worldCacheEnabled": true
 }

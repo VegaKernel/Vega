@@ -785,6 +785,7 @@ public sealed class TerminalOperationsTests
         var viewModel = new OperationsDashboardViewModel(provider, commands);
 
         viewModel.Refresh();
+        Assert.That(provider.LastFilter?.MinimumLevel, Is.EqualTo(OperationsLogLevel.Information));
         await viewModel.ExecutePaletteAsync(":pause");
         viewModel.Refresh();
         await viewModel.ExecutePaletteAsync(":level warning");
@@ -1110,14 +1111,16 @@ public sealed class TerrariaStartupProgressTests
             {
                 progress.ObserveConsole();
                 Console.WriteLine("native line");
+                logger.Log(OperationsLogLevel.Debug, "test", "diagnostic line");
                 logger.Log(OperationsLogLevel.Information, "plugin", "plugin line");
                 Console.Error.Write("partial error");
             }
             Assert.That(Console.Out, Is.SameAs(original));
             Assert.That(Console.Error, Is.SameAs(originalError));
             Assert.That(output.ToString().Split("native line"), Has.Length.EqualTo(2));
+            Assert.That(output.ToString(), Does.Not.Contain("diagnostic line").And.Contain("plugin line"));
             Assert.That(error.ToString(), Is.EqualTo("partial error"));
-            Assert.That(store.Query(new()).Select(record => record.Text), Is.EqualTo(new[] { "native line", "plugin line", "partial error" }));
+            Assert.That(store.Query(new()).Select(record => record.Text), Is.EqualTo(new[] { "native line", "diagnostic line", "plugin line", "partial error" }));
         }
         finally { Console.SetOut(before); Console.SetError(beforeError); }
     }
