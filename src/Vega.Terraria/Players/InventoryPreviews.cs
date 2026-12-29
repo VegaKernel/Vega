@@ -132,13 +132,12 @@ public sealed partial class TerrariaPlayerInventoryService
         if (items.Count != Slots.Count || currentLoadout is < 0 or > 2 || viewer.SessionId is null ||
             Epoch(viewer) is not { } epoch) return ValueTask.FromResult<IInventoryPreview?>(null);
         var snapshot = new InventorySlotReplacement[Slots.Count];
-        int active = Slots.Loadout1Armor + currentLoadout * LoadoutSize;
         for (int i = 0; i < snapshot.Length; i++)
         {
             var value = items[i];
             if (value.Slot != i) return ValueTask.FromResult<IInventoryPreview?>(null);
             // Never hand the viewer the other player's cursor. Inactive slots can retain stale flags.
-            snapshot[i] = i == Slots.MainCount - 1 || i >= active && i < active + LoadoutSize ||
+            snapshot[i] = i == Slots.MainCount - 1 || IsActiveLoadoutSlot(i, currentLoadout) ||
                 value.ItemType == 0 || value.Stack <= 0 ? new(i, 0, 0) :
                 new(i, value.ItemType, value.Stack, value.Prefix, value.Favorited);
         }

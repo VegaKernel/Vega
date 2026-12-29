@@ -25,7 +25,7 @@ public sealed class TerrariaSscSnapshotTests
             Inventory = Section(0, 59), Armor = Section(59, 20), Dye = Section(79, 10),
             MiscEquips = Section(89, 5), MiscDyes = Section(94, 5), Piggy = Section(99, 40),
             Safe = Section(139, 40), Trash = Section(179, 1)[0], Forge = Section(180, 40), VoidVault = Section(220, 40),
-            Loadouts = Enumerable.Range(0, 3).Select(index => index == active ? new LoadoutState() :
+            Loadouts = Enumerable.Range(0, 3).Select(index =>
                 new LoadoutState { Armor = Section(260 + 30 * index, 20), Dye = Section(280 + 30 * index, 10) }).ToArray()
         });
         var adapter = new TerrariaSandboxSscCharacterAdapter(new ManualDispatcher());
@@ -64,7 +64,8 @@ public sealed class TerrariaSscSnapshotTests
         profile.Remove("trash");
         profile.Remove("voidVault");
         profile["armor"] = new JsonArray(new JsonObject { ["type"] = ItemID.CopperHelmet, ["stack"] = 1, ["extra"] = 17 });
-        profile["loadouts"] = new JsonArray(new JsonObject { ["tag"] = "unchanged" });
+        profile["loadouts"] = new JsonArray(new JsonObject { ["tag"] = "unchanged" },
+            new JsonObject { ["armor"] = new JsonArray(new JsonObject { ["type"] = ItemID.GoldHelmet, ["stack"] = 1 }) });
         string source = profile.ToJsonString();
         var main = adapter.ReadInventory(source, InventoryScope.Main, out int? hidden);
         Assert.That(hidden, Is.Null);
@@ -93,7 +94,7 @@ public sealed class TerrariaSscSnapshotTests
         Assert.That(saved["armor"]![3]!["type"]!.GetValue<int>(), Is.EqualTo(ItemID.HermesBoots));
         Assert.That(saved["piggy"]!.AsArray().Count, Is.EqualTo(40));
         Assert.That(saved["loadouts"]![0]!["tag"]!.GetValue<string>(), Is.EqualTo("unchanged"));
-        Assert.That(saved["loadouts"]![1]!.AsObject().Count, Is.Zero);
+        Assert.That(JsonNode.DeepEquals(saved["loadouts"]![1], profile["loadouts"]![1]), Is.True);
         Assert.That(saved["loadouts"]![2]!["dye"]![7]!["type"]!.GetValue<int>(), Is.EqualTo(ItemID.RedDye));
         Assert.That(saved["trash"]!["stack"]!.GetValue<int>(), Is.EqualTo(4));
         Assert.That(JsonNode.DeepEquals(saved["inventory"], profile["inventory"]), Is.True);
@@ -105,7 +106,7 @@ public sealed class TerrariaSscSnapshotTests
 
         foreach (var invalid in new InventorySlotReplacement[]
         {
-            new(Slots.Loadout2Armor, ItemID.GoldHelmet, 1), new(Slots.Loadout2Dye, ItemID.RedDye, 1),
+            new(Slots.Loadout2Armor, 0, 0), new(Slots.Loadout2Armor, ItemID.GoldHelmet, 1), new(Slots.Loadout2Dye, ItemID.RedDye, 1),
             new(Slots.VoidVault, ItemID.Gel, 1), new(Slots.Armor, ItemID.Wood, 1)
         })
         {
@@ -117,14 +118,14 @@ public sealed class TerrariaSscSnapshotTests
     }
 
     [Test, NonParallelizable]
-    public void OfflineCharacterRejectsCorruptStorageAndOccupiedSwapBuffers()
+    public void OfflineCharacterRejectsCorruptStorageIncludingMalformedSwapBuffers()
     {
         var adapter = new TerrariaSandboxSscCharacterAdapter(new ManualDispatcher());
         var source = JsonNode.Parse(CreateStarterPayload(false))!;
         foreach (string fragment in new[]
         {
             """{"currentLoadoutIndex":3}""", """{"trash":{}}""", """{"piggy":[{}]}""",
-            """{"safe":[{"type":0,"stack":12}]}""", """{"loadouts":[{"armor":[{"type":1,"stack":1}]}]}""",
+            """{"safe":[{"type":0,"stack":12}]}""", """{"loadouts":[{"armor":[{"type":1,"stack":0}]}]}""",
             """{"loadouts":[{},{"dye":[{}]}]}"""
         })
         {

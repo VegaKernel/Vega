@@ -12,6 +12,11 @@ public sealed partial class TerrariaPlayerInventoryService
     private const int LoadoutSize = Slots.Loadout2Armor - Slots.Loadout1Armor;
     private const int ArmorSize = Slots.Dye - Slots.Armor;
 
+    // Equipped items live in armor/dye. The server mirror can retain old items in the
+    // corresponding swap buffer. Keep them for revision checks, never project or edit them.
+    internal static bool IsActiveLoadoutSlot(int slot, int active) =>
+        slot >= Slots.Loadout1Armor && (slot - Slots.Loadout1Armor) / LoadoutSize == active;
+
     private static Item[]? ReadSlots(Player player, InventoryScope scope)
     {
         if (scope == InventoryScope.Main) return player.inventory;
@@ -23,14 +28,11 @@ public sealed partial class TerrariaPlayerInventoryService
         foreach (var loadout in player.Loadouts)
             if (loadout.Armor.Length != ArmorSize || loadout.Dye.Length != 10) return null;
 
-        // Switching sets swaps the equipped arrays with a backing buffer. Writing into the active
-        // buffer would hide items until the next swap and can displace the next set.
-        int active = Slots.Loadout1Armor + player.CurrentLoadoutIndex * LoadoutSize;
         var slots = new Item[Slots.Count];
         for (int i = 0; i < slots.Length; i++)
         {
             var item = CharacterSlot(player, i);
-            if (item is null || i >= active && i < active + LoadoutSize && !item.IsAir) return null;
+            if (item is null) return null;
             slots[i] = item;
         }
         return slots;
@@ -110,11 +112,7 @@ public sealed partial class TerrariaPlayerInventoryService
             if (change.Slot is < Slots.Armor or >= Slots.MiscEquips and < Slots.Loadout1Armor) continue;
             int offset = change.Slot - Slots.Loadout1Armor;
             if (offset < 0) offset = currentLoadoutIndex * LoadoutSize + change.Slot - Slots.Armor;
-            else if (offset / LoadoutSize == currentLoadoutIndex)
-            {
-                if (change.ItemType != 0) return false;
-                continue;
-            }
+            else if (IsActiveLoadoutSlot(change.Slot, currentLoadoutIndex)) return false;
             if (change.ItemType != 0 && (offset % 10 == 8 && (!extraAccessory || !Game.expertMode) ||
                 offset % 10 == 9 && !Game.masterMode)) return false;
             sets[offset] = (change.ItemType, change.Favorited);

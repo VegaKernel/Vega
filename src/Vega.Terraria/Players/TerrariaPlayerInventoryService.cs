@@ -328,7 +328,9 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
         for (int i = 0; i < inventory.Length; i++)
         {
             var item = inventory[i];
-            items[i] = new(i, item.type, item.stack, item.prefix, item.favorited, item.Name);
+            items[i] = IsActiveLoadoutSlot(i, player.CurrentLoadoutIndex)
+                ? new(i, 0, 0, 0, false, string.Empty)
+                : new(i, item.type, item.stack, item.prefix, item.favorited, item.Name);
         }
         return new(expected.Id, player.name, revision, Array.AsReadOnly(items), DateTimeOffset.UtcNow)
         {

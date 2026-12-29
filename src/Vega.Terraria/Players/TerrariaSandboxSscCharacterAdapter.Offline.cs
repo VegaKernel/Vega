@@ -21,7 +21,8 @@ public sealed partial class TerrariaSandboxSscCharacterAdapter
         var result = new InventoryItemSnapshot[scope == InventoryScope.Character ? Slots.Count : Slots.MainCount];
         for (int slot = 0; slot < result.Length; slot++)
         {
-            var item = Locate(character, slot).Item;
+            var item = TerrariaPlayerInventoryService.IsActiveLoadoutSlot(slot, character.CurrentLoadoutIndex)
+                ? ItemState.Empty : Locate(character, slot).Item;
             result[slot] = new(slot, item.Type, item.Stack, item.Prefix, item.Favorited, string.Empty);
         }
         return Array.AsReadOnly(result);
@@ -125,12 +126,6 @@ public sealed partial class TerrariaSandboxSscCharacterAdapter
                 AllItems(character).Any(static item => item.Type is < 0 or > short.MaxValue || item.Stack is < 0 or > 9999 ||
                     (item.Type == 0 ? item != ItemState.Empty : item.Stack == 0)))
                 throw new InvalidDataException(error);
-            if (scope == InventoryScope.Character && character.CurrentLoadoutIndex < character.Loadouts.Length)
-            {
-                var active = character.Loadouts[character.CurrentLoadoutIndex];
-                if (active.Armor.Any(static item => item.Type != 0) || active.Dye.Any(static item => item.Type != 0))
-                    throw new InvalidDataException(error);
-            }
             return (profile, character);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)

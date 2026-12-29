@@ -118,8 +118,18 @@ public sealed partial class PluginSdkWorldContextTests
             var mainChange = await player.ReplaceInventorySlotAsync(main, new(2, ItemID.Torch, 1));
             Assert.That(mainChange.IsSuccess, Is.True);
             Assert.That((await player.ReplaceInventorySlotAsync(equipped.Snapshot!, bank)).Status, Is.EqualTo(InventoryMutationStatus.RevisionConflict));
-            live.Loadouts[2].Armor[0].SetDefaults(ItemID.CopperHelmet);
-            Assert.That(await player.CaptureInventoryAsync(scope: InventoryScope.Character), Is.Null);
+            live.Loadouts[2].Armor[0].SetDefaults(ItemID.GoldHelmet);
+            var mirrored = (await player.CaptureInventoryAsync(scope: InventoryScope.Character))!;
+            Assert.That(mirrored.Items[Slots.Armor].ItemType, Is.EqualTo(ItemID.CopperHelmet));
+            Assert.That(mirrored.Items[Slots.Loadout3Armor].ItemType, Is.Zero);
+            Assert.That((await player.ReplaceInventorySlotAsync(mirrored, new(Slots.Loadout3Armor, 0, 0))).Status,
+                Is.EqualTo(InventoryMutationStatus.InvalidItem));
+            live.Loadouts[2].Armor[0].SetDefaults(ItemID.IronHelmet);
+            Assert.That((await player.ReplaceInventorySlotAsync(mirrored, bank)).Status,
+                Is.EqualTo(InventoryMutationStatus.RevisionConflict));
+            var refreshed = (await player.CaptureInventoryAsync(scope: InventoryScope.Character))!;
+            Assert.That((await player.ReplaceInventorySlotAsync(refreshed, new(Slots.Trash, ItemID.Wood, 4))).IsSuccess, Is.True);
+            Assert.That(live.Loadouts[2].Armor[0].type, Is.EqualTo(ItemID.IronHelmet));
             Assert.That(await player.CaptureInventoryAsync(), Is.Not.Null);
 
             live.inventory[0].SetDefaults(ItemID.Wood);
