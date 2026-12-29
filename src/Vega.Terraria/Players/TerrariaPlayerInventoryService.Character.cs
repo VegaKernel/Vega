@@ -55,7 +55,7 @@ public sealed partial class TerrariaPlayerInventoryService
     }
 
     // Native packets reserve 200 IDs per bank even though each bank holds 40 items.
-    private static int ToPacketSlot(int slot) => slot switch
+    internal static int ToPacketSlot(int slot) => slot switch
     {
         < Slots.Piggy => slot,
         < Slots.Safe => PlayerItemSlotID.Bank1_0 + slot - Slots.Piggy,

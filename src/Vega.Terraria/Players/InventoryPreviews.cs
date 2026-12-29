@@ -15,36 +15,59 @@ internal sealed class InventoryPreviews
     internal bool Active => count != 0;
 
     private sealed class Preview(PlayerSnapshot player, TerrariaPlayerBoundary directory, CancellationToken activation,
-        Func<bool> authenticated) : IDisposable
+        Func<bool> authenticated, InventoryPreviewInput input, byte openingAck)
     {
+        private readonly long started = Environment.TickCount64;
         internal readonly PlayerSnapshot Player = player;
         internal readonly TerrariaPlayerBoundary Directory = directory;
-        private readonly long until = Environment.TickCount64 + 60_000;
-        private volatile bool closed;
+        internal readonly InventoryPreviewInput Input = input;
+        internal byte OpeningAck = openingAck;
         internal long RestoringAt;
         internal bool Failed;
-        internal bool Closing => closed || activation.IsCancellationRequested || Environment.TickCount64 >= until || !authenticated();
-        public void Dispose() => closed = true;
+        internal bool Closing => Input.Closed || activation.IsCancellationRequested || !authenticated() ||
+            OpeningAck != 0 && Environment.TickCount64 - started >= 10_000;
     }
 
-    internal IDisposable? Begin(PlayerSnapshot viewer, TerrariaPlayerBoundary players, CancellationToken activation, Func<bool> authenticated)
+    internal bool Begin(PlayerSnapshot viewer, TerrariaPlayerBoundary players, CancellationToken activation,
+        Func<bool> authenticated, InventoryPreviewInput input, byte openingAck)
     {
         int slot = viewer.Id.Slot;
-        if (entries[slot] is not null || activation.IsCancellationRequested || !authenticated()) return null;
-        var entry = new Preview(viewer, players, activation, authenticated);
+        if (entries[slot] is not null || activation.IsCancellationRequested || !authenticated()) return false;
+        var entry = new Preview(viewer, players, activation, authenticated, input, openingAck);
         entries[slot] = entry;
         count++;
-        return entry;
+        return true;
     }
 
     internal void Remove(int slot, PlayerSessionId session)
     {
         if ((uint)slot >= (uint)entries.Length || entries[slot]?.Player.SessionId != session) return;
+        entries[slot]!.Input.Dispose();
         entries[slot] = null;
         count--;
     }
 
-    // Client slot echoes, drops, item uses, crafting and container operations must not publish preview items.
+    // A full SSC projection can cause hundreds of slot echoes. Consume them before gameplay
+    // quotas can drop half a swap. They must never reach native inventory or broadcast code.
+    internal bool ConsumeInput(int slot, PacketTypes type, ReadOnlySpan<byte> payload)
+    {
+        if ((uint)slot >= (uint)entries.Length || entries[slot] is not { } view ||
+            !view.Directory.TryGetSessionPlayer(view.Player, out _)) return false;
+        // The native client echoes CustomServerAck in order. Ignore the viewer's own
+        // slot updates still in flight when the projection started.
+        if (type == PacketTypes.CustomServerAck)
+        {
+            if (view.OpeningAck == 0 || payload.Length != 1 || payload[0] != view.OpeningAck) return false;
+            view.OpeningAck = 0;
+            return true;
+        }
+        if (type is not (PacketTypes.PlayerSlot or PacketTypes.SyncLoadout)) return false;
+        if (view.OpeningAck == 0 && view.RestoringAt == 0 && !payload.IsEmpty && payload[0] == slot)
+            view.Input.Receive(type, payload);
+        return true;
+    }
+
+    // Drops, item uses, crafting and container operations must not publish preview items.
     internal bool Blocks(int slot, PacketTypes type, ReadOnlySpan<byte> payload) =>
         (uint)slot < (uint)entries.Length && entries[slot] is { } view &&
         view.Directory.TryGetSessionPlayer(view.Player, out _) && !Allowed(slot, type, payload);
@@ -78,6 +101,7 @@ internal sealed class InventoryPreviews
                 continue;
             }
             if (!live.dead && !view.Closing) continue;
+            view.Input.Dispose();
             try
             {
                 // The client can move a preview item to equipment, the mouse or a bank. Restore ALL slots
@@ -102,25 +126,38 @@ internal sealed class InventoryPreviews
 
 public sealed partial class TerrariaPlayerInventoryService
 {
-    public ValueTask<IDisposable?> PreviewBackpackAsync(PlayerSnapshot viewer, IReadOnlyList<InventorySlotReplacement> items,
-        CancellationToken activation, CancellationToken cancellationToken)
+    public ValueTask<IInventoryPreview?> PreviewInventoryAsync(PlayerSnapshot viewer, IReadOnlyList<InventoryItemSnapshot> items,
+        int currentLoadout, bool editable, CancellationToken activation, CancellationToken cancellationToken)
     {
-        if (items.Count != Slots.MainCount - 1 || viewer.SessionId is null || Epoch(viewer) is not { } epoch)
-            return ValueTask.FromResult<IDisposable?>(null);
-        var snapshot = new InventorySlotReplacement[Slots.MainCount - 1];
-        for (int i = 0; i < snapshot.Length; i++) snapshot[i] = items[i];
-        return DispatchAsync<IDisposable?>("inventory.preview", () =>
+        if (items.Count != Slots.Count || currentLoadout is < 0 or > 2 || viewer.SessionId is null ||
+            Epoch(viewer) is not { } epoch) return ValueTask.FromResult<IInventoryPreview?>(null);
+        var snapshot = new InventorySlotReplacement[Slots.Count];
+        int active = Slots.Loadout1Armor + currentLoadout * LoadoutSize;
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            var value = items[i];
+            if (value.Slot != i) return ValueTask.FromResult<IInventoryPreview?>(null);
+            // Never hand the viewer the other player's cursor. Inactive slots can retain stale flags.
+            snapshot[i] = i == Slots.MainCount - 1 || i >= active && i < active + LoadoutSize ||
+                value.ItemType == 0 || value.Stack <= 0 ? new(i, 0, 0) :
+                new(i, value.ItemType, value.Stack, value.Prefix, value.Favorited);
+        }
+        return DispatchAsync<IInventoryPreview?>("inventory.preview", () =>
         {
             if (!Native.Main.ServerSideCharacter || !players.TryGetSessionPlayer(viewer, out var live) ||
                 live.dead || live.chest != -1 || live.unacknowledgedTeleports != 0 ||
                 !live.inventory[Slots.MainCount - 1].IsAir || characterReady?.Invoke(viewer) == false) return null;
-            for (int i = 0; i < snapshot.Length; i++)
-                if (snapshot[i].Slot != i || !TryPrepareReplacement(snapshot[i], out _)) return null;
-            var bytes = EncodePreview(viewer.Id.Slot, snapshot);
-            var lease = players.Previews.Begin(viewer, players, activation, () => Epoch(viewer) == epoch);
-            if (lease is null) return null;
+            // Showing existing items does not grant them. Apply strict placement checks only on commit.
+            foreach (var item in snapshot)
+                if ((uint)item.ItemType >= Native.ID.ItemID.Count || item.Stack > short.MaxValue ||
+                    item.Prefix >= Native.ID.PrefixID.Count) return null;
+            var lease = new InventoryPreviewInput(snapshot, currentLoadout, editable, activation);
+            // Use a single 7-bit byte for the ordered marker. It has no authorization role.
+            byte openingAck = editable ? (byte)Random.Shared.Next(1, 128) : (byte)0;
+            if (!players.Previews.Begin(viewer, players, activation, () => Epoch(viewer) == epoch, lease, openingAck)) return null;
             try
             {
+                var bytes = EncodePreview(viewer.Id.Slot, snapshot, currentLoadout, openingAck);
                 if (TrySendGuiBytes(viewer, bytes)) return lease;
                 lease.Dispose();
                 return null;
@@ -129,19 +166,21 @@ public sealed partial class TerrariaPlayerInventoryService
         }, cancellationToken);
     }
 
-    internal static byte[] EncodePreview(int recipient, InventorySlotReplacement[] items)
+    internal static byte[] EncodePreview(int recipient, InventorySlotReplacement[] items, int currentLoadout, byte openingAck)
     {
-        using var stream = new MemoryStream(items.Length * 12);
+        using var stream = new MemoryStream(11 + items.Length * 12);
+        new SyncLoadout { PlayerId = checked((byte)recipient), LoadoutIndex = checked((byte)currentLoadout) }.ToStream(stream);
         var packet = new PlayerSlot { PlayerId = checked((byte)recipient) };
         foreach (var item in items)
         {
-            packet.SlotId = checked((short)item.Slot);
+            packet.SlotId = checked((short)ToPacketSlot(item.Slot));
             packet.Stack = checked((short)item.Stack);
             packet.ItemNetId = checked((short)item.ItemType);
             packet.Prefix = item.Prefix;
             packet.ItemFlags = item.Favorited ? (byte)1 : (byte)0;
             packet.ToStream(stream);
         }
+        if (openingAck != 0) new CustomServerAck { Value = openingAck }.ToStream(stream);
         return stream.ToArray();
     }
 }

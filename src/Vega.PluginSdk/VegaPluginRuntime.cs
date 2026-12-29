@@ -126,14 +126,15 @@ internal static partial class VegaPluginRuntime
 
     private sealed class PluginPlayerInventory(IPluginWorldContext context) : IPluginPlayerInventory
     {
-        public ValueTask<IDisposable?> PreviewBackpackAsync(PlayerSnapshot viewer, IReadOnlyList<InventorySlotReplacement> items,
-            CancellationToken cancellationToken)
+        public ValueTask<IInventoryPreview?> PreviewInventoryAsync(PlayerSnapshot viewer, IReadOnlyList<InventoryItemSnapshot> items,
+            int currentLoadout, bool editable, CancellationToken cancellationToken)
         {
             var current = context.WorldServices;
             return viewer.SessionId is not null && viewer.WorldId == current.WorldId && current.Inventory is { } inventory
-                ? context.RunWorldOperation((inventory, viewer, items, context.ActivationStopping),
-                    static (s, token) => s.inventory.PreviewBackpackAsync(s.viewer, s.items, s.ActivationStopping, token), cancellationToken)
-                : ValueTask.FromResult<IDisposable?>(null);
+                ? context.RunWorldOperation((inventory, viewer, items, currentLoadout, editable, context.ActivationStopping),
+                    static (s, token) => s.inventory.PreviewInventoryAsync(s.viewer, s.items, s.currentLoadout, s.editable,
+                        s.ActivationStopping, token), cancellationToken)
+                : ValueTask.FromResult<IInventoryPreview?>(null);
         }
 
         public ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all, CancellationToken cancellationToken)

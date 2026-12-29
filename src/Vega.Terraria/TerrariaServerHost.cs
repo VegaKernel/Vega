@@ -164,7 +164,7 @@ public static class TerrariaServerHost
             global::Terraria.Main.ServerSideCharacter = characters.Authoritative;
             if (characters.Authoritative) logger.Log(OperationsLogLevel.Information, "ssc", ServerText("Native server-side character mode enabled."));
 
-            packetRates.Attach();
+            packetRates.Attach(playerBoundary.Previews);
             nativeLifecycleHooks.Attach();
             gameThreadDispatcher.Attach();
             gameplayEvents?.Attach();

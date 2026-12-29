@@ -8,6 +8,7 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Hooking;
+using Vega.Terraria.Players;
 
 namespace Vega.Terraria.Networking;
 
@@ -18,13 +19,15 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     private readonly Window?[] connections = new Window[256];
     private long nextGeneration;
+    private InventoryPreviews? previews;
     private bool attached;
 
     public long TimestampFrequency => clock.TimestampFrequency;
 
-    internal void Attach()
+    internal void Attach(InventoryPreviews? inventoryPreviews = null)
     {
         if (attached) return;
+        previews = inventoryPreviews;
         Hooks.Netplay.ServerConnectionActivated += OnActivated;
         Hooks.Netplay.ServerConnectionClosed += OnClosed;
         Hooks.MessageBuffer.GetData += OnReceive;
@@ -38,6 +41,7 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         Hooks.Netplay.ServerConnectionActivated -= OnActivated;
         Hooks.Netplay.ServerConnectionClosed -= OnClosed;
         Array.Clear(connections);
+        previews = null;
         attached = false;
     }
 
@@ -63,7 +67,21 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         int slot = args.Instance.whoAmI;
         if (Find(slot) is not { } window) return;
         var sample = window.Sample(new(slot), args.PacketId, clock, receive: true);
-        if (args.Result == HookResult.Cancel || !events.HasInboundPolicies(args.PacketId)) return;
+        if (args.Result == HookResult.Cancel) return;
+        if (previews is { Active: true } &&
+            (PacketTypes)args.PacketId is PacketTypes.PlayerSlot or PacketTypes.SyncLoadout or PacketTypes.CustomServerAck &&
+            dispatcher.IsGameThread && NativeGameplayReadinessHooks.IsFullyConnected(slot))
+        {
+            var buffer = args.Instance.readBuffer;
+            int offset = args.ReadOffset, length = args.GetPayloadLength();
+            if ((uint)offset > (uint)buffer.Length || (uint)length > (uint)(buffer.Length - offset) ||
+                previews.ConsumeInput(slot, (PacketTypes)args.PacketId, buffer.AsSpan(offset, length)))
+            {
+                args.Result = HookResult.Cancel;
+                return;
+            }
+        }
+        if (!events.HasInboundPolicies(args.PacketId)) return;
         var frame = Describe(sample with { IsInWorld = NativeGameplayReadinessHooks.IsFullyConnected(slot) },
             args.Instance.readBuffer, args.ReadOffset, args.GetPayloadLength(),
             args.PacketId == (byte)PacketTypes.TileSendSquare && dispatcher.IsGameThread);

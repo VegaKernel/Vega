@@ -349,7 +349,8 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
         if (committed && !full && characterRevisions is not null) characterRevisions[expected.Id.Slot].Invalidated = true;
         long currentEpoch = epoch ?? Epoch(expected) ?? -1;
         bool identityChanged = state.Session != expected.SessionId || state.AuthenticationEpoch != currentEpoch;
-        bool changed = committed || state.Invalidated || identityChanged || state.Selection != player.selectedItem ||
+        // Main supports operations on the selected stack. Character edits address explicit slots.
+        bool changed = committed || state.Invalidated || identityChanged || (!full && state.Selection != player.selectedItem) ||
             state.Authoritative != Game.ServerSideCharacter || state.Items?.Length != inventory.Length ||
             full && (state.Loadout != player.CurrentLoadoutIndex || state.ExtraAccessory != player.extraAccessory);
         if (state.Items is null || state.Items.Length != inventory.Length)

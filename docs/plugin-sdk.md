@@ -182,17 +182,26 @@ trash and loadouts. Use `CharacterInventorySlots` offsets. Equipment in use live
 `Armor` and `Dye`, and the buffer corresponding to `CurrentLoadoutIndex` stays empty.
 Bank and trash updates go to the owner. Check `IsServerAuthoritative` for exchanges.
 
-For a private read-only inspection on an SSC server, call
-`await viewer.PreviewBackpackAsync(slots, token)` with 58 ordered
-`InventorySlotReplacement` values (0–57). The cursor is excluded. Check the viewer’s
-permission and both login bindings first. Keep the returned `IDisposable` with the
-inspection and dispose it on close, logout or permission loss. The method returns
-`null` if the viewer cannot start a preview, for example with a chest open or
-an item on the cursor. Chat remains available while gameplay input pauses.
-The preview expires after 60 seconds or on plugin retirement. Vega resends the
-viewer’s current inventory and waits for a client acknowledgement before resuming
-gameplay. A missing acknowledgement after ten seconds requires a reconnect.
-Use the revision-checked edit methods for deliberate changes to the subject.
+For a private SSC inspection, check both login bindings and the viewer’s permission.
+Call `await viewer.PreviewInventoryAsync(snapshot.Items, loadout, editable, token)`
+with the ordered items and `CurrentLoadoutIndex` from a full character snapshot.
+The cursor starts empty. A chest or item on the viewer’s cursor prevents opening
+and the call returns `null`. Chat stays available while gameplay pauses.
+
+Keep the returned `IInventoryPreview` for the inspection. The default view is
+read-only. Enable editing only after checking permission. `ReadChanges()` returns
+the complete untrusted delta relative to the original slots, including equipment
+after the viewer switches tabs. Call `ReadChanges(finish: true)` before saving.
+Discard a closed view (`null`). If `CursorOccupied` is true, let the viewer finish
+the drag and retry. Otherwise the view closes atomically with the read. Recheck
+permissions and login bindings before applying the changes in one revision-checked
+operation against the original snapshot. A different hotbar selection alone only
+invalidates Main revisions. Changing the active loadout invalidates Character revisions.
+
+Dispose the view on cancellation, logout or permission loss. It also closes on
+death, plugin retirement or ten minutes of inactivity. Vega restores the viewer’s
+current inventory and waits for acknowledgement before resuming gameplay.
+A missing restore acknowledgement after ten seconds requires a reconnect.
 
 For both scopes, authoritative SSC must finish loading the character for the
 current login. Until then, capture returns `null` and edits return

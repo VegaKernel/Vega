@@ -74,7 +74,8 @@ public sealed record PlayerInventorySnapshot(
     public InventoryScope Scope { get; init; }
     /// <summary>Active equipment loadout (0–2) for a full character snapshot, otherwise null.</summary>
     public int? CurrentLoadoutIndex { get; init; }
-    /// <summary>Current held inventory slot, or null when the selection is unavailable.</summary>
+    /// <summary>Current held inventory slot, or null when unavailable. Only Main revisions track selection.
+    /// A Character edit always targets explicit slots.</summary>
     public int? SelectedSlot { get; init; }
     /// <summary>True if native server-side characters control this live inventory. A client-owned character
     /// can overwrite server edits. This flag does not indicate a completed persistence checkpoint.</summary>
@@ -108,11 +109,28 @@ public readonly record struct InventoryMutationResult(
     public bool IsSuccess => Status == InventoryMutationStatus.Applied;
 }
 
+/// <summary>Private SSC view. Disposal discards client input and restores the viewer's own slots.
+/// No edit is applied to either character by this handle.</summary>
+public interface IInventoryPreview : IDisposable
+{
+    /// <summary>True while there are pending client changes or an item on the cursor.</summary>
+    bool HasChanges { get; }
+
+    /// <summary>Returns a detached delta against the original inventory, or null after retirement.
+    /// Set finish to close the view atomically with reading the delta. A busy cursor keeps the view
+    /// open. Recheck permissions and use a revision-checked replacement to commit valid changes.</summary>
+    InventoryPreviewEdits? ReadChanges(bool finish = false);
+}
+
+/// <summary>Untrusted client edits in the original character slot layout. Never apply a partial drag.</summary>
+public sealed record InventoryPreviewEdits(IReadOnlyList<InventorySlotReplacement> Changes, bool CursorOccupied);
+
 public interface IPlayerInventoryService
 {
-    /// <summary>Show a private, read-only SSC backpack until disposal or activation shutdown.</summary>
-    ValueTask<IDisposable?> PreviewBackpackAsync(PlayerSnapshot viewer, IReadOnlyList<InventorySlotReplacement> items,
-        CancellationToken activation, CancellationToken cancellationToken) => ValueTask.FromResult<IDisposable?>(null);
+    /// <summary>Project a complete character's slots privately for one SSC session.</summary>
+    ValueTask<IInventoryPreview?> PreviewInventoryAsync(PlayerSnapshot viewer, IReadOnlyList<InventoryItemSnapshot> items,
+        int currentLoadout, bool editable, CancellationToken activation, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IInventoryPreview?>(null);
 
     /// <summary>Fills the selected stack or eligible non-coin stacks against the observed main inventory.</summary>
     ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all,

@@ -170,13 +170,13 @@ public sealed class PluginPlayer
         return players.Inventory.RefillAsync(expected, all, cancellationToken);
     }
 
-    /// <summary>Temporarily shows this SSC player a private copy of slots 0–57 (backpack, coins and ammo).
-    /// Supply the 58 slots in order. Gameplay input pauses during inspection. Dispose the result to restore
-    /// the real inventory. The server also closes it after one minute or on plugin retirement.
-    /// Returns null when this session cannot start a preview. No items are granted or saved.</summary>
-    public ValueTask<IDisposable?> PreviewBackpackAsync(IReadOnlyList<InventorySlotReplacement> items,
-        CancellationToken cancellationToken = default) =>
-        players.Inventory.PreviewBackpackAsync(Snapshot, items, cancellationToken);
+    /// <summary>Show a private SSC character inventory, including equipment, loadouts and banks.
+    /// Pass the ordered items and current loadout from a Character snapshot. The cursor starts empty.
+    /// With editable enabled, mouse changes stay private until explicitly applied. Dispose to restore
+    /// this player's own items. Returns null if unavailable. Gameplay pauses while viewing.</summary>
+    public ValueTask<IInventoryPreview?> PreviewInventoryAsync(IReadOnlyList<InventoryItemSnapshot> items,
+        int currentLoadout, bool editable = false, CancellationToken cancellationToken = default) =>
+        players.Inventory.PreviewInventoryAsync(Snapshot, items, currentLoadout, editable, cancellationToken);
 
     /// <summary>Conditionally changes an inventory slot using a snapshot of this session.</summary>
     public ValueTask<InventoryMutationResult> ReplaceInventorySlotAsync(PlayerInventorySnapshot expected,

@@ -64,6 +64,11 @@ public sealed partial class PluginSdkWorldContextTests
             Assert.That(main.Items, Has.Count.EqualTo(59));
             Assert.That(full.Items, Has.Count.EqualTo(350));
             Assert.That(full.CurrentLoadoutIndex, Is.EqualTo(0));
+            live.selectedItemState.Select(2);
+            var afterSelection = (await player.CaptureInventoryAsync(scope: InventoryScope.Character))!;
+            Assert.That(afterSelection.SelectedSlot, Is.EqualTo(2));
+            Assert.That(afterSelection.Revision, Is.EqualTo(full.Revision));
+            live.selectedItemState.Select(0);
             var bank = new InventorySlotReplacement(Slots.Piggy, ItemID.Wood, 2);
             Assert.That((await player.ReplaceInventorySlotAsync(main, bank)).IsSuccess, Is.False);
             foreach (var bad in new InventorySlotReplacement[]
