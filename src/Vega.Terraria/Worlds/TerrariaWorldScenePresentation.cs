@@ -133,6 +133,8 @@ public sealed class TerrariaWorldScenePresentation : IWorldScenePresentation
     {
         info.Time = a.Time ?? info.Time;
         info.WorldName = a.WorldName ?? info.WorldName;
+        info.WorldSurface = a.WorldSurface ?? info.WorldSurface;
+        info.RockLayer = a.RockLayer ?? info.RockLayer;
         info.DayandMoonInfo = Flag(info.DayandMoonInfo, 0, a.DayTime);
         info.DayandMoonInfo = Flag(info.DayandMoonInfo, 1, a.BloodMoon);
         info.DayandMoonInfo = Flag(info.DayandMoonInfo, 2, a.Eclipse);

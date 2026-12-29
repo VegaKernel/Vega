@@ -75,9 +75,17 @@ public sealed class RegionCommandCompatibilityTests
         await Run("info", "plaza");
         await Run("list", "1");
         await Run("name", "10", "20");
-        await Run("remove", "Alice", "plaza");
+        await Run("mv", "plaza", "3", "r");
+        Assert.That(db.Regions.SnapshotRegions(Arena).Single(x => x.Name == "plaza").X, Is.EqualTo(after.X + 3));
+        await Run("mv", "plaza", "3", "l");
+        await Run("cm", "plaza");
+        var cleared = db.Regions.SnapshotRegions(Arena).Single(x => x.Name == "plaza");
+        Assert.That(cleared.Members, Is.Empty);
+        Assert.That(cleared.Groups, Does.Contain("builders"));
+        await Run("a", "Alice", "plaza");
+        await Run("r", "Alice", "plaza");
         await Run("removeg", "builders", "plaza");
-        await Run("protect", "plaza", "true");
+        await Run("p", "true", "plaza");
         var reopened = await OpenAsync();
         var stored = reopened.Regions.SnapshotRegions(Arena).Single(region => region.Name == "plaza");
         Assert.That(stored.Id, Is.EqualTo(initial.Id));
@@ -115,7 +123,7 @@ public sealed class RegionCommandCompatibilityTests
             Is.EqualTo("packet.region.point_selected"));
         Assert.That(corrected, Is.EqualTo(new WorldTilePosition[] { new(8,18), new(20,30) }));
         Assert.That(feedback.All(message => message?.Key == "command.region.point-set"), Is.True);
-        Assert.That(command.Descriptor.Aliases, Does.Not.Contain("re"), "RegionExt.Requests owns /re.");
+        Assert.That(command.Descriptor.Aliases, Does.Contain("re"));
         Assert.That((await Run(create, "selection")).Status, Is.EqualTo(CommandExecutionStatus.Success));
         var region = db.Regions.SnapshotRegions(Arena).Single();
         Assert.That((region.X, region.Y, region.Width, region.Height), Is.EqualTo((8, 18, 13, 13)));
@@ -163,6 +171,36 @@ public sealed class RegionCommandCompatibilityTests
         var newer = new Principal(fixture.Player.SessionId, true, true);
         Assert.That((await Dispatch(dispatcher, newer, Arena, ["define", "new session"])).Status, Is.EqualTo(CommandExecutionStatus.Failed));
         Assert.That(db.Regions.SnapshotRegions(Arena), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task RegionAliasRoutesTwoClickCreationAndRequestsWithoutChangingPrincipalOrWorld()
+    {
+        var db = await OpenAsync();
+        var dispatcher = new CommandDispatcher([]);
+        using var region = dispatcher.Register(new RegionCommand(db.Regions, commands: dispatcher));
+        var principal = new Principal(PlayerSessionId.New(), true);
+        foreach (var (verb, route) in new[] { ("fr", "regionfast"), ("frb", "regionfast"), ("lr", "regionrequest"), ("ra", "regionrequest") })
+        {
+            var target = new Extension(route);
+            using var lease = dispatcher.Register(target);
+            var invocation = new CommandInvocation("re", [verb, "test"], principal, new NullOutput()) { WorldId = Arena };
+            Assert.That((await dispatcher.DispatchAsync(invocation)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+            Assert.That(target.Seen, Is.EqualTo(invocation with { Name = route }));
+            Assert.That((await dispatcher.DispatchAsync(invocation with { Principal = new Principal(PlayerSessionId.New(), false) })).Status,
+                Is.EqualTo(CommandExecutionStatus.Forbidden));
+        }
+    }
+
+    private sealed class Extension(string route) : ICommandHandler
+    {
+        public CommandDescriptor Descriptor { get; } = new(route, [], ["vega.regions.manage"]);
+        public CommandInvocation? Seen { get; private set; }
+        public ValueTask<CommandExecutionResult> ExecuteAsync(CommandInvocation invocation, CancellationToken token)
+        {
+            Seen = invocation;
+            return ValueTask.FromResult(CommandExecutionResult.WithMessages([]));
+        }
     }
 
     private Task<SqliteVegaDatabase> OpenAsync() => SqliteVegaDatabase.OpenAsync(new SqliteVegaDatabaseOptions(Path.Combine(directory, "regions.db"))).AsTask();

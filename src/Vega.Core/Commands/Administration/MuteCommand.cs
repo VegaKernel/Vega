@@ -25,7 +25,7 @@ public sealed class MuteCommand(
         "mute",
         ["unmute"],
         ["vega.admin.mute", "extendedbans.mute"],
-        Syntax: "mute <online-player> <duration> [reason] | mute add <player/account> [time] [reason] | mute del <player/account> | mute add <name|account> <value> <duration> [reason] | mute list [page] | mute show <id> | unmute <id>") { HelpText = "Prevents a player from talking." };
+        Syntax: "mute <online-player> <duration> [reason] | mute add <player/account> [time] [reason] | mute del <player/account> | mute add <name|account> <value> <duration> [reason] | mute list [page] | mute show <id> | unmute <player/account/slot/id>") { HelpText = "Prevents a player from talking." };
 
     public async ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
@@ -33,13 +33,18 @@ public sealed class MuteCommand(
     {
         if (invocation.Name.Equals("unmute", StringComparison.OrdinalIgnoreCase))
         {
-            return await RevokeAsync(invocation.Arguments, invocation.Principal, cancellationToken).ConfigureAwait(false);
+            if (invocation.Arguments.Count != 1) return Usage();
+            if (Guid.TryParse(invocation.Arguments[0], out _))
+                return await RevokeAsync(invocation.Arguments, invocation.Principal, cancellationToken).ConfigureAwait(false);
+            return await DeleteByPlayerAsync(invocation, invocation.Arguments[0], cancellationToken).ConfigureAwait(false);
         }
 
         if (invocation.Arguments.Count == 0) return Usage();
         string action = invocation.Arguments[0].ToLowerInvariant();
         if (action == "list") return List(invocation.Arguments);
-        if (action is "del" or "delete") return await DeleteByPlayerAsync(invocation, cancellationToken).ConfigureAwait(false);
+        if (action is "del" or "delete") return invocation.Arguments.Count == 2
+            ? await DeleteByPlayerAsync(invocation, invocation.Arguments[1], cancellationToken).ConfigureAwait(false)
+            : Usage();
         if (action == "show") return Show(invocation.Arguments);
         if (action is "remove" or "revoke")
         {
@@ -51,10 +56,8 @@ public sealed class MuteCommand(
         return await AddOnlineAsync(invocation, cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask<CommandExecutionResult> DeleteByPlayerAsync(CommandInvocation invocation, CancellationToken cancellationToken)
+    private async ValueTask<CommandExecutionResult> DeleteByPlayerAsync(CommandInvocation invocation, string name, CancellationToken cancellationToken)
     {
-        if (invocation.Arguments.Count != 2) return Usage();
-        string name = invocation.Arguments[1];
         var matches = FindPlayers(name, invocation.WorldId);
         if (matches.Length > 1) return Failure("command.mute.multiple-matches", "Multiple players matched.");
         var online = matches.FirstOrDefault();
@@ -294,7 +297,7 @@ public sealed class MuteCommand(
         CommandExecutionStatus.InvalidUsage,
         "command.mute.usage",
         [MessageDescriptor.Error("command.mute.usage")
-            .WithDefaultText("Usage: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <id>.")]);
+            .WithDefaultText("Usage: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <player/account/slot/id>.")]);
 
     private static CommandExecutionResult Failure(string code, string text, params object?[] arguments) =>
         CommandExecutionResult.Failed(code, MessageDescriptor.Error(code, arguments).WithDefaultText(text));

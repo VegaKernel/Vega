@@ -369,7 +369,15 @@ internal sealed class RelationalRegionService(
                     flags = JsonSerializer.Serialize(next);
                 }
                 command.AddParameter("@flags", flags);
-                return await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+                int changed = await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+                if (changed == 1 && update.ClearMembers)
+                {
+                    await using var clear = CreateCommand(connection, transaction,
+                        "DELETE FROM vega_region_members WHERE region_id = @id;");
+                    clear.AddParameter("@id", before.Id);
+                    await clear.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+                }
+                return changed;
             },
             cancellationToken: cancellationToken, expectedId: expectedId, vacancy: update.RequireVacant ? update : null);
     }

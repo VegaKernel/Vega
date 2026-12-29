@@ -56,8 +56,9 @@ public sealed class MuteCommandTests
         });
     }
 
-    [Test]
-    public async Task ExtendedBansOfflineAccountMuteSurvivesRestartAndMatchesStoredIdentities()
+    [TestCase("mute")]
+    [TestCase("unmute")]
+    public async Task ExtendedBansOfflineAccountMuteSurvivesRestartAndMatchesStoredIdentities(string action)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var options = new SqliteVegaDatabaseOptions(Path.Combine(directory, "vega.db"));
@@ -70,7 +71,7 @@ public sealed class MuteCommandTests
         Assert.That(reopened.Mutes.FindActive("other", null, "192.0.2.15", null, now)?.ExpiresAt, Is.EqualTo(DateTimeOffset.MaxValue));
         Assert.That(reopened.Mutes.FindActive("other", null, null, "fixture-uuid", now), Is.Not.Null);
         command = new MuteCommand(EmptyPlayers.Instance, EmptyAccountSessions.Instance, reopened.Mutes, new FixedTimeProvider(now), reopened.Accounts);
-        Assert.That((await ExecuteAsync(command, "mute", "del", "Alice")).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That((await ExecuteAsync(command, action, action == "mute" ? ["del", "Alice"] : ["Alice"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(reopened.Mutes.FindActive("other", null, "192.0.2.15", "fixture-uuid", now), Is.Null);
     }
 

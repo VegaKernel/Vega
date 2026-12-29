@@ -90,6 +90,8 @@ public sealed record RegionUpdate(
 {
     /// <summary>Reject overlap with any other region in this world when committing the updated bounds.</summary>
     public bool RequireVacant { get; init; }
+    /// <summary>Remove individual grants in the same revision, preserving owner and group access.</summary>
+    public bool ClearMembers { get; init; }
 }
 
 public enum RegionAccessKind

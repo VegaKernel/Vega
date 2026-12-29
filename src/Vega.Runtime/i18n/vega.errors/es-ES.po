@@ -370,7 +370,7 @@ msgid "command.mute.player-not-found"
 msgstr "Jugador no encontrado."
 
 msgid "command.mute.usage"
-msgstr "Sintaxis: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <id>."
+msgstr "Sintaxis: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <player/account/slot/id>."
 
 msgid "command.not_found"
 msgstr "Comando desconocido."
@@ -2036,3 +2036,18 @@ msgstr "... y {0} coincidencias más. Afina la búsqueda."
 
 msgid "item.matches_hint"
 msgstr "Usa el nombre exacto entre comillas o el ID numérico del objeto."
+
+msgid "inventory.edit_requires_ssc"
+msgstr "El inventario se guarda en el cliente. Para editar las ranuras se necesita SSC."
+
+msgid "command.inventory.multiple"
+msgstr "Hay varios jugadores. Indica la ranura o el nombre completo."
+
+msgid "command.inventory.snapshot"
+msgstr "Inventario de {0}, revisión {1}"
+
+msgid "item.recipient_banned"
+msgstr "{0} no puede recibir este objeto prohibido."
+
+msgid "command.inventory.edit_hint"
+msgstr "/inventory <player> set <revision> <slot> <item-type> <stack> [prefix]"

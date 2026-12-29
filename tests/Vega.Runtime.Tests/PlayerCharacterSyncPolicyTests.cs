@@ -35,6 +35,25 @@ public sealed class PlayerCharacterSyncPolicyTests
         Assert.That(Process(new PlayerBuff { PlayerId = 7, BuffTypes = [1, 2, 500, 0] }, 7, PacketDirection.Inbound).Reason, Is.EqualTo("packet.character.buff_type_out_of_range"));
     }
 
+    [Test]
+    public void ForwardedBuffsRemoveOnlyProxyHolesAndStillValidateEverything()
+    {
+        byte[] original = [7, 1, 0, 0, 0, 44, 1, 0, 0];
+        int size = Terraria.Hooking.NativePlayerPacketSecurityHooks.CompactForwardedBuffs(original, 4);
+        Assert.That(original[..size], Is.EqualTo(new byte[] { 7, 1, 0, 44, 1, 0, 0 }));
+        Assert.That(Check(original, size).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        byte[] invalid = [7, 0, 0, 244, 1, 0, 0];
+        size = Terraria.Hooking.NativePlayerPacketSecurityHooks.CompactForwardedBuffs(invalid, 4);
+        Assert.That(Check(invalid, size).Reason, Is.EqualTo("packet.character.buff_type_out_of_range"));
+        byte[] malformed = [7, 0, 0, 3, 0];
+        Assert.That(Terraria.Hooking.NativePlayerPacketSecurityHooks.CompactForwardedBuffs(malformed, 4), Is.EqualTo(malformed.Length));
+        Assert.That(Terraria.Hooking.NativePlayerPacketSecurityHooks.CompactForwardedBuffs(original, 2), Is.EqualTo(original.Length));
+
+        static PacketProcessingDecision Check(byte[] bytes, int length) =>
+            Terraria.Networking.MultiplicityPacketProcessing.ProcessInboundPayload((byte)PacketTypes.PlayerBuff,
+                bytes, 0, length, new(7), null, new PlayerCharacterSyncPolicy(() => 4, 500), DateTimeOffset.UtcNow);
+    }
+
     private static PacketProcessingDecision Process(TerrariaPacket packet, int slot, PacketDirection direction)
     {
         using var buffer = new MemoryStream();

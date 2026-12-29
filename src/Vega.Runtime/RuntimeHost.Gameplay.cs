@@ -210,7 +210,7 @@ internal static partial class RuntimeHost
             TerrariaPacketSecurityLimits.PrefixCount,
             TerrariaPacketSecurityLimits.MaximumItemStack);
         var regionCommand = new RegionCommand(identity.Database.Regions, playerBoundary, playerBoundary, identity.Database.Accounts,
-            identity.Database.Authorization, world.WorldEnvironment, identity.AccountSessions, world.SceneRenderer.ShowRegionBoundaryAsync);
+            identity.Database.Authorization, world.WorldEnvironment, identity.AccountSessions, world.SceneRenderer.ShowRegionBoundaryAsync, foundation.CommandDispatcher);
         resources.Own(foundation.CommandDispatcher.Register(regionCommand));
         var intents = new PlayerGameplayIntentPolicy(playerBoundary, playerBoundary, world.WorldEvents, foundation.GameThreadDispatcher, runtimeWorldId,
             player => playerBoundary.TryGetSessionPlayer(player, out var native)

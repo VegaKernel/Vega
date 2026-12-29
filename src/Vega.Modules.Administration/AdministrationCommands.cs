@@ -545,16 +545,16 @@ public sealed class InventoryCommand(
         CommandInvocation invocation,
         CancellationToken cancellationToken)
     {
-        if (invocation.Arguments.Count == 1)
-        {
-            return await InspectAsync(invocation.Arguments[0], invocation.WorldId, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (invocation.Arguments.Count is < 6 or > 7 ||
-            !string.Equals(invocation.Arguments[1], "set", StringComparison.OrdinalIgnoreCase))
-            return Usage();
-        if (!invocation.Principal.HasPermission("vega.inventory.mutate"))
+        var args = invocation.Arguments;
+        if (args.Count != 1 && (args.Count is < 6 or > 7 ||
+            !string.Equals(args[1], "set", StringComparison.OrdinalIgnoreCase))) return Usage();
+        if (args.Count != 1 && !invocation.Principal.HasPermission("vega.inventory.mutate"))
             return new(CommandExecutionStatus.Forbidden, "command.permission_denied");
+        var matches = PlayerTargetLookup.FindByNameOrSlot(players, invocation.WorldId, args[0]);
+        if (matches.Count == 0) return Failure("player.not_found", "Player not found.");
+        if (matches.Count > 1) return InventoryError("command.inventory.multiple", "Multiple players matched. Use a slot or an exact name.");
+        var target = matches[0];
+        if (args.Count == 1) return await InspectAsync(target, cancellationToken).ConfigureAwait(false);
 
         if (!long.TryParse(invocation.Arguments[2], out long revision) ||
             !int.TryParse(invocation.Arguments[3], out int slot) ||
@@ -565,10 +565,10 @@ public sealed class InventoryCommand(
             return Usage();
         }
 
-        if (!players.TryFindExact(invocation.Arguments[0], out PlayerSnapshot? target) || target is null || target.WorldId != invocation.WorldId)
-        {
-            return Failure("player.not_found", "Player not found.");
-        }
+        var current = await inventories.CaptureAsync(target, cancellationToken).ConfigureAwait(false);
+        if (current is null) return InventoryError("inventory.snapshot_unavailable", "Inventory unavailable.");
+        if (!current.IsServerAuthoritative) return InventoryError("inventory.edit_requires_ssc",
+            "This character has a client-side inventory. Editing slots requires SSC.");
 
         byte prefix = invocation.Arguments.Count == 7 ? byte.Parse(invocation.Arguments[6]) : (byte)0;
         InventoryMutationResult result = await inventories.ReplaceSlotAsync(
@@ -585,15 +585,9 @@ public sealed class InventoryCommand(
     }
 
     private async ValueTask<CommandExecutionResult> InspectAsync(
-        string name,
-        Vega.Contracts.Worlds.WorldId worldId,
+        PlayerSnapshot target,
         CancellationToken cancellationToken)
     {
-        if (!players.TryFindExact(name, out PlayerSnapshot? target) || target is null || target.WorldId != worldId)
-        {
-            return Failure("player.not_found", "Player not found.");
-        }
-
         PlayerInventorySnapshot? snapshot = await inventories
             .CaptureAsync(target, cancellationToken)
             .ConfigureAwait(false);
@@ -603,17 +597,21 @@ public sealed class InventoryCommand(
                 "Inventory unavailable. Check that the player is online and the character has finished loading.");
         }
 
-        string items = string.Join(
-            ", ",
-            snapshot.Items
-                .Where(static item => item.ItemType != 0 && item.Stack > 0)
-                .Select(static item => $"{item.Slot}:{item.Name}x{item.Stack}")
-                .Take(40));
-        return CommandExecutionResult.WithMessages(
-            MessageDescriptor.Info("command.inventory.snapshot")
-                .WithDefaultText(
-                    GetText($"{snapshot.PlayerName} inventory revision={snapshot.Revision}: ") +
-                    (items.Length == 0 ? GetText("empty") : items)));
+        var lines = new List<MessageDescriptor>
+        {
+            MessageDescriptor.Info("command.inventory.snapshot", snapshot.PlayerName, snapshot.Revision)
+                .WithSource("vega.errors").WithDefaultText("{0} inventory, revision {1}")
+        };
+        foreach (var row in snapshot.Items.Where(i => i.ItemType > 0 && i.Stack > 0).Chunk(5))
+            lines.Add(MessageDescriptor.Info("command.inventory.row").WithDefaultText(
+                string.Join(", ", row.Select(i => $"{i.Slot}:{i.Name}×{i.Stack}"))));
+        if (lines.Count == 1) lines.Add(MessageDescriptor.Info("command.inventory.empty").WithDefaultText(GetText("empty")));
+        lines.Add(snapshot.IsServerAuthoritative
+            ? MessageDescriptor.Info("command.inventory.edit_hint").WithSource("vega.errors")
+                .WithDefaultText("/inventory <player> set <revision> <slot> <item-type> <stack> [prefix]")
+            : MessageDescriptor.Info("inventory.edit_requires_ssc").WithSource("vega.errors")
+                .WithDefaultText("This character has a client-side inventory. Editing slots requires SSC."));
+        return CommandExecutionResult.WithMessages([.. lines]);
     }
 
     private static CommandExecutionResult InventoryError(string code, string fallback) =>

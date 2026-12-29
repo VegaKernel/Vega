@@ -13,6 +13,11 @@ public readonly record struct PlayerAuthenticationAttempt(PlayerId PlayerId, Pla
     public string GroupName { get; init; } = string.Empty;
     /// <summary>Account revision that the host will compare when recording this login.</summary>
     public long AccountRevision { get; init; }
+    /// <summary>The host verified a usable client UUID and an effective address from a direct or trusted connection.
+    /// Neither value is a credential. The policy never receives their raw values.</summary>
+    public bool HasConnectionIdentity { get; init; }
+    /// <summary>Both values exactly match the account's last recorded sign-in. Not proof of a second factor.</summary>
+    public bool MatchesLastConnection { get; init; }
 }
 
 /// <summary>A policy can veto this binding. Allow continues the host's normal validation.</summary>

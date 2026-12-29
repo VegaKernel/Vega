@@ -370,7 +370,7 @@ msgid "command.mute.player-not-found"
 msgstr "Player not found."
 
 msgid "command.mute.usage"
-msgstr "Usage: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <id>."
+msgstr "Usage: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <player/account/slot/id>."
 
 msgid "command.not_found"
 msgstr "No matching entry was found."
@@ -2036,3 +2036,18 @@ msgstr "... and {0} more matches. Narrow your search."
 
 msgid "item.matches_hint"
 msgstr "Use the exact item name in quotes or the numeric item ID."
+
+msgid "inventory.edit_requires_ssc"
+msgstr "This character has a client-side inventory. Editing slots requires SSC."
+
+msgid "command.inventory.multiple"
+msgstr "Multiple players matched. Use a slot or an exact name."
+
+msgid "command.inventory.snapshot"
+msgstr "{0} inventory, revision {1}"
+
+msgid "item.recipient_banned"
+msgstr "{0} is not allowed to receive this banned item."
+
+msgid "command.inventory.edit_hint"
+msgstr "/inventory <player> set <revision> <slot> <item-type> <stack> [prefix]"

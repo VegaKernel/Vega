@@ -102,6 +102,17 @@ public sealed class AdministrationGameplayCommandTests
     }
 
     [Test]
+    public async Task BannedItemDeliveryReportsTheRecipientRestriction()
+    {
+        var fixture = new Fixture { ItemDeliveryFailure = PlayerOperationResult.Failed("restriction.item_give") };
+        var dispatcher = new CommandDispatcher([new ItemCommand(fixture, fixture, true)]);
+        var result = await dispatcher.DispatchAsync(fixture.Command("give", ["Torch", "Bob"]));
+        Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That(result.Messages!.Single().Key, Is.EqualTo("item.recipient_banned"));
+        Assert.That(result.Messages!.Single().Arguments.Single(), Is.EqualTo("Bob"));
+    }
+
+    [Test]
     public async Task BroadItemSearchIsBoundedAndMissingItemIsNotReportedAsAmbiguous()
     {
         var fixture = new Fixture

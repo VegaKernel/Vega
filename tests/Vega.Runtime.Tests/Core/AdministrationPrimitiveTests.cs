@@ -35,8 +35,15 @@ public sealed class AdministrationPrimitiveTests
 
         Assert.That(dispatcher.CanDispatch("invsee"), Is.False);
         Assert.That((await dispatcher.DispatchAsync(inspect)).Status, Is.EqualTo(CommandExecutionStatus.Success));
-        var edit = inspect with { Arguments = ["Alice", "set", "1", "0", "2", "1"] };
+        foreach (var selector in new[] { "1", "Al", "tsi:1" })
+            Assert.That((await dispatcher.DispatchAsync(inspect with { Arguments = [selector] })).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        var edit = inspect with { Arguments = ["1", "set", "1", "0", "2", "1"] };
         Assert.That((await dispatcher.DispatchAsync(edit)).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        var local = new CommandDispatcher([new InventoryCommand(new StubPlayers(alice), new StubInventory(alice.Id, ssc: false))]);
+        Assert.That((await local.DispatchAsync(edit with { Principal = new InspectPrincipal(mutate: true) })).ErrorCode, Is.EqualTo("inventory.edit_requires_ssc"));
+        var ambiguous = new CommandDispatcher([new InventoryCommand(new StubPlayers(alice)
+            { Additional = [Player(2, "Albert")] }, new StubInventory(alice.Id))]);
+        Assert.That((await ambiguous.DispatchAsync(inspect with { Arguments = ["Al"] })).ErrorCode, Is.EqualTo("command.inventory.multiple"));
 
         var localization = new LocalizationService("en-US");
         using var catalogs = new Vega.Runtime.RuntimeResourceScope();
@@ -547,7 +554,7 @@ public sealed class AdministrationPrimitiveTests
         public ValueTask ErrorAsync(string message, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
     }
 
-    private sealed class StubInventory(PlayerId playerId, Action? duringCapture = null) : IPlayerInventoryService
+    private sealed class StubInventory(PlayerId playerId, Action? duringCapture = null, bool ssc = true) : IPlayerInventoryService
     {
         public ValueTask<InventoryMutationResult> RefillAsync(PlayerInventorySnapshot expected, bool all,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -562,7 +569,7 @@ public sealed class AdministrationPrimitiveTests
         {
             duringCapture?.Invoke();
             return ValueTask.FromResult<PlayerInventorySnapshot?>(requested == playerId
-                ? new PlayerInventorySnapshot(requested, "Alice", 1, [], DateTimeOffset.UtcNow)
+                ? new PlayerInventorySnapshot(requested, "Alice", 1, [], DateTimeOffset.UtcNow) { IsServerAuthoritative = ssc }
                 : null);
         }
 

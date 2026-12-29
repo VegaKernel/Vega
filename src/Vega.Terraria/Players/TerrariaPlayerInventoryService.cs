@@ -205,6 +205,35 @@ public sealed partial class TerrariaPlayerInventoryService(IGameThreadDispatcher
             replacements = changes.ToArray();
         }
 
+        // Vanilla ignores SyncEquipment for its own unlocked, client-owned inventory.
+        // Deliver only the missing amounts as private pickups, never also edit the server mirror.
+        if (refillAll.HasValue && !Game.ServerSideCharacter)
+        {
+            if (player.dead) return new(InventoryMutationStatus.PlayerNotFound, ErrorCode: "player.dead");
+            if (cancellationToken.IsCancellationRequested)
+                return new(InventoryMutationStatus.Cancelled, ErrorCode: "inventory.cancelled");
+            int free = 0;
+            for (int i = 0; i < Game.maxItems && free < replacements.Length; i++)
+                if (!Game.item[i].active && Game.timeItemSlotCannotBeReusedFor[i] == 0) free++;
+            if (free < replacements.Length) return new(InventoryMutationStatus.Failed, ErrorCode: "item.no_free_slot");
+            if (Epoch(expected) != epoch || !players.TryGetSessionPlayer(expected, out var live) || !ReferenceEquals(live, player))
+                return IdentityChanged();
+
+            // Consume this revision before the first external side effect. The client will report the pickup later.
+            long revision = RefreshRevision(expected, player, committed: true, inventory: inventory, scope: scope, epoch: epoch);
+            int sent = 0;
+            foreach (var change in replacements)
+            {
+                var item = inventory[change.Slot];
+                var delivery = TerrariaPlayerBoundary.SpawnAndDeliverItem(player, item, item.type, change.Stack - item.stack, item.prefix, null);
+                if (!delivery.IsSuccess)
+                    return sent == 0 ? new(InventoryMutationStatus.Failed, ErrorCode: delivery.ErrorCode)
+                        : new(InventoryMutationStatus.Applied, CreateSnapshot(expected, player, revision, inventory, scope), "inventory.partial_delivery");
+                sent++;
+            }
+            return new(InventoryMutationStatus.Applied, CreateSnapshot(expected, player, revision, inventory, scope));
+        }
+
         // Stage detached items and the entire result first. No callbacks can observe a partially written live inventory.
         var staged = (Item[])inventory.Clone();
         foreach (var change in replacements)

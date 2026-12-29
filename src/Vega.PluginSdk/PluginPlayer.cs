@@ -148,7 +148,8 @@ public sealed class PluginPlayer
 
     /// <summary>Fills the selected stack to its native limit. Set <paramref name="all"/> to fill all eligible
     /// non-coin stacks in the main inventory. A changed selection, session or revision invalidates the request.
-    /// Respects server item restrictions and pickup protection. A successful edit does not imply an SSC checkpoint.</summary>
+    /// Respects server item restrictions and pickup protection. Without SSC, successful delivery reserves
+    /// the missing items for pickup. The snapshot reflects the inventory before client pickup.</summary>
     public ValueTask<InventoryMutationResult> RefillInventoryAsync(PlayerInventorySnapshot expected, bool all = false,
         CancellationToken cancellationToken = default)
     {

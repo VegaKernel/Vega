@@ -153,6 +153,10 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
 
         try
         {
+            if (args.PacketId == (byte)PacketTypes.PlayerBuff &&
+                connectionMetadata.CanRedirectToDimension(slot, TryGetRemoteEndpoint(args)))
+                payloadLength = CompactForwardedBuffs(args.Instance.readBuffer.AsSpan(args.ReadOffset, payloadLength),
+                    TerrariaPacketSecurityLimits.BuffSlotCount);
             PacketProcessingDecision decision = MultiplicityPacketProcessing.ProcessInboundPayload(
                 args.PacketId,
                 args.Instance.readBuffer,
@@ -330,4 +334,25 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
 
     private static bool IsProcessedPacket(byte packetId) =>
         PacketPipelineClassification.Get(packetId).SecurityProcessed;
+    // Dimensions blockInvis replaces an entry with zero, which Terraria treats as the end of the list.
+    // Keep the final terminator and validate the compacted IDs through the normal packet policy.
+    internal static int CompactForwardedBuffs(Span<byte> payload, int capacity)
+    {
+        if (payload.Length < 5 || (payload.Length & 1) == 0 || payload.Length / 2 > capacity + 1 ||
+            payload[^1] != 0 || payload[^2] != 0) return payload.Length;
+        int next = 1;
+        for (int i = 1; i < payload.Length - 2; i += 2)
+        {
+            if ((payload[i] | payload[i + 1]) == 0) continue;
+            if (next != i)
+            {
+                payload[next] = payload[i];
+                payload[next + 1] = payload[i + 1];
+            }
+            next += 2;
+        }
+        if (next != payload.Length - 2) payload[next..].Clear();
+        return next + 2;
+    }
+
 }

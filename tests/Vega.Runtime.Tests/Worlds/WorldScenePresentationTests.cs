@@ -38,12 +38,14 @@ public sealed class WorldScenePresentationTests
         var result = TerrariaWorldScenePresentation.Rewrite(original, new()
         {
             WorldName = "Вечер", Time = 1290, DayTime = false, BloodMoon = true, SlimeRain = true,
-            MoonPhase = 3, TreeBG1 = 2, WindSpeedTarget = -0.25f, MaxRaining = 0.9f
+            WorldSurface = 720, RockLayer = 960, MoonPhase = 3, TreeBG1 = 2, WindSpeedTarget = -0.25f, MaxRaining = 0.9f
         });
         source.WorldName = "Вечер";
         source.DayandMoonInfo = 2;
         source.Time = 1290;
         source.EventInfo3 = 0x84;
+        source.WorldSurface = 720;
+        source.RockLayer = 960;
         source.MoonPhase = 3;
         source.TreeBackground = 2;
         source.WindSpeedSet = -0.25f;

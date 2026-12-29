@@ -12,6 +12,10 @@ public sealed record WorldSceneAppearance
     public bool? DayTime { get; init; }
     public short? SunModY { get; init; }
     public short? MoonModY { get; init; }
+    /// <summary>Client surface depth in tiles. Only affects this viewer's world information.</summary>
+    public short? WorldSurface { get; init; }
+    /// <summary>Client cavern depth in tiles. Does not move terrain or alter server simulation.</summary>
+    public short? RockLayer { get; init; }
     public bool? BloodMoon { get; init; }
     public bool? Eclipse { get; init; }
     public byte? MoonPhase { get; init; }
@@ -64,6 +68,7 @@ public sealed record WorldSceneAppearance
         if (Time is < 0 or >= 54000 || DayTime == false && Time >= 32400 ||
             WorldName is { Length: 0 or > 64 } || WorldName?.Any(char.IsControl) == true)
             return false;
+        if (WorldSurface is < 0 or > 2400 || RockLayer is < 0 or > 2400 || WorldSurface > RockLayer) return false;
         if (MoonPhase > 7) return false;
         if (MoonType > 8) return false;
         if (TreeBG1 > 13) return false;

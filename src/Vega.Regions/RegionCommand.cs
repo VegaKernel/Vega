@@ -14,7 +14,7 @@ namespace Vega.Regions;
 public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? players = null,
     IPlayerNavigation? navigation = null, IAccountService? accounts = null, IAuthorizationService? authorization = null,
     IWorldEnvironmentService? environment = null, IPlayerAccountSessionService? accountSessions = null,
-    Func<PlayerSnapshot, SceneBounds, CancellationToken, ValueTask<bool>>? preview = null) : ICommandHandler
+    Func<PlayerSnapshot, SceneBounds, CancellationToken, ValueTask<bool>>? preview = null, ICommandDispatcher? commands = null) : ICommandHandler
 {
     private const int PageSize = 20;
     private const int MaximumSelections = 255;
@@ -29,11 +29,11 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             ? this with { First = point, Awaiting = 0, Expires = now + SelectionLifetime }
             : this with { Second = point, Awaiting = 0, Expires = now + SelectionLifetime };
     }
-    private const string Syntax = "region list [page] | show <name> | info <name> [-d] [page] | create <name> [<x> <y> <width> <height> [priority] [owner]] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject> | allow|remove|allowg|removeg <subject> <region> | flag <name> <flag> <true|false> | protect <region> <true|false> | set <1/2> [x y] | clear | define <name> | name [-u] [-z] [-p] | name <x> <y> | tp <name>";
+    private const string Syntax = "region list [page] | show <name> | info <name> [-d] [page] | create <name> [<x> <y> <width> <height> [priority] [owner]] | delete <name> | rename <name> <new-name> | resize <name> <x> <y> <width> <height> | resize|expand <name> <u/d/l/r> <amount> | priority|z <name> <value> | owner <name> <owner|none> | member|group <name> add|remove <subject> | allow|remove|allowg|removeg <subject> <region> | flag <name> <flag> <true|false> | protect <region> <true|false> | set <1/2> [x y] | clear | define <name> | name [-u] [-z] [-p] | name <x> <y> | tp <name> | fr <name> [owner] [z] [protect] | frb | mv <name> <amount> <u/d/l/r> | so <user> [region] | cm [region] | lr | ri | ra | rd | d/del/n/rn/l/rs/exp/a/r/ag/rg/i/p";
     private static readonly string[] HelpEntries = Syntax["region ".Length..].Split(" | ");
     public CommandDescriptor Descriptor { get; } = new(
         "region",
-        [],
+        ["re"],
         ["vega.regions.manage", "vega.admin.region"],
         Syntax: "region help [page]") { HelpText = "Manages regions." };
 
@@ -55,7 +55,53 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             return CommandExecutionResult.WithMessages(lines.ToArray());
         }
 
-        string action = invocation.Arguments[0].ToLowerInvariant();
+        var args = invocation.Arguments;
+        string action = args[0].ToLowerInvariant() switch
+        {
+            "d" => "define", "del" => "delete", "n" => "name", "rn" => "rename", "l" => "list",
+            "rs" => "resize", "exp" => "expand", "mv" => "move", "i" => "info", "p" => "protect",
+            "a" => "allow", "r" => "remove", "ag" => "allowg", "rg" => "removeg",
+            "so" => "setowner", "cm" => "clearmembers",
+            var other => other
+        };
+        // RegionExt owns the request queue and its two-click selection. Keep the original principal and world.
+        if (action is "lr" or "listrequest" or "ri" or "requestinfo" or "ra" or "requestaccept" or "rd" or "requestdeny"
+            or "fr" or "fastregion" or "frb" or "fastregionbreak")
+        {
+            string route = action is "fr" or "fastregion" or "frb" or "fastregionbreak" ? "regionfast" : "regionrequest";
+            if (commands?.CanDispatch(route) != true) return Usage();
+            if (action is "fr" or "fastregion" && Self(invocation)?.SessionId is { } selecting)
+                lock (selectionSync) selections.Remove(selecting);
+            return await commands.DispatchAsync(invocation with { Name = route }, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (action is "resize" or "expand" or "move" && args.Count == 4 && TryInt(args[2], out _))
+            invocation = invocation with { Arguments = [action, args[1], args[3], args[2]] };
+
+        // Original RegionExt accepted value first. Retain /region protect <region> <bool> too.
+        bool valueFirst = args.Count >= 2 && (action == "protect" && bool.TryParse(args[1], out _) ||
+            action == "z" && TryInt(args[1], out _)) &&
+            (args.Count != 3 || !ValidName(args[2]) || FindByName(invocation.WorldId, args[1]) is null);
+        bool subjectFirst = valueFirst || action is "allow" or "remove" or "allowg" or "removeg" or "setowner";
+        bool atPlayer = args.Count == (subjectFirst ? 2 : 1) ||
+            args.Count == (subjectFirst ? 3 : 2) && args[^1] is "$this" or "$t";
+        if (atPlayer && (subjectFirst || action is "delete" or "info" or "clearmembers" or "tp" or "protect" or "z"))
+        {
+            if (Self(invocation) is not { } player) return MissingPlayer();
+            var here = regions.FindTopRegion(invocation.WorldId, (int)(player.Position.X / 16), (int)(player.Position.Y / 16));
+            if (here is null) return NotFound();
+            invocation = invocation with { Arguments = subjectFirst ? [action, args[1], here.Name] : [action, here.Name] };
+        }
+        if (valueFirst && invocation.Arguments.Count == 3)
+            invocation = invocation with { Arguments = [action, invocation.Arguments[2], args[1]] };
+        if (action == "setowner")
+        {
+            if (invocation.Arguments.Count != 3) return Usage();
+            if (accounts is null || await accounts.FindByNameAsync(invocation.Arguments[1], cancellationToken).ConfigureAwait(false) is not { } owner)
+                return Error("command.region.account-not-found", "Account not found.");
+            invocation = invocation with { Arguments = ["owner", invocation.Arguments[2], owner.Name] };
+            action = "owner";
+        }
         return action switch
         {
             "list" => List(invocation),
@@ -67,6 +113,8 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             "rename" => await RenameAsync(invocation, cancellationToken).ConfigureAwait(false),
             "resize" when invocation.Arguments.Count == 4 => await DirectionalResizeAsync(invocation, cancellationToken).ConfigureAwait(false),
             "expand" => await DirectionalResizeAsync(invocation, cancellationToken).ConfigureAwait(false),
+            "move" => await DirectionalResizeAsync(invocation, cancellationToken, move: true).ConfigureAwait(false),
+            "clearmembers" when invocation.Arguments.Count == 2 => await UpdateAsync(invocation, new() { ClearMembers = true }, cancellationToken).ConfigureAwait(false),
             "resize" => await ResizeAsync(invocation, cancellationToken).ConfigureAwait(false),
             "priority" or "z" => await PriorityAsync(invocation, cancellationToken).ConfigureAwait(false),
             "owner" => await OwnerAsync(invocation, cancellationToken).ConfigureAwait(false),
@@ -235,17 +283,17 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask<CommandExecutionResult> DirectionalResizeAsync(CommandInvocation invocation, CancellationToken token)
+    private async ValueTask<CommandExecutionResult> DirectionalResizeAsync(CommandInvocation invocation, CancellationToken token, bool move = false)
     {
         if (invocation.Arguments.Count != 4 || !TryInt(invocation.Arguments[3], out int amount) || amount == 0) return Usage();
         if (Find(invocation) is not { } before) return NotFound();
         long x = before.X, y = before.Y, width = before.Width, height = before.Height;
         switch (invocation.Arguments[2].ToLowerInvariant())
         {
-            case "u": case "up": y -= amount; height += amount; break;
-            case "d": case "down": height += amount; break;
-            case "l": case "left": x -= amount; width += amount; break;
-            case "r": case "right": width += amount; break;
+            case "u": case "up": y -= amount; if (!move) height += amount; break;
+            case "d": case "down": if (move) y += amount; else height += amount; break;
+            case "l": case "left": x -= amount; if (!move) width += amount; break;
+            case "r": case "right": if (move) x += amount; else width += amount; break;
             default: return Usage();
         }
         if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > int.MaxValue || y + height > int.MaxValue ||

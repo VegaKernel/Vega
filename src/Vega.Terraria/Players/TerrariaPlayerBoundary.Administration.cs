@@ -249,7 +249,7 @@ public sealed partial class TerrariaPlayerBoundary : IPlayerPvpOperations
 		return null;
 	}
 
-	private PlayerOperationResult SpawnAndDeliverItem(global::Terraria.Player live, global::Terraria.Item template,
+	internal static PlayerOperationResult SpawnAndDeliverItem(global::Terraria.Player live, global::Terraria.Item template,
 		int type, int stack, int prefix, CustomWorldItemStats? worldStats)
 	{
 		bool vacant = false;

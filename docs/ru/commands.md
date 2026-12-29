@@ -2,6 +2,10 @@
 
 В чате вводите имя с `/`, в серверной консоли — без него. На своём сервере используйте `/help [страница]` для списка доступных команд, `/help <команда>` для справки и `/aliases <имя>` для поиска алиасов. Загруженные плагины могут добавлять свои команды.
 
+Для снятия мута используйте `/unmute <ник>`, номер слота, имя аккаунта вне игры или UUID самой записи мута. При выдаче запрещённого предмета команда `/give` проверяет исключения для получателя.
+
+У `/re` доступны сокращения `d`, `del`, `n`, `rn`, `l`, `rs`, `exp`, `mv`, `a`, `r`, `ag`, `rg`, `i`, `p`, `so`, `cm`. Например, `/re mv town 5 r` сдвинет регион вправо, `/re cm town` удалит индивидуальные разрешения, сохранив группы и владельца. С RegionExt.Core команда `/re fr town` создаёт регион по двум ударам, `/re frb` отменяет выбор. Модуль RegionExt.Requests обслуживает `/re lr`, `/re ri`, `/re ra` и `/re rd`.
+
 После RC23 встроенная проверка инвентаря вызывается через `/inventory`. Обновите скрипты, которые использовали `/invsee`. Это имя теперь принадлежит отдельному плагину InvSee. Плагин требует входа в аккаунт и SSC. Для просмотра нужно право `invsee`, для сохранения дополнительно `invsee.save`. Доступ к персонажам вне игры включается отдельно в [настройках модулей](config-operations.md).
 
 Таблицы показывают права, которые проверяет диспетчер при входе в команду. Достаточно одного права из ячейки. Графа «Оба» означает, что команду могут вызвать игрок и консоль. Некоторые операции требуют персонажа в мире или дополнительного права. Эти условия перечислены в [проверках отдельных действий](#проверки-отдельных-действий) и [правах на мировые события](#права-на-мировые-события).
@@ -65,7 +69,7 @@
 | `/kick` | `kick <player> [reason]` | `vega.admin.kick` | Оба |
 | `/ban` | `ban add <target> [reason] [duration] [-a] [-u] [-n] [-ip] [-e]`<br>`ban del <id>`<br>`ban list [page]`<br>`ban details <id>`<br>`ban help [topic]` | `vega.admin.ban` | Оба |
 | `/bantools`, `/bantool`, `/bt` | `bantools help`<br>`add <player> <reason> [time]`<br>`addip <ip> <reason> [time]`<br>`addrange <ip/prefix> <reason> <time>`<br>`delrange <ip/prefix>`<br>`listrange [page]`<br>`info <player/IP>` | `vega.admin.ban` | Оба |
-| `/mute`, `/unmute` | `mute <online-player> <duration> [reason]`<br>`mute add <player/account> [time] [reason]`<br>`mute del <player/account>`<br>`mute add <name\|account> <value> <duration> [reason]`<br>`mute list [page]`<br>`mute show <id>`<br>`unmute <id>` | `vega.admin.mute`<br>`extendedbans.mute` | Оба |
+| `/mute`, `/unmute` | `mute <online-player> <duration> [reason]`<br>`mute add <player/account> [time] [reason]`<br>`mute del <player/account>`<br>`mute add <name\|account> <value> <duration> [reason]`<br>`mute list [page]`<br>`mute show <id>`<br>`unmute <player/account/slot/id>` | `vega.admin.mute`<br>`extendedbans.mute` | Оба |
 | `/whitelist` | `whitelist list [page]`<br>`on`<br>`off`<br>`add <ip\|cidr>`<br>`del <ip\|cidr>` | `vega.admin.whitelist` | Оба |
 
 Форма с отдельным именем аккаунта доступна, когда в `config/authentication.json` включён соответствующий параметр. По умолчанию `allowRegisterAnyUsername` выключен, а `allowLoginAnyUsername` включён.
@@ -87,7 +91,7 @@
 | `/pos` | `pos [player]` | `vega.navigation.pos`<br>`vega.tp.getpos` | Игрок |
 | `/tpnpc` | `tpnpc <npc-name\|slot:number>` | `vega.navigation.tpnpc`<br>`vega.tp.npc` | Игрок |
 | `/warp` | `warp <name>`<br>`list [page]`<br>`add <name>`<br>`del <name>`<br>`hide <name> <true\|false>`<br>`send <player> <name>` | `vega.navigation.warp`<br>`vega.warp` | Оба |
-| `/region` | `region list [page]`<br>`show <name>`<br>`info <name> [-d] [page]`<br>`create <name> <x> <y> <width> <height> [priority] [owner]`<br>`delete <name>`<br>`rename <name> <new-name>`<br>`resize <name> <x> <y> <width> <height>`<br>`resize\|expand <name> <u/d/l/r> <amount>`<br>`priority\|z <name> <value>`<br>`owner <name> <owner\|none>`<br>`member\|group <name> add\|remove <subject>`<br>`allow\|remove\|allowg\|removeg <subject> <region>`<br>`flag <name> <flag> <true\|false>`<br>`protect <region> <true\|false>`<br>`set <1/2> [x y]`<br>`clear`<br>`define <name>`<br>`name [-u] [-z] [-p]`<br>`name <x> <y>`<br>`tp <name>`<br>`help [page]` | `vega.regions.manage`<br>`vega.admin.region` | Оба |
+| `/region`, `/re` | `region list [page]`<br>`show <name>`<br>`info <name> [-d] [page]`<br>`create <name> <x> <y> <width> <height> [priority] [owner]`<br>`delete <name>`<br>`rename <name> <new-name>`<br>`resize <name> <x> <y> <width> <height>`<br>`resize\|expand <name> <u/d/l/r> <amount>`<br>`priority\|z <name> <value>`<br>`owner <name> <owner\|none>`<br>`member\|group <name> add\|remove <subject>`<br>`allow\|remove\|allowg\|removeg <subject> <region>`<br>`flag <name> <flag> <true\|false>`<br>`protect <region> <true\|false>`<br>`set <1/2> [x y]`<br>`clear`<br>`define <name>`<br>`name [-u] [-z] [-p]`<br>`name <x> <y>`<br>`tp <name>`<br>`help [page]` | `vega.regions.manage`<br>`vega.admin.region` | Оба |
 | `/protectspawn` | `protectspawn [on\|off\|status\|radius <1..1000>]` | `vega.world.protectspawn`<br>`vega.world.editspawn` | Оба |
 | `/antibuild` | `antibuild [on\|off\|status]` | `vega.world.antibuild`<br>`vega.admin.antibuild` | Оба |
 
@@ -206,7 +210,7 @@
 | `/platform <player>` | Для явно указанного игрока требуется `vega.players.platform.others`. |
 | `/bantools addrange`, `delrange` | Для изменения диапазона из игры дополнительно требуется `vega.admin.ban.iprange` или `vega.admin.ban.iprange`. Для просмотра чувствительных идентификаторов в выводе банов используется `vega.moderation.sensitive`. |
 | `/kick`, `/mute` | У цели может быть иммунитет к кику из игры `vega.admin.nokick`. Для мута проверяется уровень модератора относительно цели по `extendedbans.mute.<N>`, включая `extendedbans.mute.*`. |
-| `/inventory <player> set …` | Изменение слота требует `vega.inventory.mutate` и актуальной ревизии инвентаря. |
+| `/inventory <player> set …` | Изменение слота требует SSC, `vega.inventory.mutate` и актуальной ревизии инвентаря. Для просмотра подойдут имя, однозначное начало имени или номер слота игрока. |
 | `/godmode <player>`, `/respawn <player>`, `/sync <player>` | Указание цели требует соответственно `vega.players.godmode.others`, `vega.players.respawn.others` или `vega.world.sync.others`. |
 | `/slap`, `/butcher`, `/clear … all` | Урон `slap` выше 15 требует `vega.players.kill`. `butcher` без аргумента поражает враждебных NPC, включая боссов при наличии `vega.world.butcher.boss`; мирные NPC остаются. Стена плоти до Hardmode защищена от включения Hardmode таким способом. `clear npc` удаляет всех NPC в радиусе, включая городских NPC и боссов; для варианта `clear … all` требуется `vega.world.clear.all`. |
 | `/itemban`, `/projban`, `/tileban` с `allow` или `disallow` | При изменении разрешения группы игрок должен иметь одновременно `vega.groups.manage` и делегируемое право `vega.restrictions.allow.item.<id>`, `vega.restrictions.allow.projectile.<id>` или `vega.restrictions.allow.tile.<id>`. |

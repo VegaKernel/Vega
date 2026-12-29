@@ -4299,8 +4299,8 @@ msgstr "Sintaxis: lang | lang list | lang <culture> | lang reset."
 msgid "Usage: modules restart confirm | modules restart <module> [module...]"
 msgstr "Sintaxis: modules restart confirm | modules restart <module> [module...]"
 
-msgid "Usage: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <id>."
-msgstr "Sintaxis: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <id>."
+msgid "Usage: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <player/account/slot/id>."
+msgstr "Sintaxis: mute <online-player> <30m|12h|7d> [reason] | mute add <name|account> <value> <duration> [reason] | mute list | mute show <id> | unmute <player/account/slot/id>."
 
 msgid "Usage: playing [-i] [page]. Aliases: online, who."
 msgstr "Sintaxis: playing [-i] [page]. Alias: online, who."
@@ -6086,3 +6086,18 @@ msgstr "{0} ha entrado en el servidor. IP: {1}"
 
 msgid "Inventory sync failed. Please reconnect."
 msgstr "No se pudo sincronizar el inventario. Vuelve a conectarte."
+
+msgid "{0} inventory, revision {1}"
+msgstr "Inventario de {0}, revisión {1}"
+
+msgid "/inventory <player> set <revision> <slot> <item-type> <stack> [prefix]"
+msgstr "/inventory <player> set <revision> <slot> <item-type> <stack> [prefix]"
+
+msgid "This character has a client-side inventory. Editing slots requires SSC."
+msgstr "El inventario se guarda en el cliente. Para editar las ranuras se necesita SSC."
+
+msgid "{0} is not allowed to receive this banned item."
+msgstr "{0} no puede recibir este objeto prohibido."
+
+msgid "Multiple players matched. Use a slot or an exact name."
+msgstr "Hay varios jugadores. Indica la ranura o el nombre completo."

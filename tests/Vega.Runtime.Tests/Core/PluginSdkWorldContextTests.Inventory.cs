@@ -144,6 +144,40 @@ public sealed partial class PluginSdkWorldContextTests
             live.selectedItemState.Select(3);
             Assert.That((await player.RefillInventoryAsync((await player.CaptureInventoryAsync())!)).IsSuccess, Is.True);
             Assert.That(live.inventory[3].stack, Is.EqualTo(live.inventory[3].maxStack));
+
+            var oldItems = Game.item;
+            var oldTimers = Game.timeItemSlotCannotBeReusedFor.ToArray();
+            void Pickup(object? _, global::TerrariaRuntime.Hooks.NetMessage.SendDataEventArgs e)
+            {
+                if (e.Event == global::TerrariaRuntime.HookEvent.Before && e.MsgType is MessageID.SyncItem or MessageID.ItemOwner)
+                    e.Result = global::TerrariaRuntime.HookResult.Cancel;
+            }
+            global::TerrariaRuntime.Hooks.NetMessage.SendData += Pickup;
+            try
+            {
+                Game.item = Enumerable.Range(0, oldItems.Length).Select(i => new global::Terraria.WorldItem { whoAmI = i }).ToArray();
+                Array.Clear(Game.timeItemSlotCannotBeReusedFor);
+                Game.ServerSideCharacter = false;
+                live.selectedItemState.Select(0);
+                live.inventory[0].stack = 7;
+                packets.Clear();
+                var clientOwned = (await player.CaptureInventoryAsync())!;
+                var delivered = await player.RefillInventoryAsync(clientOwned, true);
+                Assert.That(delivered.IsSuccess, Is.True, delivered.ErrorCode);
+                var drop = Game.item.Single(i => i.active);
+                Assert.That(drop.playerIndexTheItemIsReservedFor, Is.EqualTo(slot));
+                Assert.That(drop.inner.type, Is.EqualTo(ItemID.Wood));
+                Assert.That(drop.inner.stack, Is.EqualTo(live.inventory[0].maxStack - 7));
+                Assert.That(live.inventory[0].stack, Is.EqualTo(7));
+                Assert.That(packets, Is.Empty);
+                Assert.That((await player.RefillInventoryAsync(clientOwned)).Status, Is.EqualTo(InventoryMutationStatus.RevisionConflict));
+            }
+            finally
+            {
+                global::TerrariaRuntime.Hooks.NetMessage.SendData -= Pickup;
+                Game.item = oldItems;
+                oldTimers.CopyTo(Game.timeItemSlotCannotBeReusedFor, 0);
+            }
         }
         finally
         {

@@ -459,7 +459,7 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That(identity.TryGetAuthenticatedAccount(next, out _), Is.False);
     }
 
-    private sealed class IdentityDirectory : IPlayerDirectory
+    private class IdentityDirectory : IPlayerDirectory
     {
         public PlayerSnapshot? Current { get; set; }
         public IReadOnlyList<PlayerSnapshot> SnapshotOnlinePlayers() => Current is { } value ? [value] : [];
@@ -944,6 +944,7 @@ public sealed class PlayerAccountSessionServiceTests
                 Vega.Contracts.Networking.ConnectionLoginPhase.FullyConnected)
         };
         var calls = new System.Collections.Concurrent.ConcurrentQueue<PlayerAuthenticationAttempt>();
+        lifecycle.Current = player;
         var reconnect = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var established = new List<PlayerAccountBinding>();
         sessions.BindingEstablished += established.Add;
@@ -971,8 +972,10 @@ public sealed class PlayerAccountSessionServiceTests
             Assert.That(calls.All(a => a.PlayerId == player.Id && a.SessionId == player.SessionId), Is.True);
             Assert.That(calls.First().AccountId, Is.EqualTo(account.Id));
             Assert.That(calls.First().AccountName, Is.EqualTo(account.Name));
+            Assert.That(calls.First().HasConnectionIdentity && calls.First().MatchesLastConnection, Is.True);
+            Assert.That(calls.Last().MatchesLastConnection, Is.False);
             Assert.That(typeof(PlayerAuthenticationAttempt).GetProperties().Select(p => p.Name),
-                Is.EquivalentTo(new[] { "PlayerId", "SessionId", "AccountId", "AccountName", "Method", "GroupName", "AccountRevision" }),
+                Is.EquivalentTo(new[] { "PlayerId", "SessionId", "AccountId", "AccountName", "Method", "GroupName", "AccountRevision", "HasConnectionIdentity", "MatchesLastConnection" }),
                 "The policy payload must not begin exposing credentials or connection metadata.");
             Assert.That((await db.Accounts.FindByNameAsync("alice"))!.Revision, Is.EqualTo(account.Revision));
             Assert.That((await db.Accounts.FindByNameAsync("new-member"))!.LastSeenUtc, Is.Null);
@@ -1075,7 +1078,7 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That((await db.Accounts.FindByNameAsync("alice"))!.Revision, Is.EqualTo(account.Revision));
     }
 
-    private sealed class FakeLifecycle : IPlayerSessionLifecycle, IPlayerSessionEnteredWorld
+    private sealed class FakeLifecycle : IdentityDirectory, IPlayerSessionLifecycle, IPlayerSessionEnteredWorld
     {
         public event Action<PlayerSnapshot>? EnteredWorld;
         public void Enter(PlayerSnapshot player) => EnteredWorld?.Invoke(player);

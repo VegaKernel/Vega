@@ -468,7 +468,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         var policies = BeforeAuthentication;
         if (!PolicyAvailable(required)) return PlayerAccountSessionResult.Failure("account.authentication-denied");
         if ((policies is not null || required is not null) &&
-            EvaluatePolicies(policies, required, playerId, account, stamp, method, ref expectedAuthenticationEpoch) is { } denial)
+            EvaluatePolicies(policies, required, playerId, account, stamp, method, ip, uuid, ref expectedAuthenticationEpoch) is { } denial)
             return PlayerAccountSessionResult.Failure(denial);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -515,7 +515,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     }
 
     private string? EvaluatePolicies(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision>? policies, RequiredPolicy? required,
-        PlayerId playerId, AccountSnapshot account, SessionStamp? stamp, PlayerAuthenticationMethod method, ref long? epoch)
+        PlayerId playerId, AccountSnapshot account, SessionStamp? stamp, PlayerAuthenticationMethod method, string? ip, string? uuid, ref long? epoch)
     {
         if (stamp?.Id is not { } session) return "account.session-changed";
         lock (sync)
@@ -525,10 +525,13 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         }
 
         // External callbacks never hold the account lock. Check the same tenure again before recording the login.
+        bool identified = ip is not null && ClientUuidToken.IsValid(uuid) && !uuid!.Any(char.IsControl);
         var attempt = new PlayerAuthenticationAttempt(playerId, session, account.Id, account.Name, method)
         {
             GroupName = account.GroupName,
-            AccountRevision = account.Revision
+            AccountRevision = account.Revision,
+            HasConnectionIdentity = identified,
+            MatchesLastConnection = identified && ip == account.LastKnownIp && uuid == account.LastKnownUuid
         };
         foreach (var policy in Delegate.EnumerateInvocationList(policies))
         {

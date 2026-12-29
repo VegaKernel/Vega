@@ -54,6 +54,9 @@ public sealed class ItemCommand(IPlayerDirectory players, IPlayerItemDelivery de
             if (result.MatchingItems is { Count: > 1 } matches) return ReportMatches(matches);
             if (result.ErrorCode == "item.invalid_type")
                 return CommandExecutionResult.Failed(result.ErrorCode, MessageDescriptor.Error(result.ErrorCode).WithDefaultText("Invalid item type!"));
+            if (giveOthers && result.ErrorCode == "restriction.item_give")
+                return CommandExecutionResult.Failed(result.ErrorCode, MessageDescriptor.Error("item.recipient_banned", target.Name)
+                    .WithSource("vega.errors").WithDefaultText("{0} is not allowed to receive this banned item."));
             string? message = result.ErrorCode switch
             {
                 "item.pickups_disabled" => giveOthers ? GetText("The player needs to disable the stone.") : GetText("Turn off the stone."),
