@@ -183,7 +183,9 @@ public sealed class PluginSdkContextTests
                 {
                     calls++;
                     Assert.That(ctx.Player, Is.Null);
-                    Assert.That(ctx.Principal.IsServer, Is.False);
+                    Assert.That(ctx.IsServer, Is.False);
+                    Assert.That(ctx.HasPermission("vega.canchat"), Is.True);
+                    Assert.That(ctx.HasPermission("vega.admin.kick"), Is.False);
                     Assert.That(ctx.Principal.Name, Is.EqualTo(user.Name));
                     return ValueTask.FromResult(CommandExecutionResult.WithMessages(
                         MessageDescriptor.Info("test.response").WithDefaultText("approved")));
@@ -212,6 +214,39 @@ public sealed class PluginSdkContextTests
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             tmp.Delete(true);
         }
+    }
+
+    [Test]
+    public async Task CommandPermissionsFollowTheCallerAndDoNotCacheGrants()
+    {
+        var session = PlayerSessionId.New();
+        var player = new PlayerSnapshot(new(1), "fixture", false, 100, 100, 20, 20, default, false, 0)
+            { SessionId = session, WorldId = WorldId.Primary };
+        var caller = new ActivityPrincipal(player.Id, session);
+        var dispatcher = new CommandDispatcher([]);
+        await using var scope = new HotModuleRegistrationScope(new(dispatcher, new RecordingLogger())
+        {
+            Players = new(Directory: new RecordingPlayers { Current = player }),
+            World = new(WorldId.Primary)
+        }, new("Permissions", Path.GetTempPath()));
+        scope.Commands.Register("test", "", cmd =>
+        {
+            Assert.That(cmd.HasPermission(" "), Is.False);
+            Assert.That(cmd.HasPermission("test.edit"), Is.True);
+            if (cmd.IsServer)
+                Assert.That(cmd.Player, Is.Null);
+            else
+            {
+                Assert.That(cmd.Player?.SessionId, Is.EqualTo(session));
+                caller.Denied = "test.edit";
+                Assert.That(cmd.HasPermission("test.edit"), Is.False);
+            }
+            return CommandExecutionResult.Success;
+        });
+        foreach (var principal in new ICommandPrincipal[] { caller, Principal.Instance })
+            Assert.That((await dispatcher.DispatchAsync(new("test", [], principal, Output.Instance))).Status,
+                Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(caller.Denied, Is.EqualTo("test.edit"));
     }
 
     [Test]

@@ -2,7 +2,25 @@
 
 See the [post-RC23 TShock port review](ru/plugin-portability-after-rc23.md) for the tested package and remaining gaps. The new calls described there require a build after RC23. Rebuild assemblies that directly use `ChatDelivery`, which is now a readonly record struct.
 
-Use `cmd.Player` for the caller and `Players.FindByNameOrSlot(query)` for an online target in the same world. Reject ambiguous results. An ordinary number can match both a slot and a name prefix. Use `tsi:7` for slot 7 only or `tsn:Alice` for an exact name.
+## Command permissions
+
+Declare the required permission when registering a command. For a subcommand or an optional action, use `cmd.HasPermission(...)`. A linked Telegram account uses its verified group even when the player is offline. In this example, listing names requires an extra permission.
+
+```csharp
+Commands.Register("roster", "roster.count", cmd =>
+{
+    if (cmd.Arguments.Count == 0) return cmd.Reply($"Online: {Players.Snapshots.Count}");
+    if (cmd.Arguments is not ["names"]) return cmd.Usage();
+    if (!cmd.HasPermission("roster.names")) return cmd.Error("Access denied.");
+    return cmd.Reply(string.Join(", ", Players.Snapshots.Select(p => p.Name)));
+}, syntax: "roster [names]");
+```
+
+Use `cmd.IsServer` for server-only actions. Both the console and an external account have a null `cmd.Player`. Use `cmd.Player` when the action needs an in-game session, such as teleporting the caller. `player.HasPermission(...)` checks that specific authenticated player.
+
+## Finding a player
+
+Use `Players.FindByNameOrSlot(query)` for an online target in the same world. Reject ambiguous results. An ordinary number can match both a slot and a name prefix. Use `tsi:7` for slot 7 only or `tsn:Alice` for an exact name.
 
 In `Chat.OnPublicChatAccepted`, resolve the speaker and each member of `Recipients` by session. Call `viewer.ShowCombatText(text, speaker, color)` to show one line above the speaker for that viewer only. Use `ShowCombatTextAsync` to observe delivery status. The host checks both sessions and visibility at delivery. See the opt-in [ChatAboveHeads example](../samples/Vega.PluginSamples/UsabilityPlugin.cs).
 
@@ -83,7 +101,7 @@ public sealed class HelloPlugin : VegaPlugin
 
 The fixed context exposes these discoverable facets:
 
-- `Commands` registers typed command handlers or synchronous/asynchronous delegates using the same guarded handler path; `cmd.Player` resolves the exact originating session (null for console); `cmd.Reply`, `cmd.Success`, `cmd.Error` and `cmd.Usage()` return standard responses;
+- `Commands` registers typed handlers and synchronous or asynchronous delegates. Use `cmd.HasPermission(...)` for additional checks and `cmd.Reply`, `cmd.Success`, `cmd.Error` or `cmd.Usage()` for standard responses.
 - `Players` provides immutable online snapshots, lookup, messaging, kick/teleport operations, session lifecycle hooks and optimistic inventory access.
 - `World` exposes the active world through immutable environment, tile, chest and NPC snapshots plus plugin-owned scenes;
 - `World.Events`, `World.Tiles.Events`, `World.Npcs.Events`, `World.Regions.Events` and `Players.Events` group gameplay notifications and restrictive policies;

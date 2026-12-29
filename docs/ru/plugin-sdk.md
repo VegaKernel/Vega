@@ -6,9 +6,25 @@
 
 Для переноса с TShock см. [проверку плагинов после RC23](plugin-portability-after-rc23.md). Новые методы ниже доступны в текущих исходниках. Опубликованный RC23 их ещё не содержит.
 
+## Как проверить права автора команды
+
+Укажите основное право при регистрации команды. Для подкоманды или дополнительного действия используйте `cmd.HasPermission(...)`. При вызове через Telegram Vega проверяет права группы привязанного аккаунта, даже если игрок не зашёл в игру. В этом примере для просмотра имён нужно дополнительное право.
+
+```csharp
+Commands.Register("roster", "roster.count", cmd =>
+{
+    if (cmd.Arguments.Count == 0) return cmd.Reply($"В игре {Players.Snapshots.Count}");
+    if (cmd.Arguments is not ["names"]) return cmd.Usage();
+    if (!cmd.HasPermission("roster.names")) return cmd.Error("Недостаточно прав.");
+    return cmd.Reply(string.Join(", ", Players.Snapshots.Select(p => p.Name)));
+}, syntax: "roster [names]");
+```
+
+Для серверных действий проверяйте `cmd.IsServer`. И у консоли, и у внешнего аккаунта `cmd.Player` равен `null`. Обращайтесь к `cmd.Player`, когда нужна игровая сессия, например для телепортации автора команды. Метод `player.HasPermission(...)` проверяет права конкретного авторизованного игрока.
+
 ## Как найти игрока для команды
 
-`cmd.Player` обозначает автора команды. Для поиска другого игрока в этом мире используйте `Players.FindByNameOrSlot`. Поиск учитывает начало имени без учёта регистра. Число может совпасть и со слотом, и с именем другого игрока.
+Для поиска другого игрока в этом мире используйте `Players.FindByNameOrSlot`. Поиск учитывает начало имени без учёта регистра. Число может совпасть и со слотом, и с именем другого игрока.
 
 ```csharp
 if (cmd.Arguments.Count != 1) return cmd.Usage();
@@ -86,7 +102,7 @@ public sealed class HelloPlugin : VegaPlugin
 
 Фиксированный context предоставляет понятные фасады:
 
-- `Commands.Register` принимает обычный или асинхронный метод. `cmd.Player` — точная сессия игрока или null для консоли; `cmd.Reply`, `cmd.Success`, `cmd.Error`, `cmd.Usage()` возвращают стандартные ответы.
+- `Commands.Register` принимает обычный или асинхронный метод. Для дополнительных проверок прав используйте `cmd.HasPermission(...)`. Методы `cmd.Reply`, `cmd.Success`, `cmd.Error`, `cmd.Usage()` возвращают стандартные ответы.
 - `Players` возвращает сессионные объекты с неизменяемым `Snapshot`, поддерживает поиск, сообщения, игровые действия и события; инвентарь доступен через методы самого игрока.
 - `World` даёт безопасный доступ к текущему миру: environment, tiles, chests, NPC и plugin-owned scenes;
 - `Tasks` возвращает работу на game thread, планирует повторяющиеся действия и связывает async I/O с game-thread apply;

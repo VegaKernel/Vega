@@ -19,9 +19,17 @@ public readonly struct PluginCommandContext
     }
 
     internal CommandInvocation Invocation { get; }
-    /// <summary>The calling session, or null for console and unavailable sessions.</summary>
+    /// <summary>The original in-game session. Null for console, linked accounts and unavailable sessions.
+    /// Use <see cref="HasPermission"/> for command access and <see cref="IsServer"/> to identify the console.</summary>
     public PluginPlayer? Player { get; }
-    /// <summary>The caller identity, including a server console caller.</summary>
+    /// <summary>True for the server console and trusted server operations. Linked accounts return false.</summary>
+    public bool IsServer => Principal.IsServer;
+    /// <summary>Checks an additional permission using the same caller as the command dispatcher.
+    /// A linked account uses its verified group for this invocation, even when offline.
+    /// Use <see cref="PluginPlayer.HasPermission"/> to check a specific authenticated player instead.</summary>
+    public bool HasPermission(string permission) =>
+        !string.IsNullOrWhiteSpace(permission) && Principal.HasPermission(permission);
+    /// <summary>The command caller's identity, including the name used for this invocation.</summary>
     public ICommandPrincipal Principal => Invocation.Principal;
     /// <summary>The parsed command arguments.</summary>
     public IReadOnlyList<string> Arguments => Invocation.Arguments;
