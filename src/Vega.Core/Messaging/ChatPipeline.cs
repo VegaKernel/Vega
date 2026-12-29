@@ -168,15 +168,15 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         var audience = context.Recipients;
         var deliveries = new ChatDelivery[audience.Count];
         string? displayName = senderName != context.Sender.Name ? senderName : null;
+        string? defaultDelivery = null;
         if (renderers.Length == 0 || context.PreserveContent)
         {
-            string text = deliveries.Length == 0 ? string.Empty : FormatDelivery(content);
+            defaultDelivery = deliveries.Length == 0 ? string.Empty : FormatDelivery(content);
             for (int i = 0; i < deliveries.Length; i++)
-                deliveries[i] = new(audience[i].Id, text) { Color = color, SenderDisplayName = displayName };
+                deliveries[i] = new(audience[i].Id, defaultDelivery) { Color = color, SenderDisplayName = displayName };
         }
         else
         {
-            string? defaultDelivery = null;
             for (int index = 0; index < deliveries.Length; index++)
             {
                 PlayerSnapshot recipient = audience[index];
@@ -195,7 +195,13 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         return new ChatPipelineResult(
             true,
             changed,
-            Array.AsReadOnly(deliveries)) { PublicContent = acceptedText };
+            Array.AsReadOnly(deliveries))
+        {
+            PublicContent = acceptedText,
+            // A recipient's delivery can include private translations or mention highlights.
+            FormattedText = Accepted is null || context.IsCommandMessage || deliveries.Length == 0 ? null
+                : content == acceptedText && defaultDelivery is not null ? defaultDelivery : FormatDelivery(acceptedText)
+        };
     }
 
     public void ObserveAccepted(ChatMessageContext context, ChatPipelineResult result)
@@ -220,7 +226,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         if (count != recipients.Length) Array.Resize(ref recipients, count);
         var observation = new PublicChatAcceptedObservation(context.WorldId, context.Sender.Id,
             sessionId, content, result.Deliveries.Count, result.RequiresCustomDelivery)
-            { Color = color, Recipients = Array.AsReadOnly(recipients) };
+            { FormattedText = result.FormattedText, Color = color, Recipients = Array.AsReadOnly(recipients) };
         foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             try { handler(observation); }

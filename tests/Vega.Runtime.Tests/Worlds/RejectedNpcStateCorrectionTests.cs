@@ -88,8 +88,10 @@ public sealed class RejectedNpcStateCorrectionTests
             correction.Restore(packet, playerSlot, reason);
             Assert.That(sent, Is.EqualTo(new[]
             {
+                ((int)PacketTypes.DamageNPCAck, playerSlot, 0),
                 ((int)PacketTypes.NpcUpdate, playerSlot, npcSlot),
-                ((int)PacketTypes.NpcUpdateBuff, playerSlot, npcSlot)
+                ((int)PacketTypes.NpcUpdateBuff, playerSlot, npcSlot),
+                ((int)PacketTypes.DamageNPCAck, playerSlot, 0)
             }));
             Assert.That(authoritative.active, Is.True);
             Assert.That(authoritative.life, Is.EqualTo(80));

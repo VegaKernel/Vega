@@ -110,6 +110,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         {
             args.Result = HookResult.Cancel;
             if (player?.SessionId is null) return;
+            if (commandNames is not null) messageText = commandNames.NormalizeInput(messageText);
             if (CommandTextParser.TryParse(messageText, out var command))
             {
                 if (commandNames is not null) command = commandNames.Resolve(command, dispatcher);
@@ -123,6 +124,7 @@ internal sealed class NativePlayerCommandHooks : IDisposable
                     return;
                 }
             }
+            LogRejected(player, command, "Unknown");
             using var unknownLanguage = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(playerId)));
             _ = messenger.SendChatMessageAsync(player, GetText("Unknown command."), ChatColor.ForSeverity(MessageSeverity.Error));
             return;
@@ -229,18 +231,34 @@ internal sealed class NativePlayerCommandHooks : IDisposable
                 bool expired = Environment.TickCount64 >= deadline;
                 if (attached && !expired && authorization.IsAwaitingRefresh(player.Id, session)) return false;
                 waiting.TryRemove(session, out _);
-                if (!attached || accountSessions.GetAuthenticationEpoch(player) != epoch) return true;
-                if (expired) RefreshWarning(player);
+                if (!attached || accountSessions.GetAuthenticationEpoch(player) != epoch)
+                {
+                    LogRejected(player, command, "SessionChanged");
+                    return true;
+                }
+                if (expired) RefreshWarning(player, command);
                 else _ = ExecuteAsync(player, command);
                 return true;
             })) return;
             waiting.TryRemove(session, out _);
         }
-        RefreshWarning(player);
+        RefreshWarning(player, command);
     }
 
-    private void RefreshWarning(PlayerSnapshot player)
+    // Only rejections before dispatch are logged here. The dispatcher records
+    // all other outcomes, including permission and policy denials.
+    private void LogRejected(PlayerSnapshot player, ParsedCommandText command, string reason)
     {
+        string name = command.Name is { Length: > 0 and <= 64 } input &&
+            !input.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c)) ? input : "?";
+        logger.Log(OperationsLogLevel.Information, "commands",
+            $"{player.Name} [{player.Id.Slot}] {(command.Silent ? '.' : '/')}{name}: {reason}",
+            correlationId: player.SessionId?.ToString());
+    }
+
+    private void RefreshWarning(PlayerSnapshot player, ParsedCommandText command)
+    {
+        LogRejected(player, command, "PermissionsRefreshing");
         using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(player.Id)));
         _ = messenger.SendChatMessageAsync(player, GetText("Permissions are refreshing. Please retry your command."), ChatColor.ForSeverity(MessageSeverity.Warning));
     }
@@ -252,11 +270,16 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         PlayerId playerId = player.Id;
         try
         {
-            if (!players.TryGet(playerId, out var current) || current is null || current.SessionId != player.SessionId || current.WorldId != player.WorldId) return;
+            if (!players.TryGet(playerId, out var current) || current is null || current.SessionId != player.SessionId || current.WorldId != player.WorldId)
+            {
+                LogRejected(player, command, "SessionChanged");
+                return;
+            }
             using var language = VegaText.Use(localization, cultures.ServerCulture, cultures.Resolve(CultureSubject(playerId)));
             var output = new PlayerCommandOutput(messenger, player);
             if (gameplayReadiness is not null && !IsAllowedBeforeReadiness(command.Name) && !gameplayReadiness(current))
             {
+                LogRejected(player, command, "NotReady");
                 await output.WarningAsync(GetText("Please authenticate and wait for your character to be ready before using gameplay commands.")).ConfigureAwait(false);
                 return;
             }

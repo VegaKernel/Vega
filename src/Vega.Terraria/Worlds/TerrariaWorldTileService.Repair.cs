@@ -44,7 +44,14 @@ public sealed partial class TerrariaWorldTileService
         }, token, new WorldObjectRepairResult(WorldTileMutationStatus.Failed, ErrorCode: "world.sections.unavailable"),
             new WorldObjectRepairResult(WorldTileMutationStatus.Cancelled));
 
-    private static WorldObjectRepairResult RepairRegistrations(SceneBounds area, WorldObjectRepairMode mode, Kind kind)
+    // Called synchronously after WLD/cache load and before network admission. No clients
+    // need a tile broadcast and no editor history may refer to this world instance yet.
+    internal static WorldObjectRepairResult RestoreMissingContainersOnLoad() =>
+        RepairRegistrations(new(0, 0, Main.maxTilesX, Main.maxTilesY),
+            WorldObjectRepairMode.RegisterMissing, Kind.Chest, onLoad: true);
+
+    private static WorldObjectRepairResult RepairRegistrations(SceneBounds area, WorldObjectRepairMode mode, Kind kind,
+        bool onLoad = false)
     {
         bool create = mode == WorldObjectRepairMode.RegisterMissing;
         var changes = new List<(SceneBounds Bounds, ushort Type, TerrariaObjectRegistration Object)>();
@@ -55,11 +62,14 @@ public sealed partial class TerrariaWorldTileService
             if (create)
             {
                 int chestSlot = 0, signSlot = 0;
-                for (int y = area.Y; y < area.Bottom; y++)
+                // TileMap stores adjacent Y coordinates contiguously.
+                var grid = Main.tile;
                 for (int x = area.X; x < area.Right; x++)
+                for (int y = area.Y; y < area.Bottom; y++)
                 {
-                    var tile = Main.tile[x, y];
-                    if (!tile.active() || RepairKind(tile.type) is not { } candidate || kind != Kind.All && candidate != kind ||
+                    if (!NativeTileAccess.TryGet(grid, x, y, out var tile) ||
+                        (kind == Kind.Chest && tile.type is not (TileID.Containers or TileID.Containers2 or TileID.Dressers)) ||
+                        !tile.active() || RepairKind(tile.type) is not { } candidate || kind != Kind.All && candidate != kind ||
                         anchors.ContainsKey((x, y))) continue;
                     if (!TerrariaObjectHistory.TryFootprint(x, y, out var footprint)) { skipped++; continue; }
                     if (footprint.X != x || footprint.Y != y) continue;
@@ -96,7 +106,7 @@ public sealed partial class TerrariaWorldTileService
             }
             return new(WorldTileMutationStatus.Failed, ErrorCode: "world.objects.apply_failed");
         }
-        if (changes.Count > 0 && Main.netMode == 2)
+        if (!onLoad && changes.Count > 0 && Main.netMode == 2)
         {
             int left = area.Right, top = area.Bottom, right = area.X, bottom = area.Y;
             foreach (var (bounds, _, _) in changes)

@@ -1056,6 +1056,58 @@ public sealed class TerrariaStartupProgressTests
     }
 
     [Test]
+    public void NativeConnectionNoiseIsExcludedWithoutHidingJoinsBootReasonsOrErrors()
+    {
+        const string connecting = "127.0.0.1:45123 is connecting...";
+        const string lost = "[::1]:45123 lost connection...";
+        const string boot = "127.0.0.1:12345 was booted: lost connection...";
+        const string chat = "Sam: 127.0.0.1:45123 lost connection...";
+        const string percent = "Loading world data: 38%";
+        var store = new BoundedOperationsLogStore();
+        var saved = Console.Out;
+        using var output = new StringWriter();
+        try
+        {
+            Console.SetOut(output);
+            using var progress = new TerrariaStartupProgress(new StructuredOperationsLogger([store]));
+            progress.Attach(static () => false);
+            progress.ObserveConsole();
+            Console.WriteLine(connecting);
+            Console.WriteLine(lost);
+            Console.WriteLine("Sam has joined.");
+            HookEvents.Terraria.Main.Invokeset_statusText(null, static _ => { }, percent);
+            Console.Write("\u001b[?1049h");
+            Console.WriteLine(percent);
+            Console.WriteLine(": ");
+            string previous = global::Terraria.Main.oldStatusText;
+            try
+            {
+                global::Terraria.Main.oldStatusText = "Saving world data: 92%";
+                HookEvents.Terraria.Main.Invokeset_statusText(null, static _ => { }, "Saving world data: 100%");
+                Console.WriteLine(": Saving world data: 92%");
+                Console.WriteLine("Saving world data: 100%");
+                Console.WriteLine("Quest: 38%");
+            }
+            finally { global::Terraria.Main.oldStatusText = previous; }
+            progress.AcquireConsoleOwnership(-1);
+            Console.WriteLine(connecting);
+            Console.Write("[::1]:45123 ");
+            Console.WriteLine("lost connection...");
+            Console.WriteLine(boot);
+            Console.WriteLine(chat);
+            Console.WriteLine("Sam has left.");
+            Console.Error.WriteLine(lost);
+            Assert.That(progress.Read().Fraction, Is.EqualTo(1d));
+        }
+        finally { Console.SetOut(saved); }
+
+        Assert.That(output.ToString(), Does.Contain(percent).And.Contain("Sam has joined.")
+            .And.Not.Contain(connecting).And.Not.Contain(lost));
+        Assert.That(store.Query(new()).Select(r => r.Text),
+            Is.EqualTo(new[] { "Sam has joined.", "Saving world data: 100%", "Quest: 38%", boot, chat, "Sam has left.", lost }));
+    }
+
+    [Test]
     public void TerminalConsoleOwnershipCapturesNativeOutputInBoundedOperationsLogs()
     {
         var store = new BoundedOperationsLogStore(8);

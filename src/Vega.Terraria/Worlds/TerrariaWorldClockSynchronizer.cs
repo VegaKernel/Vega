@@ -58,8 +58,10 @@ public sealed class TerrariaWorldClockSynchronizer(
 
     internal void OnTick()
     {
-        // Re-anchor after a native Journey freeze as well as a server-initiated one.
-        if (global::Terraria.Main.gameMenu ||
+        // The 60 Hz clock only models normal time. Let Terraria handle sleep,
+        // sundials, moondials and Journey powers, then anchor at the new phase.
+        if (global::Terraria.Main.gameMenu || global::Terraria.Main.dayRate != 1 ||
+            global::Terraria.Main.IsFastForwardingTime() ||
             CreativePowerManager.Instance.GetPower<CreativePowers.FreezeTime>()?.Enabled == true)
         {
             if (observedWorld)

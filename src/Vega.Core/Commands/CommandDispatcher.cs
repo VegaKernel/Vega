@@ -1,6 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
+using Vega.Contracts.Operations;
 
 namespace Vega.Core.Commands;
 
@@ -11,9 +12,12 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
     private readonly object sync = new();
     private IReadOnlyDictionary<string, ICommandHandler> handlers;
 
-    public CommandDispatcher(IEnumerable<ICommandHandler> handlers)
+    private readonly IOperationsLogger? audit;
+
+    public CommandDispatcher(IEnumerable<ICommandHandler> handlers, IOperationsLogger? audit = null)
     {
         ArgumentNullException.ThrowIfNull(handlers);
+        this.audit = audit;
 
         var map = new Dictionary<string, ICommandHandler>(StringComparer.OrdinalIgnoreCase);
         RegisterHandlers(map, handlers);
@@ -60,7 +64,40 @@ public sealed class CommandDispatcher : ICommandDispatcher, ICommandRegistry, IC
         ICommandHandler? expected = null, Func<bool>? stillAuthorized = null)
     {
         ArgumentNullException.ThrowIfNull(invocation);
+        return audit is null
+            ? Invoke(invocation, cancellationToken, expected, stillAuthorized)
+            : InvokeAuditedAsync(invocation, cancellationToken, expected, stillAuthorized);
+    }
 
+    // A rejected command belongs in the audit trail, but must not trigger the
+    // plugin completion event. Neither arguments nor handler output are logged.
+    private async ValueTask<CommandExecutionResult> InvokeAuditedAsync(CommandInvocation invocation,
+        CancellationToken token, ICommandHandler? expected, Func<bool>? stillAuthorized)
+    {
+        var player = invocation.Principal as IPlayerCommandPrincipal;
+        string actor = player is not null ? $"{player.PlayerName} [{player.PlayerId.Slot}]"
+            : invocation.Principal.IsServer ? "Console" : $"Account {invocation.Principal.Name}";
+        var session = player?.SessionId;
+        var status = CommandExecutionStatus.Failed;
+        try
+        {
+            var result = await Invoke(invocation, token, expected, stillAuthorized).ConfigureAwait(false);
+            status = result.Status;
+            return result;
+        }
+        finally
+        {
+            // Programmatic callers can supply a malformed name containing a full command line.
+            string name = invocation.Name is { Length: > 0 and <= 64 } input &&
+                !input.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c)) ? input : "?";
+            audit!.Log(OperationsLogLevel.Information, "commands",
+                $"{actor} {(invocation.Silent ? '.' : '/')}{name}: {status}", correlationId: session?.ToString());
+        }
+    }
+
+    private ValueTask<CommandExecutionResult> Invoke(CommandInvocation invocation, CancellationToken cancellationToken,
+        ICommandHandler? expected, Func<bool>? stillAuthorized)
+    {
         if (!Volatile.Read(ref handlers).TryGetValue(invocation.Name, out ICommandHandler? handler))
         {
             return ValueTask.FromResult(CreateFailure(

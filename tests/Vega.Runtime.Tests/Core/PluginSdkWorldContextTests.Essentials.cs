@@ -60,6 +60,69 @@ public sealed partial class PluginSdkWorldContextTests
         }
     }
 
+    [TestCase(5, true)]
+    [TestCase(24, true)]
+    [TestCase(60, false)]
+    [TestCase(60, true)]
+    [NonParallelizable]
+    public void WorldClockLetsNativeAccelerationFinishBeforeResumingCorrections(int rate, bool day)
+    {
+        var clock = new MonotonicWorldClock(WorldClockOptions.Default with { Enabled = true });
+        using var sync = new TerrariaWorldClockSynchronizer(clock, new NullLogger());
+        Creative.CreativePowerManager.Initialize();
+        var power = Creative.CreativePowerManager.Instance.GetPower<Creative.CreativePowers.FreezeTime>();
+        var previous = (power.Enabled, Game.dedServ, Game.gameMenu, Game.dayRate, Game.dayTime, Game.time,
+            Game.fastForwardTimeToDawn, Game.fastForwardTimeToDusk);
+        try
+        {
+            Game.dedServ = false;
+            Game.gameMenu = false;
+            power.SetPowerInfo(false);
+            Game.dayRate = 1;
+            Game.dayTime = day;
+            Game.fastForwardTimeToDawn = Game.fastForwardTimeToDusk = false;
+            Game.time = 1000;
+            sync.OnTick();
+            Assert.That(clock.SnapshotWorldClocks(), Has.Count.EqualTo(1));
+
+            if (rate == 60)
+            {
+                // A dial request may arrive one tick before dayRate changes.
+                Game.fastForwardTimeToDawn = !day;
+                Game.fastForwardTimeToDusk = day;
+                sync.OnTick();
+                Assert.That(clock.SnapshotWorldClocks(), Is.Empty);
+            }
+            Game.dayRate = rate;
+            for (int i = 1; i <= 30; i++)
+            {
+                Game.time += rate;
+                sync.OnTick();
+                Assert.That(Game.time, Is.EqualTo(1000 + i * rate));
+            }
+            Assert.That(clock.SnapshotWorldClocks(), Is.Empty);
+
+            Game.fastForwardTimeToDawn = Game.fastForwardTimeToDusk = false;
+            Game.dayTime = !day;
+            Game.time = 16;
+            Game.dayRate = 1;
+            sync.OnTick();
+            Assert.That(Game.time, Is.EqualTo(16));
+            Assert.That(clock.SnapshotWorldClocks().Single().CorrectionCount, Is.Zero);
+        }
+        finally
+        {
+            Game.dedServ = previous.dedServ;
+            Game.gameMenu = previous.gameMenu;
+            Game.fastForwardTimeToDawn = previous.fastForwardTimeToDawn;
+            Game.fastForwardTimeToDusk = previous.fastForwardTimeToDusk;
+            Game.dayRate = previous.dayRate;
+            Game.dayTime = previous.dayTime;
+            Game.time = previous.time;
+            power.SetPowerInfo(previous.Enabled);
+        }
+    }
+
     private sealed class NoPvpBypass : IPlayerAuthorizationService
     {
         public bool HasPermission(PlayerId id, string permission) => false;

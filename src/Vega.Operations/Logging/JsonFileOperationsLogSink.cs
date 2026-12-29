@@ -68,6 +68,9 @@ public sealed class JsonFileOperationsLogSink : IOperationsLogSink, IDisposable
     public void Emit(OperationsLogRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
+        // Dashboard verbosity is interactive. Keep chat and command audit records
+        // on disk even if their severity changes, without queuing packet diagnostics.
+        if (record.Level < OperationsLogLevel.Information && record.Source is not ("chat" or "commands")) return;
         // The normal worker may not be scheduled before an unhandled exception
         // terminates the process. Keep only critical records in an independent,
         // durable journal; ordinary gameplay logs still use the nonblocking queue.

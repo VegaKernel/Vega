@@ -1,8 +1,10 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using Terraria.Localization;
 using Vega.Contracts.Operations;
 
 namespace Vega.Terraria.Operations;
@@ -112,11 +114,11 @@ public sealed class TerrariaStartupProgress :
             ownedOutput = new UiOwnedTextWriter(
                 originalOutput,
                 uiThreadId,
-                line => CaptureNativeOutput(OperationsLogLevel.Information, line));
+                OperationsLogLevel.Information, CaptureNativeOutput);
             ownedError = new UiOwnedTextWriter(
                 originalError,
                 uiThreadId,
-                line => CaptureNativeOutput(OperationsLogLevel.Warning, line));
+                OperationsLogLevel.Warning, CaptureNativeOutput);
             Console.SetOut(ownedOutput);
             Console.SetError(ownedError);
             installedOutput = Console.Out;
@@ -210,24 +212,34 @@ public sealed class TerrariaStartupProgress :
         global::HookEvents.Terraria.Main.set_statusTextEventArgs args)
     {
         string rawText = args.value?.Trim() ?? string.Empty;
-        Match percentage = PercentagePattern.Match(rawText);
-        double? fraction = null;
-        if (percentage.Success && double.TryParse(
-                percentage.Groups["value"].Value.Replace(',', '.'),
-                NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture,
-                out double parsed))
-        {
-            fraction = Math.Clamp(parsed / 100d, 0d, 1d);
-        }
-
-        string activity = ExtractActivity(rawText);
         Volatile.Write(ref snapshot, new StartupProgressSnapshot(
-            activity,
-            fraction,
+            ExtractActivity(rawText),
+            ParseFraction(rawText),
             rawText,
             DateTimeOffset.UtcNow));
+    }
 
+    private static double? ParseFraction(string rawText)
+    {
+        Match percentage = PercentagePattern.Match(rawText);
+        return percentage.Success && double.TryParse(
+            percentage.Groups["value"].Value.Replace(',', '.'),
+            NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture,
+            out double parsed) ? Math.Clamp(parsed / 100d, 0d, 1d) : null;
+    }
+
+    private bool IsIntermediateProgress(string line)
+    {
+        var current = Read();
+        if (current.RawText.Length == 0) return false;
+        var text = line.AsSpan();
+        if (text.StartsWith(": ", StringComparison.Ordinal)) text = text[2..];
+        if (text.SequenceEqual(current.RawText)) return current.Fraction is < 1;
+        // Saving runs on another thread. The status may have advanced since Main
+        // copied the line to oldStatusText immediately before Console.WriteLine.
+        string? printed = global::Terraria.Main.oldStatusText;
+        return printed is not null && text.SequenceEqual(printed) && ParseFraction(printed) is < 1;
     }
 
     private void OnReadLineInput(
@@ -258,16 +270,45 @@ public sealed class TerrariaStartupProgress :
 
     private void CaptureNativeOutput(OperationsLogLevel level, string line)
     {
-        if (!string.IsNullOrWhiteSpace(line))
+        // The TUI can switch screen buffers in the middle of an unfinished native line.
+        while (line.StartsWith("\u001b[?1049h", StringComparison.Ordinal) ||
+               line.StartsWith("\u001b[?1049l", StringComparison.Ordinal))
+            line = line[8..];
+        if (string.IsNullOrWhiteSpace(line) || line == ": ") return;
+        if (level == OperationsLogLevel.Information)
         {
-            logger?.Log(level, "terraria-console", line);
+            // Capture also assembles lines split over several writes.
+            if (IsConnectionNotice(line)) return;
+            // Plain stdout and the TUI progress reader already show intermediate steps.
+            if (line.EndsWith('%') && IsIntermediateProgress(line)) return;
+        }
+        logger?.Log(level, "terraria-console", line);
+    }
+
+    // Netplay emits these before a player has joined, including every health probe.
+    // Match the native endpoint and the entire message, never arbitrary chat or kick reasons.
+    private static bool IsConnectionNotice(string line)
+    {
+        if (line.Length < 8 || !(char.IsAsciiDigit(line[0]) || line[0] == '[') || line[^1] is not ('.' or '…'))
+            return false;
+        return Matches("Net.ClientConnecting", " is connecting...") ||
+               Matches("Net.ClientLostConnection", " lost connection...");
+
+        bool Matches(string key, string fallback)
+        {
+            var format = Language.GetTextValue(key);
+            ReadOnlySpan<char> suffix = format.StartsWith("{0}", StringComparison.Ordinal) ? format.AsSpan(3) : fallback;
+            if (suffix.IsEmpty || !line.AsSpan().EndsWith(suffix, StringComparison.Ordinal)) return false;
+            var address = line.AsSpan(0, line.Length - suffix.Length);
+            return address.Contains(':') && IPEndPoint.TryParse(address, out _);
         }
     }
 
     private sealed class UiOwnedTextWriter(
         TextWriter inner,
         int uiThreadId,
-        Action<string> capture) : TextWriter
+        OperationsLogLevel level,
+        Action<OperationsLogLevel, string> capture) : TextWriter
     {
         private const int MaxCapturedLineLength = 8_192;
         private readonly object sync = new();
@@ -297,6 +338,9 @@ public sealed class TerrariaStartupProgress :
 
         public override void WriteLine(string? value)
         {
+            // Filter native WriteLine before forwarding to the plain console as well.
+            if (level == OperationsLogLevel.Information && Environment.CurrentManagedThreadId != UiThreadId &&
+                value is not null && IsConnectionNotice(value)) return;
             Write(value + NewLine);
         }
 
@@ -322,7 +366,7 @@ public sealed class TerrariaStartupProgress :
 
             if (line is not null)
             {
-                capture(line);
+                capture(level, line);
             }
         }
 
@@ -360,7 +404,7 @@ public sealed class TerrariaStartupProgress :
             {
                 foreach (string line in lines)
                 {
-                    capture(line);
+                    capture(level, line);
                 }
             }
         }

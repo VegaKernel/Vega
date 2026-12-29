@@ -26,20 +26,29 @@ internal sealed class PlayerCommandNames(WorldGameplayRules rules)
     private static bool ValidName(string name) => name.Length is > 0 and <= 64 &&
         name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
+    private const string Russian = "йцукенгшщзфывапролджэячсмитьбюхъёЙЦУКЕНГШЩЗФЫВАПРОЛДЖЭЯЧСМИТЬБЮХЪЁ";
+    private const string English = "qwertyuiopasdfghjkl;'zxcvbnm,.[]`QWERTYUIOPASDFGHJKL:\"ZXCVBNM<>{}~";
+
+    private static string EnglishLayout(string text) => string.Create(text.Length, text, static (buffer, source) =>
+    {
+        for (int i = 0; i < source.Length; i++)
+        {
+            int index = Russian.IndexOf(source[i]);
+            buffer[i] = index < 0 ? source[i] : English[index];
+        }
+    });
+
+    // A dot followed by a Russian command means the keyboard layout was wrong
+    // for the whole line. Convert before parsing quotes and expanding aliases.
+    internal string NormalizeInput(string text) =>
+        rules.FixRussianCommandLayout && text.Length > 1 && text[0] == '.' && Russian.Contains(text[1])
+            ? EnglishLayout(text) : text;
+
     internal ParsedCommandText Resolve(ParsedCommandText input, ICommandDispatcher commands)
     {
         var name = input.Name;
         if (rules.FixRussianCommandLayout && name.AsSpan().IndexOfAnyInRange('\u0400', '\u04ff') >= 0)
-            name = string.Create(name.Length, name, static (buffer, source) =>
-            {
-                const string russian = "йцукенгшщзфывапролджэячсмитьбюхъё";
-                const string english = "qwertyuiopasdfghjkl;'zxcvbnm,.[]`";
-                for (int i = 0; i < source.Length; i++)
-                {
-                    int index = russian.IndexOf(char.ToLowerInvariant(source[i]));
-                    buffer[i] = index < 0 ? source[i] : english[index];
-                }
-            });
+            name = EnglishLayout(name).ToLowerInvariant();
         if (aliases is null || !aliases.TryGetValue(name, out var alias) || commands.CanDispatch(name))
             return input with { Name = name };
         // Resolve a single command, retaining the original argument tokens, player and silent flag.

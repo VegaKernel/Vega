@@ -1,5 +1,8 @@
 using TerrariaRuntime;
 using Vega.Contracts.Runtime;
+using Vega.Contracts.Operations;
+using Vega.Terraria.Worlds;
+using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Worlds;
 using HookWorldFile = HookEvents.Terraria.IO.WorldFile;
 using HookWorldGen = HookEvents.Terraria.WorldGen;
@@ -14,13 +17,15 @@ internal sealed class NativeLifecycleHooks : IDisposable
 {
     private readonly IRuntimeLifecycleController lifecycle;
     private readonly WorldSpawnDefaults spawn;
+    private readonly IOperationsLogger logger;
     private readonly Action<string>? beforeLocalWorldLoad;
     private bool attached;
 
-    public NativeLifecycleHooks(IRuntimeLifecycleController lifecycle, WorldSpawnDefaults spawn, Action<string>? beforeLocalWorldLoad = null)
+    public NativeLifecycleHooks(IRuntimeLifecycleController lifecycle, WorldSpawnDefaults spawn, IOperationsLogger logger, Action<string>? beforeLocalWorldLoad = null)
     {
         this.lifecycle = lifecycle;
         this.spawn = spawn;
+        this.logger = logger;
         this.beforeLocalWorldLoad = beforeLocalWorldLoad;
     }
 
@@ -77,6 +82,13 @@ internal sealed class NativeLifecycleHooks : IDisposable
         {
             return;
         }
+
+        var repair = TerrariaWorldTileService.RestoreMissingContainersOnLoad();
+        if (repair.ErrorCode is not null)
+            logger.Log(OperationsLogLevel.Error, "world", ServerText($"Container registration failed ({repair.ErrorCode})."));
+        else if (repair.Changed > 0)
+            logger.Log(OperationsLogLevel.Warning, "world",
+                ServerText($"Created empty storage for {repair.Changed} containers missing records in the loaded world."));
 
         lifecycle.Advance(RuntimeLifecycleStage.WorldReady);
         lifecycle.Advance(RuntimeLifecycleStage.NetworkReady);

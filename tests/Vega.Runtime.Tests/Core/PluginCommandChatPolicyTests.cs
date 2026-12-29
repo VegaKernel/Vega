@@ -25,14 +25,16 @@ public sealed class PluginCommandChatPolicyTests
         var foreign = sender with { Id = new(3), WorldId = new("elsewhere") };
         var context = new ChatMessageContext(sender.WorldId, sender, "hi", [sender, other, foreign]);
         var chat = new ChatPipeline();
-        chat.ResolveChatPresentation += _ => ChatPresentationDecision.Replace(new(Color: "FE8a12"));
+        chat.ResolveChatPresentation += _ => ChatPresentationDecision.Replace(new("[Mod]", "!", "FE8a12"));
         PublicChatAcceptedObservation observed = default;
         chat.Accepted += value => observed = value;
         var result = chat.Process(context);
         chat.ObserveAccepted(context, result with
         {
-            Deliveries = [result.Deliveries[1], result.Deliveries[2], new(new(99), "unknown")]
+            Deliveries = [result.Deliveries[1] with { Content = "recipient-only text" }, result.Deliveries[2], new(new(99), "unknown")]
         });
+        Assert.That(observed.Content, Is.EqualTo("hi"));
+        Assert.That(observed.FormattedText, Is.EqualTo("[Mod]fixture!: hi"));
         Assert.That(observed.Color, Is.EqualTo(new ChatColor(254, 138, 18)));
         Assert.That(observed.Recipients, Is.EqualTo(new[] { new ChatRecipientSession(other.Id, other.SessionId!.Value) }));
 

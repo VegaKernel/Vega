@@ -1,9 +1,11 @@
+using System.Collections;
 using static Vega.Contracts.Localization.VegaText;
 using TerraRuntime.Schematics;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
 using Terraria.DataStructures;
 using Terraria.GameContent.Tile_Entities;
+using Terraria.ID;
 
 namespace Vega.Terraria.Worlds;
 
@@ -48,11 +50,78 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
             .Select(item => new SchematicWorldItem(new(item.type, item.stack, item.prefix), item.position.X - left, item.position.Y - top)).ToArray();
         SchematicTileEntity[] entities = TileEntity.ByPosition.Values.Where(entity => Contains(entity.Position.X, entity.Position.Y))
             .Select(entity => CaptureEntity(entity, region)).ToArray();
-        return new SchematicDocument
+        var document = new SchematicDocument
         {
             ContentVersion = global::Terraria.Main.curRelease, Width = region.Width, Height = region.Height,
             Tiles = tiles, Chests = chests, Signs = signs, Npcs = npcs, WorldItems = items, TileEntities = entities
         };
+        ValidateObjects(document, region.X, region.Y);
+        return document;
+    }
+
+    // The portable codec validates anchor coordinates, but only Terraria knows which
+    // tiles must belong to each record. Never invent a missing inventory or trim one.
+    internal static void ValidateObjects(SchematicDocument document, int originX = 0, int originY = 0)
+    {
+        int width = document.Width, height = document.Height;
+        BitArray? covered = null;
+        SchematicFormatException Incomplete(int x, int y) => new(GetText(
+            $"The object at ({originX + x}, {originY + y}) is incomplete. Select the whole object or repair it before copying."));
+
+        ref readonly SchematicTile Anchor(int x, int y)
+        {
+            if ((uint)x >= (uint)width || (uint)y >= (uint)height) throw Incomplete(x, y);
+            return ref document.Tiles[y * width + x];
+        }
+
+        void Cover(int x, int y, ushort type, int w, int h, SchematicLogicSensorTileEntity? sensor = null)
+        {
+            ref readonly var anchor = ref Anchor(x, y);
+            if (x > width - w || y > height - h) throw Incomplete(x, y);
+            if (sensor is null
+                ? !TerrariaSchematicObjects.ValidAnchorFrame(type, w, anchor.FrameX, anchor.FrameY)
+                : sensor.LogicCheck is < 1 or > 7 || anchor.FrameX != (sensor.On ? 18 : 0) || anchor.FrameY != (sensor.LogicCheck - 1) * 18)
+                throw Incomplete(x, y);
+            covered ??= new BitArray(document.Tiles.Length);
+            for (int dy = 0; dy < h; dy++)
+            for (int dx = 0; dx < w; dx++)
+            {
+                int i = (y + dy) * width + x + dx;
+                ref readonly var tile = ref document.Tiles[i];
+                if (covered[i] || !tile.Flags.HasFlag(SchematicTileFlags.Active) || tile.Type != type ||
+                    tile.FrameX != anchor.FrameX + 18 * dx || tile.FrameY != anchor.FrameY + 18 * dy)
+                    throw Incomplete(x, y);
+                covered[i] = true;
+            }
+        }
+
+        foreach (var chest in document.Chests)
+        {
+            ushort type = Anchor(chest.X, chest.Y).Type;
+            if (type is not (TileID.Containers or TileID.Containers2 or TileID.Dressers)) throw Incomplete(chest.X, chest.Y);
+            Cover(chest.X, chest.Y, type, type == TileID.Dressers ? 3 : 2, 2);
+        }
+        foreach (var sign in document.Signs)
+        {
+            ushort type = Anchor(sign.X, sign.Y).Type;
+            if (type >= TileID.Count || !global::Terraria.Main.tileSign[type]) throw Incomplete(sign.X, sign.Y);
+            Cover(sign.X, sign.Y, type, 2, 2);
+        }
+        foreach (var entity in document.TileEntities)
+        {
+            var (type, w, h) = TerrariaSchematicObjects.EntityFootprint(entity);
+            Cover(entity.X, entity.Y, type, w, h, entity as SchematicLogicSensorTileEntity);
+        }
+        // Resolve terrain types against Terraria's tile catalogs once per snapshot.
+        Span<bool> terrain = stackalloc bool[TileID.Count];
+        terrain.Clear();
+        for (int i = 0; i < document.Tiles.Length; i++)
+        {
+            ref readonly var tile = ref document.Tiles[i];
+            if (!tile.Flags.HasFlag(SchematicTileFlags.Active) || tile.Type >= terrain.Length || terrain[tile.Type] || covered?[i] == true) continue;
+            if (TerrariaObjectRegistration.IsObject(tile.Type)) throw Incomplete(i % width, i / width);
+            terrain[tile.Type] = true;
+        }
     }
 
     private static SchematicChest CaptureChest(global::Terraria.Chest chest, SceneBounds bounds)

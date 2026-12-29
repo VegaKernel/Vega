@@ -228,12 +228,6 @@ internal static partial class RuntimeHost
             TerrariaPacketSecurityLimits.PrefixCount,
             TerrariaPacketSecurityLimits.PaintColorCount,
             playerBoundary.CanInsertAnchorItem);
-        var gameplayEnforcement = resources.Own(new GameplayEnforcementPolicy(
-            characters.GameplayOptions,
-            foundation.PlayerAuthorization,
-            playerBoundary,
-            playerBoundary, TerrariaPacketSecurityLimits.IsDead,
-            context => intents.ObserveDistantClick(context, mutations)));
         var regionPolicy = new RegionBuildAuthorizationPolicy(identity.Database.Regions, playerBoundary, foundation.PlayerAuthorization,
             identity.AccountSessions, playerBoundary, world.BuildProtection, regionCommand, (player, first, last, message) =>
             {
@@ -241,6 +235,12 @@ internal static partial class RuntimeHost
                 if (message is not null)
                     _ = playerBoundary.SendChatMessageAsync(player, foundation.Localization.Format(message, foundation.Localization.Resolve($"player:{player.Id.Slot}")), ChatColor.ForSeverity(message.Severity));
             }, intents);
+        var gameplayEnforcement = resources.Own(new GameplayEnforcementPolicy(
+            characters.GameplayOptions,
+            foundation.PlayerAuthorization,
+            playerBoundary,
+            playerBoundary, TerrariaPacketSecurityLimits.IsDead,
+            context => regionPolicy.ObserveDistantClick(context, mutations)));
         world.WorldTiles.ConfigureSectionEditing((editor, bounds) =>
             playerBoundary.TryGetSessionPlayer(editor, out _) && regionPolicy.CanEditSection(editor, bounds), world.WorldEvents);
         bool CanUseNearbyChest(PlayerSnapshot player, WorldTilePosition origin, string action) =>

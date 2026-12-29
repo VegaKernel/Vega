@@ -19,14 +19,21 @@ public sealed class WorldCommandAndPvpTests
     [TestCase("/R1 \"два слова\"", "region", "set|1|два слова", false)]
     [TestCase("/лшсл \"Имя игрока\" test", "kick", "Имя игрока|test", false)]
     [TestCase("/help", "help", "", false)]
-    public void ExpandOnlyTheCommandToken(string source, string name, string arguments, bool silent)
+    [TestCase(".цфкз сфму", "warp", "cave", true)]
+    [TestCase(".цфкз сфму ЫЗФЦТ", "warp", "cave|SPAWN", true)]
+    [TestCase(".рщгыу куышяу кшпре 3", "house", "resize|right|3", true)]
+    [TestCase(".к1 Фдшсу", "region", "set|1|Alice", true)]
+    [TestCase(".цфкз ЭИуфср РщгыуЭ", "warp", "Beach House", true)]
+    [TestCase(".warp сфму", "warp", "сфму", true)]
+    [TestCase("/цфкз сфму", "warp", "сфму", false)]
+    public void CorrectRussianDotCommandsBeforeParsingAndAliasExpansion(string source, string name, string arguments, bool silent)
     {
         var shortcuts = new PlayerCommandNames(new WorldGameplayRules
         {
             FixRussianCommandLayout = true,
             CommandAliases = new() { ["r1"] = "region set 1" }
         });
-        Assert.That(CommandTextParser.TryParse(source, out var command), Is.True);
+        Assert.That(CommandTextParser.TryParse(shortcuts.NormalizeInput(source), out var command), Is.True);
         var actual = shortcuts.Resolve(command, new Dispatcher());
         Assert.That(actual.Name, Is.EqualTo(name));
         Assert.That(string.Join('|', actual.Arguments), Is.EqualTo(arguments));
@@ -38,6 +45,10 @@ public sealed class WorldCommandAndPvpTests
     {
         var rules = new WorldGameplayRules { CommandAliases = new() { ["help"] = "kick" } };
         var resolver = new PlayerCommandNames(rules);
+        Assert.That(resolver.NormalizeInput(".цфкз сфму"), Is.EqualTo(".цфкз сфму"));
+        var enabled = new PlayerCommandNames(new WorldGameplayRules { FixRussianCommandLayout = true });
+        foreach (string text in new[] { " .цфкз сфму", ".warp дом", "текст", ".", "" })
+            Assert.That(enabled.NormalizeInput(text), Is.SameAs(text));
         var input = new ParsedCommandText("help", ["Alice"], false);
         Assert.That(resolver.Resolve(input, new Dispatcher()), Is.EqualTo(input));
         Assert.Throws<InvalidDataException>(() => PlayerCommandNames.ParseAliases(new() { ["r1"] = "r2", ["r2"] = "help" }));

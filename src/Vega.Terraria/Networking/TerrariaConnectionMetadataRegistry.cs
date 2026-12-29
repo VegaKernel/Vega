@@ -34,7 +34,7 @@ public sealed class TerrariaConnectionMetadataRegistry
 
         lock (sync)
         {
-            trustedDimensionsPeers = parsed;
+            Volatile.Write(ref trustedDimensionsPeers, parsed);
         }
     }
 
@@ -197,13 +197,17 @@ public sealed class TerrariaConnectionMetadataRegistry
         }
     }
 
+    // An address from the forwarding packet is never proof of a trusted transport.
+    internal bool IsDimensionsTransport(string? endpoint) =>
+        TryGetAddress(endpoint, out var peer) && peer is not null && Volatile.Read(ref trustedDimensionsPeers).Contains(peer.MapToIPv6());
+
     internal bool CanRedirectToDimension(int slot, string? endpoint)
     {
         lock (sync)
             return connections.TryGetValue(slot, out var metadata) &&
                 metadata.ForwardingProvenance == ConnectionForwardingProvenance.TrustedForwarder &&
                 !string.IsNullOrEmpty(metadata.EffectiveEndpoint) &&
-                TryGetAddress(endpoint, out var peer) && peer is not null && trustedDimensionsPeers.Contains(peer.MapToIPv6());
+                IsDimensionsTransport(endpoint);
     }
 
     private ConnectionMetadataObservation ObserveDimensions(
@@ -219,8 +223,7 @@ public sealed class TerrariaConnectionMetadataRegistry
                 return new ConnectionMetadataObservation(Allow(), false);
             }
 
-            if (!TryGetAddress(transportEndpoint, out IPAddress? peer) || peer is null ||
-                !trustedDimensionsPeers.Contains(peer.MapToIPv6()))
+            if (!IsDimensionsTransport(transportEndpoint))
             {
                 return new ConnectionMetadataObservation(
                     Reject("connection_metadata.dimensions_untrusted_peer"),

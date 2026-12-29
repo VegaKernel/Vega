@@ -153,9 +153,6 @@ msgstr "Eine SSC-Datei der Hauptwelt aus einer Vorabversion wurde gefunden. Bewa
 msgid "A pre-release primary-characters.json exists. The release uses only the shared SSC store. Preserve the old file and export it with the matching development version if its data is needed."
 msgstr "Die Datei primary-characters.json stammt aus einer Vorabversion. Die aktuelle Version verwendet das gemeinsame SSC-Verzeichnis. Bewahre die alte Datei auf und exportiere ihre Daten bei Bedarf mit der passenden Entwicklungsversion."
 
-msgid "A pylon of this type already exists."
-msgstr "Ein solcher Pylon existiert bereits."
-
 msgid "A region is already being defined from your selection."
 msgstr "Du legst bereits eine Region anhand deiner Auswahl fest."
 
@@ -762,6 +759,9 @@ msgstr "Fehler beim Auslesen der Verbindungsdaten (Paket {0}, Slot {1}). Paket a
 msgid "Console"
 msgstr "Konsole"
 
+msgid "Container registration failed ({0})."
+msgstr "Die Behälter konnten nicht registriert werden ({0})."
+
 msgid "Contains"
 msgstr "Enthält"
 
@@ -839,6 +839,9 @@ msgstr "Sandbox erstellen…"
 
 msgid "Created account {0} in group {1}."
 msgstr "Konto {0} in Gruppe {1} erstellt."
+
+msgid "Created empty storage for {0} containers missing records in the loaded world."
+msgstr "Beim Laden der Welt wurden für {0} Behälter ohne Eintrag leere Inventare angelegt."
 
 msgid "Creating deployment archive."
 msgstr "Serverarchiv wird erstellt."
@@ -1601,9 +1604,6 @@ msgstr "Ungültige Objektdaten."
 
 msgid "Invalid or duplicate dialogue choice/node."
 msgstr "Ungültige oder doppelte Dialogoption bzw. doppelter Dialogknoten."
-
-msgid "Invalid or duplicate native pylon type in this world."
-msgstr "Ungültiger oder doppelter Pylontyp in dieser Welt."
 
 msgid "Invalid or duplicate quest definition."
 msgstr "Ungültige oder doppelte Questdefinition."
@@ -2801,6 +2801,9 @@ msgstr "Regionen ({0}/{1}):"
 
 msgid "Regions at this point: {0}."
 msgstr "Regionen an dieser Stelle: {0}."
+
+msgid "The object at ({0}, {1}) is incomplete. Select the whole object or repair it before copying."
+msgstr "Das Objekt bei ({0}, {1}) ist unvollständig. Wähle es vor dem Kopieren vollständig aus oder repariere es."
 
 msgid "Registered object anchor is not a supported native frame."
 msgstr "Der Anker des registrierten Weltobjekts liegt nicht auf einem unterstützten Blockrahmen."

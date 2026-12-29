@@ -41,9 +41,10 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
 
     internal static bool IsObject(SceneTile tile) => tile.Flags.HasFlag(SceneTileFlags.Active) && IsObject(tile.TileType);
 
+    // Rotating arrow signs (510/511) store their direction in the tiles and have no Sign record.
     internal static bool IsObject(ushort type) => type < TileID.Count && (Main.tileContainer[type] || Main.tileSign[type] ||
         type is TileID.Containers or TileID.Containers2 or TileID.Dressers or TileID.Signs or TileID.Tombstones or
-            TileID.AnnouncementBox or TileID.ArrowSign or TileID.PaintedArrowSign or TileID.TatteredWoodSign or TileID.TargetDummy or TileID.ItemFrame or
+            TileID.AnnouncementBox or TileID.TatteredWoodSign or TileID.TargetDummy or TileID.ItemFrame or
             TileID.LogicSensor or TileID.DisplayDoll or TileID.WeaponsRack2 or TileID.HatRack or TileID.FoodPlatter or
             TileID.TeleportationPylon or TileID.DeadCellsDisplayJar or TileID.KiteAnchor or TileID.CritterAnchor);
 
@@ -207,12 +208,14 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
         else
         {
             var te = entity!;
-            if (!te.IsTileValidForEntity(te.Position.X, te.Position.Y)) throw new InvalidDataException(GetText("Invalid tile entity anchor."));
+            // World edits replay pylons by position, as in a saved world. Only gameplay
+            // placement checks whether a type already exists elsewhere on the map.
+            int x = te.Position.X, y = te.Position.Y;
+            if (!te.IsTileValidForEntity(x, y) || te is TETeleportationPylon &&
+                !TerrariaSchematicObjects.ValidAnchorFrame(TileID.TeleportationPylon, 3, Main.tile[x, y].frameX, Main.tile[x, y].frameY))
+                throw new InvalidDataException(GetText("Invalid tile entity anchor."));
             if (!restoreOriginal)
             {
-                if (te is TETeleportationPylon pylon && pylon.TryGetPylonType(out var type) &&
-                    TileEntity.ByPosition.Values.OfType<TETeleportationPylon>().Any(p => p.TryGetPylonType(out var other) && other == type))
-                    throw new InvalidDataException(GetText("A pylon of this type already exists."));
                 te.ID = TileEntity.AssignNewID();
             }
             TileEntity.Add(te);

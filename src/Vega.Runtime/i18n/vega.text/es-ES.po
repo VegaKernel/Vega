@@ -153,9 +153,6 @@ msgstr "Existe un archivo SSC del mundo principal de una versión preliminar. Co
 msgid "A pre-release primary-characters.json exists. The release uses only the shared SSC store. Preserve the old file and export it with the matching development version if its data is needed."
 msgstr "Existe un archivo primary-characters.json de una versión preliminar. La versión actual solo utiliza el almacenamiento SSC compartido. Conserva el archivo antiguo y utiliza la versión de desarrollo correspondiente para exportar sus datos si los necesitas."
 
-msgid "A pylon of this type already exists."
-msgstr "Ya existe un pilón de este tipo."
-
 msgid "A region is already being defined from your selection."
 msgstr "Ya se está definiendo una región con tu selección."
 
@@ -762,6 +759,9 @@ msgstr "No se pudieron interpretar los metadatos de conexión del paquete {0}, s
 msgid "Console"
 msgstr "Consola"
 
+msgid "Container registration failed ({0})."
+msgstr "No se han podido registrar los contenedores ({0})."
+
 msgid "Contains"
 msgstr "Contiene"
 
@@ -839,6 +839,9 @@ msgstr "Crear un mundo aislado…"
 
 msgid "Created account {0} in group {1}."
 msgstr "Cuenta «{0}» creada en el grupo «{1}»."
+
+msgid "Created empty storage for {0} containers missing records in the loaded world."
+msgstr "Al cargar el mundo se crearon inventarios vacíos para {0} contenedores sin registro."
 
 msgid "Creating deployment archive."
 msgstr "Creando el archivo de copia de seguridad del servidor."
@@ -1601,9 +1604,6 @@ msgstr "Datos de objeto no válidos."
 
 msgid "Invalid or duplicate dialogue choice/node."
 msgstr "Opción o nodo de diálogo no válido o duplicado."
-
-msgid "Invalid or duplicate native pylon type in this world."
-msgstr "Tipo de pilón no válido o duplicado en este mundo."
 
 msgid "Invalid or duplicate quest definition."
 msgstr "Definición de misión no válida o duplicada."
@@ -2801,6 +2801,9 @@ msgstr "Regiones ({0}/{1}):"
 
 msgid "Regions at this point: {0}."
 msgstr "Regiones en este punto: {0}."
+
+msgid "The object at ({0}, {1}) is incomplete. Select the whole object or repair it before copying."
+msgstr "El objeto en ({0}, {1}) está incompleto. Selecciónalo por completo o repáralo antes de copiarlo."
 
 msgid "Registered object anchor is not a supported native frame."
 msgstr "El punto de anclaje del objeto registrado no corresponde a un bloque compatible."

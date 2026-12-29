@@ -51,7 +51,7 @@ public static class TerrariaServerHost
         lifecycle.Advance(RuntimeLifecycleStage.Bootstrap);
 
         AppDomain.CurrentDomain.UnhandledException += ReportUnhandled;
-        using var nativeLifecycleHooks = new NativeLifecycleHooks(lifecycle, world.SpawnDefaults ?? new(), world.BeforeLocalWorldLoad);
+        using var nativeLifecycleHooks = new NativeLifecycleHooks(lifecycle, world.SpawnDefaults ?? new(), logger, world.BeforeLocalWorldLoad);
         using var packetRates = services.Network.PacketRates;
         using var gameplayEvents = world.Events is null ? null : new NativeGameplayEventHooks(
             world.Id, world.Events, gameThreadDispatcher, logger, playerBoundary, world.GameplayRules?.PersonalNpcLoot);

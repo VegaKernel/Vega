@@ -230,21 +230,17 @@ internal static partial class RuntimeHost
             new KickCommand(playerBoundary, playerBoundary, playerAuthorization),
             new PlayingCommand(playerBoundary)
         ];
-        var commandDispatcher = new CommandDispatcher(commandHandlers);
-        resources.Own(commandDispatcher.RegisterBatch([new SuperUserCommand(playerAuthorization), new SuperUserDoCommand(commandDispatcher)]));
-        resources.Own(RuntimeCommandRegistration.RegisterPlayer(commandDispatcher, playerBoundary, runtimeDataRoot));
         var lifecycle = new RuntimeLifecycleTracker(processStartedAt);
         var networkMetrics = new NetworkMetricsCounter();
         var securitySignals = new BoundedSecuritySignalStore();
         var logStore = new BoundedOperationsLogStore();
         var liveLogs = new LiveLogFeed(playerBoundary, playerBoundary, playerAuthorization, gameThreadDispatcher);
         playerBoundary.EnteredWorld += liveLogs.OnJoined;
-        resources.Own(commandDispatcher.Register(new DisplayLogsCommand(logStore, liveLogs)));
         JsonFileOperationsLogSink? fileSink = TryCreateFileSink(backendLaunch);
         var sinks = new List<IOperationsLogSink> { logStore, liveLogs };
         if (launch.UiOptions.EffectiveMode == OperationsUiMode.Plain)
         {
-            sinks.Add(new ConsoleOperationsLogSink(launch.ServerConfiguration.Current.ConsoleLogLevel));
+            sinks.Add(new ConsoleOperationsLogSink());
         }
 
         if (fileSink is not null)
@@ -254,11 +250,12 @@ internal static partial class RuntimeHost
 
         resources.Own(fileSink);
         var logger = new StructuredOperationsLogger(sinks);
+        var commandDispatcher = new CommandDispatcher(commandHandlers, logger);
+        resources.Own(commandDispatcher.RegisterBatch([new SuperUserCommand(playerAuthorization), new SuperUserDoCommand(commandDispatcher)]));
+        resources.Own(RuntimeCommandRegistration.RegisterPlayer(commandDispatcher, playerBoundary, runtimeDataRoot));
+        resources.Own(commandDispatcher.Register(new DisplayLogsCommand(logStore, liveLogs)));
         var startupProgress = resources.Own(new TerrariaStartupProgress(logger));
         startupProgress.ObserveConsole(useTerminalEncoding: launch.UiOptions.EffectiveMode == OperationsUiMode.Terminal);
-        commandDispatcher.Completed += command => logger.Log(OperationsLogLevel.Information, "commands",
-            $"{(command.IsServer ? "Console" : ServerText($"Player {command.PlayerId?.Slot}"))} /{command.CommandName}: {command.Status}",
-            correlationId: command.SessionId?.ToString());
         return new(localization, hardmodeStarting, gameThreadDispatcher, runtimeWorldId, runtimeDataRoot, connectionMetadata, playerBoundary, playerAuthorization, extensionState, operationsState, moduleRouter, commandDispatcher, lifecycle, networkMetrics, securitySignals, logStore, startupProgress, logger)
         {
             PluginOptions = ServerPluginHotReloadOptionsStore.Load(Path.Combine(AppContext.BaseDirectory, "config", "modules.json"), logger)

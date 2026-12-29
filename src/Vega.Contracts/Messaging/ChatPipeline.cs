@@ -73,6 +73,8 @@ public sealed record ChatPipelineResult(
 {
     /// <summary>Accepted common text before any recipient-specific rendering.</summary>
     public string? PublicContent { get; init; }
+    /// <summary>Common moderated line with sender presentation, before mentions and per-recipient rendering.</summary>
+    public string? FormattedText { get; init; }
 }
 
 public readonly record struct ChatRecipientSession(PlayerId PlayerId, PlayerSessionId SessionId);
@@ -81,6 +83,8 @@ public readonly record struct ChatRecipientSession(PlayerId PlayerId, PlayerSess
 public readonly record struct PublicChatAcceptedObservation(WorldId WorldId, PlayerId PlayerId,
     PlayerSessionId SessionId, string Content, int RecipientCount, bool RequiresCustomDelivery)
 {
+    /// <summary>Server-formatted public line suitable for relaying. Excludes all recipient-specific changes.</summary>
+    public string? FormattedText { get; init; }
     /// <summary>Effective chat color after presentation hooks. Null when no common color was set.</summary>
     public ChatColor? Color { get; init; }
     public IReadOnlyList<ChatRecipientSession> Recipients { get; init; } = [];

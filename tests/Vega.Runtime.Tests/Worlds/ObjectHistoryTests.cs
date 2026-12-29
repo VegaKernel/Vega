@@ -19,6 +19,70 @@ namespace Vega.Runtime.Tests.Worlds;
 public sealed class ObjectHistoryTests
 {
     [Test]
+    public async Task EditorCanPasteSamePylonStyleTwiceAndUndoIndependently()
+    {
+        var grid = Main.tile;
+        int width = Main.maxTilesX, height = Main.maxTilesY, mode = Main.netMode;
+        var file = Main.ActiveWorldFileData;
+        var data = NativeTestAccess.TileData;
+        var byId = TileEntity.ByID; var byPosition = TileEntity.ByPosition; var updates = TileEntity.UpdateEntities;
+        var manager = TileEntity.manager; int next = TileEntity.TileEntitiesNextID;
+        var system = Main.PylonSystem; byte id = TETeleportationPylon.EntityTypeID;
+        try
+        {
+            Main.maxTilesX = Main.maxTilesY = 24;
+            Main.netMode = 0;
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(24, 24));
+            Main.ActiveWorldFileData = new global::Terraria.IO.WorldFileData { UniqueId = Guid.NewGuid() };
+            Main.PylonSystem = new global::Terraria.GameContent.TeleportPylonsSystem();
+            TileEntity.ByID = []; TileEntity.ByPosition = []; TileEntity.UpdateEntities = [];
+            TileEntity.manager = new TileEntitiesManager();
+            TileEntity.manager.Register(new TETeleportationPylon());
+            NativeTestAccess.TileData = Enumerable.Repeat<TileObjectData>(null!, TileID.Count).ToList();
+            NativeTestAccess.TileData[TileID.TeleportationPylon] = ObjectTemplate(new(0, 0, 3, 4));
+            using var service = new TerrariaWorldTileService(new InlineGameThread(), WorldId.Primary);
+
+            var tiles = Enumerable.Range(0, 12).Select(i => new SceneTile(TileID.TeleportationPylon,
+                FrameX: (short)(7 * 54 + i % 3 * 18), FrameY: (short)(i / 3 * 18), Flags: SceneTileFlags.Active)).ToArray();
+            var doc = new TerraRuntime.Schematics.SchematicDocument
+            {
+                ContentVersion = Main.curRelease, Width = 3, Height = 4,
+                Tiles = tiles.Select(TerrariaSchematicCapture.ToSchematicTile).ToArray(),
+                TileEntities = [new TerraRuntime.Schematics.SchematicTeleportationPylonTileEntity(0, 0)]
+            };
+            var image = TerrariaSchematicObjects.ToSection(doc, new(3, 4, tiles));
+            var left = (await service.CaptureSectionAsync(WorldId.Primary, new(3, 4, 3, 4)))!;
+            var right = (await service.CaptureSectionAsync(WorldId.Primary, new(12, 4, 3, 4)))!;
+            Assert.That((await service.ReplaceSectionAsServerAsync(left, image)).Status, Is.EqualTo(WorldTileMutationStatus.Applied));
+            var second = await service.ReplaceSectionAsServerAsync(right, image);
+            Assert.That(second.Status, Is.EqualTo(WorldTileMutationStatus.Applied));
+            Assert.That(Main.PylonSystem.Pylons.Select(p => (int)p.PositionInTiles.X), Is.EquivalentTo(new[] { 3, 12 }));
+            Assert.That(TETeleportationPylon.PlacementPreviewHook_CheckIfCanPlace(18, 4, style: 7), Is.EqualTo(1));
+
+            var undo = await service.ReplaceSectionAsServerAsync(second.After!, right.Image);
+            Assert.That(undo.Status, Is.EqualTo(WorldTileMutationStatus.Applied));
+            Assert.That(Main.PylonSystem.Pylons.Single().PositionInTiles.X, Is.EqualTo(3));
+            var bad = tiles.Select(t => t with { FrameX = (short)(t.FrameX + 54 * 20) }).ToArray();
+            Assert.Throws<TerraRuntime.Schematics.SchematicFormatException>(() =>
+                TerrariaSchematicObjects.ToSection(doc, new(3, 4, bad)));
+            var redo = await service.ReplaceSectionAsServerAsync(undo.After!, second.After!.Image);
+            Assert.That(redo.Status, Is.EqualTo(WorldTileMutationStatus.Applied));
+            var combined = (await service.CaptureSectionAsync(WorldId.Primary, new(3, 4, 12, 4)))!;
+            Assert.That(combined.Image.Objects, Has.Count.EqualTo(2));
+            var both = new TerrariaSchematicCapture(new InlineGameThread()).Capture(new(3, 4, 12, 4));
+            Assert.That(TerrariaSchematicObjects.ToSection(both, combined.Image.Tiles).Objects, Has.Count.EqualTo(2));
+        }
+        finally
+        {
+            NativeTileTestGrid.Set(grid); Main.maxTilesX = width; Main.maxTilesY = height; Main.netMode = mode;
+            Main.ActiveWorldFileData = file; NativeTestAccess.TileData = data;
+            TileEntity.manager = manager; TileEntity.ByID = byId; TileEntity.ByPosition = byPosition;
+            TileEntity.UpdateEntities = updates; TileEntity.TileEntitiesNextID = next;
+            Main.PylonSystem = system; TETeleportationPylon.EntityTypeID = id;
+        }
+    }
+
+    [Test]
     public async Task ObjectRepairHonorsCompleteFootprintsSessionsStoredDataAndOpenContainers()
     {
         var grid = Main.tile;
@@ -69,8 +133,13 @@ public sealed class ObjectHistoryTests
             Assert.That(Main.sign[0], Is.Null);
             Assert.That(Chest.FindChest(5, 2), Is.EqualTo(-1));
             TEItemFrame.EntityTypeID = validType;
+            Main.tile[6,3].active(false);
+            Assert.That(TerrariaWorldTileService.RestoreMissingContainersOnLoad().Changed, Is.Zero);
+            Main.tile[6,3].active(true);
+            Assert.That(TerrariaWorldTileService.RestoreMissingContainersOnLoad().Changed, Is.EqualTo(1));
+            Assert.That(await service.CaptureSectionAsync(WorldId.Primary, new(5,2,2,2)), Is.Not.Null);
             Assert.That((await service.RepairObjectsAsync(editor, area, activate, WorldObjectKind.Sign)).Changed, Is.EqualTo(1));
-            Assert.That((await service.RepairObjectsAsync(editor, area, activate)).Changed, Is.EqualTo(2));
+            Assert.That((await service.RepairObjectsAsync(editor, area, activate)).Changed, Is.EqualTo(1));
             Assert.That((await service.RepairObjectsAsync(editor, area, activate)).Changed, Is.Zero);
             var captured = (await service.CaptureSectionAsync(WorldId.Primary, area))!;
             Assert.That(captured.Image.Objects.Select(o => o.IsEmptyContainerOrSign), Is.EqualTo(new[] { true, true, false }));
@@ -80,6 +149,9 @@ public sealed class ObjectHistoryTests
             sign.text = " ";
             chest.Resize(80);
             chest.item[79].SetDefaults(ItemID.Torch);
+            Assert.That(TerrariaWorldTileService.RestoreMissingContainersOnLoad().Changed, Is.Zero);
+            Assert.That(Main.chest[Chest.FindChest(5,2)], Is.SameAs(chest));
+            Assert.That(chest.item[79].type, Is.EqualTo(ItemID.Torch));
             frame.item.SetDefaults(ItemID.Torch);
             for (int y = area.Y; y < area.Bottom; y++)
             for (int x = area.X; x < area.Right; x++) Main.tile[x,y].active(false);

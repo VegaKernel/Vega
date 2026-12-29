@@ -12,6 +12,11 @@ internal sealed class RejectedNpcStateCorrection
 
     internal void TryRestore(PacketView packet, int playerSlot)
     {
+        if ((uint)playerSlot >= (uint)Main.maxPlayers) return;
+        // The client pops one pending prediction per strike, including stale generations.
+        // Never coalesce ACKs with the per-tick NPC snapshot.
+        if (packet.PacketType == PacketTypes.NpcStrike)
+            NetMessage.TrySendData((int)PacketTypes.DamageNPCAck, playerSlot);
         int npcSlot = packet.PacketType switch
         {
             PacketTypes.NpcStrike => packet.AsNpcStrikeView().NpcSlot,
@@ -19,9 +24,16 @@ internal sealed class RejectedNpcStateCorrection
             PacketTypes.NpcAddBuff => packet.AsNpcAddBuffView().NpcId,
             _ => -1
         };
-        if ((uint)playerSlot >= (uint)Main.maxPlayers || (uint)npcSlot >= (uint)Main.maxNPCs ||
-            Main.npc[npcSlot] is not { active: true }) return;
+        if ((uint)npcSlot >= (uint)Main.maxNPCs || Main.npc[npcSlot] is not { active: true } target) return;
+        Restore(playerSlot, npcSlot);
+        // Damage prediction on a segmented boss belongs to its head.
+        if (packet.PacketType == PacketTypes.NpcStrike && target.realLife != npcSlot &&
+            (uint)target.realLife < (uint)Main.maxNPCs && Main.npc[target.realLife] is { active: true })
+            Restore(playerSlot, target.realLife);
+    }
 
+    private void Restore(int playerSlot, int npcSlot)
+    {
         // At most one authoritative resync per exact observer/NPC/tick.
         // The normal outgoing scene visibility filter still applies.
         lastCorrection ??= new uint[Main.maxPlayers * Main.maxNPCs];

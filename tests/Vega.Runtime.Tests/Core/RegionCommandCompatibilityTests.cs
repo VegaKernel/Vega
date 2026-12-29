@@ -10,6 +10,7 @@ using Vega.Contracts.Regions;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
+using Vega.Core.Networking;
 using Vega.Persistence.Sqlite;
 using Vega.Regions;
 
@@ -92,6 +93,48 @@ public sealed class RegionCommandCompatibilityTests
         Assert.That(stored.Members, Is.Empty);
         Assert.That(stored.Groups, Is.Empty);
         Assert.That(stored.Flags["protected"], Is.True);
+    }
+
+    [Test]
+    public async Task DistantTileAndWireSelectOnlyValidPointsWithoutAuthorizingEitherEdit()
+    {
+        var db = await OpenAsync();
+        var account = (await db.Accounts.CreateAsync("Alice", "fixture-password", "default", "Server")).After!;
+        var player = new PlayerSnapshot(new(4), "Alice", false, 100, 100, 20, 20, new(160, 320), false, 0)
+        {
+            SessionId = PlayerSessionId.New(), WorldId = Arena,
+            Connection = new(new(4), null, null, ConnectionForwardingProvenance.Direct, ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected)
+        };
+        var fixture = new PlayerFixture(player, account);
+        var command = new RegionCommand(db.Regions, fixture, fixture, db.Accounts, db.Authorization, new EnvironmentFixture(), fixture);
+        var dispatcher = new CommandDispatcher([command]);
+        var principal = new Principal(player.SessionId);
+        var points = new List<WorldTilePosition>();
+        var region = new RegionBuildAuthorizationPolicy(db.Regions, fixture, fixture, fixture, selection: command,
+            correct: (_, point, _, _) => points.Add(point));
+        var sanity = new WorldMutationSanityPolicy(() => 100, () => 100, () => 10, () => 59, 100, 100, 100, 10);
+        using var range = new GameplayEnforcementPolicy(GameplayEnforcementOptions.Default with { Enabled = true, MaximumInteractionDistanceTiles = 20 },
+            fixture, fixture, fixture, _ => false, context => region.ObserveDistantClick(context, sanity));
+
+        Assert.That((await Dispatch(dispatcher, principal, Arena, ["set", "1"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        var hit = new Tile { Action = TileAction.KillTile, TileX = 38, TileY = 20 };
+        var invalid = new Tile { Action = TileAction.KillTile, TileX = 100, TileY = 20 };
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(range, invalid).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        fixture.Player = player with { Connection = player.Connection with { ConnectionId = new(5) } };
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(range, hit).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(points, Is.Empty);
+
+        fixture.Player = player;
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(range, hit).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(range, hit).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(points, Is.EqualTo(new WorldTilePosition[] { new(38, 20) }));
+        Assert.That((await Dispatch(dispatcher, principal, Arena, ["set", "2"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        var wire = new MassWireOperation { StartX = 39, StartY = 20, EndX = 41, EndY = 25, ToolMode = MassWireOperationToolMode.Blue };
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(range, wire).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(points, Is.EqualTo(new WorldTilePosition[] { new(38, 20), new(41, 25) }));
+        Assert.That((await Dispatch(dispatcher, principal, Arena, ["define", "distant"])).Status, Is.EqualTo(CommandExecutionStatus.Success));
+        var saved = db.Regions.SnapshotRegions(Arena).Single();
+        Assert.That((saved.X, saved.Y, saved.Width, saved.Height), Is.EqualTo((38, 20, 4, 6)));
     }
 
     [TestCase("define")]
@@ -235,8 +278,10 @@ public sealed class RegionCommandCompatibilityTests
         public ValueTask<WorldEnvironmentMutationResult> PatchAsync(WorldEnvironmentMutationRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class PlayerFixture(PlayerSnapshot player, AccountSnapshot account) : IPlayerDirectory, IPlayerNavigation, IPlayerAccountSessionService, IPlayerAuthorizationService
+    private sealed class PlayerFixture(PlayerSnapshot player, AccountSnapshot account) : IPlayerDirectory, IPlayerNavigation, IPlayerAccountSessionService, IPlayerAuthorizationService, IPlayerSessionLifecycle
     {
+        public event Action<PlayerSessionOpened>? Opened { add { } remove { } }
+        public event Action<PlayerSessionClosed>? Closed { add { } remove { } }
         private readonly Guid authentication = Guid.NewGuid();
         public PlayerSnapshot Player { get; set; } = player;
         public bool HasPermission(PlayerId playerId, string permission) => playerId == Player.Id &&

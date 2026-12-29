@@ -11,6 +11,7 @@ using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Modules.Scenes;
 using Vega.Terraria.Worlds;
+using Main = global::Terraria.Main;
 using Tile = global::Terraria.Tile;
 
 namespace Vega.Runtime.Tests.Worlds;
@@ -448,7 +449,11 @@ public sealed class TerrariaWorldTileServiceTests
             Assert.That(global::Terraria.Sign.ReadSign(bounds.X + 3, bounds.Y, false), Is.GreaterThanOrEqualTo(0));
             Assert.That(TileEntity.ByID.Count, Is.EqualTo(8));
             Assert.That(global::Terraria.Main.PylonSystem.HasPylonOfType(TeleportPylonType.SurfacePurity), Is.True);
-            var captured = new TerrariaSchematicCapture(new InlineGameThread()).Capture(new SchematicBounds(bounds.X, bounds.Y, bounds.Width, bounds.Height));
+            var capture = new TerrariaSchematicCapture(new InlineGameThread());
+            // Neither half of the item frame is independently portable.
+            foreach (int column in new[] { 6, 7 })
+                Assert.Throws<SchematicFormatException>(() => capture.Capture(new(bounds.X + column, bounds.Y, 1, 2)));
+            var captured = capture.Capture(new SchematicBounds(bounds.X, bounds.Y, bounds.Width, bounds.Height));
             captured = SchematicBinary.Deserialize(SchematicBinary.Serialize(captured));
             Assert.That(captured.Chests.Single().Name, Is.EqualTo("Loot"));
             Assert.That(captured.Chests.Single().Capacity, Is.EqualTo(80));
@@ -600,6 +605,132 @@ public sealed class TerrariaWorldTileServiceTests
             global::Terraria.Main.maxTilesX = oldWidth;
             global::Terraria.Main.maxTilesY = oldHeight;
             global::Terraria.Main.gameMenu = oldMenu;
+        }
+    }
+
+    [TestCase(TileID.ArrowSign)]
+    [TestCase(TileID.PaintedArrowSign)]
+    [NonParallelizable]
+    public void RotatedArrowsKeepTheirDirectionWithoutARegisteredTextSign(ushort type)
+    {
+        SchematicTile Arrow(short x, short y) => new(type, 0, x, y, SchematicTileFlags.Active, 0, 0, 0, 0, 0);
+        var doc = new SchematicDocument
+        {
+            ContentVersion = Main.curRelease, Width = 2, Height = 2,
+            Tiles = [Arrow(0, 216), Arrow(18, 216), Arrow(0, 234), Arrow(18, 234)]
+        };
+        TerrariaSchematicCapture.ValidateObjects(doc);
+        var image = TerrariaSchematicCapture.CreateSection(doc, SchematicSceneProjection.CreateMaterialization(doc, 0, 0).Tiles);
+        Assert.That(image.Objects, Is.Empty);
+        Assert.That(image.Tiles[1, 1].FrameY, Is.EqualTo(234));
+    }
+
+    [Test, NonParallelizable]
+    public void CritterAnchorStylesAreValidatedOnBothCaptureAndPlacement()
+    {
+        var doc = new SchematicDocument
+        {
+            ContentVersion = Main.curRelease, Width = 1, Height = 1,
+            Tiles = [new(TileID.CritterAnchor, 0, 0, 0, SchematicTileFlags.Active, 0, 0, 0, 0, 0)],
+            TileEntities = [new SchematicLeashAnchor(0, 0, false, 0)]
+        };
+        void Prepare()
+        {
+            var (tiles, bounds) = SchematicSceneProjection.CreateMaterialization(doc, 0, 0);
+            TerrariaSchematicObjects.Prepare(doc, tiles, bounds);
+        }
+        for (short x = 0; x <= 72; x += 18)
+        for (short y = 0; y <= 72; y += 18)
+        {
+            doc.Tiles[0] = doc.Tiles[0] with { FrameX = x, FrameY = y };
+            TerrariaSchematicCapture.ValidateObjects(doc);
+            Prepare();
+        }
+        foreach (var (x, y) in new[] { (0, -18), (0, 71), (0, 90), (90, 0), (1, 0) })
+        {
+            doc.Tiles[0] = doc.Tiles[0] with { FrameX = (short)x, FrameY = (short)y };
+            Assert.Throws<SchematicFormatException>(() => TerrariaSchematicCapture.ValidateObjects(doc));
+            Assert.Throws<SchematicFormatException>(Prepare);
+        }
+    }
+
+    [TestCase(TileID.Containers, 2)]
+    [TestCase(TileID.Containers2, 2)]
+    [TestCase(TileID.Dressers, 3)]
+    [TestCase(TileID.Signs, 2)]
+    [NonParallelizable]
+    public async Task SchematicCaptureRejectsCutOrDamagedObjectsBeforeEncoding(ushort type, int width)
+    {
+        var grid = Main.tile;
+        var chests = Main.chest;
+        var signs = Main.sign;
+        var (oldWidth, oldHeight, wasSign) = (Main.maxTilesX, Main.maxTilesY, Main.tileSign[type]);
+        try
+        {
+            Main.maxTilesX = Main.maxTilesY = 10;
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(10, 10));
+            bool sign = type == TileID.Signs;
+            Main.tileSign[type] = sign;
+            var chest = new global::Terraria.Chest(0, 3, 4, false, 40) { name = "Loot" };
+            chest.item[0] = new global::Terraria.Item { type = ItemID.Torch, stack = 9 };
+            Main.chest = sign ? [] : [chest];
+            Main.sign = sign ? [new() { x = 3, y = 4, text = "Welcome" }] : [];
+            for (int y = 0; y < 2; y++)
+            for (int x = 0; x < width; x++)
+            {
+                var tile = Main.tile[3 + x, 4 + y];
+                tile.active(true);
+                tile.type = type;
+                tile.frameX = (short)(18 * (width + x));
+                tile.frameY = (short)(18 * y);
+                tile.wall = 1;
+                tile.wire(true);
+                tile.liquid = 27;
+            }
+            var thread = new InlineGameThread();
+            var service = new SchematicSnapshotService(WorldId.Primary, new TerrariaSchematicCapture(thread), thread);
+            async Task Reject(SceneBounds selection)
+            {
+                var result = await service.CaptureAsync(WorldId.Primary, selection);
+                Assert.That(result.Status, Is.EqualTo(WorldSchematicCaptureStatus.Invalid));
+                Assert.That(result.Data.IsEmpty, Is.True);
+                Assert.That(result.Error, Does.Contain($"({selection.X}, {selection.Y})"));
+            }
+            await Reject(new(3, 4, width - 1, 2));
+            await Reject(new(4, 4, width - 1, 2));
+            await Reject(new(3, 4, width, 1));
+            await Reject(new(3, 5, width, 1));
+
+            var full = new SceneBounds(3, 4, width, 2);
+            var captured = await service.CaptureAsync(WorldId.Primary, full);
+            Assert.That(captured.Status, Is.EqualTo(WorldSchematicCaptureStatus.Captured), captured.Error);
+            var doc = SchematicBinary.Deserialize(captured.Data.Span);
+            Assert.That((doc.Width, doc.Height), Is.EqualTo((width, 2)));
+            Assert.That(doc.Tiles.All(tile => tile.Wall == 1 && tile.LiquidAmount == 27 && tile.Flags.HasFlag(SchematicTileFlags.WireRed)), Is.True);
+            if (sign) Assert.That(doc.Signs.Single().Text, Is.EqualTo("Welcome"));
+            else Assert.That(doc.Chests.Single().Items[0], Is.EqualTo(new SchematicItemStack(ItemID.Torch, 9)));
+            var section = TerrariaSchematicCapture.CreateSection(doc, SchematicSceneProjection.CreateMaterialization(doc, 0, 0).Tiles);
+            Assert.That(section.Objects, Has.Count.EqualTo(1));
+
+            var bottom = Main.tile[3, 5];
+            bottom.frameY = 0;
+            await Reject(full);
+            bottom.frameY = 18;
+            if (sign) Assert.That(Main.sign.Single().text, Is.EqualTo("Welcome"));
+            else Assert.That(Main.chest.Single().item[0].stack, Is.EqualTo(9));
+            if (sign) Main.sign = [Main.sign[0], Main.sign[0]];
+            else Main.chest = [chest, chest];
+            await Reject(full);
+            Main.chest = [];
+            Main.sign = [];
+            await Reject(full);
+        }
+        finally
+        {
+            Main.chest = chests;
+            Main.sign = signs;
+            (Main.maxTilesX, Main.maxTilesY, Main.tileSign[type]) = (oldWidth, oldHeight, wasSign);
+            NativeTileTestGrid.Set(grid);
         }
     }
 

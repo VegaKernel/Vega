@@ -13,13 +13,16 @@ namespace Vega.Persistence.Relational;
 internal sealed class AuthorizationSnapshotRefresh : IDisposable
 {
     internal sealed class Snapshot(RelationalGroupService.GroupIndex rules, Dictionary<AccountId, string> membership,
-        Dictionary<AccountId, RoleLeaseSnapshot> leases, long observed) : IPlayerPermissionSnapshot
+        Dictionary<AccountId, RoleLeaseSnapshot> leases, long observed, bool recovery = false) : IPlayerPermissionSnapshot
     {
         internal static readonly Snapshot Empty = new(new([], 0), [], [], -1);
         public bool Available => observed >= 0;
         public IReadOnlyList<GroupSnapshot> Groups => rules.List;
         internal long Observed => observed;
-        internal bool IsFresh => observed >= 0 && Environment.TickCount64 - observed < 1000;
+        internal IEnumerable<AccountId> AccountIds => membership.Keys;
+        internal bool IsRecovery => recovery;
+        internal long Age => Environment.TickCount64 - observed;
+        internal bool IsFresh => observed >= 0 && Age < 1000;
 
         public string? ResolveGroup(AccountId? account, string sessionGroup, bool includeLeases, DateTimeOffset now)
         {
@@ -58,13 +61,55 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
     private readonly Histogram<double> duration;
     private long lastObservation = -1;
     private Snapshot current = Snapshot.Empty;
+    private Task recovery = Task.CompletedTask;
+    private long nextRecovery;
 
     internal Snapshot Current
     {
         get
         {
             var view = Volatile.Read(ref current);
-            return view.IsFresh ? view : Snapshot.Empty;
+            if (!view.Available) return Snapshot.Empty;
+            long age = view.Age;
+            // Once in recovery, renew before expiry while there is still demand.
+            if (age >= (view.IsRecovery ? 500 : 1250)) RequestRecovery(view);
+            return age < 1000 ? view : Snapshot.Empty;
+        }
+    }
+
+    // A stalled session observer or slow connection can hold the normal refresh loop.
+    // Reuse only the account IDs, never old grants, memberships or lease information.
+    private void RequestRecovery(Snapshot expired)
+    {
+        lock (publication)
+        {
+            long now = Environment.TickCount64;
+            if (stopping.IsCancellationRequested || !ReferenceEquals(expired, current) ||
+                !recovery.IsCompleted || now < nextRecovery) return;
+            nextRecovery = now + 500;
+            recovery = Task.Run(() => Recover(expired));
+        }
+    }
+
+    private void Recover(Snapshot expired)
+    {
+        try
+        {
+            if (stopping.IsCancellationRequested || !database.IsReady) return;
+            var accountsToRead = expired.AccountIds.ToDictionary(id => id, _ => (AccountSnapshot?)null);
+            var next = ReadSnapshot(accountsToRead, out _, recovery: true);
+            lock (publication)
+            {
+                // A revocation, login or regular poll that published first always wins.
+                if (stopping.IsCancellationRequested || !ReferenceEquals(current, expired) || !next.IsFresh) return;
+                Volatile.Write(ref current, next);
+                Volatile.Write(ref lastObservation, next.Observed);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            failures.Add(1);
+            Trace.TraceWarning(ServerText("Permission snapshot reload failed: {0}"), ex.Message);
         }
     }
 
@@ -191,7 +236,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
                 var next = ReadSnapshot(online, out changes);
                 lock (publication)
                 {
-                    if (generation != invalidationGeneration) return;
+                    if (generation != invalidationGeneration || next.Observed < current.Observed) return;
                     Volatile.Write(ref current, next);
                     Volatile.Write(ref lastObservation, next.Observed);
                 }
@@ -213,7 +258,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         ReadSnapshot(new() { [account] = null }, out _, account);
 
     private Snapshot ReadSnapshot(Dictionary<AccountId, AccountSnapshot?> online,
-        out List<AccountChange> changes, AccountId? leaseAccount = null)
+        out List<AccountChange> changes, AccountId? leaseAccount = null, bool recovery = false)
     {
         using var connection = open();
         long observed = Environment.TickCount64;
@@ -224,7 +269,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         var rules = new RelationalGroupService.GroupIndex(RelationalGroupService.ReadGroups(connection, tx), observed);
         var leases = RelationalRoleLeaseService.ReadActive(connection, tx, leaseAccount, DateTimeOffset.UtcNow);
         tx.Commit();
-        return new(rules, membership, leases, observed);
+        return new(rules, membership, leases, observed, recovery);
     }
 
     public void Dispose()
@@ -232,6 +277,9 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         stopping.Cancel();
         wake.Set();
         worker.Join();
+        Task pending;
+        lock (publication) pending = recovery;
+        pending.GetAwaiter().GetResult();
         lock (sync) Volatile.Write(ref current, Snapshot.Empty);
         meter.Dispose();
         wake.Dispose();

@@ -153,9 +153,6 @@ msgstr "Обнаружен файл SSC основного мира от пре�
 msgid "A pre-release primary-characters.json exists. The release uses only the shared SSC store. Preserve the old file and export it with the matching development version if its data is needed."
 msgstr "Обнаружен primary-characters.json от предварительной версии Vega. Теперь используется общее хранилище SSC. Сохраните старый файл и при необходимости экспортируйте данные с помощью соответствующей версии Vega."
 
-msgid "A pylon of this type already exists."
-msgstr "Пилон такого типа уже существует."
-
 msgid "A region is already being defined from your selection."
 msgstr "Определение региона по вашему выделению уже выполняется."
 
@@ -762,6 +759,9 @@ msgstr "Ошибка разбора метаданных подключения 
 msgid "Console"
 msgstr "Консоль"
 
+msgid "Container registration failed ({0})."
+msgstr "Не удалось зарегистрировать контейнеры ({0})."
+
 msgid "Contains"
 msgstr "Содержит"
 
@@ -839,6 +839,9 @@ msgstr "Создать песочницу…"
 
 msgid "Created account {0} in group {1}."
 msgstr "Аккаунт «{0}» создан в группе «{1}»."
+
+msgid "Created empty storage for {0} containers missing records in the loaded world."
+msgstr "При загрузке мира обнаружены контейнеры без записей. Для них создано пустых хранилищ: {0}."
 
 msgid "Creating deployment archive."
 msgstr "Создание архива развертывания."
@@ -1601,9 +1604,6 @@ msgstr "Некорректные данные объекта."
 
 msgid "Invalid or duplicate dialogue choice/node."
 msgstr "Некорректный или повторяющийся пункт либо узел диалога."
-
-msgid "Invalid or duplicate native pylon type in this world."
-msgstr "Некорректный или повторяющийся тип пилона в мире."
 
 msgid "Invalid or duplicate quest definition."
 msgstr "Некорректное или повторяющееся описание задания."
@@ -2801,6 +2801,9 @@ msgstr "Регионы ({0}/{1}):"
 
 msgid "Regions at this point: {0}."
 msgstr "Регионы в этой точке: {0}."
+
+msgid "The object at ({0}, {1}) is incomplete. Select the whole object or repair it before copying."
+msgstr "Объект в точке ({0}, {1}) неполный. Перед копированием выделите его целиком или восстановите."
 
 msgid "Registered object anchor is not a supported native frame."
 msgstr "Зарегистрированный объект-якорь не является поддерживаемым нативным кадром."

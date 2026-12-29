@@ -39,15 +39,23 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
         return result;
     }
 
+    // Critter anchors use five mounting positions along X and five creature styles along Y.
+    internal static bool ValidAnchorFrame(ushort type, int width, int frameX, int frameY) =>
+        frameX >= 0 && frameX % (18 * width) == 0 &&
+        (type != TileID.TeleportationPylon || frameX / 54 < (int)TeleportPylonType.Count) &&
+        (type == TileID.CritterAnchor ? frameX <= 72 && frameY is >= 0 and <= 72 && frameY % 18 == 0 : frameY == 0);
+
     // Only complete standard 18-pixel framed footprints are accepted, never an anchor
     // whose registration would overlap another object or leave a partial object outside the region.
     private void Cover(SceneTileArea tiles, bool[] covered, int x, int y, int width, int height, ushort type, bool standardFrame = true)
     {
         if (x < 0 || y < 0 || x > bounds.Width - width || y > bounds.Height - height)
             throw new SchematicFormatException(GetText("Registered object footprint exceeds its schematic region."));
+        if (covered[y * bounds.Width + x])
+            throw new SchematicFormatException(GetText("Registered object has overlapping, missing or mismatched native tiles."));
         clipboardFootprints?.Add((x, y), new(x, y, width, height));
         var anchor = tiles[x, y];
-        if (standardFrame && (anchor.FrameX < 0 || anchor.FrameX % (18 * width) != 0 || anchor.FrameY != 0))
+        if (standardFrame && !ValidAnchorFrame(type, width, anchor.FrameX, anchor.FrameY))
             throw new SchematicFormatException(GetText("Registered object anchor is not a supported native frame."));
         for (int dy = 0; dy < height; dy++)
         for (int dx = 0; dx < width; dx++)
@@ -96,29 +104,42 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
         }
     }
 
+    internal static (ushort Type, int Width, int Height) EntityFootprint(SchematicTileEntity record) => record switch
+    {
+        SchematicTrainingDummyTileEntity => (TileID.TargetDummy, 2, 3),
+        SchematicItemFrameTileEntity => (TileID.ItemFrame, 2, 2),
+        SchematicLogicSensorTileEntity => (TileID.LogicSensor, 1, 1),
+        SchematicDisplayDollTileEntity => (TileID.DisplayDoll, 2, 3),
+        SchematicWeaponsRackTileEntity => (TileID.WeaponsRack2, 3, 3),
+        SchematicHatRackTileEntity => (TileID.HatRack, 3, 4),
+        SchematicFoodPlatterTileEntity => (TileID.FoodPlatter, 1, 1),
+        SchematicTeleportationPylonTileEntity => (TileID.TeleportationPylon, 3, 4),
+        SchematicDisplayJar => (TileID.DeadCellsDisplayJar, 1, 2),
+        SchematicLeashAnchor { IsKite: true } => (TileID.KiteAnchor, 1, 1),
+        SchematicLeashAnchor => (TileID.CritterAnchor, 1, 1),
+        _ => throw new SchematicFormatException(GetText($"Native placement of {record.Kind} is not supported."))
+    };
+
     private void PrepareEntities(SchematicDocument document, SceneTileArea tiles, bool[] covered)
     {
-        var pylonTypes = new HashSet<TeleportPylonType>();
-        if (clipboardFootprints is null && document.TileEntities.Any(entity => entity is SchematicTeleportationPylonTileEntity))
-            foreach (var existing in TileEntity.ByPosition.Values.OfType<TETeleportationPylon>())
-                if (existing.TryGetPylonType(out var existingType)) pylonTypes.Add(existingType);
         foreach (var record in document.TileEntities)
         {
             if ((uint)record.X >= (uint)bounds.Width || (uint)record.Y >= (uint)bounds.Height)
                 throw new SchematicFormatException(GetText("Tile entity anchor lies outside its schematic region."));
-            var (type, width, height, entityType, items, dyes) = record switch
+            var (type, width, height) = EntityFootprint(record);
+            var (entityType, items, dyes) = record switch
             {
-                SchematicTrainingDummyTileEntity => (TileID.TargetDummy, 2, 3, TETrainingDummy.EntityTypeID, Array.Empty<Item>(), Array.Empty<Item>()),
-                SchematicItemFrameTileEntity frame => (TileID.ItemFrame, 2, 2, TEItemFrame.EntityTypeID, Items([frame.Item]), Array.Empty<Item>()),
-                SchematicLogicSensorTileEntity => (TileID.LogicSensor, 1, 1, TELogicSensor.EntityTypeID, Array.Empty<Item>(), Array.Empty<Item>()),
-                SchematicDisplayDollTileEntity doll => (TileID.DisplayDoll, 2, 3, TEDisplayDoll.EntityTypeID, Items(doll.Items), Items(doll.Dyes)),
-                SchematicWeaponsRackTileEntity rack => (TileID.WeaponsRack2, 3, 3, TEWeaponsRack.EntityTypeID, Items([rack.Item]), Array.Empty<Item>()),
-                SchematicHatRackTileEntity rack => (TileID.HatRack, 3, 4, TEHatRack.EntityTypeID, Items(rack.Items), Items(rack.Dyes)),
-                SchematicFoodPlatterTileEntity platter => (TileID.FoodPlatter, 1, 1, TEFoodPlatter.EntityTypeID, Items([platter.Item]), Array.Empty<Item>()),
-                SchematicTeleportationPylonTileEntity => (TileID.TeleportationPylon, 3, 4, TETeleportationPylon.EntityTypeID, Array.Empty<Item>(), Array.Empty<Item>()),
-                SchematicDisplayJar jar => (TileID.DeadCellsDisplayJar, 1, 2, TEDeadCellsDisplayJar.EntityTypeID, Items([jar.Item]), Array.Empty<Item>()),
-                SchematicLeashAnchor { IsKite: true } => (TileID.KiteAnchor, 1, 1, TEKiteAnchor._myEntityID, Array.Empty<Item>(), Array.Empty<Item>()),
-                SchematicLeashAnchor => (TileID.CritterAnchor, 1, 1, TECritterAnchor._myEntityID, Array.Empty<Item>(), Array.Empty<Item>()),
+                SchematicTrainingDummyTileEntity => (TETrainingDummy.EntityTypeID, Array.Empty<Item>(), Array.Empty<Item>()),
+                SchematicItemFrameTileEntity frame => (TEItemFrame.EntityTypeID, Items([frame.Item]), Array.Empty<Item>()),
+                SchematicLogicSensorTileEntity => (TELogicSensor.EntityTypeID, Array.Empty<Item>(), Array.Empty<Item>()),
+                SchematicDisplayDollTileEntity doll => (TEDisplayDoll.EntityTypeID, Items(doll.Items), Items(doll.Dyes)),
+                SchematicWeaponsRackTileEntity rack => (TEWeaponsRack.EntityTypeID, Items([rack.Item]), Array.Empty<Item>()),
+                SchematicHatRackTileEntity rack => (TEHatRack.EntityTypeID, Items(rack.Items), Items(rack.Dyes)),
+                SchematicFoodPlatterTileEntity platter => (TEFoodPlatter.EntityTypeID, Items([platter.Item]), Array.Empty<Item>()),
+                SchematicTeleportationPylonTileEntity => (TETeleportationPylon.EntityTypeID, Array.Empty<Item>(), Array.Empty<Item>()),
+                SchematicDisplayJar jar => (TEDeadCellsDisplayJar.EntityTypeID, Items([jar.Item]), Array.Empty<Item>()),
+                SchematicLeashAnchor { IsKite: true } => (TEKiteAnchor._myEntityID, Array.Empty<Item>(), Array.Empty<Item>()),
+                SchematicLeashAnchor => (TECritterAnchor._myEntityID, Array.Empty<Item>(), Array.Empty<Item>()),
                 _ => throw new SchematicFormatException(GetText($"Native placement of {record.Kind} is not supported."))
             };
             var anchor = tiles[record.X, record.Y];
@@ -128,12 +149,6 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
             if (record is SchematicLogicSensorTileEntity sensor &&
                 (sensor.LogicCheck is < 1 or > 7 || anchor.FrameX != (sensor.On ? 18 : 0) || anchor.FrameY != (sensor.LogicCheck - 1) * 18))
                 throw new SchematicFormatException(GetText("Logic sensor record and native frame state disagree."));
-            if (record is SchematicTeleportationPylonTileEntity)
-            {
-                int style = anchor.FrameX / 54;
-                if (style < 0 || style >= (int)TeleportPylonType.Count || !pylonTypes.Add((TeleportPylonType)style))
-                    throw new SchematicFormatException(GetText("Invalid or duplicate native pylon type in this world."));
-            }
             Cover(tiles, covered, record.X, record.Y, width, height, type, standardFrame: record is not SchematicLogicSensorTileEntity);
             entities.Add((record, entityType, items, dyes));
         }

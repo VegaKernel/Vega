@@ -73,6 +73,11 @@ public sealed class SqliteVegaDatabaseTests
             var external = await OpenAsync();
             Assert.That((await external.Authorization.SetPermissionAsync("helper", "fixture.edit", PermissionEffect.Deny,
                 group.After!.Revision, "operator")).Succeeded, Is.True);
+            // Keep the online-session observer stopped. Recovery must read the new denial
+            // from the DB and still resolve the player's actual group.
+            Assert.That(() => auth.IsAwaitingRefresh(player, session), Is.False.After(3500, 20));
+            Assert.That(auth.GetChatGroup(player, session)?.Name, Is.EqualTo("helper"));
+            Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.False);
         }
         finally { pause.Set(); }
         Assert.That(() => auth.IsAwaitingRefresh(player, session), Is.False.After(4000, 25));

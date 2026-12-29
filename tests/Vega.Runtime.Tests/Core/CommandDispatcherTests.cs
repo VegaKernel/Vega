@@ -2,6 +2,7 @@ using NUnit.Framework;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
+using Vega.Operations.Logging;
 
 namespace Vega.Runtime.Tests.Core;
 
@@ -36,6 +37,30 @@ public sealed class CommandDispatcherTests
         await dispatcher.DispatchAsync(CreateInvocation("unknown", authorized));
         await dispatcher.DispatchAsync(CreateInvocation("a", authorized) with { WorldId = world, Arguments = ["private"] });
         Assert.That(observed, Is.EqualTo(new[] { new CommandCompletedObservation(world, "alpha", null, null, true, CommandExecutionStatus.Success) }));
+    }
+
+    [Test]
+    public async Task CommandAuditRetainsEachOutcomeWithoutDisclosingArgumentsOrMisreportingCompletion()
+    {
+        var store = new BoundedOperationsLogStore();
+        var handler = new FakeHandler(new CommandDescriptor("secret", ["s"], ["operate"]));
+        var dispatcher = new CommandDispatcher([handler], new StructuredOperationsLogger([store]));
+        var completed = new List<CommandCompletedObservation>();
+        dispatcher.Completed += completed.Add;
+        var denied = new FakePrincipal("server", true, []);
+        var allowed = new FakePrincipal("server", true, ["operate"]);
+
+        await dispatcher.DispatchAsync(CreateInvocation("s", denied) with { Arguments = ["private"], Silent = true });
+        await dispatcher.DispatchAsync(CreateInvocation("unknown", allowed) with { Arguments = ["private"] });
+        await dispatcher.DispatchAsync(CreateInvocation("login private", allowed));
+        await dispatcher.DispatchAsync(CreateInvocation("secret", allowed) with { Arguments = ["private"] });
+
+        Assert.That(store.Query(new()).Where(r => r.Source == "commands").Select(r => r.Text), Is.EqualTo(new[]
+        {
+            "Console .s: Forbidden", "Console /unknown: Failed", "Console /?: Failed", "Console /secret: Success"
+        }));
+        Assert.That(handler.ExecutionCount, Is.EqualTo(1));
+        Assert.That(completed.Select(c => c.CommandName), Is.EqualTo(new[] { "secret" }));
     }
 
     [Test]

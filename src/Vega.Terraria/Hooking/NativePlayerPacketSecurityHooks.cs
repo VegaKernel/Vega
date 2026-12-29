@@ -72,6 +72,8 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
     {
         if (args.Result == HookResult.Cancel)
         {
+            // Rate and character-readiness hooks run before this handler.
+            AcknowledgeCancelledHit(args);
             return;
         }
 
@@ -84,21 +86,24 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
              previews.Blocks(slot, (PacketTypes)args.PacketId, args.Instance.readBuffer.AsSpan(args.ReadOffset, payloadLength))))
         {
             args.Result = HookResult.Cancel;
-            return;
-        }
-        if (IsJoiningPing(connectionState, args.PacketId, payloadLength))
-        {
-            // Dimensions can relay the previous world's heartbeat before it forwards the
-            // player's IP. Vanilla would disconnect the joining client. Do not reply or
-            // advance admission, and leave malformed and in-world packets untouched.
-            args.Result = HookResult.Cancel;
+            AcknowledgeCancelledHit(args);
             return;
         }
         try
         {
+            // Old-world traffic can arrive even before Dimensions forwards the player's IP.
+            // Drop it without executing commands or replaying edits in the destination world.
+            ReadOnlySpan<byte> payload = args.Instance.readBuffer.AsSpan(args.ReadOffset, payloadLength);
+            if (IsJoiningPing(connectionState, args.PacketId, payloadLength) ||
+                (IsInFlightGameplay(connectionState, (PacketTypes)args.PacketId, payload) &&
+                 connectionMetadata.IsDimensionsTransport(TryGetRemoteEndpoint(args))))
+            {
+                args.Result = HookResult.Cancel;
+                return;
+            }
             ConnectionMetadataObservation metadata = connectionMetadata.ObserveInboundDetailed(
                 args.PacketId,
-                args.Instance.readBuffer.AsSpan(args.ReadOffset, payloadLength),
+                payload,
                 slot,
                 connectionState,
                 // The registry only needs a transport endpoint when interpreting
@@ -181,6 +186,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
             if (decision.Kind == PacketDecisionKind.Handled)
             {
                 args.Result = HookResult.Cancel;
+                AcknowledgeCancelledHit(args);
             }
             else if (decision.Kind != PacketDecisionKind.Allow)
             {
@@ -224,6 +230,13 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
                 ServerText($"Inbound packet security failed for packet {args.PacketId}, slot {slot}, state {connectionState}; vanilla processing continues."),
                 ex);
         }
+    }
+
+    private static void AcknowledgeCancelledHit(Hooks.MessageBuffer.GetDataEventArgs args)
+    {
+        if (args.PacketId == (byte)PacketTypes.NpcStrike && args.GetPayloadLength() == 10 &&
+            NativeGameplayReadinessHooks.IsFullyConnected(args.Instance.whoAmI))
+            global::Terraria.NetMessage.TrySendData((int)PacketTypes.DamageNPCAck, args.Instance.whoAmI);
     }
 
     private void RecordRejection(
@@ -317,6 +330,30 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
     internal static bool ShouldApplyPreWorldInventory(TerrariaConnectionState connectionState, byte packetId) =>
         connectionState >= TerrariaConnectionState.ProtocolAccepted && connectionState < TerrariaConnectionState.FullyConnected &&
         (PacketTypes)packetId is PacketTypes.PlayerSlot or PacketTypes.SyncLoadout;
+
+    internal static bool IsInFlightGameplay(TerrariaConnectionState state, PacketTypes type, ReadOnlySpan<byte> payload)
+    {
+        if (state is < TerrariaConnectionState.ProtocolAccepted or >= TerrariaConnectionState.FullyConnected)
+            return false;
+
+        // Preserve vanilla join packets, including player state that is also sent during play.
+        if ((byte)type <= (byte)PacketTypes.PlayerSpawn || type is
+            PacketTypes.PlayerHp or PacketTypes.PlayerMana or PacketTypes.PlayerBuff or PacketTypes.SyncLoadout or
+            PacketTypes.PasswordSend or PacketTypes.Placeholder or PacketTypes.ClientUUID or PacketTypes.SocialHandshake or
+            PacketTypes.HostToken or PacketTypes.PlayerPlatformInfo)
+            return false;
+
+        if (type == PacketTypes.LoadNetModule)
+            return payload.Length >= 2 &&
+                System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(payload) == (ushort)NetworkModuleTypes.NetTextModule;
+
+        // The client sends this empty marker after synchronizing inventory changes in the old world.
+        if (type == PacketTypes.ClientSyncedInventory) return payload.IsEmpty;
+        return IsProcessedPacket((byte)type) || type is
+            PacketTypes.CustomServerAck or PacketTypes.UpdateMinionTarget or PacketTypes.MinionAttackTargetUpdate or
+            PacketTypes.EffectHeal or PacketTypes.EffectMana or PacketTypes.PlayerAddBuff or PacketTypes.PlayerDodge or
+            PacketTypes.NpcHurtByDebuff or PacketTypes.ItemUseSound or PacketTypes.RequestSection;
+    }
 
     internal static bool IsJoiningPing(TerrariaConnectionState state, byte packetId, int payloadLength) =>
         packetId == (byte)PacketTypes.Ping && payloadLength == 0 &&

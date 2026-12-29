@@ -80,18 +80,35 @@ public sealed class RegionBuildAuthorizationPolicy(
             !(regionBypass && authorization.HasPermission(playerId, "vega.ignore.sendtilesquare")))
             return PacketProcessingDecision.Reject("packet.region.invalid_tile_rectangle");
 
-        if (context.Packet.PacketType is PacketTypes.Tile or PacketTypes.MassWireOperation &&
-            selection is not null && player.Connection?.ConnectionId == context.ConnectionId &&
-            selection.SelectAt(player, last, authorization) is { } selected)
-        {
-            correct?.Invoke(player, last, last, selected);
+        if (TrySelect(in context, player, last))
             return new(PacketDecisionKind.Handled, "packet.region.point_selected");
-        }
 
         var result = Authorize(context.Packet, player, target, regionBypass, rectangle);
         if (result.Kind == PacketDecisionKind.Reject && context.Packet.PacketType is PacketTypes.Tile or PacketTypes.MassWireOperation)
             intents?.ObserveProtectedClick(in context, target);
         return result;
+    }
+
+    // The range guard runs before ordinary bounds checks. A valid selection consumes
+    // the click, but the original packet must stay rejected and never mutate the world.
+    public void ObserveDistantClick(scoped in PacketProcessingContext<PacketView> context, IPacketProcessor<PacketView> sanity)
+    {
+        if (context.Direction != PacketDirection.Inbound || context.PlayerId is not { } id ||
+            context.Packet.PacketType is not (PacketTypes.Tile or PacketTypes.MassWireOperation) ||
+            sanity.Process(in context).Kind != PacketDecisionKind.Allow ||
+            TileInteractionArea.FromPacket(context.Packet, worldInteractions) is not { } target ||
+            !players.TryGet(id, out var player) || player?.Connection?.ConnectionId != context.ConnectionId) return;
+        if (!TrySelect(in context, player, target.End))
+            intents?.ObserveProtectedClick(in context, target);
+    }
+
+    private bool TrySelect(scoped in PacketProcessingContext<PacketView> context, PlayerSnapshot player, WorldTilePosition point)
+    {
+        if (selection is null || context.Packet.PacketType is not (PacketTypes.Tile or PacketTypes.MassWireOperation) ||
+            player.Connection?.ConnectionId != context.ConnectionId ||
+            selection.SelectAt(player, point, authorization) is not { } selected) return false;
+        correct?.Invoke(player, point, point, selected);
+        return true;
     }
 
     private PacketProcessingDecision Authorize(PacketView packet, PlayerSnapshot player, TileInteractionArea target,

@@ -9,6 +9,68 @@ namespace Vega.Runtime.Tests;
 [TestFixture]
 public sealed class NativePlayerPacketSecurityHooksTests
 {
+    [Test]
+    public void InFlightGameplayIsDistinctFromAdmissionAndRequiresTheActualTrustedTransport()
+    {
+        var registry = new TerrariaConnectionMetadataRegistry();
+        registry.ConfigureDimensions(["127.0.0.1"]);
+        Assert.That(registry.IsDimensionsTransport("127.0.0.1:1002"), Is.True);
+        Assert.That(registry.IsDimensionsTransport("192.0.2.5:1002"), Is.False);
+        Assert.That(registry.IsDimensionsTransport(null), Is.False);
+        foreach (var type in new[] { PacketTypes.ProjectileNew, PacketTypes.ProjectileDestroy, PacketTypes.CustomServerAck })
+            Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+                TerrariaConnectionState.ProtocolAccepted, type, []), Is.True);
+        foreach (var type in new[] { PacketTypes.Placeholder, PacketTypes.PlayerSlot, PacketTypes.PlayerInfo, PacketTypes.PlayerBuff })
+            Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+                TerrariaConnectionState.ProtocolAccepted, type, []), Is.False);
+        Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+                TerrariaConnectionState.ProtocolAccepted, PacketTypes.LoadNetModule, [1, 0, 0, 0]), Is.True);
+        Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+                TerrariaConnectionState.ProtocolAccepted, PacketTypes.LoadNetModule, [2, 0]), Is.False);
+        Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+                TerrariaConnectionState.ProtocolAccepted, PacketTypes.LoadNetModule, [1]), Is.False);
+    }
+
+    [Test]
+    public void OldWorldStateIsDiscardedWithoutMaskingJoinPackets()
+    {
+        foreach (var (type, length) in new[] {
+            (PacketTypes.ClientSyncedInventory, 0), (PacketTypes.UpdateMinionTarget, 9),
+            (PacketTypes.MinionAttackTargetUpdate, 3), (PacketTypes.SyncProjectileTrackers, 13),
+            (PacketTypes.RequestTileEntityInteraction, 5), (PacketTypes.ChestOpen, 7),
+            (PacketTypes.TogglePvp, 2), (PacketTypes.TeamChangeFromUI, 2), (PacketTypes.DoorUse, 6),
+            (PacketTypes.PlayerAnimation, 9), (PacketTypes.EffectHeal, 3), (PacketTypes.EffectMana, 3),
+            (PacketTypes.PlayerAddBuff, 7), (PacketTypes.PlayerDodge, 2), (PacketTypes.NpcHurtByDebuff, 3),
+            (PacketTypes.ItemUseSound, 1), (PacketTypes.RequestSection, 4) })
+        {
+            var payload = new byte[length];
+            Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+                TerrariaConnectionState.ProtocolAccepted, type, payload), Is.True, type.ToString());
+            Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+                TerrariaConnectionState.FullyConnected, type, payload), Is.False, type.ToString());
+        }
+
+        foreach (var type in new[] { PacketTypes.ConnectRequest, PacketTypes.PlayerInfo, PacketTypes.PlayerSlot,
+            PacketTypes.ContinueConnecting2, PacketTypes.TileGetSection, PacketTypes.PlayerSpawn, PacketTypes.PlayerHp,
+            PacketTypes.PlayerMana, PacketTypes.PlayerBuff, PacketTypes.SyncLoadout, PacketTypes.PasswordSend,
+            PacketTypes.Placeholder, PacketTypes.ClientUUID, PacketTypes.SocialHandshake, PacketTypes.HostToken,
+            PacketTypes.PlayerPlatformInfo, PacketTypes.NpcItemStrike, (PacketTypes)255 })
+            Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+                TerrariaConnectionState.ProtocolAccepted, type, []), Is.False, type.ToString());
+
+        Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+                TerrariaConnectionState.ProtocolAccepted, PacketTypes.ClientSyncedInventory, [1]), Is.False);
+    }
+
+    [TestCase(TerrariaConnectionState.PasswordChallenge, false)]
+    [TestCase(TerrariaConnectionState.AwaitingHello, false)]
+    [TestCase(TerrariaConnectionState.ProtocolAccepted, true)]
+    [TestCase(TerrariaConnectionState.SendingWorld, true)]
+    [TestCase(TerrariaConnectionState.FullyConnected, false)]
+    public void InventoryMarkerMayOnlyBeDiscardedDuringJoin(TerrariaConnectionState state, bool expected) =>
+        Assert.That(NativePlayerPacketSecurityHooks.IsInFlightGameplay(
+            state, PacketTypes.ClientSyncedInventory, []), Is.EqualTo(expected));
+
     [TestCase(TerrariaConnectionState.PasswordChallenge, PacketTypes.Ping, 0, false)]
     [TestCase(TerrariaConnectionState.AwaitingHello, PacketTypes.Ping, 0, false)]
     [TestCase(TerrariaConnectionState.ProtocolAccepted, PacketTypes.Ping, 0, true)]

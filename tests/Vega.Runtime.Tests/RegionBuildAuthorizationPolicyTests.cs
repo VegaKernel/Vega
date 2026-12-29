@@ -115,7 +115,7 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
 
         var sanity = new WorldMutationSanityPolicy(() => 100, () => 100, () => 10, () => 59, 100, 100, 100, 10);
         using var range = new GameplayEnforcementPolicy(GameplayEnforcementOptions.Default with { Enabled = true, MaximumInteractionDistanceTiles = 20 },
-            new FakeAuthorization([]), players, players, _ => false, context => intents.ObserveDistantClick(context, sanity));
+            new FakeAuthorization([]), players, players, _ => false, context => region.ObserveDistantClick(context, sanity));
         var restricted = new PacketProcessorPipeline<PacketView>([range, sanity, region, intents]);
         Assert.That(Process(restricted, new Tile { Action = TileAction.KillTile, TileX = 31, TileY = 15 }).Reason,
             Is.EqualTo("packet.gameplay.interaction_too_far"));

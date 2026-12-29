@@ -69,6 +69,29 @@ public sealed class JsonFileOperationsLogSinkTests
     }
 
     [Test]
+    public void FileAlwaysRetainsAuditEventsWithoutQueueingPacketDiagnostics()
+    {
+        var store = new BoundedOperationsLogStore();
+        var output = new StringWriter();
+        using (var file = new JsonFileOperationsLogSink(output, 8, Assert.Fail))
+        {
+            var logger = new StructuredOperationsLogger([store, file]);
+            logger.Log(OperationsLogLevel.Trace, "test", "detail");
+            logger.Log(OperationsLogLevel.Debug, "packet-security", "rejection");
+            logger.Log(OperationsLogLevel.Information, "chat", "public");
+            logger.Log(OperationsLogLevel.Debug, "commands", "attempt");
+            logger.Log(OperationsLogLevel.Information, "commands", "action");
+            logger.Log(OperationsLogLevel.Warning, "packet-security", "violation");
+            Assert.That(file.DroppedRecords, Is.Zero);
+        }
+
+        var messages = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => Parse(line)!.Text).ToArray();
+        Assert.That(messages, Is.EqualTo(new[] { "public", "attempt", "action", "violation" }));
+        Assert.That(store.Query(new()), Has.Count.EqualTo(6));
+    }
+
+    [Test]
     public void SeparateInstancesAppendJsonLinesToTheSameFile()
     {
         DirectoryInfo directory = Directory.CreateTempSubdirectory();
