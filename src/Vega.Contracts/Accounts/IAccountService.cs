@@ -83,6 +83,10 @@ public interface IAccountService
     ValueTask<bool> IsKnownConnectionAsync(AccountSnapshot account, string ip, string uuid,
         CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
 
+    /// <summary>Check the UUID and IPv4 /16 against the same account revision for a second-factor policy.</summary>
+    ValueTask<bool> IsKnownIpv4NetworkAsync(AccountSnapshot account, string ip, string uuid,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+
     ValueTask<bool> VerifyPasswordAsync(
         string name,
         string password,

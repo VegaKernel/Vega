@@ -18,6 +18,9 @@ public readonly record struct PlayerAuthenticationAttempt(PlayerId PlayerId, Pla
     public bool HasConnectionIdentity { get; init; }
     /// <summary>Both values exactly match the account's last recorded sign-in. Not proof of a second factor.</summary>
     public bool MatchesLastConnection { get; init; }
+    /// <summary>The saved client UUID matches and a known IPv4 address shares the first two octets.
+    /// A second-factor policy hint only. This never authorizes passwordless login.</summary>
+    public bool MatchesKnownIpv4Network { get; init; }
 }
 
 /// <summary>A policy can veto this binding. Allow continues the host's normal validation.</summary>

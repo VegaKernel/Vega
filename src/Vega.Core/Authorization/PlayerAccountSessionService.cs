@@ -467,9 +467,23 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         var required = Volatile.Read(ref requiredPolicy);
         var policies = BeforeAuthentication;
         if (!PolicyAvailable(required)) return PlayerAccountSessionResult.Failure("account.authentication-denied");
-        if ((policies is not null || required is not null) &&
-            EvaluatePolicies(policies, required, playerId, account, stamp, method, ip, uuid, ref expectedAuthenticationEpoch) is { } denial)
-            return PlayerAccountSessionResult.Failure(denial);
+        if (policies is not null || required is not null)
+        {
+            bool identified = ip is not null && ClientUuidToken.IsValid(uuid) && !uuid!.Any(char.IsControl);
+            bool knownNetwork = identified && method != PlayerAuthenticationMethod.Registration &&
+                await accounts.IsKnownIpv4NetworkAsync(account, ip!, uuid!, cancellationToken).ConfigureAwait(false);
+            if (stamp?.Id is not { } session) return PlayerAccountSessionResult.Failure("account.session-changed");
+            var attempt = new PlayerAuthenticationAttempt(playerId, session, account.Id, account.Name, method)
+            {
+                GroupName = account.GroupName,
+                AccountRevision = account.Revision,
+                HasConnectionIdentity = identified,
+                MatchesLastConnection = identified && ip == account.LastKnownIp && uuid == account.LastKnownUuid,
+                MatchesKnownIpv4Network = knownNetwork
+            };
+            if (EvaluatePolicies(policies, required, playerId, account, stamp, attempt, ref expectedAuthenticationEpoch) is { } denial)
+                return PlayerAccountSessionResult.Failure(denial);
+        }
         cancellationToken.ThrowIfCancellationRequested();
 
         AccountMutationResult seen = await accounts.RecordLoginWithConnectionAsync(
@@ -515,9 +529,8 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     }
 
     private string? EvaluatePolicies(Func<PlayerAuthenticationAttempt, AuthenticationPolicyDecision>? policies, RequiredPolicy? required,
-        PlayerId playerId, AccountSnapshot account, SessionStamp? stamp, PlayerAuthenticationMethod method, string? ip, string? uuid, ref long? epoch)
+        PlayerId playerId, AccountSnapshot account, SessionStamp stamp, PlayerAuthenticationAttempt attempt, ref long? epoch)
     {
-        if (stamp?.Id is not { } session) return "account.session-changed";
         lock (sync)
         {
             epoch ??= stamp.AuthenticationEpoch;
@@ -525,14 +538,6 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         }
 
         // External callbacks never hold the account lock. Check the same tenure again before recording the login.
-        bool identified = ip is not null && ClientUuidToken.IsValid(uuid) && !uuid!.Any(char.IsControl);
-        var attempt = new PlayerAuthenticationAttempt(playerId, session, account.Id, account.Name, method)
-        {
-            GroupName = account.GroupName,
-            AccountRevision = account.Revision,
-            HasConnectionIdentity = identified,
-            MatchesLastConnection = identified && ip == account.LastKnownIp && uuid == account.LastKnownUuid
-        };
         foreach (var policy in Delegate.EnumerateInvocationList(policies))
         {
             try { if (policy(attempt).Rejected) return "account.authentication-denied"; }

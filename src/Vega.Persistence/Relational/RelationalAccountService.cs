@@ -2,6 +2,7 @@ using static Vega.Contracts.Localization.VegaText;
 using static Vega.Persistence.Relational.RelationalIdentityStore;
 using System.Data.Common;
 using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using Vega.Contracts.Accounts;
 
@@ -342,17 +343,42 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
     private static string[] ReadIps(object? raw) => raw is string json
         ? System.Text.Json.JsonSerializer.Deserialize<string[]>(json) ?? [] : [];
 
-    public async ValueTask<bool> IsKnownConnectionAsync(AccountSnapshot account, string ip, string uuid,
-        CancellationToken cancellationToken = default)
+    public ValueTask<bool> IsKnownConnectionAsync(AccountSnapshot account, string ip, string uuid,
+        CancellationToken cancellationToken = default) => MatchConnectionAsync(account, ip, uuid, false, cancellationToken);
+
+    public ValueTask<bool> IsKnownIpv4NetworkAsync(AccountSnapshot account, string ip, string uuid,
+        CancellationToken cancellationToken = default) => MatchConnectionAsync(account, ip, uuid, true, cancellationToken);
+
+    private async ValueTask<bool> MatchConnectionAsync(AccountSnapshot account, string ip, string uuid,
+        bool network, CancellationToken cancellationToken)
     {
+        IPNetwork range = default;
+        if (network)
+        {
+            if (!IPAddress.TryParse(ip, out var address) ||
+                address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
+                !Vega.Contracts.Networking.ClientUuidToken.IsValid(uuid) || uuid.Any(char.IsControl)) return false;
+            byte[] bytes = address.GetAddressBytes();
+            bytes[2] = bytes[3] = 0;
+            range = new IPNetwork(new IPAddress(bytes), 16);
+        }
         await using var connection = await store.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var read = connection.CreateCommand();
         read.CommandText = "SELECT client_uuid, known_ips FROM vega_accounts WHERE id = @id AND revision = @revision;";
         read.AddParameter("@id", account.Id.Value);
         read.AddParameter("@revision", account.Revision);
         await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && !reader.IsDBNull(0) &&
-            string.Equals(uuid, reader.GetString(0), StringComparison.Ordinal) && ReadIps(reader.GetValue(1)).Contains(ip, StringComparer.Ordinal);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || reader.IsDBNull(0) ||
+            !string.Equals(uuid, reader.GetString(0), StringComparison.Ordinal)) return false;
+        var known = ReadIps(reader.GetValue(1));
+        if (!network) return known.Contains(ip, StringComparer.Ordinal);
+
+        // Only canonical IPv4 prefixes can match. Do not confuse 10.1.* with 10.10.*.
+        foreach (string value in known)
+            if (IPAddress.TryParse(value, out var previous) &&
+                previous.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && range.Contains(previous))
+                return true;
+        return false;
     }
 
     public async ValueTask<bool> VerifyPasswordAsync(

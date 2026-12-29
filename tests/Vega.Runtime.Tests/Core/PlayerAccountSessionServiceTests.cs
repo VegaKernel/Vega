@@ -873,12 +873,19 @@ public sealed class PlayerAccountSessionServiceTests
         var database = await OpenAsync();
         var account = (await database.Accounts.CreateAsync("Alice", "example password", "default", "server")).After!;
         const string token = "CaseSensitive-ID";
-        foreach (string ip in new[] { "192.0.2.1", "192.0.2.2" })
+        var before = account;
+        foreach (string ip in new[] { "192.0.2.1", "192.0.2.2", "10.10.11.1" })
             account = (await database.Accounts.RecordLoginWithConnectionAsync(account.Name, DateTimeOffset.UtcNow, account.Revision,
                 account.Name, ip, token)).After!;
         Assert.That(await database.Accounts.IsKnownConnectionAsync(account, "192.0.2.1", token), Is.True);
         Assert.That(await database.Accounts.IsKnownConnectionAsync(account, "192.0.2.3", token), Is.False);
         Assert.That(await database.Accounts.IsKnownConnectionAsync(account, "192.0.2.1", token.ToLowerInvariant()), Is.False);
+        Assert.That(await database.Accounts.IsKnownIpv4NetworkAsync(account, "192.0.255.255", token), Is.True, "earlier network");
+        Assert.That(await database.Accounts.IsKnownIpv4NetworkAsync(account, "10.10.1.2", token), Is.True);
+        Assert.That(await database.Accounts.IsKnownIpv4NetworkAsync(account, "10.1.1.2", token), Is.False);
+        Assert.That(await database.Accounts.IsKnownIpv4NetworkAsync(account, "192.0.2.3", token.ToLowerInvariant()), Is.False);
+        Assert.That(await database.Accounts.IsKnownIpv4NetworkAsync(account, "::ffff:192.0.2.1", token), Is.False);
+        Assert.That(await database.Accounts.IsKnownIpv4NetworkAsync(before, "192.0.2.1", token), Is.False, "stale revision");
         var lifecycle = new FakeLifecycle();
         using var permissions = new PlayerSessionAuthorizationService(lifecycle);
         using var sessions = new PlayerAccountSessionService(database.Accounts, database.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
@@ -896,6 +903,7 @@ public sealed class PlayerAccountSessionServiceTests
         var reset = await database.Accounts.ChangePasswordAsync("alice", "different password", current.Revision, "server");
         Assert.That(reset.Succeeded, Is.True);
         Assert.That(await database.Accounts.IsKnownConnectionAsync(reset.After!, "192.0.2.1", token), Is.False);
+        Assert.That(await database.Accounts.IsKnownIpv4NetworkAsync(reset.After!, "192.0.2.1", token), Is.False);
     }
 
     [Test]
@@ -974,8 +982,9 @@ public sealed class PlayerAccountSessionServiceTests
             Assert.That(calls.First().AccountName, Is.EqualTo(account.Name));
             Assert.That(calls.First().HasConnectionIdentity && calls.First().MatchesLastConnection, Is.True);
             Assert.That(calls.Last().MatchesLastConnection, Is.False);
+            Assert.That(calls.Select(a => a.MatchesKnownIpv4Network), Is.EqualTo(new[] { true, true, true, false }));
             Assert.That(typeof(PlayerAuthenticationAttempt).GetProperties().Select(p => p.Name),
-                Is.EquivalentTo(new[] { "PlayerId", "SessionId", "AccountId", "AccountName", "Method", "GroupName", "AccountRevision", "HasConnectionIdentity", "MatchesLastConnection" }),
+                Is.EquivalentTo(new[] { "PlayerId", "SessionId", "AccountId", "AccountName", "Method", "GroupName", "AccountRevision", "HasConnectionIdentity", "MatchesLastConnection", "MatchesKnownIpv4Network" }),
                 "The policy payload must not begin exposing credentials or connection metadata.");
             Assert.That((await db.Accounts.FindByNameAsync("alice"))!.Revision, Is.EqualTo(account.Revision));
             Assert.That((await db.Accounts.FindByNameAsync("new-member"))!.LastSeenUtc, Is.Null);
