@@ -70,11 +70,10 @@
 
 Клиент может показывать рецепт по ранее полученным данным. Сервер повторно решает вопрос доступа при запросе. Выдача ключей и пополнение содержимого по правилам InfChests остаются задачами плагина.
 
-Для сборки из исходников нужен пакет `TerrariaRuntime.2.0.0-rc.8.nupkg`. Пока пакет доступен только локально, поместите его в отдельную папку и укажите её как дополнительный источник. В готовом серверном ZIP нужная библиотека уже включена.
+Для сборки из исходников нужен `TerrariaRuntime 2.0.0-rc.9`. Команда `dotnet restore` скачивает его из NuGet. В готовом серверном ZIP библиотека уже есть.
 
 ```powershell
-$feed = (Resolve-Path .\artifacts\feed).Path
-dotnet restore src\Vega.sln "-p:RestoreAdditionalProjectSources=$feed" --packages .\artifacts\local-packages
+dotnet restore src\Vega.sln
 dotnet build src\Vega.sln -c Release --no-restore
 ```
 

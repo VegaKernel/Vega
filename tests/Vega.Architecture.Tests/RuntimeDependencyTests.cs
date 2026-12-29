@@ -503,7 +503,12 @@ public sealed class RuntimeDependencyTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(terrariaProject, Does.Contain("PackageReference Include=\"TerrariaRuntime\" Version=\"2.0.0-rc.8\""));
+            const string version = "2.0.0-rc.9";
+            const string reference = $"PackageReference Include=\"TerrariaRuntime\" Version=\"{version}\"";
+            var package = Path.Combine(repositoryRoot, "packaging", "Vega.Package", "Vega.Package");
+            Assert.That(terrariaProject, Does.Contain(reference));
+            Assert.That(File.ReadAllText(package + ".csproj"), Does.Contain(reference));
+            Assert.That(File.ReadAllText(package + ".nuspec"), Does.Contain($"dependency id=\"TerrariaRuntime\" version=\"{version}\""));
             Assert.That(terrariaProject, Does.Not.Contain("MonoMod.RuntimeDetour"));
             Assert.That(terrariaProject, Does.Not.Contain("TerrariaRuntime.Upcoming"));
             Assert.That(runtimeProject, Does.Not.Contain("ModFramework"));
