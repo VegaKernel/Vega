@@ -14,7 +14,8 @@ public sealed class SscAccountAccess(string directory)
 
     private FileStream? TryOpen(AccountId account, FileShare share)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(account.Value);
+        // Imported account IDs are signed. Keep -n and n under distinct locks.
+        ArgumentOutOfRangeException.ThrowIfZero(account.Value);
         // Never delete a lock path while another process could still hold the old file open.
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, account.Value.ToString(CultureInfo.InvariantCulture) + ".lock");

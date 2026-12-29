@@ -15,21 +15,24 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class SandboxSscSessionCoordinatorTests
 {
-    [Test]
-    public async Task OfflineInventoryLocksCoverRestoreLogoutAndFinalCheckpointAcrossWorlds()
+    [TestCase(42)]
+    [TestCase(-444)]
+    public async Task OfflineInventoryLocksCoverRestoreLogoutAndFinalCheckpointAcrossWorlds(int id)
     {
         var root = Directory.CreateTempSubdirectory("vega-ssc-account-access-");
         try
         {
             var primary = new SscAccountAccess(root.FullName);
             var sandbox = new SscAccountAccess(root.FullName);
-            var owner = new AccountId(42);
+            var owner = new AccountId(id);
+            string key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Throws<ArgumentOutOfRangeException>(() => primary.TryEnterOffline(default));
             var player = Player(new(7), PlayerSessionId.New(), null, WorldId.Primary);
             var accounts = new FakeAccounts();
             accounts.SetBinding(new(player.Id, player.SessionId!.Value, owner, Guid.NewGuid()));
             var store = new SandboxSscStore(Path.Combine(root.FullName, "ssc.json"));
             var clock = DateTimeOffset.UtcNow;
-            var state = store.Save("42", WorldId.Primary, SandboxSscMode.Inherit, "original", 0, clock).State!;
+            var state = store.Save(key, WorldId.Primary, SandboxSscMode.Inherit, "original", 0, clock).State!;
             var characters = new FakeCharacters { CapturePayload = "final" };
             var lifecycle = new FakeLifecycle();
             using var editing = primary.TryEnterOffline(owner);
@@ -40,11 +43,11 @@ public sealed class SandboxSscSessionCoordinatorTests
             accounts.SetBinding(new(player.Id, player.SessionId.Value, owner, Guid.NewGuid()));
             await Task.Delay(350);
             Assert.That(characters.AppliedPayload, Is.Null);
-            Assert.That(store.SaveOffline("42", "updated", state.Revision, clock).IsSuccess, Is.True);
+            Assert.That(store.SaveOffline(key, "updated", state.Revision, clock).IsSuccess, Is.True);
             editing!.Dispose();
             await EventuallyAsync(() => coordinator.IsCharacterReady(player));
             Assert.That(characters.AppliedPayload, Is.EqualTo("updated"));
-            using var other = primary.TryEnterOffline(new(43));
+            using var other = primary.TryEnterOffline(new(-id));
             Assert.That(other, Is.Not.Null);
             Assert.That(primary.TryEnterOffline(owner), Is.Null);
             characters.BeforeCapture = () => Assert.That(primary.TryEnterOffline(owner), Is.Null);
@@ -54,7 +57,7 @@ public sealed class SandboxSscSessionCoordinatorTests
                 using var released = primary.TryEnterOffline(owner);
                 return released is not null;
             });
-            Assert.That(store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)!.Payload, Is.EqualTo("final"));
+            Assert.That(store.Read(key, WorldId.Primary, SandboxSscMode.Inherit)!.Payload, Is.EqualTo("final"));
         }
         finally { root.Delete(true); }
     }
