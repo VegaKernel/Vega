@@ -12,11 +12,13 @@ namespace Vega.Terraria.Players;
 
 public sealed partial class TerrariaPlayerBoundary : IPlayerVisualOperations, IPlayerGodModeOperations, IPlayerGhostAppearance
 {
-    public async ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGhostAppearanceAsync(PlayerSnapshot player,
-        bool? enabled, CancellationToken ownerLifetime, CancellationToken cancellationToken)
+    public bool HasNativeGhostMode(PlayerSnapshot player) => ghosts.HasNativeMode(player);
+
+    public async ValueTask<(PlayerOperationResult Result, PlayerGhostMode Mode)> SetGhostModeAsync(PlayerSnapshot player,
+        bool? enabled, bool allowNative, CancellationToken ownerLifetime, CancellationToken cancellationToken)
     {
-        bool next = false;
-        var result = await DispatchAsync("player.ghost-appearance", () => ghosts.Set(player, enabled, ownerLifetime, out next),
+        var next = PlayerGhostMode.Off;
+        var result = await DispatchAsync("player.ghost", () => ghosts.Set(player, enabled, allowNative, ownerLifetime, out next),
             "player.ghost_failed", cancellationToken).ConfigureAwait(false);
         return (result, next);
     }

@@ -551,6 +551,13 @@ Match `Kind == TileInteractionKind.Wiring`, `Access == TileInteractionAccess.Use
 `Details.Action == "HitSwitch"`. The switch position is `Start`. Public switches in
 protected regions require the region's `use` flag. Return false to suppress native wiring.
 
+`await player.SetGhostModeAsync()` toggles ghost mode for a living player with PvP disabled.
+Pass `true` to enable it or `false` to disable it. Check `Result.IsSuccess` before using `Mode`.
+With SSC, `PlayerGhostMode.Native` lets the player control a ghost. This requires a TerrariaRuntime
+build that includes the SSC flag in `WorldInfo` (d733617). Limit this capability to trusted users.
+Without SSC the result is `Appearance`. Disabling returns `Off`. The effect belongs to one
+plugin activation and is revoked when the plugin unloads.
+
 `await player.SetGhostAppearanceAsync()` toggles a ghost appearance for other observers.
 Pass `true` or `false` for an explicit state. The returned tuple includes `Result` and `Enabled`.
 This is cosmetic. Movement, damage and the player's inventory are unchanged. The effect ends on

@@ -204,7 +204,7 @@ public sealed class NativeEntityVisibilityReconciliationTests
         const int ownerSlot = 1, observerSlot = 2, npcSlot = 5, serverProjectileSlot = 12, localProjectileSlot = 7;
         var oldPlayers = NativeMain.player;
         var oldNpc = NativeMain.npc[npcSlot];
-        var oldProjectile = NativeMain.projectile[serverProjectileSlot];
+        var oldProjectiles = NativeMain.projectile;
         var oldOwner = NativeNetplay.Clients[ownerSlot];
         var oldObserver = NativeNetplay.Clients[observerSlot];
         int oldMode = NativeMain.netMode;
@@ -235,6 +235,8 @@ public sealed class NativeEntityVisibilityReconciliationTests
             {
                 active = true, whoAmI = npcSlot, type = 3, life = 100, lifeMax = 100
             }, (byte)(7));
+            // Vanilla SyncOnePlayer enumerates all 1000 projectile slots on reveal.
+            NativeMain.projectile = Enumerable.Range(0, 1001).Select(i => new NativeProjectile { whoAmI = i }).ToArray();
             var nativeKey = new NativeProjectileKey(ownerSlot, localProjectileSlot, 3);
             var projectile = NativeMain.projectile[serverProjectileSlot] = new NativeProjectile
             {
@@ -301,6 +303,28 @@ public sealed class NativeEntityVisibilityReconciliationTests
             Assert.That(projectile.active, Is.True);
             Assert.That((int)projectile.key, Is.EqualTo((int)nativeKey));
 
+            // An independent layer already allows the projectile. Hiding its owner
+            // must still remove it from the observer, without changing its simulation.
+            Assert.That(boundary.TryGet(new PlayerId(ownerSlot), out var owner), Is.True);
+            using (var hidden = visibility.CreateSessionLayer(WorldId.Primary, "vanish", "test", []))
+            {
+                Assert.That(hidden.TryAssignPlayerIfUnassigned(SceneSessionObserver.From(owner!)), Is.True);
+                Hooks.Main.NotifyDedicatedTickCompleted(Stopwatch.StartNew());
+                Assert.That(observerSocket.Packets.OfType<ProjectileDestroy>().Count(), Is.EqualTo(2));
+                Assert.That(ownerSocket.Packets.OfType<ProjectileDestroy>(), Is.Empty);
+                requests.Clear();
+                var update = new Hooks.NetMessage.SendDataEventArgs
+                {
+                    Event = HookEvent.Before, MsgType = (int)PacketTypes.ProjectileNew, RemoteClient = observerSlot,
+                    IgnoreClient = -1, Number = serverProjectileSlot
+                };
+                Hooks.NetMessage.InvokeSendData(update);
+                Assert.That(requests, Is.Empty);
+            }
+            Hooks.Main.NotifyDedicatedTickCompleted(Stopwatch.StartNew());
+            Assert.That(requests.Count(r => r.Type == (int)PacketTypes.ProjectileNew && r.Recipient == observerSlot && r.Entity == serverProjectileSlot), Is.EqualTo(1));
+            Assert.That(projectile.active, Is.True);
+
             // Native deactivation while an observer is disallowed sends only
             // a neutral removal, not the hidden NPC's actual state.
             layer.SetSessionObservers([]);
@@ -320,7 +344,7 @@ public sealed class NativeEntityVisibilityReconciliationTests
             Hooks.NetMessage.SendData -= Observe;
             NativeMain.player = oldPlayers;
             NativeMain.npc[npcSlot] = oldNpc;
-            NativeMain.projectile[serverProjectileSlot] = oldProjectile;
+            NativeMain.projectile = oldProjectiles;
             NativeTestAccess.ProjectileIndex[ownerSlot, localProjectileSlot] = oldKeyIndex;
             NativeNetplay.Clients[ownerSlot] = oldOwner;
             NativeNetplay.Clients[observerSlot] = oldObserver;

@@ -112,8 +112,18 @@ public sealed class PluginPlayer
     /// <summary>Show this player as a ghost to other observers. Omit enabled to toggle.
     /// The player's controls, damage, inventory and SSC state are unchanged. The effect ends on death,
     /// PvP activation, disconnect, world change or plugin unload.</summary>
-    public ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGhostAppearanceAsync(bool? enabled = null,
-        CancellationToken cancellationToken = default) => players.SetGhostAppearanceAsync(Snapshot, enabled, cancellationToken);
+    public async ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGhostAppearanceAsync(bool? enabled = null,
+        CancellationToken cancellationToken = default)
+    {
+        var change = await players.SetGhostModeAsync(Snapshot, enabled, false, cancellationToken).ConfigureAwait(false);
+        return (change.Result, change.Mode != PlayerGhostMode.Off);
+    }
+
+    /// <summary>Toggle or set ghost mode for this living session. With SSC the player controls a native
+    /// ghost. Otherwise only observers see a ghost. The result identifies the actual mode.
+    /// Full ghost mode changes gameplay. Restrict this operation to trusted players.</summary>
+    public ValueTask<(PlayerOperationResult Result, PlayerGhostMode Mode)> SetGhostModeAsync(bool? enabled = null,
+        CancellationToken cancellationToken = default) => players.SetGhostModeAsync(Snapshot, enabled, true, cancellationToken);
     /// <summary>Moves this session within its world.</summary>
     public ValueTask<PlayerOperationResult> TeleportAsync(PlayerPosition destination, CancellationToken cancellationToken = default) =>
         players.TeleportAsync(Snapshot, destination, cancellationToken);

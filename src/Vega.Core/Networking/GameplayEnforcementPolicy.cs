@@ -52,7 +52,8 @@ public sealed class GameplayEnforcementPolicy : IPacketProcessor<PacketView>, ID
         if (context.Packet.PacketType == PacketTypes.PlayerUpdate &&
             options.RejectLivingGhost &&
             player is { IsDead: false } &&
-            (context.Packet.AsPlayerUpdateView().MovementFlags & UpdatePlayerMovementFlags.IsGhost) != 0)
+            (context.Packet.AsPlayerUpdateView().MovementFlags & UpdatePlayerMovementFlags.IsGhost) != 0 &&
+            (players is not IPlayerGhostAppearance ghosts || !ghosts.HasNativeGhostMode(player)))
         {
             return PacketProcessingDecision.Reject("packet.gameplay.living_ghost");
         }

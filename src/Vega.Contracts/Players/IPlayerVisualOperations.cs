@@ -18,9 +18,13 @@ public interface IPlayerGodModeOperations
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>A presentation-only effect owned by one plugin activation and one exact session.</summary>
+/// <summary>Active presentation or gameplay mode of a living player.</summary>
+public enum PlayerGhostMode { Off, Appearance, Native }
+
+/// <summary>A ghost effect owned by one plugin activation and one exact session.</summary>
 public interface IPlayerGhostAppearance
 {
-    ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGhostAppearanceAsync(PlayerSnapshot player,
-        bool? enabled, CancellationToken ownerLifetime, CancellationToken cancellationToken);
+    ValueTask<(PlayerOperationResult Result, PlayerGhostMode Mode)> SetGhostModeAsync(PlayerSnapshot player,
+        bool? enabled, bool allowNative, CancellationToken ownerLifetime, CancellationToken cancellationToken);
+    bool HasNativeGhostMode(PlayerSnapshot player);
 }

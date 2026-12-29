@@ -167,6 +167,17 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
                 processor,
                 DateTimeOffset.UtcNow);
 
+            // Vanilla copies this bit back to Player.ghost. A movement packet already in flight
+            // must neither undo an SSC toggle nor revive a ghost mode the server just revoked.
+            if (decision.Kind == PacketDecisionKind.Allow && args.PacketId == (byte)PacketTypes.PlayerUpdate &&
+                payloadLength >= 3 && global::Terraria.Main.ServerSideCharacter &&
+                (uint)slot < (uint)global::Terraria.Main.player.Length &&
+                global::Terraria.Main.player[slot] is { active: true, dead: false } live)
+            {
+                ref byte flags = ref args.Instance.readBuffer[args.ReadOffset + 2];
+                const byte ghost = (byte)UpdatePlayerMovementFlags.IsGhost;
+                flags = (byte)((flags & ~ghost) | (live.ghost ? ghost : 0));
+            }
             if (decision.Kind == PacketDecisionKind.Handled)
             {
                 args.Result = HookResult.Cancel;

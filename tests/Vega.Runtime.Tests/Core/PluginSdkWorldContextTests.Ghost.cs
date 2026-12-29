@@ -70,6 +70,21 @@ public sealed partial class PluginSdkWorldContextTests
                 return sent.Single()[5];
             }
 
+            var change = await player!.SetGhostModeAsync();
+            Assert.That(change.Result.IsSuccess, Is.True);
+            Assert.That(change.Mode, Is.EqualTo(ssc ? PlayerGhostMode.Native : PlayerGhostMode.Appearance));
+            Assert.That(live.ghost, Is.EqualTo(ssc));
+            Assert.That(boundary.HasNativeGhostMode(player.Snapshot), Is.EqualTo(ssc));
+            Assert.That(recipients.Contains(slot), Is.EqualTo(ssc));
+            Assert.That(recipients, Does.Contain(observer));
+            Assert.That((await other!.SetGhostModeAsync(false)).Result.IsSuccess, Is.False);
+            Assert.That((await player.SetGhostModeAsync()).Mode, Is.EqualTo(PlayerGhostMode.Off));
+            Assert.That(live.ghost, Is.False);
+            Assert.That(boundary.HasNativeGhostMode(player.Snapshot), Is.False);
+            Assert.That(updates, Is.Not.Empty.And.All.EqualTo(13));
+            recipients.Clear();
+            updates.Clear();
+
             Assert.That((await player!.SetGhostAppearanceAsync()).Enabled, Is.True);
             Assert.That(Project(observer), Is.EqualTo(72));
             Assert.That(Project(slot), Is.EqualTo(8));

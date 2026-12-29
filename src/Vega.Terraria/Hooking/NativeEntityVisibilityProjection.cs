@@ -90,15 +90,45 @@ internal sealed class NativeEntityVisibilityProjection(
         reconciler.Plan(revision, world, online, layers, Capture);
     internal void Drain() => reconciler.Drain(IsCurrent, Apply);
 
+    private static int PlayerOwner(SceneEntity entity)
+    {
+        if (entity.Kind == SceneEntityKind.Projectile &&
+            (uint)entity.Id < (uint)NativeMain.projectile.Length &&
+            NativeMain.projectile[entity.Id] is { } shot && (int)shot.key != 0 &&
+            shot.key.Spawner < 255 && shot.owner == shot.key.Spawner) return shot.key.Spawner;
+        return -1;
+    }
+
+    internal bool MayRestrict(SceneEntity entity)
+    {
+        if (visibility.MayRestrictObservers(world, entity)) return true;
+        int owner = PlayerOwner(entity);
+        return owner >= 0 && visibility.MayRestrictObservers(world, new(SceneEntityKind.Player, owner));
+    }
+
     internal bool CanObserve(PlayerId observer, SceneEntity entity)
     {
         // The spawner already owns/simulates its projectile locally. Never
         // hide it from that connection and never send a duplicate own-key sync.
-        if (entity.Kind == SceneEntityKind.Projectile &&
-            (uint)entity.Id < (uint)NativeMain.projectile.Length &&
-            NativeMain.projectile[entity.Id] is { } projectile && (int)projectile.key != 0 &&
-            projectile.key.Spawner == observer.Slot) return true;
+        int owner = PlayerOwner(entity);
+        if (owner == observer.Slot) return true;
+        if (owner >= 0 && !visibility.CanObserve(world, observer, new(SceneEntityKind.Player, owner))) return false;
         return visibility.CanObserve(world, observer, entity);
+    }
+
+    // A long-lived pet or minion may not send another update after its owner vanishes.
+    // Follow the session transition without claiming its independently managed projectile slots.
+    internal void HidePlayerProjectiles(PlayerVisibilityTransition transition)
+    {
+        if (!TryGetSocket(transition.Observer, out var socket)) return;
+        int owner = transition.Subject.Player.Slot;
+        for (int slot = 0; slot < projectileEpochs.Length && slot < NativeMain.projectile.Length; slot++)
+        {
+            if (NativeMain.projectile[slot] is not { active: true } shot || shot.owner != owner) continue;
+            var entity = new SceneEntity(SceneEntityKind.Projectile, slot);
+            if (PlayerOwner(entity) != owner) continue;
+            SendMinimalRemoval(socket, entity, (int)shot.key);
+        }
     }
 
     internal static bool TryResolveProjectile(int packedKey, out SceneEntity entity)
@@ -154,6 +184,10 @@ internal sealed class NativeEntityVisibilityProjection(
     {
         var subject = transition.Subject;
         var observer = transition.Observer;
+        // A masked owner will synchronize its projectiles on reveal. Retire an independent
+        // reveal now instead of retrying it every frame until the player becomes visible.
+        if (transition.Visible && subject.Owner is >= 0 and < 255 &&
+            !visibility.CanObserve(world, observer.Player, new(SceneEntityKind.Player, subject.Owner))) return true;
         if (CanObserve(observer.Player, subject.Entity) != transition.Visible ||
             observer.Player.Slot == subject.Owner ||
             !IsCurrent(subject) || !TryGetSocket(observer, out var socket)) return false;

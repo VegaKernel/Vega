@@ -102,13 +102,15 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
             if (transition.Visible)
             {
                 // Reuse the native targeted join synchronization, not the
-                // broadcast/announcement path. Other visibility filters remain active.
+                // broadcast/announcement path. This also sends all owned projectiles once.
+                // Other visibility filters remain active.
                 global::Terraria.NetMessage.SyncOnePlayer(entity.Id, transition.Observer.Player.Slot, -1);
             }
             else
             {
                 // PlayerActive(false) is an intentional presentation-only removal.
                 // It does not mutate Main.player[slot] or close its connection.
+                entityVisibility.HidePlayerProjectiles(transition);
                 global::Terraria.NetMessage.SendData((int)PacketTypes.PlayerActive,
                     transition.Observer.Player.Slot, -1, null, entity.Id, 0);
             }
@@ -157,7 +159,7 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
         // Removal must reach observers that may still have seen this slot.
         // Hiding it must not suppress native disconnect/deactivation cleanup.
         if (packet == PacketTypes.PlayerActive && args.Number2 == 0 ||
-            !visibility.MayRestrictObservers(worldId, entity)) return;
+            !entityVisibility.MayRestrict(entity)) return;
         bool npcRemoval = packet == PacketTypes.NpcUpdate && NativeEntityVisibilityProjection.IsNpcRemoval(entity);
         if (args.RemoteClient >= 0)
         {

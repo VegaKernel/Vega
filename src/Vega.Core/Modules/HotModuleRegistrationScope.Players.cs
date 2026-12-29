@@ -203,15 +203,15 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PlayerOperationResult> RedirectToDimensionAsync(PlayerSnapshot player, string serverName, CancellationToken cancellationToken) =>
             RunExactAsync(player, operations is not null, token => operations!.RedirectToDimensionAsync(player, serverName, token), cancellationToken);
 
-        public async ValueTask<(PlayerOperationResult Result, bool Enabled)> SetGhostAppearanceAsync(PlayerSnapshot player,
-            bool? enabled, CancellationToken cancellationToken)
+        public async ValueTask<(PlayerOperationResult Result, PlayerGhostMode Mode)> SetGhostModeAsync(PlayerSnapshot player,
+            bool? enabled, bool allowNative, CancellationToken cancellationToken)
         {
-            if (operations is not IPlayerGhostAppearance effects) return (PlayerOperationResult.DispatcherUnavailable(), false);
-            bool next = false;
+            if (operations is not IPlayerGhostAppearance effects) return (PlayerOperationResult.DispatcherUnavailable(), PlayerGhostMode.Off);
+            var next = PlayerGhostMode.Off;
             var result = await RunExactAsync(player, true, async token =>
             {
-                var applied = await effects.SetGhostAppearanceAsync(player, enabled, owner.stopping, token).ConfigureAwait(false);
-                next = applied.Enabled;
+                var applied = await effects.SetGhostModeAsync(player, enabled, allowNative, owner.stopping, token).ConfigureAwait(false);
+                next = applied.Mode;
                 return applied.Result;
             }, cancellationToken).ConfigureAwait(false);
             return (result, next);
