@@ -5,13 +5,14 @@ using Terraria.Net.Sockets;
 using TerrariaRuntime;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
+using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Hooking;
 
 namespace Vega.Terraria.Networking;
 
 public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INetworkMetricsRecorder metrics,
-    TimeProvider? timeProvider = null) : IInboundPacketRateReader, IDisposable
+    IGameThreadDispatcher dispatcher, TimeProvider? timeProvider = null) : IInboundPacketRateReader, IDisposable
 {
     private static readonly PacketProcessingDecision Dropped = PacketProcessingDecision.Reject("packet.plugin_rate_policy");
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
@@ -64,18 +65,22 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         var sample = window.Sample(new(slot), args.PacketId, clock, receive: true);
         if (args.Result == HookResult.Cancel || !events.HasInboundPolicies(args.PacketId)) return;
         var frame = Describe(sample with { IsInWorld = NativeGameplayReadinessHooks.IsFullyConnected(slot) },
-            args.Instance.readBuffer, args.ReadOffset, args.GetPayloadLength());
+            args.Instance.readBuffer, args.ReadOffset, args.GetPayloadLength(),
+            args.PacketId == (byte)PacketTypes.TileSendSquare && dispatcher.IsGameThread);
         if (events.AllowsInbound(frame)) return;
         args.Result = HookResult.Cancel;
         metrics.RecordSecurityDecision(Dropped);
     }
 
-    internal static InboundPacketFrame Describe(InboundPacketRate rate, byte[] buffer, int offset, int length)
+    internal static InboundPacketFrame Describe(InboundPacketRate rate, byte[] buffer, int offset, int length,
+        bool onGameThread = false)
     {
         var frame = new InboundPacketFrame(rate, length);
         if ((uint)offset > (uint)buffer.Length || (uint)length > (uint)(buffer.Length - offset)) return frame;
         switch ((PacketTypes)rate.PacketId)
         {
+            case PacketTypes.TileSendSquare when onGameThread && rate.IsInWorld:
+                return frame with { IsPurification = PurificationUpdate.Matches(rate.Connection.Slot, buffer.AsSpan(offset, length)) };
             case PacketTypes.Teleport when length > 0:
                 // Only the low two operation bits identify an acknowledgement.
                 // Do not materialize a Teleport object. Native validation still applies.

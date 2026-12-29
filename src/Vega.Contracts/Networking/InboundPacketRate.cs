@@ -21,6 +21,9 @@ public readonly record struct InboundPacketFrame(InboundPacketRate Rate, int Pay
     public short? ItemIndex { get; init; }
     /// <summary>The frame selects the text module. The message, command and credentials are never exposed.</summary>
     public bool IsChatModule { get; init; }
+    /// <summary>A single tile or wall update matches a purification near a player holding a sprayer.
+    /// This is a rate-limit hint only. Build permissions and content restrictions still apply.</summary>
+    public bool IsPurification { get; init; }
 }
 
 /// <summary>A native world broadcast, or a player join/leave announcement when no wire ID is present.

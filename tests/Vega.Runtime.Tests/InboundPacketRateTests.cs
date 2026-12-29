@@ -11,12 +11,114 @@ using Vega.Operations.Metrics;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Hooking;
 using Vega.Terraria.Threading;
+using Game = global::Terraria.Main;
+using Native = global::Terraria;
+using Terraria.ID;
 
 namespace Vega.Runtime.Tests;
 
 [NonParallelizable]
 public sealed class InboundPacketRateTests
 {
+    [Test]
+    public void PurificationIsClassifiedOnTheGameThreadAndPersistsAsNativeWorldData()
+    {
+        const int slot = 4;
+        var old = (Game.netMode, Game.myPlayer, Game.dedServ, Game.maxTilesX, Game.maxTilesY, Game.statusText, Game.rand);
+        var oldWorld = Game.tile;
+        var oldPlayer = Game.player[slot];
+        var clients = Native.Netplay.Clients;
+        var oldClients = clients.ToArray();
+        var buffers = Native.NetMessage.buffer;
+        var oldBuffers = buffers.ToArray();
+        var events = new WorldGameplayEventHub();
+        using var dispatcher = new TerrariaRuntimeGameThreadDispatcher();
+        using var rates = new TerrariaInboundPacketRates(events, new NetworkMetricsCounter(), dispatcher);
+        try
+        {
+            (Game.netMode, Game.myPlayer, Game.dedServ, Game.maxTilesX, Game.maxTilesY) = (2, 255, true, 192, 64);
+            Game.rand = new Native.Utilities.UnifiedRandom(3);
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(192, 64));
+            for (int i = 0; i < clients.Length; i++) clients[i] = new Native.RemoteClient { Id = i };
+            Array.Fill(buffers, new Native.MessageBuffer());
+            var buffer = buffers[slot] = new Native.MessageBuffer { whoAmI = slot, broadcast = true };
+            var player = Game.player[slot] = new Native.Player { active = true, whoAmI = slot, position = new(160, 160) };
+            player.inventory[0] = new Native.Item { type = ItemID.Clentaminator };
+            clients[slot].State = 10;
+            rates.Attach();
+            Hooks.Netplay.NotifyServerConnectionActivated(clients[slot], new TcpSocket());
+            dispatcher.RunTick();
+            int accepted = 0;
+            const byte message = (byte)PacketTypes.TileSendSquare;
+            using var hook = events.SubscribeInboundPolicy(message, frame =>
+            {
+                if (!frame.IsPurification) return false;
+                accepted++;
+                return true;
+            });
+            var rate = new InboundPacketRate(new(slot), message, 1, 1) { IsInWorld = true };
+            byte[] square = [10, 0, 10, 0, 1, 1, 0, 1, 0, 0, 1, 0];
+            bool Classified(byte[] data) => TerrariaInboundPacketRates.Describe(rate, data, 0, data.Length, true).IsPurification;
+            var tile = Game.tile[10, 10];
+            tile.active(true);
+            tile.type = TileID.Crimstone;
+            Assert.That(Classified(square), Is.True);
+            Assert.That(TerrariaInboundPacketRates.Describe(rate, square, 0, square.Length).IsPurification, Is.False);
+            Assert.That(Classified(square[..^1]) || Classified([.. square, 0]), Is.False);
+            foreach (var (index, value) in new (int, byte)[] { (4, 2), (5, 2), (7, 17), (8, 1), (9, 1), (10, 7) })
+            {
+                byte[] changed = [.. square];
+                changed[index] = value;
+                Assert.That(Classified(changed), Is.False, $"unexpected field at {index}");
+            }
+            player.inventory[0].type = ItemID.CopperPickaxe;
+            Assert.That(Classified(square), Is.False);
+            player.inventory[0].type = ItemID.Clentaminator2;
+            player.position.X = 170 * 16;
+            Assert.That(Classified(square), Is.False);
+            player.position.X = 160;
+            tile.wall = 81;
+            Assert.That(Classified([10, 0, 10, 0, 1, 1, 0, 5, 0, 0, 203, 0, 64, 0]), Is.True);
+            Assert.That(Classified([10, 0, 10, 0, 1, 1, 0, 5, 0, 0, 1, 0, 64, 0]), Is.False);
+            buffer.readBuffer[2] = message;
+            byte[] wall = [10, 0, 10, 0, 1, 1, 0, 5, 0, 0, 203, 0, 64, 0];
+            wall.CopyTo(buffer.readBuffer, 3);
+            buffer.GetData(2, 1 + wall.Length, out _);
+            Assert.That((int)tile.wall, Is.EqualTo(64));
+            wall[10] = 1;
+            wall.CopyTo(buffer.readBuffer, 3);
+            buffer.GetData(2, 1 + wall.Length, out _);
+            Assert.That((int)tile.type, Is.EqualTo(TileID.Stone));
+            for (int x = 11; x < 40; x++)
+            {
+                var target = Game.tile[x, 10];
+                target.active(true);
+                target.type = x % 2 == 0 ? TileID.Crimstone : TileID.Ebonstone;
+                square[0] = (byte)x;
+                square.CopyTo(buffer.readBuffer, 3);
+                buffer.GetData(2, 1 + square.Length, out _);
+                Assert.That((int)target.type, Is.EqualTo(TileID.Stone));
+            }
+            Assert.That(accepted, Is.EqualTo(31));
+            using var stream = new MemoryStream();
+            Native.IO.WorldFile.SaveWorldTiles(new BinaryWriter(stream));
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(192, 64));
+            stream.Position = 0;
+            Native.IO.WorldFile.LoadWorldTiles(new BinaryReader(stream), Game.tileFrameImportant);
+            Assert.That((int)Game.tile[10, 10].wall, Is.EqualTo(64));
+            for (int x = 10; x < 40; x++)
+                Assert.That(Game.tile[x, 10].active() && Game.tile[x, 10].type == TileID.Stone, Is.True);
+        }
+        finally
+        {
+            NativeTileTestGrid.Set(oldWorld);
+            Game.player[slot] = oldPlayer;
+            oldClients.CopyTo(clients, 0);
+            oldBuffers.CopyTo(buffers, 0);
+            (Game.netMode, Game.myPlayer, Game.dedServ, Game.maxTilesX, Game.maxTilesY, Game.statusText, Game.rand) = old;
+        }
+    }
+
     [Test]
     public void InboundDetailsAreBoundedAndDoNotExposeUnrelatedPayloads()
     {
@@ -138,7 +240,8 @@ public sealed class InboundPacketRateTests
         var clock = new Clock();
         var events = new WorldGameplayEventHub();
         var metrics = new NetworkMetricsCounter();
-        using var rates = new TerrariaInboundPacketRates(events, metrics, clock);
+        using var dispatcher = new TerrariaRuntimeGameThreadDispatcher();
+        using var rates = new TerrariaInboundPacketRates(events, metrics, dispatcher, clock);
         await using var plugin = new HotModuleRegistrationScope(
             new(new CommandDispatcher([]), new StructuredOperationsLogger([]))
             {

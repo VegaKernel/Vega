@@ -707,6 +707,8 @@ Packets.AllowInbound(movement, frame => frame.Rate.TypeCount <= 120);
 
 Resolve names once when loading settings. `Packets.TryGetId` accepts a single protocol name, ignoring case, and rejects numeric strings and combinations. `Packets.GetName(id)` returns null for an unknown ID. Use `Packets.AllowInbound(rate => ...)` to cover all IDs including unknown ones.
 
+For `TileSendSquare`, `frame.IsPurification` identifies a single-cell green solution conversion near a player holding the Clentaminator or Terraformer. A block and its wall can arrive in separate frames. Use a bounded per-session budget for these updates. Exclude this ID from the general filter when charging in the ID-specific filter, since both run. The flag grants no permissions and does not skip region or tile restrictions.
+
 `frame.PayloadLength` counts bytes after the message ID. `frame.Rate` contains the connection slot, message ID and both per-type and total attempt counts, including this frame. The callback may run before login and concurrently for different clients. A slot can be reused after disconnect. Each world indexes subscriptions by message ID. An earlier veto remains effective, and returning true continues normal handling and validation. Retirement detaches the callback. Keep synchronous decisions short and in memory. Submit independent computation to the activation's bounded task API.
 
 #### Low-level extension priorities
