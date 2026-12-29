@@ -38,6 +38,7 @@ public sealed class InboundPacketRateTests
         {
             (Game.netMode, Game.myPlayer, Game.dedServ, Game.maxTilesX, Game.maxTilesY) = (2, 255, true, 192, 64);
             Game.rand = new Native.Utilities.UnifiedRandom(3);
+            Native.Framing.Initialize();
             NativeTileTestGrid.Set(NativeTileTestGrid.Create(192, 64));
             for (int i = 0; i < clients.Length; i++) clients[i] = new Native.RemoteClient { Id = i };
             Array.Fill(buffers, new Native.MessageBuffer());
