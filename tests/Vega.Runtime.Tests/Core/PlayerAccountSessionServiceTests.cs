@@ -275,7 +275,7 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That(permissions.HasPermission(playerId, "fixture.vip"), Is.True);
         await db.RoleLeases.GrantAsync(account, "default", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1), "Server");
         Assert.That((await identity.RevokeOwnTemporaryGroupAsync(account)).Code, Is.EqualTo("plugin.identity.group-denied"));
-        Assert.That((await identity.GrantTemporaryGroupAsync(account, "vip", DateTimeOffset.UtcNow.AddHours(1))).Code, Is.EqualTo("plugin.identity.group-denied"));
+        Assert.That((await identity.GrantTemporaryGroupAsync(account, "vip", DateTimeOffset.UtcNow.AddHours(1))).Code, Is.EqualTo("plugin.identity.group-lease-conflict"));
         await db.Authorization.CreateGroupAsync("extra", "default", "Server");
         dispatcher.Drain();
         Assert.That(accountEvents.Single().After!.GroupName, Is.EqualTo("vip"));

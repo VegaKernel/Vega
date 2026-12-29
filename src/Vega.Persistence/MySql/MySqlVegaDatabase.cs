@@ -35,9 +35,13 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
         EnsureBackupReady();
         var value = new MySqlConnectionStringBuilder(connectionString);
         if (string.IsNullOrWhiteSpace(value.Database)) throw new InvalidDataException(GetText("MySQL database name is required for backup."));
+        string localTool = Path.Combine(AppContext.BaseDirectory, "tools", "mysql",
+            OperatingSystem.IsWindows() ? "mysqldump.exe" : "mysqldump");
+        bool localMySql = File.Exists(localTool);
         await RunDumpAsync(
-            "mysqldump",
+            localMySql ? localTool : "mysqldump",
             [
+                "--no-defaults",
                 $"--host={value.Server}",
                 $"--port={value.Port}",
                 $"--user={value.UserID}",
@@ -47,6 +51,7 @@ public sealed class MySqlVegaDatabase : ExternalVegaDatabase
                 "--events",
                 "--hex-blob",
                 "--no-tablespaces",
+                .. localMySql ? new[] { "--set-gtid-purged=OFF", "--column-statistics=0" } : Array.Empty<string>(),
                 $"--result-file={Path.GetFullPath(destinationPath)}",
                 value.Database
             ],

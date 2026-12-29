@@ -6104,3 +6104,12 @@ msgstr "{0} darf diesen gesperrten Gegenstand nicht erhalten."
 
 msgid "Multiple players matched. Use a slot or an exact name."
 msgstr "Mehrere Spieler gefunden. Gib die Slotnummer oder den vollständigen Namen an."
+
+msgid "minimumFreeSpaceMiB cannot be negative."
+msgstr "minimumFreeSpaceMiB darf nicht negativ sein."
+
+msgid "The backup free-space reserve has been reached."
+msgstr "Die Sicherung wurde angehalten, um die Speicherplatzreserve zu erhalten."
+
+msgid "TCP resets by peer since last report: before first data {0}, after data {1}."
+msgstr "TCP-Verbindungsabbr?che durch die Gegenstelle seit dem letzten Bericht: vor dem ersten Datenempfang {0}, danach {1}."

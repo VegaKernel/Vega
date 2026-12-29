@@ -1,5 +1,6 @@
 {
   "enabled": false,
   "interval": "06:00:00",
-  "retainedBackups": 7
+  "retainedBackups": 7,
+  "minimumFreeSpaceMiB": 0
 }

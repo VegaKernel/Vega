@@ -37,26 +37,78 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
         ["vega.regions.manage", "vega.admin.region"],
         Syntax: "region help [page]") { HelpText = "Manages regions." };
 
-    public async ValueTask<CommandExecutionResult> ExecuteAsync(
+    public ValueTask<CommandExecutionResult> ExecuteAsync(
         CommandInvocation invocation,
         CancellationToken cancellationToken)
     {
-        if (invocation.Arguments.Count == 0 || invocation.Arguments[0].Equals("help", StringComparison.OrdinalIgnoreCase))
+        var args = invocation.Arguments;
+        if (args.Count == 0 || args[0].Equals("help", StringComparison.OrdinalIgnoreCase))
+            return ValueTask.FromResult(Help(args));
+
+        string action = ResolveAction(args[0]);
+        // RegionExt owns the request queue and its two-click selection. Keep the original principal and world.
+        if (action is "lr" or "listrequest" or "ri" or "requestinfo" or "ra" or "requestaccept" or "rd" or "requestdeny"
+            or "fr" or "fastregion" or "frb" or "fastregionbreak")
         {
-            int page = 1;
-            const int size = 5;
-            int pages = (HelpEntries.Length - 1) / size + 1;
-            if (invocation.Arguments.Count > 2 || invocation.Arguments.Count == 2 &&
-                (!TryInt(invocation.Arguments[1], out page) || page < 1 || page > pages)) return Usage();
-            var lines = HelpEntries.Skip((page - 1) * size).Take(size)
-                .Select(entry => MessageDescriptor.Info("command.help.line", "/region " + entry).WithDefaultText("{0}")).ToList();
-            lines.Insert(0, MessageDescriptor.Info("command.help.header", page, pages).WithDefaultText("Commands ({0}/{1}):"));
-            if (page < pages) lines.Add(MessageDescriptor.Info("command.help.line", $"/region help {page + 1}").WithDefaultText("{0}"));
-            return CommandExecutionResult.WithMessages(lines.ToArray());
+            string route = action is "fr" or "fastregion" or "frb" or "fastregionbreak" ? "regionfast" : "regionrequest";
+            if (commands?.CanDispatch(route) != true) return ValueTask.FromResult(Usage());
+            if (action is "fr" or "fastregion" && Self(invocation)?.SessionId is { } selecting)
+                lock (selectionSync) selections.Remove(selecting);
+            return commands.DispatchAsync(invocation with { Name = route }, cancellationToken);
         }
 
-        var args = invocation.Arguments;
-        string action = args[0].ToLowerInvariant() switch
+        if (NormalizeArguments(action, ref invocation) is { } error)
+            return ValueTask.FromResult(error);
+
+        return action switch
+        {
+            "list" => ValueTask.FromResult(List(invocation)),
+            "show" => ValueTask.FromResult(Show(invocation)),
+            "info" => RegionInfoAsync(invocation, cancellationToken),
+            "create" when invocation.Arguments.Count == 2 => DefineAsync(invocation, cancellationToken),
+            "create" => CreateAsync(invocation, cancellationToken),
+            "delete" => DeleteAsync(invocation, cancellationToken),
+            "rename" => RenameAsync(invocation, cancellationToken),
+            "resize" when invocation.Arguments.Count == 4 => DirectionalResizeAsync(invocation, cancellationToken),
+            "expand" => DirectionalResizeAsync(invocation, cancellationToken),
+            "move" => DirectionalResizeAsync(invocation, cancellationToken, move: true),
+            "clearmembers" when invocation.Arguments.Count == 2 => UpdateAsync(invocation, new() { ClearMembers = true }, cancellationToken),
+            "resize" => ResizeAsync(invocation, cancellationToken),
+            "priority" or "z" => PriorityAsync(invocation, cancellationToken),
+            "setowner" => SetOwnerByAccountAsync(invocation, cancellationToken),
+            "owner" => OwnerAsync(invocation, cancellationToken),
+            "member" => AccessAsync(invocation, RegionAccessKind.Member, cancellationToken),
+            "group" => AccessAsync(invocation, RegionAccessKind.Group, cancellationToken),
+            "flag" => FlagAsync(invocation, cancellationToken),
+            "protect" => ProtectAsync(invocation, cancellationToken),
+            "allow" or "remove" => CompatibleAccessAsync(invocation, RegionAccessKind.Member, action == "allow", cancellationToken),
+            "allowg" or "removeg" => CompatibleAccessAsync(invocation, RegionAccessKind.Group, action == "allowg", cancellationToken),
+            "tp" => TeleportAsync(invocation, cancellationToken),
+            "set" => SetPointAsync(invocation, cancellationToken),
+            "clear" => ValueTask.FromResult(ClearPoints(invocation)),
+            "define" => DefineAsync(invocation, cancellationToken),
+            "name" => NameAtAsync(invocation, cancellationToken),
+            _ => ValueTask.FromResult(Usage())
+        };
+    }
+
+    private static CommandExecutionResult Help(IReadOnlyList<string> args)
+    {
+        int page = 1;
+        const int size = 5;
+        int pages = (HelpEntries.Length - 1) / size + 1;
+        if (args.Count > 2 || args.Count == 2 &&
+            (!TryInt(args[1], out page) || page < 1 || page > pages)) return Usage();
+        var lines = HelpEntries.Skip((page - 1) * size).Take(size)
+            .Select(entry => MessageDescriptor.Info("command.help.line", "/region " + entry).WithDefaultText("{0}")).ToList();
+        lines.Insert(0, MessageDescriptor.Info("command.help.header", page, pages).WithDefaultText("Commands ({0}/{1}):"));
+        if (page < pages) lines.Add(MessageDescriptor.Info("command.help.line", $"/region help {page + 1}").WithDefaultText("{0}"));
+        return CommandExecutionResult.WithMessages(lines.ToArray());
+    }
+
+    private static string ResolveAction(string name)
+    {
+        return name.ToLowerInvariant() switch
         {
             "d" => "define", "del" => "delete", "n" => "name", "rn" => "rename", "l" => "list",
             "rs" => "resize", "exp" => "expand", "mv" => "move", "i" => "info", "p" => "protect",
@@ -64,17 +116,12 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             "so" => "setowner", "cm" => "clearmembers",
             var other => other
         };
-        // RegionExt owns the request queue and its two-click selection. Keep the original principal and world.
-        if (action is "lr" or "listrequest" or "ri" or "requestinfo" or "ra" or "requestaccept" or "rd" or "requestdeny"
-            or "fr" or "fastregion" or "frb" or "fastregionbreak")
-        {
-            string route = action is "fr" or "fastregion" or "frb" or "fastregionbreak" ? "regionfast" : "regionrequest";
-            if (commands?.CanDispatch(route) != true) return Usage();
-            if (action is "fr" or "fastregion" && Self(invocation)?.SessionId is { } selecting)
-                lock (selectionSync) selections.Remove(selecting);
-            return await commands.DispatchAsync(invocation with { Name = route }, cancellationToken).ConfigureAwait(false);
-        }
+    }
 
+    // Accept both RegionExt and native argument order. Resolve the current region in the invoking world.
+    private CommandExecutionResult? NormalizeArguments(string action, ref CommandInvocation invocation)
+    {
+        var args = invocation.Arguments;
         if (action is "resize" or "expand" or "move" && args.Count == 4 && TryInt(args[2], out _))
             invocation = invocation with { Arguments = [action, args[1], args[3], args[2]] };
 
@@ -94,43 +141,16 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
         }
         if (valueFirst && invocation.Arguments.Count == 3)
             invocation = invocation with { Arguments = [action, invocation.Arguments[2], args[1]] };
-        if (action == "setowner")
-        {
-            if (invocation.Arguments.Count != 3) return Usage();
-            if (accounts is null || await accounts.FindByNameAsync(invocation.Arguments[1], cancellationToken).ConfigureAwait(false) is not { } owner)
-                return Error("command.region.account-not-found", "Account not found.");
-            invocation = invocation with { Arguments = ["owner", invocation.Arguments[2], owner.Name] };
-            action = "owner";
-        }
-        return action switch
-        {
-            "list" => List(invocation),
-            "show" => Show(invocation),
-            "info" => await RegionInfoAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "create" when invocation.Arguments.Count == 2 => await DefineAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "create" => await CreateAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "delete" => await DeleteAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "rename" => await RenameAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "resize" when invocation.Arguments.Count == 4 => await DirectionalResizeAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "expand" => await DirectionalResizeAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "move" => await DirectionalResizeAsync(invocation, cancellationToken, move: true).ConfigureAwait(false),
-            "clearmembers" when invocation.Arguments.Count == 2 => await UpdateAsync(invocation, new() { ClearMembers = true }, cancellationToken).ConfigureAwait(false),
-            "resize" => await ResizeAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "priority" or "z" => await PriorityAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "owner" => await OwnerAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "member" => await AccessAsync(invocation, RegionAccessKind.Member, cancellationToken).ConfigureAwait(false),
-            "group" => await AccessAsync(invocation, RegionAccessKind.Group, cancellationToken).ConfigureAwait(false),
-            "flag" => await FlagAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "protect" => await ProtectAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "allow" or "remove" => await CompatibleAccessAsync(invocation, RegionAccessKind.Member, action == "allow", cancellationToken).ConfigureAwait(false),
-            "allowg" or "removeg" => await CompatibleAccessAsync(invocation, RegionAccessKind.Group, action == "allowg", cancellationToken).ConfigureAwait(false),
-            "tp" => await TeleportAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "set" => await SetPointAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "clear" => ClearPoints(invocation),
-            "define" => await DefineAsync(invocation, cancellationToken).ConfigureAwait(false),
-            "name" => await NameAtAsync(invocation, cancellationToken).ConfigureAwait(false),
-            _ => Usage()
-        };
+        return null;
+    }
+
+    private async ValueTask<CommandExecutionResult> SetOwnerByAccountAsync(CommandInvocation invocation, CancellationToken cancellationToken)
+    {
+        if (invocation.Arguments.Count != 3) return Usage();
+        if (accounts is null || await accounts.FindByNameAsync(invocation.Arguments[1], cancellationToken).ConfigureAwait(false) is not { } owner)
+            return Error("command.region.account-not-found", "Account not found.");
+        return await OwnerAsync(invocation with { Arguments = ["owner", invocation.Arguments[2], owner.Name] }, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private CommandExecutionResult List(CommandInvocation invocation)

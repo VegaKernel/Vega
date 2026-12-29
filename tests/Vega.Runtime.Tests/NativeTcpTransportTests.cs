@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using NUnit.Framework;
 using Terraria.Net.Sockets;
 using TerrariaRuntime;
+using Vega.Contracts.Operations;
 using Vega.Terraria.Networking;
 
 namespace Vega.Runtime.Tests;
@@ -12,6 +13,33 @@ namespace Vega.Runtime.Tests;
 [TestFixture]
 public sealed class NativeTcpTransportTests
 {
+    private sealed class FaultRecorder : IOperationsLogger
+    {
+        public List<Exception?> Errors { get; } = new();
+        public void Log(OperationsLogLevel level, string source, string text, Exception? exception = null,
+            string? correlationId = null) => Errors.Add(exception);
+    }
+
+    [Test]
+    public void ReceiveResetsAreSummarizedButSocketAndCallbackFailuresStayVisible()
+    {
+        var recorder = new FaultRecorder();
+        var reset = new SocketException((int)SocketError.ConnectionReset);
+        var timeout = new SocketException((int)SocketError.TimedOut);
+        using (var log = new TcpFaultLog(recorder))
+        {
+            log.Report(1, "first-receive", reset);
+            log.Report(2, "receive", reset);
+            log.Report(3, "first-receive", reset);
+            log.Report(4, "receive", timeout);
+            log.Report(5, "send", reset);
+            log.Report(6, "receive-callback", reset);
+            Assert.That(recorder.Errors, Is.EqualTo(new Exception?[] { null, timeout, reset, reset }));
+        }
+        Assert.That(recorder.Errors, Has.Count.EqualTo(5));
+        Assert.That(recorder.Errors.Last(), Is.Null);
+    }
+
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     [Test]

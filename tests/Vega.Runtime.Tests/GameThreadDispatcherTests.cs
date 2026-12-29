@@ -1,4 +1,6 @@
 using NUnit.Framework;
+using Vega.Contracts.Players;
+using Vega.Terraria.Players;
 using Vega.Terraria.Threading;
 
 namespace Vega.Runtime.Tests;
@@ -6,6 +8,26 @@ namespace Vega.Runtime.Tests;
 [TestFixture]
 public sealed class GameThreadDispatcherTests
 {
+    [Test]
+    public void QueuedStatusCompletesOnRetirementWithoutAnotherTick()
+    {
+        using var dispatcher = new TerrariaRuntimeGameThreadDispatcher();
+        dispatcher.RunTick();
+        using var boundary = new TerrariaPlayerBoundary(dispatcher);
+        using var retiring = new CancellationTokenSource();
+        var player = new PlayerSnapshot(new(4), "probe", false, 100, 100, 20, 20, default, false, 0);
+        Task<PlayerOperationResult>? result = null;
+        var worker = new Thread(() => result = boundary.SetStatusTextAsync(player, "banner", true, retiring.Token).AsTask());
+        worker.Start();
+        Assert.That(worker.Join(TimeSpan.FromSeconds(3)), Is.True);
+        Assert.That(result!.IsCompleted, Is.False);
+        retiring.Cancel();
+        Assert.That(result.IsCompletedSuccessfully, Is.True);
+        Assert.That(result.Result, Is.EqualTo(PlayerOperationResult.Cancelled()));
+        dispatcher.RunTick();
+        Assert.That(dispatcher.ReadQueueMetrics().Pending, Is.Zero);
+    }
+
     [Test]
     public void QueueMetricsReportPendingAndRejectedWorkWithoutDraining()
     {

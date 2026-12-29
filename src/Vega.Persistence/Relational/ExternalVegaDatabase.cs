@@ -186,11 +186,20 @@ public abstract class ExternalVegaDatabase : IVegaDatabase, IVegaOfflineImport
             throw new IOException(GetText($"Database dump tool '{executable}' is not installed or cannot be started."), ex);
         }
 
-        Task<string> stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+        Task stdoutTask = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+        // WaitForExitAsync(token) only stops waiting. A cancelled dump must release
+        // the staging file before backup cleanup runs.
+        using var registration = cancellationToken.UnsafeRegister(static child =>
+        {
+            try { ((Process)child!).Kill(); }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+        }, process);
+        await process.WaitForExitAsync().ConfigureAwait(false);
         string stderr = await stderrTask.ConfigureAwait(false);
-        _ = await stdoutTask.ConfigureAwait(false);
+        await stdoutTask.ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
         if (process.ExitCode != 0 || !File.Exists(destination))
         {
             if (File.Exists(destination)) File.Delete(destination);

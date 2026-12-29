@@ -174,7 +174,7 @@ public sealed class AdministrationGameplayCommandTests
     }
 
     [Test]
-    public async Task BossAndNpcAdministrationAreScopedAndRequireExplicitBossPermission()
+    public async Task BossAndNpcAdministrationAreScopedAndButcherUsesOnePermission()
     {
         var fixture = new Fixture();
         var dispatcher = new CommandDispatcher([new SpawnMobCommand(fixture, fixture, fixture, boss: true),
@@ -192,8 +192,8 @@ public sealed class AdministrationGameplayCommandTests
         Assert.That((await dispatcher.DispatchAsync(fixture.Command("butcher", []))).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(fixture.Butchered, Is.EqualTo(new NpcButcherRequest(World, null, true, "Alice")));
         Assert.That((await dispatcher.DispatchAsync(fixture.Command("butcher", []) with { Principal = new Principal(fixture.Alice, false) })).Status,
-            Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(fixture.Butchered, Is.EqualTo(new NpcButcherRequest(World, null, false, "Alice")));
+            Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That(fixture.Butchered, Is.EqualTo(new NpcButcherRequest(World, null, true, "Alice")));
         var bossButcher = fixture.Command("butcher", ["4"]);
         Assert.That((await dispatcher.DispatchAsync(bossButcher with { Principal = new Principal(fixture.Alice, false) })).Status,
             Is.EqualTo(CommandExecutionStatus.Forbidden));
@@ -277,12 +277,13 @@ public sealed class AdministrationGameplayCommandTests
 
     private static PlayerSnapshot Player(int id, string name, WorldId world) => new(new(id), name, false, 100, 100, 20, 20, new(1600, 1600), false, 0)
         { SessionId = PlayerSessionId.New(), WorldId = world };
-    private sealed class Principal(PlayerSnapshot player, bool bossPermission = true, bool server = false) : IPlayerCommandPrincipal
+    private sealed class Principal(PlayerSnapshot player, bool butcherPermission = true, bool server = false) : IPlayerCommandPrincipal
     {
         public string Name => player.Name; public bool IsServer => server; public string CultureSubjectId => Name;
         public PlayerId PlayerId => player.Id; public PlayerSessionId? SessionId => player.SessionId;
         public string PlayerName => player.Name; public string? AccountName => null;
-        public bool HasPermission(string permission) => permission != "vega.world.butcher.boss" || bossPermission;
+        public bool HasPermission(string permission) => permission != "vega.world.butcher.boss" &&
+            (permission != "vega.world.butcher" || butcherPermission);
     }
     private sealed class Output : ICommandOutput
     {

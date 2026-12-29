@@ -497,14 +497,22 @@ public sealed partial class TerrariaPlayerBoundary :
 
 		var completion = new TaskCompletionSource<PlayerOperationResult>(
 			TaskCreationOptions.RunContinuationsAsynchronously);
-
+		// Retirement may run after the last game tick. Let cancellation finish a queued
+		// operation, but disarm it before starting a mutation whose result must be observed.
+		var registration = cancellationToken.UnsafeRegister(static state =>
+			((TaskCompletionSource<PlayerOperationResult>)state!).TrySetResult(PlayerOperationResult.Cancelled()), completion);
 		if (!dispatcher.TryPost(
 				name,
-				() => completion.TrySetResult(
-					cancellationToken.IsCancellationRequested
+				() =>
+				{
+					if (cancellationToken.CanBeCanceled && !registration.Unregister() && cancellationToken.IsCancellationRequested)
+						return;
+					completion.TrySetResult(cancellationToken.IsCancellationRequested
 						? PlayerOperationResult.Cancelled()
-						: ExecuteOperation(name, operation, failureCode))))
+						: ExecuteOperation(name, operation, failureCode));
+				}))
 		{
+			registration.Unregister();
 			return ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
 		}
 

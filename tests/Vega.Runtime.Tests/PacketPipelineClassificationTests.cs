@@ -53,10 +53,10 @@ public sealed class PacketPipelineClassificationTests
     [Test]
     public void EveryTerrariaPacketTypeHasAConservativeProfile()
     {
-        PacketPipelineProfile[] profiles = Enum
-            .GetValues<PacketTypes>()
-            .Select(PacketPipelineClassification.Get)
-            .ToArray();
+        PacketPipelineProfile[] profiles = Enumerable.Range(0, byte.MaxValue + 1)
+            .Select(id => PacketPipelineClassification.Get((byte)id)).ToArray();
+        foreach (PacketTypes type in Enum.GetValues<PacketTypes>())
+            Assert.That(PacketPipelineClassification.Get(type), Is.EqualTo(profiles[(byte)type]), type.ToString());
 
         Assert.Multiple(() =>
         {

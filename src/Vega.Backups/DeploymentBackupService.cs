@@ -75,8 +75,33 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
         string? stage = null;
         string? stagedArchive = null;
         DateTimeOffset started = DateTimeOffset.UtcNow;
+        Timer? monitor = null;
+        Exception? spaceError = null;
         try
         {
+            if (options.MinimumFreeSpaceMiB > 0)
+            {
+                var volume = new DriveInfo(baseDirectory);
+                long reserve = (long)options.MinimumFreeSpaceMiB << 20;
+                void CheckSpace()
+                {
+                    if (volume.AvailableFreeSpace < reserve)
+                        throw new IOException(GetText("The backup free-space reserve has been reached."));
+                }
+                CheckSpace();
+                monitor = new Timer(_ =>
+                {
+                    try { CheckSpace(); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        if (Interlocked.CompareExchange(ref spaceError, ex, null) is null)
+                        {
+                            try { operation.Cancel(); }
+                            catch (AggregateException) { /* Report the disk failure, even when a cancellation callback fails. */ }
+                        }
+                    }
+                }, null, 500, 500);
+            }
             Set(new DeploymentBackupSnapshot(options.Enabled, DeploymentBackupState.SavingWorld,
                 started, null, Read().NextScheduledAt, null, 0, GetText("Saving the authoritative world.")));
             await barrier.SaveAndFlushAsync(cancellationToken).ConfigureAwait(false);
@@ -122,15 +147,24 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
                 Path.Combine(stage, "manifest.json"),
                 JsonSerializer.Serialize(manifest, ManifestJson),
                 cancellationToken).ConfigureAwait(false);
-            await WriteChecksumsAsync(stage, cancellationToken).ConfigureAwait(false);
+            var hashes = await WriteChecksumsAsync(stage, cancellationToken).ConfigureAwait(false);
 
             Set(Read() with { State = DeploymentBackupState.Archiving, Detail = GetText("Creating deployment archive.") });
             Directory.CreateDirectory(stagingDirectory);
             stagedArchive = Path.Combine(stagingDirectory, $"archive-{Guid.NewGuid():N}.zip");
-            await Task.Run(
-                () => ZipFile.CreateFromDirectory(stage, stagedArchive, CompressionLevel.Optimal, false),
-                cancellationToken).ConfigureAwait(false);
-            using (ZipFile.OpenRead(stagedArchive)) { }
+            await ZipFile.CreateFromDirectoryAsync(stage, stagedArchive, CompressionLevel.Fastest, false, cancellationToken)
+                .ConfigureAwait(false);
+            using (var archiveReader = ZipFile.OpenRead(stagedArchive))
+            {
+                foreach (var (name, expected) in hashes)
+                {
+                    var entry = archiveReader.GetEntry(name) ?? throw new InvalidDataException(name);
+                    await using var contents = entry.Open();
+                    byte[] actual = await SHA256.HashDataAsync(contents, cancellationToken).ConfigureAwait(false);
+                    if (!actual.AsSpan().SequenceEqual(expected)) throw new InvalidDataException(name);
+                }
+            }
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(backupsDirectory);
             string archive = Path.Combine(backupsDirectory, $"Vega-backup-{started:yyyyMMdd-HHmmssfff}.zip");
             File.Move(stagedArchive, archive);
@@ -154,7 +188,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
                 ServerText($"Deployment backup completed: '{archive}' ({completed.ArchiveBytes} bytes)."));
             return completed;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (spaceError is null)
         {
             Set(new DeploymentBackupSnapshot(
                 options.Enabled,
@@ -170,6 +204,7 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
         }
         catch (Exception ex)
         {
+            var failure = spaceError ?? ex;
             var failed = new DeploymentBackupSnapshot(
                 options.Enabled,
                 DeploymentBackupState.Failed,
@@ -178,13 +213,14 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
                 options.Enabled ? DateTimeOffset.UtcNow + options.ParseInterval() : null,
                 null,
                 0,
-                ex.Message);
+                failure.Message);
             Set(failed);
-            logger.Log(OperationsLogLevel.Error, "backups", ServerText("Deployment backup failed."), ex);
+            logger.Log(OperationsLogLevel.Error, "backups", ServerText("Deployment backup failed."), failure);
             return failed;
         }
         finally
         {
+            if (monitor is not null) await monitor.DisposeAsync().ConfigureAwait(false);
             try
             {
                 if (stagedArchive is not null) File.Delete(stagedArchive);
@@ -323,25 +359,31 @@ public sealed class DeploymentBackupService : IDeploymentBackupService, IDisposa
     }
 
     private static bool IsSecret(string key) =>
+        key.Contains("apiKey", StringComparison.OrdinalIgnoreCase) ||
+        key.Contains("api_key", StringComparison.OrdinalIgnoreCase) ||
+        key.Contains("api-key", StringComparison.OrdinalIgnoreCase) ||
+        key.Contains("privateKey", StringComparison.OrdinalIgnoreCase) ||
         key.Contains("password", StringComparison.OrdinalIgnoreCase) ||
         key.Contains("secret", StringComparison.OrdinalIgnoreCase) ||
         key.Contains("token", StringComparison.OrdinalIgnoreCase) ||
         key.Contains("connectionString", StringComparison.OrdinalIgnoreCase);
 
-    private static async Task WriteChecksumsAsync(string stage, CancellationToken cancellationToken)
+    private static async Task<Dictionary<string,byte[]>> WriteChecksumsAsync(string stage, CancellationToken cancellationToken)
     {
-        var lines = new List<string>();
+        var hashes = new Dictionary<string,byte[]>(StringComparer.Ordinal);
         foreach (string path in Directory.EnumerateFiles(stage, "*", SearchOption.AllDirectories)
                      .Where(static path => !path.EndsWith("checksums.sha256", StringComparison.OrdinalIgnoreCase))
                      .OrderBy(path => Path.GetRelativePath(stage, path), StringComparer.Ordinal))
         {
             await using FileStream stream = File.OpenRead(path);
             byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
-            lines.Add($"{Convert.ToHexString(hash).ToLowerInvariant()} *{Path.GetRelativePath(stage, path).Replace('\\', '/')}");
+            hashes.Add(Path.GetRelativePath(stage, path).Replace('\\', '/'), hash);
         }
 
-        await File.WriteAllLinesAsync(Path.Combine(stage, "checksums.sha256"), lines, cancellationToken)
+        await File.WriteAllLinesAsync(Path.Combine(stage, "checksums.sha256"),
+            hashes.Select(pair => $"{Convert.ToHexString(pair.Value).ToLowerInvariant()} *{pair.Key}"), cancellationToken)
             .ConfigureAwait(false);
+        return hashes;
     }
 
     private void ApplyRetention()

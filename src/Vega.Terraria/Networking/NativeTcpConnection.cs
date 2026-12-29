@@ -30,6 +30,7 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
     private int readOperations;
     private int closed;
     private int faultReported;
+    private bool receivedData;
     private bool receivePaused;
     private int deferredWakeBound;
     private long socketWriteCalls;
@@ -283,9 +284,10 @@ internal sealed class NativeTcpConnection : ISocket, IBorrowedPacketSocket
             }
             count = await receive.ConfigureAwait(false);
             failed = count == 0;
+            if (!failed) receivedData = true;
         }
         catch (OperationCanceledException) when (Volatile.Read(ref receivePaused)) { cancelledForTransfer = true; }
-        catch (Exception ex) { failed = true; ReportFault("receive", ex); }
+        catch (Exception ex) { failed = true; ReportFault(receivedData ? "receive" : "first-receive", ex); }
 
         try
         {

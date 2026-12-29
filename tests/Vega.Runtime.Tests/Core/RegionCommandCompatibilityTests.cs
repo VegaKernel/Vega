@@ -46,9 +46,12 @@ public sealed class RegionCommandCompatibilityTests
         await Run("allow", "Alice", "town", "square");
         await Run("allowg", "builders", "town square");
         await Run("protect", "town square", "false");
+        await Run("p", "true", "town square");
+        await Run("p", "false", "town square");
+        await Run("so", "Alice", "town square");
         await Run("z", "town square", "7");
-        await Run("resize", "town square", "up", "5");
-        await Run("expand", "town square", "left", "2");
+        await Run("RS", "town square", "5", "up");
+        await Run("exp", "town square", "left", "2");
         await Run("resize", "town square", "r", "-3");
         await Run("resize", "town square", "d", "4");
         var before = db.Regions.SnapshotRegions(Arena).Single();

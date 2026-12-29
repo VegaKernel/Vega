@@ -118,9 +118,10 @@ internal sealed partial class HotModuleRegistrationScope
                 if (before is null) return new(false, "account.not-found");
                 var now = DateTimeOffset.UtcNow;
                 var active = roleLeases!.FindActive(account, now);
-                if (!assignable.Contains(before.GroupName) || !assignable.Contains(group) ||
-                    (active is not null && (!assignable.Contains(active.GroupName) || !active.IssuedBy.Equals(owner.logSource, StringComparison.Ordinal))))
-                    return new(false, "plugin.identity.group-denied");
+                if (!assignable.Contains(group)) return new(false, "plugin.identity.group-denied");
+                if (!assignable.Contains(before.GroupName)) return new(false, "plugin.identity.group-source-denied");
+                if (active is not null && (!assignable.Contains(active.GroupName) || !active.IssuedBy.Equals(owner.logSource, StringComparison.Ordinal)))
+                    return new(false, "plugin.identity.group-lease-conflict");
                 var result = await roleLeases.GrantConditionalAsync(account, group, now, expiresAt, owner.logSource, before.Revision, active?.Id, active?.Revision, token).ConfigureAwait(false);
                 return new(result.Succeeded, result.Code, Detach(before), result.After);
             }, token)), cancellationToken);

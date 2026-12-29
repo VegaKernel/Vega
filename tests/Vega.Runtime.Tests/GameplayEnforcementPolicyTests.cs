@@ -6,12 +6,49 @@ using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Core.Networking;
+using Vega.Terraria.Networking;
 
 namespace Vega.Runtime.Tests;
 
 [TestFixture]
 public sealed class GameplayEnforcementPolicyTests
 {
+    [TestCase(4, "vega.npc.summonboss")]
+    [TestCase(-16, "vega.npc.summonboss")]
+    [TestCase(-4, "vega.npc.startinvasion")]
+    [TestCase(-12, "vega.npc.spawnpets")]
+    [TestCase(-17, "vega.world.worldupgrades")]
+    public void SummonRequiresTheCorrectPermissionAndOwnSlot(short type, string permission)
+    {
+        var request = new SpawnBossorInvasion { PlayerId = 4, Type = type };
+        var now = DateTimeOffset.UtcNow;
+        var policy = new NpcSummonPolicy(new SinglePermission(permission));
+        Assert.That(PacketPipelineClassification.Get(request.PacketType).SecurityProcessed, Is.True);
+        Assert.That(Process(policy, request, now).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(new NpcSummonPolicy(new SinglePermission("vega.npc.spawnboss")), request, now).Kind,
+            Is.EqualTo(PacketDecisionKind.Reject));
+        request.PlayerId = 5;
+        Assert.That(Process(policy, request, now).Reason, Is.EqualTo("packet.player_identity_mismatch"));
+    }
+
+    [Test]
+    public void GuestCannotSummonBossThroughAnAlternativePacket()
+    {
+        var policy = new NpcSummonPolicy(new FakeAuthorization(false));
+        var now = DateTimeOffset.UtcNow;
+        Assert.That(Process(policy, new NpcSpecial { EffectType = NpcSpecialType.SpawnSkeletron }, now).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(policy, new NpcSpecial { EffectType = NpcSpecialType.PlaySoundAtPlayer }, now).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(policy, new FishOutNPC { NpcNetId = 370 }, now).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(policy, new FishOutNPC { NpcNetId = 682 }, now).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(policy, new FishOutNPC { NpcNetId = 4 }, now).Kind, Is.EqualTo(PacketDecisionKind.Violation));
+        Assert.That(Process(policy, new SpawnBossorInvasion { PlayerId = 4, Type = -9 }, now).Kind, Is.EqualTo(PacketDecisionKind.Violation));
+    }
+
+    private sealed class SinglePermission(string allowed) : IPlayerAuthorizationService
+    {
+        public bool HasPermission(PlayerId playerId, string permission) => permission == allowed;
+    }
+
     [Test]
     public void DamageAndBuildingChecksUseTheirOwnSettings()
     {
@@ -165,7 +202,7 @@ public sealed class GameplayEnforcementPolicyTests
     }
 
     private static PacketProcessingDecision Process(
-        GameplayEnforcementPolicy policy,
+        IPacketProcessor<PacketView> policy,
         TerrariaPacket value,
         DateTimeOffset timestamp)
     {

@@ -1,13 +1,14 @@
 # Deployment backups
 
 Vega creates deploy-local recovery archives without stopping the server. Scheduling is
-configured by exactly three settings in `config/backups.json`:
+configured in `config/backups.json`:
 
 ```json
 {
   "enabled": false,
   "interval": "06:00:00",
-  "retainedBackups": 7
+  "retainedBackups": 7,
+  "minimumFreeSpaceMiB": 0
 }
 ```
 
@@ -15,6 +16,17 @@ configured by exactly three settings in `config/backups.json`:
 `retainedBackups` is bounded to 1–365. `enabled` controls the schedule; an authorized
 operator may still run `backup` manually. `backup status` reports the same bounded
 state shown by Operations/TUI. Concurrent manual/scheduled runs are rejected.
+
+`minimumFreeSpaceMiB` sets a nonnegative disk reserve in MiB. Zero disables the
+check. Vega checks free space before saving and every 500 ms during the backup.
+If free space drops below the reserve, Vega requests cancellation and keeps previous
+archives. Allow additional headroom for concurrent writers and temporary files.
+Vega reads the archive back and compares file SHA-256 hashes before publication.
+Check a restore separately, including cross-database views.
+
+On Windows Vega first checks for a trusted MySQL 8 client at
+`tools/mysql/mysqldump.exe` under the deployment root, then uses the system PATH.
+Restrict write access to this directory. Keep the client libraries alongside the executable.
 
 ## Consistency and contents
 

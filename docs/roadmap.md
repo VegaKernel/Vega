@@ -2,6 +2,11 @@
 
 The current server uses the TerrariaRuntime [source SoA implementation](ru/source-soa-integration-2026-12-02.md). The earlier [native storage experiment](native-tile-data.md) documents the previous Paged baseline.
 
+## RC9 runtime verification
+
+- [x] Check summon permissions, queued player action cancellation, region command compatibility and temporary role conflicts. [Verification and two 255-player ABBA series](ru/audit-rc9-2026-12-30.md).
+- [ ] Repeat on a dedicated machine to isolate CPU usage and long ticks. Validate recovery of linked MySQL databases on an isolated restore host.
+
 ## After RC23 · SDK and TShock migration
 
 - [x] Add session-aware player selection, per-viewer combat text, named packet rules, region lookups, build previews for whole areas and revision-aware chest appearance.
@@ -594,7 +599,7 @@ The release workflows also copy the publish output to a repository-independent t
 
 ### Scheduled deployment backups
 
-- [x] Add `config/backups.json` with exactly three operator settings: `enabled`, `interval` and `retainedBackups`; write completed archives beneath the fixed deploy-local `backups/` directory.
+- [x] Add `config/backups.json` with `enabled`, `interval`, `minimumFreeSpaceMiB` and `retainedBackups`; write completed archives beneath the fixed deploy-local `backups/` directory.
 - [x] Coordinate backup with the world-save barrier so the archive contains one consistent saved world and its matching `.vworld` cache when enabled, without stopping the server process or racing autosave/manual save.
 - [x] Include a consistent database snapshot: SQLite online backup, PostgreSQL logical dump and MySQL/MariaDB logical dump through provider-owned implementations; never copy a live SQLite database/WAL pair opportunistically.
 - [x] Stage every backup outside the visible archive set, then atomically publish a timestamped archive containing the world, database dump, effective non-secret configuration, version/schema manifest and checksums.

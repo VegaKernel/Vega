@@ -11,6 +11,25 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class DeploymentBackupTests
 {
     [Test]
+    public async Task DiskReserveStopsTheBackupBeforeSavingOrRotating()
+    {
+        string root = CreateRoot();
+        try
+        {
+            string archive = Path.Combine(root, "backups", "Vega-backup-prior.zip");
+            Directory.CreateDirectory(Path.GetDirectoryName(archive)!);
+            File.WriteAllText(archive, "prior");
+            using var service = new DeploymentBackupService(root, new(false, "06:00:00", 1, int.MaxValue),
+                new FakeBarrier(), new FakeDatabase(), () => null, new RecordingLogger());
+            var result = await service.CreateAsync();
+            Assert.That(result.State, Is.EqualTo(DeploymentBackupState.Failed));
+            Assert.That(result.Detail, Does.Contain("free-space"));
+            Assert.That(File.ReadAllText(archive), Is.EqualTo("prior"));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Test]
     public async Task BackupPublishesConsistentRedactedArchiveAndAppliesRetention()
     {
         string root = CreateRoot();
@@ -22,7 +41,7 @@ public sealed class DeploymentBackupTests
             await File.WriteAllTextAsync(Path.ChangeExtension(world, ".vworld"), "cache-one");
             Directory.CreateDirectory(Path.Combine(root, "config"));
             await File.WriteAllTextAsync(Path.Combine(root, "config", "server.json"),
-                "{\"port\":7777,\"password\":\"secret\"}");
+                "{\"port\":7777,\"api_key\":\"hide-me\",\"password\":\"secret\"}");
             await File.WriteAllTextAsync(Path.Combine(root, "config", "database.json"),
                 "{\"connectionString\":\"Server=secret\"}");
             var barrier = new FakeBarrier();
@@ -72,6 +91,7 @@ public sealed class DeploymentBackupTests
             });
 
             string serverConfig = await ReadEntryAsync(archive, "config/server.json");
+            Assert.That(serverConfig, Does.Not.Contain("hide-me"));
             string databaseConfig = await ReadEntryAsync(archive, "config/database.json");
             Assert.Multiple(() =>
             {
@@ -163,17 +183,17 @@ public sealed class DeploymentBackupTests
     }
 
     [Test]
-    public void ConfigurationHasExactlyThreeBoundedOperatorSettings()
+    public void ConfigurationRejectsInvalidRetentionIntervalAndDiskReserve()
     {
         string path = WriteOptions("{\"enabled\":true,\"interval\":\"06:00:00\",\"retainedBackups\":0}");
         try
         {
             Assert.Multiple(() =>
             {
-                Assert.That(
-                    typeof(BackupOptions).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance),
-                    Has.Length.EqualTo(3));
+                Assert.That(BackupOptions.Default.MinimumFreeSpaceMiB, Is.Zero);
                 Assert.That(() => new BackupOptions(true, "00:01:00", 7).ParseInterval(), Throws.TypeOf<InvalidDataException>());
+                Assert.That(() => BackupOptionsStore.Load(path), Throws.TypeOf<InvalidDataException>());
+                File.WriteAllText(path, """{"enabled":true,"interval":"06:00:00","retainedBackups":2,"minimumFreeSpaceMiB":-1}""");
                 Assert.That(() => BackupOptionsStore.Load(path), Throws.TypeOf<InvalidDataException>());
             });
         }

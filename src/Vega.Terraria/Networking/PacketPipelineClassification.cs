@@ -32,9 +32,22 @@ internal readonly record struct PacketPipelineProfile(
 
 internal static class PacketPipelineClassification
 {
-    public static PacketPipelineProfile Get(byte packetId) => Get((PacketTypes)packetId);
+    // Packet IDs on the wire occupy one byte. Compute the security and routing flags once.
+    private static readonly PacketPipelineProfile[] Profiles = BuildProfiles();
 
-    public static PacketPipelineProfile Get(PacketTypes packetType)
+    public static PacketPipelineProfile Get(byte packetId) => Profiles[packetId];
+
+    public static PacketPipelineProfile Get(PacketTypes packetType) => Profiles[(byte)packetType];
+
+    private static PacketPipelineProfile[] BuildProfiles()
+    {
+        var profiles = new PacketPipelineProfile[byte.MaxValue + 1];
+        for (int id = 0; id < profiles.Length; id++)
+            profiles[id] = Classify((PacketTypes)id);
+        return profiles;
+    }
+
+    private static PacketPipelineProfile Classify(PacketTypes packetType)
     {
         PacketFamily family = packetType switch
         {
@@ -82,6 +95,8 @@ internal static class PacketPipelineClassification
             PacketTypes.HitSwitch or
             PacketTypes.LiquidSet or
             PacketTypes.GemLockToggle or
+            PacketTypes.SpawnBossorInvasion or PacketTypes.NpcSpecial or
+            PacketTypes.CrystalInvasionStart or PacketTypes.FishOutNPC or
             PacketTypes.MassWireOperation => PacketFamily.WorldInteraction,
 
             PacketTypes.ChestGetContents or

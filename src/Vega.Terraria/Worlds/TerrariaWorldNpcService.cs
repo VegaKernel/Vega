@@ -229,21 +229,23 @@ public sealed class TerrariaWorldNpcService(
             return new(NpcOperationStatus.Invalid, ErrorCode: "npc.invalid_selection");
 
         // Snapshot the original generations: a native death can spawn additional NPCs.
-        var selected = global::Terraria.Main.npc.Take(revisions.Length)
-            .Select((npc, slot) => (npc, slot)).Where(entry => entry.npc.active &&
-                (request.Type is null || entry.npc.netID == request.Type))
-            .Select(entry => (entry.slot, entry.npc.generation)).ToArray();
+        Span<(int Slot, byte Generation)> selected = stackalloc (int, byte)[global::Terraria.Main.maxNPCs];
+        int count = 0;
+        for (int slot = 0; slot < revisions.Length; slot++)
+        {
+            var npc = global::Terraria.Main.npc[slot];
+            if (npc.active && (request.Type is null || npc.netID == request.Type))
+                selected[count++] = (slot, npc.generation);
+        }
+
         int defeated = 0;
-        foreach (var (slot, generation) in selected)
+        foreach (var (slot, generation) in selected[..count])
         {
             if (!TryGetActive(slot, out var npc) || npc is null || npc.generation != generation ||
                 request.Type is null && (npc.townNPC || npc.friendly || npc.netID == NPCID.TargetDummy))
                 continue;
-            // Do not trigger hardmode conversion through an administrative cleanup command.
-            if (!global::Terraria.Main.hardMode && (npc.type is NPCID.WallofFlesh or NPCID.WallofFleshEye)) continue;
-            bool boss = npc.boss || IsBossType(npc.type) || IsBossPart(npc.type) ||
-                TryGetActive(npc.realLife, out var head) && head is not null && (head.boss || IsBossType(head.type) || IsBossPart(head.type));
-            if (boss && !request.IncludeBosses) continue;
+            if (!request.IncludeBosses && (npc.boss || IsBossType(npc.type) || IsBossPart(npc.type) ||
+                TryGetActive(npc.realLife, out var head) && head is not null && (head.boss || IsBossType(head.type) || IsBossPart(head.type)))) continue;
 
             int damage = (int)Math.Clamp((long)npc.life + Math.Max(0, npc.defense) + 1, 1, int.MaxValue);
             npc.StrikeNPC(damage, 0, 0);
@@ -281,7 +283,7 @@ public sealed class TerrariaWorldNpcService(
          ContentSamples.NpcsByNetId.TryGetValue(type, out var sample) && sample.boss);
 
     // Several multipart bosses have independently active segments without a realLife link.
-    // They must not be accepted as summon roots or be removed by a default butcher.
+    // They are not summon roots. A request excluding bosses must also skip their parts.
     private static bool IsBossPart(int type) => type is
         NPCID.EaterofWorldsBody or NPCID.EaterofWorldsTail or NPCID.TheDestroyerBody or NPCID.TheDestroyerTail or
         NPCID.SkeletronHand or NPCID.PrimeCannon or NPCID.PrimeLaser or NPCID.PrimeSaw or NPCID.PrimeVice or

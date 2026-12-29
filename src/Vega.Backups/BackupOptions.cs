@@ -8,7 +8,8 @@ namespace Vega.Backups;
 public sealed record BackupOptions(
     bool Enabled,
     string Interval,
-    int RetainedBackups)
+    int RetainedBackups,
+    int MinimumFreeSpaceMiB = 0)
 {
     public static BackupOptions Default { get; } = new(false, "06:00:00", 7);
 
@@ -49,6 +50,8 @@ public static class BackupOptionsStore
         }
 
         _ = options.ParseInterval();
+        if (options.MinimumFreeSpaceMiB < 0)
+            throw new InvalidDataException(GetText("minimumFreeSpaceMiB cannot be negative."));
         if (options.RetainedBackups is < 1 or > 365)
         {
             throw new InvalidDataException(GetText("retainedBackups must be between 1 and 365."));

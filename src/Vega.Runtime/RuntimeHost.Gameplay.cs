@@ -254,6 +254,7 @@ internal static partial class RuntimeHost
             inventoryPolicy,
             new PlayerCharacterSyncPolicy(static () => TerrariaPacketSecurityLimits.BuffSlotCount, TerrariaPacketSecurityLimits.BuffTypeCount),
             gameplayEnforcement,
+            new NpcSummonPolicy(foundation.PlayerAuthorization),
             new SceneManagedChestGuiPolicy(world.Scenes, runtimeWorldId, playerBoundary),
             new ChestInteractionAuthorityPolicy(playerBoundary),
             new TileEntityInteractionAuthorityPolicy(playerBoundary),

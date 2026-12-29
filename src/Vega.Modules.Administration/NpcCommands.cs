@@ -109,9 +109,7 @@ public sealed class ButcherCommand(IWorldNpcCatalog catalog, IWorldNpcService np
             if (matches.Count != 1) return NpcCommandResults.Ambiguous(matches);
             type = matches[0];
         }
-        bool includeBosses = invocation.Principal.HasPermission("vega.world.butcher.boss");
-        if (type?.Boss == true && !includeBosses) return new(CommandExecutionStatus.Forbidden, "butcher.boss_permission");
-        var result = await npcs.ButcherAsync(new(invocation.WorldId, type?.Type, includeBosses, invocation.Principal.Name), token).ConfigureAwait(false);
+        var result = await npcs.ButcherAsync(new(invocation.WorldId, type?.Type, true, invocation.Principal.Name), token).ConfigureAwait(false);
         return result.IsSuccess ? CommandExecutionResult.WithMessages(MessageDescriptor.Success("butcher.completed", result.Affected)
             .WithDefaultText("Defeated {0} NPCs.")) : CommandExecutionResult.Failed(result.ErrorCode ?? "butcher.failed");
     }
