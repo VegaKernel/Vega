@@ -682,6 +682,8 @@ public sealed class PluginSdkContextTests
             Assert.That((await handle!.GiveAsync("1", 2, 0)).IsSuccess, Is.True);
             Assert.That((await handle!.GiveAsync("1", -1)).ErrorCode, Is.EqualTo("item.invalid_request"));
             Assert.That(native.Delivered, Is.EqualTo(new[] { "heal:10", "buff:1:10", "kill", "slap:1", "respawn", "give:1:2:0" }));
+            Assert.That((await handle.SetTeamAsync(2)).IsSuccess, Is.True);
+            Assert.That(native.Delivered.Last(), Is.EqualTo("team:2"));
             Assert.That((await handle.TogglePvpAsync()).IsSuccess, Is.True);
             Assert.That(native.Delivered.Last(), Is.EqualTo("pvp"));
             int accepted = native.Accepted;
@@ -700,6 +702,7 @@ public sealed class PluginSdkContextTests
             players.Current = replacement;
             native.Flush();
             Assert.That((await queued).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
+            Assert.That((await handle.SetTeamAsync(1)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
             Assert.That((await handle.TogglePvpAsync()).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
             Assert.That((await actions.HealAsync(original, 1)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
 
@@ -716,7 +719,7 @@ public sealed class PluginSdkContextTests
             Assert.That((await linkedPending).Status, Is.EqualTo(PlayerOperationStatus.Cancelled));
             Assert.That((await committed).Status, Is.EqualTo(PlayerOperationStatus.Applied));
             await retirement;
-            Assert.That(native.Delivered, Has.Count.EqualTo(8));
+            Assert.That(native.Delivered, Has.Count.EqualTo(9));
         }
         finally { native.Flush(); await scope.DisposeAsync(); }
         Assert.That((await actions.HealAsync(original, 1)).Status, Is.EqualTo(PlayerOperationStatus.Cancelled));
@@ -861,6 +864,7 @@ public sealed class PluginSdkContextTests
             return new(completion.Task);
         }
         public ValueTask<PlayerOperationResult> HealAsync(PlayerSnapshot p, int amount, CancellationToken t = default) => Deliver(p, $"heal:{amount}", t);
+        public ValueTask<PlayerOperationResult> SetTeamAsync(PlayerSnapshot p, int team, CancellationToken t = default) => Deliver(p, $"team:{team}", t);
         public ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot p, CancellationToken t = default) => Deliver(p, "pvp", t);
         public ValueTask<PlayerOperationResult> BuffAsync(PlayerSnapshot p, string buff, int seconds, CancellationToken t = default) => Deliver(p, $"buff:{buff}:{seconds}", t);
         public ValueTask<PlayerOperationResult> KillAsync(PlayerSnapshot p, CancellationToken t = default) => Deliver(p, "kill", t);

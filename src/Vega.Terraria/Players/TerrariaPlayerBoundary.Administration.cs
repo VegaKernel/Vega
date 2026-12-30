@@ -10,10 +10,14 @@ namespace Vega.Terraria.Players;
 
 public sealed partial class TerrariaPlayerBoundary : IPlayerPvpOperations
 {
-    internal Func<PlayerSnapshot, PlayerOperationResult>? PvpToggle { get; set; }
+    internal Func<PlayerSnapshot, int?, PlayerOperationResult>? PvpChange { get; set; }
+
+    public ValueTask<PlayerOperationResult> SetTeamAsync(PlayerSnapshot player, int team, CancellationToken cancellationToken = default) =>
+        DispatchAsync("player.team", () => PvpChange?.Invoke(player, team) ?? PlayerOperationResult.DispatcherUnavailable(),
+            "team.failed", cancellationToken);
 
     public ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot player, CancellationToken cancellationToken = default) =>
-        DispatchAsync("player.pvp", () => PvpToggle?.Invoke(player) ?? PlayerOperationResult.DispatcherUnavailable(),
+        DispatchAsync("player.pvp", () => PvpChange?.Invoke(player, null) ?? PlayerOperationResult.DispatcherUnavailable(),
             "pvp.failed", cancellationToken);
 
     public Contracts.Scenes.SceneBounds? ExistingObjectBounds(int x, int y)

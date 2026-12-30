@@ -39,13 +39,13 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
             players.RespawnRequested += OnAdminRespawn;
             Hooks.Main.DedicatedTickCompleted += OnTick;
         }
-        players.PvpToggle = TogglePvp;
+        players.PvpChange = ChangePvp;
         Hooks.MessageBuffer.GetData += OnPacket;
     }
 
     public void Dispose()
     {
-        players.PvpToggle = null;
+        players.PvpChange = null;
         Hooks.MessageBuffer.GetData -= OnPacket;
         if (rules.PvpMode != WorldPvpMode.Normal || rules.ForceSoftcore) Hooks.Netplay.ServerPlayerEnteringWorld -= OnEnter;
         if (restrictions is not null && commands is ICommandPolicyEvents policies)
@@ -58,18 +58,22 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
         }
     }
 
-    private PlayerOperationResult TogglePvp(PlayerSnapshot target)
+    private PlayerOperationResult ChangePvp(PlayerSnapshot target, int? team)
     {
-        if (rules.PvpMode != WorldPvpMode.Normal) return PlayerOperationResult.Failed("pvp.forced_mode");
+        if (team is < 0 or > 5) return PlayerOperationResult.Failed("team.invalid");
+        if (team.HasValue ? rules.PvpMode == WorldPvpMode.PvpWithNoTeam : rules.PvpMode != WorldPvpMode.Normal)
+            return PlayerOperationResult.Failed("pvp.forced_mode");
         int slot = target.Id.Slot;
         if (target.SessionId is not { } session || !NativeGameplayReadinessHooks.IsFullyConnected(slot) ||
             !players.TryGetSessionPlayer(target, out var live) || live.dead || live.ghost || gameplayReady?.Invoke(target) == false)
             return PlayerOperationResult.NotFound();
+        if (team == live.team) return PlayerOperationResult.Applied();
         bool enabled = !live.hostile;
         if (events is not null)
         {
             var intent = new PlayerPvpChangeRequestedEvent(target.WorldId, target.Id, session,
-                new(live.position.X, live.position.Y), PlayerPvpChangeKind.Hostility, live.hostile, live.team, enabled);
+                new(live.position.X, live.position.Y), team.HasValue ? PlayerPvpChangeKind.Team : PlayerPvpChangeKind.Hostility,
+                live.hostile, live.team, team.HasValue ? null : enabled, team);
             events.Publish(intent);
             if (!events.Allows(intent)) return PlayerOperationResult.Failed("pvp.denied");
             // Callbacks may have changed the session, stance or position covered by their decision.
@@ -77,6 +81,12 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
                 live.team != intent.Team || live.position.X != intent.Position.X || live.position.Y != intent.Position.Y ||
                 live.dead || live.ghost || gameplayReady?.Invoke(target) == false)
                 return PlayerOperationResult.Failed("pvp.state_changed");
+        }
+        if (team is { } next)
+        {
+            live.team = next;
+            Native.NetMessage.TrySendData((int)PacketTypes.PlayerTeam, -1, -1, null, slot);
+            return PlayerOperationResult.Applied();
         }
         if (restrictions?.PrepareToggle(slot, live, enabled) == false)
             return PlayerOperationResult.Failed("pvp.invalid_gear");

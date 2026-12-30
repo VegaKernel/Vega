@@ -244,6 +244,11 @@ public sealed partial class PluginSdkWorldContextTests
             Assert.That((live.hostile, sent), Is.EqualTo((true, 1)));
             Assert.That((await players.TogglePvpAsync(snapshot!)).IsSuccess, Is.True);
             Assert.That((live.hostile, sent), Is.EqualTo((false, 2)));
+            Assert.That((await players.SetTeamAsync(snapshot!, 6)).IsSuccess, Is.False);
+            Assert.That((await players.SetTeamAsync(snapshot!, 2)).IsSuccess, Is.True);
+            Assert.That(live.team, Is.EqualTo(2));
+            Assert.That((await players.SetTeamAsync(snapshot!, 0)).IsSuccess, Is.True);
+            Assert.That(live.team, Is.Zero);
         }
         finally
         {

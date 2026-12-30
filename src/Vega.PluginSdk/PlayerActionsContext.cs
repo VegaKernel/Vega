@@ -8,6 +8,7 @@ internal interface IPluginPlayerActions
 {
     /// <summary>Reports whether the host can change player health and apply buffs.</summary>
     bool VitalsAvailable { get; }
+    ValueTask<PlayerOperationResult> SetTeamAsync(PlayerSnapshot player, int team, CancellationToken cancellationToken);
     ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot player, CancellationToken cancellationToken);
     /// <summary>Reports whether the host can deliver native items to players.</summary>
     bool ItemDeliveryAvailable { get; }

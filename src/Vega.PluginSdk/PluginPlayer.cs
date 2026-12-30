@@ -41,6 +41,10 @@ public sealed class PluginPlayer
     public bool IsDead => Snapshot.IsDead;
     /// <summary>Whether this character had PvP enabled at the time of observation.</summary>
     public bool IsHostile => Snapshot.IsHostile;
+    /// <summary>Assign this session to a native team (1–5) or leave its team (0).
+    /// Server rules, character readiness and team change policies still apply.</summary>
+    public ValueTask<PlayerOperationResult> SetTeamAsync(int team, CancellationToken cancellationToken = default) =>
+        players.Actions.SetTeamAsync(Snapshot, team, cancellationToken);
     /// <summary>Toggle PvP on the game thread for this exact session. Forced world modes, readiness,
     /// gear restrictions and registered PvP vetoes still apply. Check the caller's permissions first.</summary>
     public ValueTask<PlayerOperationResult> TogglePvpAsync(CancellationToken cancellationToken = default) =>

@@ -68,6 +68,9 @@ internal sealed partial class HotModuleRegistrationScope
                 recipe.Prefix, cancellationToken);
         }
 
+        public ValueTask<PlayerOperationResult> SetTeamAsync(PlayerSnapshot player, int team, CancellationToken cancellationToken) =>
+            InvokeAsync(player, directory is not null && operations is IPlayerPvpOperations,
+                token => ((IPlayerPvpOperations)operations!).SetTeamAsync(player, team, token), cancellationToken);
         public ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot player, CancellationToken cancellationToken) =>
             InvokeAsync(player, directory is not null && operations is IPlayerPvpOperations,
                 token => ((IPlayerPvpOperations)operations!).TogglePvpAsync(player, token), cancellationToken);
