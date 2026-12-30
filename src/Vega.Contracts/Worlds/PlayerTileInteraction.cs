@@ -9,6 +9,10 @@ public enum TileInteractionKind
     Tile, ObjectPlacement, Door, Paint, Sign, Container, Liquid, TileEntity, Wiring, Other
 }
 
+/// <summary>A missing build permission has already blocked this tile request.
+/// A policy can suppress the chat warning only. The rejection and tile correction still apply.</summary>
+public readonly record struct BuildPermissionWarning(PlayerTileInteractionEvent Interaction);
+
 public enum TileInteractionAccess { Build, Use }
 public enum TileEditOperation { BreakTile, PlaceTile, ReplaceTile, BreakWall, PlaceWall, ReplaceWall, AddWire, RemoveWire,
     AddActuator, RemoveActuator, ChangeShape, FrameTrack, Activate, LogicGate, Other }

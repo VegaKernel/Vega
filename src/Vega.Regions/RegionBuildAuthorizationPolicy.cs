@@ -127,7 +127,8 @@ public sealed class RegionBuildAuthorizationPolicy(
         if (interaction == TileInteractionAccess.Build)
         {
             if (!authorization.HasPermission(playerId, BuildPermission))
-                return Deny("packet.build.permission", player, first, rectangle ? last : first);
+                return Deny("packet.build.permission", player, first, rectangle ? last : first,
+                    intents?.ShowBuildPermissionWarning(packet, target, player) ?? true);
             var decision = worldProtection?.Evaluate(player.WorldId, playerId, first.X, first.Y, last.X, last.Y);
             if (decision is { Kind: not PacketDecisionKind.Allow })
                 return Deny(decision.Reason!, player, first, rectangle ? last : first);
@@ -177,13 +178,13 @@ public sealed class RegionBuildAuthorizationPolicy(
         return null;
     }
 
-    private PacketProcessingDecision Deny(string reason, PlayerSnapshot player, WorldTilePosition first, WorldTilePosition last)
+    private PacketProcessingDecision Deny(string reason, PlayerSnapshot player, WorldTilePosition first, WorldTilePosition last, bool warn = true)
     {
         if (correct is not null)
         {
             MessageDescriptor? message = null;
             long now = Environment.TickCount64;
-            if (!warnings.TryGetValue(player.Id, out var lastWarning) || lastWarning.Session != player.SessionId || now - lastWarning.At >= 2000)
+            if (warn && (!warnings.TryGetValue(player.Id, out var lastWarning) || lastWarning.Session != player.SessionId || now - lastWarning.At >= 2000))
             {
                 warnings[player.Id] = (player.SessionId, now);
                 message = MessageDescriptor.Warning(reason).WithDefaultText(reason switch

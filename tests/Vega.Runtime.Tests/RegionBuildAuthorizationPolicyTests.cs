@@ -87,6 +87,33 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
     }
 
     [Test]
+    public void SuppressingAnIceClickWarningKeepsTheRejectionAndResync()
+    {
+        var player = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(160, 160), false, 0)
+        {
+            SessionId = PlayerSessionId.New(),
+            Connection = new(new(4), null, null, ConnectionForwardingProvenance.Direct, ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected)
+        };
+        var events = new WorldGameplayEventHub();
+        var players = new FakeDirectory(player);
+        var intents = new PlayerGameplayIntentPolicy(players, new FakeWorldInteractions(new(10, 10)),
+            events, new TilePolicyThread(), WorldId.Primary, p => new(p.Position, p.IsHostile, p.Team), new TilePolicyLogger());
+        var warnings = new List<bool>();
+        using var filter = events.SubscribePolicy<BuildPermissionWarning>(w =>
+            !w.Interaction.BlockedByProtection || w.Interaction.Start.X != 14);
+        var policy = new RegionBuildAuthorizationPolicy(new FakeRegions(Region()), players,
+            new FakeAuthorization([], canBuild: false), intents: intents,
+            correct: (_, _, _, warning) => warnings.Add(warning != null));
+        foreach (short x in new short[] { 14, 15 })
+        {
+            var result = Process(policy, new Tile { Action = TileAction.KillTile, TileX = x, TileY = 15 });
+            Assert.That(result.Reason, Is.EqualTo("packet.build.permission"));
+            Assert.That(result.Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        }
+        Assert.That(warnings, Is.EqualTo(new[] { false, true }));
+    }
+
+    [Test]
     public void BlockedTileAndWireSelectionNeverAuthorizesBuildingOrRunsMutationPolicies()
     {
         var player = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(160, 160), false, 0)

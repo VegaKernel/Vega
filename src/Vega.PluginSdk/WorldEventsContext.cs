@@ -158,6 +158,9 @@ public interface IPluginTileEvents
     /// CraftFromChest, QuickStack or SmartStack. Returning false excludes that chest only.
     /// Returning true cannot override a built-in restriction.</summary>
     void AllowTileInteraction(Func<PlayerTileInteractionEvent, bool> allow);
+    /// <summary>Return false to omit the missing build permission warning for a tile click used as
+    /// game input. Does not grant access, cancel the resync or suppress region warnings.</summary>
+    void AllowBuildPermissionWarning(Func<BuildPermissionWarning, bool> allow);
 
     /// <summary>Consumes the next validated single-tile build interaction from this exact session, refreshes the predicted cell and invokes the callback on the game thread. Replaces an earlier selection owned by this plugin; cleared on disconnect or unload.</summary>
     bool SelectNextTile(PluginPlayer player, Action<WorldTilePosition> selected);

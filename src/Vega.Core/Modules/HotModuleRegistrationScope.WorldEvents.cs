@@ -120,6 +120,7 @@ internal sealed partial class HotModuleRegistrationScope
         public void OnBotHurtCompleted(Action<WorldBotHurtCompletedEvent> handler) => Register("world.bot.hurt.completed", handler);
         public void OnTileInteractionRequested(Action<PlayerTileInteractionEvent> handler) => Register("world.tile.requested", handler);
         public void OnPlayerTileChangesCommitted(Action<PlayerTileChangesCommittedEvent> handler) => Register("world.tile.changes.committed", handler);
+        public void AllowBuildPermissionWarning(Func<BuildPermissionWarning, bool> allow) => RegisterPolicy("world.tile.permission-warning", allow);
         public void AllowTileInteraction(Func<PlayerTileInteractionEvent, bool> allow) => RegisterPolicy("world.tile.policy", allow);
         public void OnPlayerPvpChangeRequested(Action<PlayerPvpChangeRequestedEvent> handler) => Register("world.player.pvp.requested", handler);
         public void AllowPlayerPvpChange(Func<PlayerPvpChangeRequestedEvent, bool> allow) => RegisterPolicy("world.player.pvp.policy", allow);

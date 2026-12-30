@@ -62,6 +62,19 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
         { Details = DescribeAction(packet) };
     }
 
+    internal bool ShowBuildPermissionWarning(PacketView packet, TileInteractionArea target, PlayerSnapshot player)
+    {
+        if (packet.PacketType != PacketTypes.Tile || player.SessionId is not { } session || !events.HasPolicies<BuildPermissionWarning>())
+            return true;
+        var blocked = DescribeInteraction(packet, target, player.Id, session) with { BlockedByProtection = true };
+        try { return events.Allows(new BuildPermissionWarning(blocked)); }
+        catch (Exception ex)
+        {
+            logger.Log(OperationsLogLevel.Warning, "gameplay-intent", ServerText("Build warning policy failed."), ex);
+            return true;
+        }
+    }
+
     // Only notify observers. Never publish a commit or run mutation policies for a rejected edit.
     internal void ObserveProtectedClick(scoped in PacketProcessingContext<PacketView> context, TileInteractionArea target)
     {
