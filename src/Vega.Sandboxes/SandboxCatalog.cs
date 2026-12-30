@@ -106,7 +106,8 @@ internal sealed class SandboxCatalog
         long Revision,
         DateTimeOffset CreatedAt,
         string TemplateRevision, BuildProtectionState? InitialBuildProtection = null, BuildProtectionState? CurrentBuildProtection = null,
-        SandboxIsolationLevel IsolationLevel = SandboxIsolationLevel.Process, bool OwnsSourceTemplate = false, SandboxWorldGeneration? Generation = null)
+        SandboxIsolationLevel IsolationLevel = SandboxIsolationLevel.Process, bool OwnsSourceTemplate = false, SandboxWorldGeneration? Generation = null,
+        string[]? ServerPlugins = null)
     {
         public static CatalogEntry From(SandboxDescriptor descriptor) => new(
             descriptor.WorldId.Value,
@@ -124,7 +125,8 @@ internal sealed class SandboxCatalog
             descriptor.ListenerPort,
             descriptor.Revision,
             descriptor.CreatedAt,
-            descriptor.TemplateRevision, descriptor.InitialBuildProtection, IsolationLevel: descriptor.IsolationLevel, OwnsSourceTemplate: descriptor.OwnsSourceTemplate, Generation: descriptor.Generation);
+            descriptor.TemplateRevision, descriptor.InitialBuildProtection, IsolationLevel: descriptor.IsolationLevel, OwnsSourceTemplate: descriptor.OwnsSourceTemplate,
+            Generation: descriptor.Generation, ServerPlugins: descriptor.ServerPlugins?.ToArray());
 
         public SandboxDescriptor ToDescriptor() => new(
             new WorldId(WorldId),
@@ -139,12 +141,13 @@ internal sealed class SandboxCatalog
                 new HashSet<string>(AllowedAccounts ?? [], StringComparer.OrdinalIgnoreCase)),
             IdleTimeToLive,
             SscMode,
-            new HashSet<string>(EnabledModules ?? [], StringComparer.OrdinalIgnoreCase),
+            SandboxModulePlan.Names(EnabledModules ?? []),
             ListenerPort,
             Revision,
             CreatedAt,
             TemplateRevision) { InitialBuildProtection = (InitialBuildProtection ?? new()).Validate(), IsolationLevel = IsolationLevel,
-                OwnsSourceTemplate = OwnsSourceTemplate, Generation = Generation };
+                OwnsSourceTemplate = OwnsSourceTemplate, Generation = Generation,
+                ServerPlugins = ServerPlugins is null ? null : SandboxModulePlan.Names(ServerPlugins) };
     }
 }
 

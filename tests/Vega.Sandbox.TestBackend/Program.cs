@@ -99,7 +99,10 @@ if (args is ["--fixture-orphan-parent", var root])
 }
 
 SandboxBackendLaunchOptions launch = SandboxBackendLaunchOptions.Parse(args);
-using var parentLifetime = SandboxParentLifetime.Connect(launch);
+using var parentLifetime = await SandboxParentLifetime.ConnectAsync(launch);
+launch = parentLifetime.Launch;
+File.WriteAllLines("backend-modules.txt", launch.EnabledModules.Order().Concat(
+    launch.ServerPlugins?.Order().Select(name => "plugin:" + name) ?? ["inherit"]));
 if (launch.Generation is { } generationPlan)
 {
     int worldIndex = Array.IndexOf(launch.ServerArguments.ToArray(), "-world");
@@ -184,6 +187,11 @@ internal sealed class TestNotifications : IClusterEventHandler<PluginClusterNoti
     public SandboxPipeTransport? Transport { get; set; }
     public async ValueTask HandleAsync(ClusterEnvelope<PluginClusterNotification> envelope, CancellationToken cancellationToken)
     {
+        if (envelope.Message.Topic == "fixture-slow")
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            return;
+        }
         File.WriteAllBytes(Path.Combine(Environment.CurrentDirectory, "backend-notification.json"), envelope.Message.Payload);
         File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "backend-notification-source.txt"), envelope.Metadata.SenderServerId.Value);
         if (envelope.Message.Topic == "fixture-relay")

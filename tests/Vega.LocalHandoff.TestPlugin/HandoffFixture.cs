@@ -13,6 +13,7 @@ public sealed class HandoffFixture : VegaPlugin
 
     protected override void Configure()
     {
+        if (World.Current.Value == "generated") Log.Info("Fixture backend plugin activated.");
         if (Sandboxes.CanControl)
         {
             Commands.Register("fixture-start", "fixture.start", async (cmd, token) =>
@@ -30,7 +31,11 @@ public sealed class HandoffFixture : VegaPlugin
             {
                 var request = new SandboxCreateRequest("generated", "Generated fixture", null,
                     SandboxPersistenceMode.Persistent, 4, new(SandboxAccessMode.Public), null,
-                    SandboxSscMode.Disabled, new HashSet<string>()) { Generation = new(1, 0, 1, "vega-generation-fixture") };
+                    SandboxSscMode.Disabled, new HashSet<string> { "Pvp" })
+                {
+                    Generation = new(1, 0, 1, "vega-generation-fixture"),
+                    ServerPlugins = new HashSet<string> { "Vega.LocalHandoff.TestPlugin" }
+                };
                 var id = new WorldId(request.WorldId);
                 if (cmd.Arguments.Count == 1)
                 {

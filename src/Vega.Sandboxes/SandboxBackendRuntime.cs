@@ -24,6 +24,7 @@ public sealed record SandboxBackendLaunchOptions(
     IReadOnlyList<string> ServerArguments)
 {
     public int PrimaryPort { get; init; } = 7777;
+    public IReadOnlySet<string>? ServerPlugins { get; init; }
     public SandboxWorldGeneration? Generation { get; init; }
     public string? GeneratedWorldName { get; init; }
 
@@ -37,7 +38,6 @@ public sealed record SandboxBackendLaunchOptions(
         string? instance = null;
         string? status = null;
         int primaryPort = 7777;
-        string? modules = null;
         string? sscMode = null;
         string? sscStore = null;
         string? generation = null;
@@ -57,7 +57,7 @@ public sealed record SandboxBackendLaunchOptions(
                 case "world-id": worldId = value; break;
                 case "instance": instance = value; break;
                 case "status": status = value; break;
-                case "modules": modules = value; break;
+                case "modules": throw new ArgumentException("Sandbox modules must come from the parent pipe.");
                 case "ssc-mode": sscMode = value; break;
                 case "ssc-store": sscStore = value; break;
                 case "primary-port": primaryPort = ParsePrimaryPort(value); break;
@@ -107,9 +107,7 @@ public sealed record SandboxBackendLaunchOptions(
             instanceId,
             Path.GetFullPath(status),
             key,
-            new HashSet<string>(
-                (modules ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(),
             parsedSscMode,
             string.IsNullOrWhiteSpace(sscStore) ? string.Empty : Path.GetFullPath(sscStore),
             Array.AsReadOnly(remaining.ToArray())) { PrimaryPort = primaryPort, Generation = nativeGeneration, GeneratedWorldName = generatedWorldName };

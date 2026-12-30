@@ -23,6 +23,7 @@ internal sealed record PipeResponse(ClusterDeliveryStatus Status, SandboxBackend
     SandboxInspectionSnapshot? Inspection = null, ServerRoster[]? Rosters = null);
 
 [JsonSerializable(typeof(PipeHello))]
+[JsonSerializable(typeof(SandboxModulePlan))]
 [JsonSerializable(typeof(PipeRequest))]
 [JsonSerializable(typeof(PipeResponse))]
 internal sealed partial class SandboxPipeJson : JsonSerializerContext;

@@ -77,6 +77,8 @@ public sealed record SandboxDescriptor(
     public BuildProtectionState InitialBuildProtection { get; init; } = new();
     public SandboxIsolationLevel IsolationLevel { get; init; } = SandboxIsolationLevel.Process;
     public bool OwnsSourceTemplate { get; init; }
+    /// <summary>Allowed ServerPlugins file stems. Null inherits the server selection, an empty set disables external plugins.</summary>
+    public IReadOnlySet<string>? ServerPlugins { get; init; }
     /// <summary>Optional native generation plan, retained for the first start and reset. A generated world has an empty SourceWorldPath.</summary>
     public SandboxWorldGeneration? Generation { get; init; }
 }
@@ -93,6 +95,8 @@ public sealed record SandboxCreateRequest(
     IReadOnlySet<string> EnabledModules,
     int? ListenerPort = null)
 {
+    /// <summary>Only activate these installed ServerPlugins, by file name without .dll. Omit to inherit, use an empty set for none.</summary>
+    public IReadOnlySet<string>? ServerPlugins { get; init; }
     /// <summary>Place a portable schematic on a copy of SourceWorldPath, or on newly generated terrain when it is null.</summary>
     public SandboxSchematicBootstrap? Schematic { get; init; }
     public SandboxWorldGeneration? Generation { get; init; }

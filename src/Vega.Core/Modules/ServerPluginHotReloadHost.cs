@@ -18,6 +18,7 @@ public sealed class ServerPluginHotReloadHost :
     private readonly PluginServiceRegistry pluginServices = new();
     private readonly string pluginDataRoot;
     private readonly string? pluginConfigurationRoot;
+    private readonly HashSet<string>? selectedPlugins;
     private readonly Dictionary<string, LoadedServerPlugin> loaded = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ModuleOperationsSnapshot> snapshots = new(StringComparer.OrdinalIgnoreCase);
     private readonly ServerPluginStaging staging;
@@ -29,13 +30,15 @@ public sealed class ServerPluginHotReloadHost :
     private volatile bool disposed;
 
     public ServerPluginHotReloadHost(string directory, ServerPluginHotReloadOptions options,
-        ServerPluginHostServices services, string? pluginDataRoot = null, string? pluginConfigurationRoot = null)
+        ServerPluginHostServices services, string? pluginDataRoot = null, string? pluginConfigurationRoot = null,
+        IReadOnlySet<string>? selectedPlugins = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(services.Commands);
         ArgumentNullException.ThrowIfNull(services.Logger);
         this.directory = Path.GetFullPath(directory);
+        this.selectedPlugins = selectedPlugins is null ? null : new(selectedPlugins, StringComparer.OrdinalIgnoreCase);
         this.options = ServerPluginHotReloadOptions.Normalize(options);
         this.services = services;
         if (this.options.AccountCommands.Count != 0)
@@ -67,13 +70,17 @@ public sealed class ServerPluginHotReloadHost :
             return;
         }
 
+        if (selectedPlugins is { Count: > 0 } && !options.Enabled)
+            throw new InvalidOperationException("Sandbox requires plugins but ServerPlugins is disabled.");
         started = true;
+        if (selectedPlugins is { Count: 0 }) return;
         try
         {
             Directory.CreateDirectory(directory);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            if (selectedPlugins is not null) throw;
             directoryStatus.WatcherFailed(ex.Message);
             logger.Log(
                 OperationsLogLevel.Warning,
@@ -92,6 +99,7 @@ public sealed class ServerPluginHotReloadHost :
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                if (selectedPlugins is not null) throw;
                 initialPaths = [];
                 directoryStatus.MarkRestartRequired(directory, ex.Message);
                 logger.Log(
@@ -101,15 +109,25 @@ public sealed class ServerPluginHotReloadHost :
                     ex);
             }
 
+            if (selectedPlugins is not null)
+            {
+                initialPaths = initialPaths.Where(IsSelected).ToArray();
+                if (initialPaths.Length != selectedPlugins.Count ||
+                    !selectedPlugins.SetEquals(initialPaths.Select(path => Path.GetFileNameWithoutExtension(path))))
+                    throw new InvalidOperationException("Missing or ambiguous ServerPlugins selection for this sandbox.");
+            }
             foreach (string path in initialPaths.Order(StringComparer.OrdinalIgnoreCase))
             {
                 if (shutdown.IsCancellationRequested) return;
                 try
                 {
                     LoadInitialAsync(path, shutdown.Token).GetAwaiter().GetResult();
+                    if (selectedPlugins is not null && !loaded.ContainsKey(path))
+                        throw new InvalidOperationException($"Required sandbox plugin '{Path.GetFileName(path)}' did not activate.");
                 }
                 catch (Exception ex)
                 {
+                    if (selectedPlugins is not null) throw;
                     directoryStatus.MarkRestartRequired(path, ex.Message);
                     logger.Log(
                         OperationsLogLevel.Error,
@@ -176,7 +194,7 @@ public sealed class ServerPluginHotReloadHost :
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             string? path = ResolvePluginPath(plugin);
-            if (path is null || !File.Exists(path))
+            if (path is null || !IsSelected(path) || !File.Exists(path))
                 return new ServerPluginOperationResult(false, false, GetText($"Server plugin '{plugin}' was not found."));
             return await ReplaceAsync(path, cancellationToken).ConfigureAwait(false);
         }
@@ -560,8 +578,14 @@ public sealed class ServerPluginHotReloadHost :
         }
     }
 
+    private bool IsSelected(string path) => selectedPlugins is null ||
+        (Path.GetExtension(path).Equals(".dll", StringComparison.OrdinalIgnoreCase) &&
+         selectedPlugins.Contains(Path.GetFileNameWithoutExtension(path)) &&
+         (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0));
+
     private async Task ProcessDeploymentAsync(string path, CancellationToken cancellationToken)
     {
+        if (!IsSelected(path)) return;
         directoryStatus.RecordChangedFile(path);
         if (!options.Enabled)
         {

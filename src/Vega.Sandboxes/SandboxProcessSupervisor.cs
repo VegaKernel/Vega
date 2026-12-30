@@ -41,7 +41,8 @@ internal sealed class SandboxProcessSupervisor(
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(generating ? TimeSpan.FromMinutes(15) : TimeSpan.FromSeconds(options.StartTimeoutSeconds));
-        Task parentConnected = parentLease.WaitForConnectionAsync(timeout.Token);
+        Task parentConnected = SandboxParentLifetime.SendModulesAsync(parentLease, state.Descriptor, instanceId,
+            authenticationKey, timeout.Token);
         try
         {
             while (true)
@@ -187,7 +188,6 @@ internal sealed class SandboxProcessSupervisor(
         start.ArgumentList.Add($"--vega-backend-world-id={descriptor.WorldId.Value}");
         start.ArgumentList.Add($"--vega-backend-instance={instanceId:D}");
         start.ArgumentList.Add($"--vega-backend-status={statusPath}");
-        start.ArgumentList.Add($"--vega-backend-modules={string.Join(',', descriptor.EnabledModules)}");
         start.ArgumentList.Add($"--vega-backend-ssc-mode={descriptor.SscMode}");
         start.ArgumentList.Add($"--vega-backend-ssc-store={Path.Combine(dataRoot, "ssc.json")}");
         start.ArgumentList.Add($"--vega-backend-primary-port={primaryPort}");

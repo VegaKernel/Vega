@@ -58,8 +58,12 @@ internal static partial class RuntimeHost
         SandboxParentLifetime? parentLifetime = null;
         if (launch.BackendLaunch.IsBackend)
         {
-            try { parentLifetime = resources.Own(SandboxParentLifetime.Connect(launch.BackendLaunch)); }
-            catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException)
+            try
+            {
+                parentLifetime = resources.Own(SandboxParentLifetime.ConnectAsync(launch.BackendLaunch).GetAwaiter().GetResult());
+                launch = launch with { BackendLaunch = parentLifetime.Launch };
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException or UnauthorizedAccessException)
             { Console.Error.WriteLine(ex.Message); return 2; }
         }
 

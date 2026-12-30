@@ -19,6 +19,35 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class SandboxControlTests
 {
     [Test]
+    public async Task ModulePlanSurvivesCatalogReloadAndTravelsOverTheParentPipe()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-sandbox-plan-");
+        try
+        {
+            string source = Path.Combine(root.FullName, "template.wld");
+            await File.WriteAllBytesAsync(source, [1]);
+            var plugins = new HashSet<string> { "Arena", "Metrics" };
+            var request = new SandboxCreateRequest("room", "Arena", source, SandboxPersistenceMode.Persistent, 8,
+                new(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string> { "Chests" })
+                { ServerPlugins = plugins };
+            using (var control = new SandboxControlService(root.FullName, SandboxOptions.Default, new RecordingLogger(), FindTestBackend()))
+            {
+                foreach (var invalid in new[] { "../Admin", "Wrong.dll", "a,b", "", new string('x', 101) })
+                    Assert.That((await control.CreateAsync(request with { ServerPlugins = new HashSet<string> { invalid } })).ErrorCode,
+                        Is.EqualTo("sandbox.invalid_modules"));
+                Assert.That((await control.CreateAsync(request)).IsSuccess, Is.True);
+                plugins.Clear();
+                Assert.That((await control.CreateAsync(request)).IsSuccess, Is.False);
+            }
+            using var restored = new SandboxControlService(root.FullName, SandboxOptions.Default, new RecordingLogger(), FindTestBackend());
+            Assert.That((await restored.StartAsync(new("room"))).IsSuccess, Is.True);
+            string file = Path.Combine(root.FullName, "data", "sandboxes", "instances", "room", "runtime", "backend-modules.txt");
+            Assert.That(await File.ReadAllLinesAsync(file), Is.EqualTo(new[] { "Chests", "plugin:Arena", "plugin:Metrics" }));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
     public async Task TrpcDeliversTypedNotificationsBetweenRealSandboxProcesses()
     {
         var directory = Directory.CreateTempSubdirectory("vega-sandbox-trpc-");
@@ -120,7 +149,11 @@ public sealed class SandboxControlTests
             var stale = presence with { SessionId = PlayerSessionId.New() };
             Assert.That((await bus.MovePlayerAsync(stale, WorldId.Primary, deadline.Token)).ErrorCode,
                 Is.EqualTo("sandbox.transfer.player_not_found"));
+            var slow = new PluginClusterNotification("fixture", "fixture-slow", 1, "true"u8.ToArray());
+            var pending = Enumerable.Range(0, 3).Select(_ => bus.SendAsync(new(id.Value), slow, deadline.Token).AsTask()).ToArray();
+            Assert.That((await bus.SendAsync(new(id.Value), slow, deadline.Token)).Error, Is.EqualTo("sandbox.message_busy"));
             var moved = bus.MovePlayerAsync(presence, WorldId.Primary, deadline.Token).AsTask();
+            Assert.That((await Task.WhenAll(pending)).All(result => result.IsDelivered), Is.True);
             Assert.That((await moved).Applied, Is.True);
             Assert.That(control.Snapshot().Single().State, Is.EqualTo(SandboxLifecycleState.Ready));
             Assert.That(control.Snapshot().Single().LastHeartbeatAt, Is.GreaterThan(status.LastHeartbeatAt!.Value));
@@ -402,7 +435,6 @@ public sealed class SandboxControlTests
                 "--VEGA-BACKEND-WORLD-ID=arena",
                 $"--vega-backend-instance={Guid.NewGuid():D}",
                 "--vega-backend-status=arena=status.json",
-                "--vega-backend-modules=WorldEdit,RegionVision",
                 "--vega-backend-primary-port=47131", "-port", "47137",
                 "--vega-backend-generation={\"Size\":2,\"Difficulty\":3,\"Evil\":0,\"Seed\":\"a seed with spaces\"}",
                 "--vega-backend-world-name=Generated World",
@@ -418,7 +450,8 @@ public sealed class SandboxControlTests
             Assert.That(launch.IsBackend, Is.True);
             Assert.That(launch.WorldId, Is.EqualTo(new WorldId("arena")));
             Assert.That(launch.StatusPath, Is.EqualTo(Path.GetFullPath("arena=status.json")));
-            Assert.That(launch.EnabledModules, Is.EquivalentTo(new[] { "WorldEdit", "RegionVision" }));
+            Assert.That(launch.EnabledModules, Is.Empty);
+            Assert.Throws<ArgumentException>(() => SandboxBackendLaunchOptions.Parse(["--vega-backend-modules=Wipe"]));
             Assert.That(launch.SscMode, Is.EqualTo(SandboxSscMode.Isolated));
             Assert.That(launch.SscStorePath, Is.Not.Empty);
             Assert.That(launch.PrimaryPort, Is.EqualTo(47131));

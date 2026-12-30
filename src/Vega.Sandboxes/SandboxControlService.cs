@@ -91,6 +91,17 @@ public sealed class SandboxControlService : ISandboxControlService
             return Rejected("sandbox.disabled", GetText("Sandbox management is disabled."));
         }
 
+        // Take an immutable copy before waiting on another world's lifecycle operation.
+        try
+        {
+            request = request with
+            {
+                EnabledModules = SandboxModulePlan.Names(request.EnabledModules),
+                ServerPlugins = request.ServerPlugins is null ? null : SandboxModulePlan.Names(request.ServerPlugins)
+            };
+        }
+        catch (ArgumentException ex) { return Rejected("sandbox.invalid_modules", ex.Message); }
+
         await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
         string? generatedTemplate = null;
         bool templateCommitted = false;
@@ -195,6 +206,9 @@ public sealed class SandboxControlService : ISandboxControlService
                string.Equals(existing.Descriptor.Access.Permission, request.Access.Permission, StringComparison.OrdinalIgnoreCase) &&
                (existing.Descriptor.Access.AllowedAccounts ?? new HashSet<string>()).SetEquals(request.Access.AllowedAccounts ?? new HashSet<string>()) &&
                existing.Descriptor.EnabledModules.SetEquals(request.EnabledModules) &&
+               (existing.Descriptor.ServerPlugins is { } plugins
+                   ? request.ServerPlugins is not null && plugins.SetEquals(request.ServerPlugins)
+                   : request.ServerPlugins is null) &&
                existing.Descriptor.IdleTimeToLive == (request.IdleTimeToLive ?? (request.Persistence == SandboxPersistenceMode.Temporary
                    ? TimeSpan.FromMinutes(options.DefaultIdleTtlMinutes) : null)) &&
                (request.ListenerPort is null || existing.Descriptor.ListenerPort == request.ListenerPort)
@@ -234,13 +248,13 @@ public sealed class SandboxControlService : ISandboxControlService
                 ? TimeSpan.FromMinutes(options.DefaultIdleTtlMinutes)
                 : null),
             request.SscMode,
-            new HashSet<string>(request.EnabledModules, StringComparer.OrdinalIgnoreCase),
+            request.EnabledModules,
             port,
             1,
             DateTimeOffset.UtcNow,
             request.Generation is { } generation ? SandboxMaterializer.ComputeGenerationRevision(generation) : SandboxMaterializer.ComputeRevision(source))
             { InitialBuildProtection = request.BuildProtection, IsolationLevel = request.IsolationLevel,
-                OwnsSourceTemplate = request.Schematic is not null, Generation = request.Generation };
+                OwnsSourceTemplate = request.Schematic is not null, Generation = request.Generation, ServerPlugins = request.ServerPlugins };
     }
 
     public async ValueTask<SandboxOperationResult> StartAsync(

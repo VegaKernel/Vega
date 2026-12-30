@@ -1,12 +1,15 @@
 using static Vega.Contracts.Localization.VegaText;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
 using Vega.Contracts.Runtime;
+using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Sandboxes.Transport;
 
-/// <summary>One lifetime-only pipe per sandbox generation. Its primary-owned handle closes even on abrupt process exit.</summary>
+/// <summary>One signed launch frame followed by EOF monitoring for this sandbox generation.</summary>
 public sealed class SandboxParentLifetime : IDisposable
 {
     private readonly NamedPipeClientStream pipe;
@@ -14,9 +17,12 @@ public sealed class SandboxParentLifetime : IDisposable
     private readonly TaskCompletionSource<IServerControl> control = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task watcher;
 
-    private SandboxParentLifetime(NamedPipeClientStream pipe)
+    public SandboxBackendLaunchOptions Launch { get; }
+
+    private SandboxParentLifetime(NamedPipeClientStream pipe, SandboxBackendLaunchOptions launch)
     {
         this.pipe = pipe;
+        Launch = launch;
         watcher = WatchAsync(stopping.Token);
     }
 
@@ -27,17 +33,44 @@ public sealed class SandboxParentLifetime : IDisposable
         new(Name(world, generation, key), PipeDirection.Out, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
-    /// <summary>Connect before initializing the world; an orphaned launch fails closed.</summary>
-    public static SandboxParentLifetime Connect(SandboxBackendLaunchOptions launch)
+    private const uint Modules = 1;
+
+    internal static async Task SendModulesAsync(NamedPipeServerStream pipe, SandboxDescriptor descriptor, Guid instance,
+        byte[] key, CancellationToken token)
+    {
+        await pipe.WaitForConnectionAsync(token).ConfigureAwait(false);
+        var plan = new SandboxModulePlan(descriptor.EnabledModules.ToArray(), descriptor.ServerPlugins?.ToArray());
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(plan, SandboxPipeJson.Default.SandboxModulePlan);
+        await SandboxPipeProtocol.WriteSignedAsync(pipe, key, Encoding.UTF8.GetBytes(descriptor.WorldId.Value),
+            MessageKind.Handshake, Modules, instance, payload, token).ConfigureAwait(false);
+    }
+
+    /// <summary>Authenticate the module selection before initializing any world or plugin.</summary>
+    public static async Task<SandboxParentLifetime> ConnectAsync(SandboxBackendLaunchOptions launch)
     {
         if (!launch.IsBackend) throw new ArgumentException("Backend launch required.", nameof(launch));
         var pipe = new NamedPipeClientStream(".", Name(launch.WorldId, launch.InstanceId, launch.AuthenticationKey),
             PipeDirection.In, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         try
         {
-            pipe.Connect(5000);
-            return new(pipe);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await pipe.ConnectAsync(timeout.Token).ConfigureAwait(false);
+            var frame = await SandboxPipeProtocol.ReadSignedAsync(pipe, launch.AuthenticationKey,
+                Encoding.UTF8.GetBytes(launch.WorldId.Value), timeout.Token).ConfigureAwait(false);
+            if (frame.Header.Kind != MessageKind.Handshake || frame.Header.MessageType != Modules ||
+                frame.Header.CorrelationId != launch.InstanceId)
+                throw new InvalidDataException("Incorrect sandbox launch generation.");
+            var plan = JsonSerializer.Deserialize(frame.Payload, SandboxPipeJson.Default.SandboxModulePlan)
+                ?? throw new InvalidDataException("Missing sandbox module plan.");
+            return new(pipe, launch with
+            {
+                EnabledModules = SandboxModulePlan.Names(plan.BuiltIns),
+                ServerPlugins = plan.ServerPlugins is null ? null : SandboxModulePlan.Names(plan.ServerPlugins)
+            });
         }
+        catch (OperationCanceledException ex) { pipe.Dispose(); throw new TimeoutException("Sandbox launch frame timed out.", ex); }
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        { pipe.Dispose(); throw new InvalidDataException("Invalid sandbox module plan.", ex); }
         catch { pipe.Dispose(); throw; }
     }
 

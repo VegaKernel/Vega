@@ -29,7 +29,10 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
     private readonly Func<WorldId, ServerRoster[]>? rosters;
     private readonly CancellationTokenSource stopping = new();
     private readonly CancellationToken lifetime;
-    private readonly SemaphoreSlim outbound = new(8, 8);
+    // Keep two of the eight outbound calls available to the operator even if a peer stops reading.
+    private readonly SemaphoreSlim moves = new(2, 2);
+    private readonly Dictionary<string, int> pendingByWorld = new(StringComparer.OrdinalIgnoreCase);
+    private int pending;
     private readonly Task[] listeners;
     private int disposed;
 
@@ -76,11 +79,32 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         }
     }
 
+    private bool TryBeginQuery(string target)
+    {
+        lock (pendingByWorld)
+        {
+            int count = pendingByWorld.GetValueOrDefault(target);
+            if (count >= 3 || pending >= 6) return false;
+            pendingByWorld[target] = count + 1;
+            pending++;
+            return true;
+        }
+    }
+
+    private void EndQuery(string target)
+    {
+        lock (pendingByWorld)
+        {
+            if (--pendingByWorld[target] == 0) pendingByWorld.Remove(target);
+            pending--;
+        }
+    }
+
     public async ValueTask<ClusterDeliveryResult> SendAsync(ServerId target, PluginClusterNotification notification, CancellationToken token = default)
     {
         if (!notification.IsValid || !ValidWorld(target.Value) || target == LocalServerId)
             return new(ClusterDeliveryStatus.Rejected, "sandbox.message_invalid");
-        if (!IsAvailable || !outbound.Wait(0)) return ClusterDeliveryResult.Unavailable("sandbox.message_busy");
+        if (!IsAvailable || !TryBeginQuery(target.Value)) return ClusterDeliveryResult.Unavailable("sandbox.message_busy");
         try
         {
             Guid? targetInstance = target.Value == WorldId.Primary.Value ? Guid.Empty :
@@ -96,7 +120,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         { return new(ClusterDeliveryStatus.TimedOut); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         { return ClusterDeliveryResult.Unavailable("sandbox.message_unavailable"); }
-        finally { outbound.Release(); }
+        finally { EndQuery(target.Value); }
     }
 
     public async ValueTask<IReadOnlyList<ClusterPeerDelivery>> BroadcastAsync(PluginClusterNotification notification, CancellationToken token = default)
@@ -144,7 +168,8 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
     {
         if (world != WorldId.Primary || source.WorldId == WorldId.Primary || target == source.WorldId || !ValidWorld(target.Value))
             return new(false, "sandbox.transfer.not_eligible");
-        if (!IsAvailable || !outbound.Wait(0)) return new(false, "sandbox.transfer.io_failed");
+        if (!IsAvailable) return new(false, "sandbox.transfer.io_failed");
+        if (!moves.Wait(0)) return new(false, "sandbox.transfer.busy");
         try
         {
             var backend = directory.Snapshot().FirstOrDefault(s => s.Descriptor.WorldId == source.WorldId && s.State == SandboxLifecycleState.Ready);
@@ -161,7 +186,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         { return new(false, "sandbox.transfer.control_timeout"); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         { return new(false, "sandbox.transfer.io_failed"); }
-        finally { outbound.Release(); }
+        finally { moves.Release(); }
     }
 
     /// <summary>Read one operator view from the exact backend generation, without executing commands.</summary>
@@ -169,7 +194,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         SandboxInspectionRequest request, CancellationToken token)
     {
         if (world != WorldId.Primary || target == WorldId.Primary || generation == Guid.Empty ||
-            !ValidWorld(target.Value) || !request.IsValid || !IsAvailable || !outbound.Wait(0)) return null;
+            !ValidWorld(target.Value) || !request.IsValid || !IsAvailable || !TryBeginQuery(target.Value)) return null;
         try
         {
             var backend = directory.Snapshot().FirstOrDefault(s => s.Descriptor.WorldId == target &&
@@ -186,7 +211,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         { return null; }
-        finally { outbound.Release(); }
+        finally { EndQuery(target.Value); }
     }
 
     /// <summary>The caller supplies its own live players. The primary adds sibling worlds and direct peers.</summary>
@@ -195,7 +220,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         token.ThrowIfCancellationRequested();
         if (!IsAvailable) return [];
         if (world == WorldId.Primary) return rosters?.Invoke(world) ?? [];
-        if (!outbound.Wait(0)) return [];
+        if (!TryBeginQuery(WorldId.Primary.Value)) return [];
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime);
@@ -207,7 +232,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return []; }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         { return []; }
-        finally { outbound.Release(); }
+        finally { EndQuery(WorldId.Primary.Value); }
     }
 
     private async Task ListenAsync(SandboxPipeOperation lane, CancellationToken token)

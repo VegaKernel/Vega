@@ -686,6 +686,56 @@ public sealed class ServerPluginHotReloadHostTests
     }
 
     [Test]
+    public async Task SandboxSelectionFiltersStartupManualReloadAndWatchedChanges()
+    {
+        File.Copy(FindTestPlugin(), Path.Combine(directory, "Allowed.dll"));
+        File.Copy(FindTestPlugin(), Path.Combine(directory, "Excluded.dll"));
+        var dispatcher = new CommandDispatcher([]);
+        using var host = new ServerPluginHotReloadHost(directory, new(true, 100, 5000),
+            new ServerPluginHostServices(dispatcher, new RecordingLogger()), selectedPlugins: new HashSet<string> { "allowed" });
+        host.Start();
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.True);
+        Assert.That((await host.ReloadAsync("Excluded.dll")).Succeeded, Is.False);
+        File.Copy(FindTestPlugin(), Path.Combine(directory, "Unlisted.dll"));
+        File.Delete(Path.Combine(directory, "Allowed.dll"));
+        await WaitUntilAsync(() => !dispatcher.CanDispatch("hotprobe"));
+        Assert.That(host.Read().ChangedFiles, Does.Not.Contain("Unlisted.dll"));
+        Assert.That(host.Read().IsRestartRequired, Is.False);
+    }
+
+    [Test]
+    public async Task EmptySandboxSelectionDisablesAllExternalPlugins()
+    {
+        File.Copy(FindTestPlugin(), Path.Combine(directory, "Present.dll"));
+        var dispatcher = new CommandDispatcher([]);
+        using var host = new ServerPluginHotReloadHost(directory, new(true, 100, 5000),
+            new ServerPluginHostServices(dispatcher, new RecordingLogger()), selectedPlugins: new HashSet<string>());
+        host.Start();
+        Assert.That(dispatcher.CanDispatch("hotprobe"), Is.False);
+        Assert.That(host.Read().IsMonitored, Is.False);
+        Assert.That((await host.ReloadAsync("Present.dll")).Succeeded, Is.False);
+    }
+
+    [Test]
+    public void ARequiredSandboxPluginMustBeInstalledAndActivatable()
+    {
+        using var host = new ServerPluginHotReloadHost(directory, new(true, 100, 5000),
+            new ServerPluginHostServices(new CommandDispatcher([]), new RecordingLogger()),
+            selectedPlugins: new HashSet<string> { "Missing" });
+        Assert.Throws<InvalidOperationException>(host.Start);
+    }
+
+    [Test]
+    public void ASelectedLibraryCannotSilentlyReplaceARequiredPlugin()
+    {
+        File.Copy(typeof(ServerPluginHotReloadHost).Assembly.Location, Path.Combine(directory, "OrdinaryLibrary.dll"));
+        using var host = new ServerPluginHotReloadHost(directory, new(true, 100, 5000),
+            new ServerPluginHostServices(new CommandDispatcher([]), new RecordingLogger()),
+            selectedPlugins: new HashSet<string> { "OrdinaryLibrary" });
+        Assert.Throws<InvalidOperationException>(host.Start);
+    }
+
+    [Test]
     public async Task DisabledModeRejectsAdministrativeReloadWhileMonitoringDirectory()
     {
         var dispatcher = new CommandDispatcher([]);

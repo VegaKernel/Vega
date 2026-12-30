@@ -124,8 +124,11 @@ with (root / 'stdout.txt').open('wb') as out, (root / 'stderr.txt').open('wb') a
         descriptor = json.loads((server / 'data' / 'sandboxes' / 'catalog.json').read_text())[0]
         assert descriptor['generation'] == dict(size=1, difficulty=0, evil=1, seed='vega-generation-fixture')
         assert descriptor['sourceWorldPath'] == ''
+        assert descriptor['enabledModules'] == ['Pvp']
+        assert descriptor['serverPlugins'] == ['Vega.LocalHandoff.TestPlugin']
         print('CREATE: definition only; no process, instance or template', flush=True)
         operate('start', 915)
+        assert b'Fixture backend plugin activated.' in read_session_logs(server / 'logs' / 'sandboxes' / 'generated')
         first = metadata(generated)
         assert first[:6] == ('Generated fixture', 'vega-generation-fixture', 4200, 1200, 0, True), first
         first_pid = json.loads((instance / 'backend-status.json').read_text())['ProcessId']

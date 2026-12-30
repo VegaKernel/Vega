@@ -198,7 +198,8 @@ internal static partial class RuntimeHost
         var serverPlugins = resources.Own(new ServerPluginHotReloadHost(
             Path.Combine(AppContext.BaseDirectory, "ServerPlugins"), hotReloadOptions, pluginServices,
             pluginDataRoot: Path.Combine(foundation.RuntimeDataRoot, "plugins"),
-            pluginConfigurationRoot: launch.BackendLaunch.IsBackend ? Path.Combine(foundation.RuntimeDataRoot, "plugin-config") : null));
+            pluginConfigurationRoot: launch.BackendLaunch.IsBackend ? Path.Combine(foundation.RuntimeDataRoot, "plugin-config") : null,
+            selectedPlugins: launch.BackendLaunch.ServerPlugins));
         serverPlugins.Start();
         softRestart.SetProcessRestartGuard(() => serverPlugins.Read().IsRestartRequired
             ? GetText("ServerPlugins contains a change or cleanup failure that requires a process restart.")

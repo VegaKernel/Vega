@@ -273,14 +273,23 @@ internal static partial class RuntimeHost
             bool wipeEnabled = !backendLaunch.IsBackend || backendLaunch.EnabledModules.Contains("Vega.Modules.Wipe") || backendLaunch.EnabledModules.Contains("Wipe");
             IVegaModule[] candidates = wipeEnabled ? [pvp, cleaner, mentions, chests, wipe, sceneConsumers] : [pvp, cleaner, mentions, chests, sceneConsumers];
             if (!wipeEnabled) wipe.Dispose();
-            IVegaModule[] configured = backendLaunch.IsBackend && backendLaunch.EnabledModules.Count > 0
-                ? candidates.Where(module =>
+            IVegaModule[] configured = candidates;
+            if (backendLaunch.IsBackend && backendLaunch.EnabledModules.Count > 0)
+            {
+                var remaining = new HashSet<string>(backendLaunch.EnabledModules, StringComparer.OrdinalIgnoreCase);
+                configured = candidates.Where(module =>
                 {
                     string name = module.Descriptor.Name;
                     string shortName = name[(name.LastIndexOf('.') + 1)..];
-                    return backendLaunch.EnabledModules.Contains(name) || backendLaunch.EnabledModules.Contains(shortName);
-                }).ToArray()
-                : candidates;
+                    bool selected = remaining.Remove(name);
+                    return remaining.Remove(shortName) || selected;
+                }).ToArray();
+                if (remaining.Count != 0)
+                {
+                    foreach (var candidate in candidates) candidate.Dispose();
+                    throw new InvalidOperationException($"Unknown built-in sandbox modules: {string.Join(", ", remaining)}");
+                }
+            }
             foreach (IVegaModule excluded in candidates.Except(configured)) excluded.Dispose();
             bool Enabled(IVegaModule module) => configured.Contains(module);
             var moduleCommands = new List<ICommandHandler>();
