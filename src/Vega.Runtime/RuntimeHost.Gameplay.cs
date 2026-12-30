@@ -242,8 +242,10 @@ internal static partial class RuntimeHost
             playerBoundary, TerrariaPacketSecurityLimits.IsDead,
             context => regionPolicy.ObserveDistantClick(context, mutations)));
         world.WorldTiles.ConfigureSectionEditing((editor, bounds) =>
-            playerBoundary.TryGetSessionPlayer(editor, out _) && regionPolicy.CanEditSection(editor, bounds), world.WorldEvents);
+            playerBoundary.TryGetSessionPlayer(editor, out _) && world.Visibility.CanAccessArea(runtimeWorldId, editor.Id, bounds) &&
+            regionPolicy.CanEditSection(editor, bounds), world.WorldEvents);
         bool CanUseNearbyChest(PlayerSnapshot player, WorldTilePosition origin, string action) =>
+            world.Visibility.CanAccessArea(runtimeWorldId, player.Id, new(origin.X, origin.Y, 1, 1)) &&
             !world.Scenes.IsManagedChestSlot(runtimeWorldId, player.Id) &&
             !world.Scenes.TryResolveTile(runtimeWorldId, player.Id, origin.X, origin.Y, out _, out _) &&
             regionPolicy.CanUseChest(player, origin) && intents.AllowsNearbyChest(player, origin, action);
@@ -256,9 +258,9 @@ internal static partial class RuntimeHost
             gameplayEnforcement,
             new NpcSummonPolicy(foundation.PlayerAuthorization),
             new SceneManagedChestGuiPolicy(world.Scenes, runtimeWorldId, playerBoundary),
-            new ChestInteractionAuthorityPolicy(playerBoundary),
+            new ChestInteractionAuthorityPolicy(playerBoundary, world.Visibility, runtimeWorldId),
             new TileEntityInteractionAuthorityPolicy(playerBoundary),
-            new SceneInteractionAuthorityPolicy(world.Scenes, runtimeWorldId, playerBoundary),
+            new SceneInteractionAuthorityPolicy(world.Scenes, runtimeWorldId, playerBoundary, world.Visibility),
             new SceneEntityInteractionAuthorityPolicy(world.Visibility, runtimeWorldId),
             mutations,
             regionPolicy,

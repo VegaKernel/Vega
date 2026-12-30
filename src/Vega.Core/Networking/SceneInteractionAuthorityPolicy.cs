@@ -8,7 +8,7 @@ using Vega.Contracts.Worlds;
 namespace Vega.Core.Networking;
 
 public sealed class SceneInteractionAuthorityPolicy(ISceneRuntime scenes, WorldId? ownedWorld,
-    IPlayerDirectory? players) : IPacketProcessor<PacketView>
+    IPlayerDirectory? players, ISceneVisibilityRuntime? rooms = null) : IPacketProcessor<PacketView>
 {
     public SceneInteractionAuthorityPolicy(ISceneRuntime scenes, WorldId? ownedWorld = null) : this(scenes, ownedWorld, null) { }
 
@@ -23,6 +23,8 @@ public sealed class SceneInteractionAuthorityPolicy(ISceneRuntime scenes, WorldI
         if (context.Packet.PacketType == PacketTypes.SignNew) return ProcessSignEdit(in context, world);
         if (context.Packet.PacketType == PacketTypes.MassWireOperation) return ProcessMassWire(in context, world);
         if (context.PlayerId is not PlayerId playerId || !TryGetPosition(context.Packet, out int x, out int y)) return PacketProcessingDecision.Allow;
+        if (rooms?.CanAccessArea(world, playerId, new(x, y, 1, 1)) == false)
+            return PacketProcessingDecision.Reject("scene.cross_room_interaction");
         if (!scenes.TryResolveTile(
             world,
             playerId,
@@ -56,6 +58,10 @@ public sealed class SceneInteractionAuthorityPolicy(ISceneRuntime scenes, WorldI
         var wire = context.Packet.AsMassWireOperationView();
         var origin = new WorldTilePosition(wire.StartX, wire.StartY);
         var position = new WorldTilePosition(wire.EndX, wire.EndY);
+        var bounds = new SceneBounds(Math.Min(origin.X, position.X), Math.Min(origin.Y, position.Y),
+            Math.Abs(origin.X - position.X) + 1, Math.Abs(origin.Y - position.Y) + 1);
+        if (rooms?.CanAccessArea(world, id, bounds) == false)
+            return PacketProcessingDecision.Reject("scene.cross_room_interaction");
         if (scenes is ISceneGestureRuntime gestures && players is ISceneGestureToolState tool &&
             players.TryGet(id, out var player) && player is not null && player.WorldId == world &&
             gestures.TryCompleteGesture(player, origin, position, tool.IsHoldingGestureTool(player), context.Timestamp))
@@ -63,8 +69,6 @@ public sealed class SceneInteractionAuthorityPolicy(ISceneRuntime scenes, WorldI
 
         // The vanilla tool changes more than one cell. A virtual overlay may never route that
         // multi-cell operation into the canonical world, irrespective of plugin registrations.
-        var bounds = new SceneBounds(Math.Min(origin.X, position.X), Math.Min(origin.Y, position.Y),
-            Math.Abs(origin.X - position.X) + 1, Math.Abs(origin.Y - position.Y) + 1);
         return scenes.HasOverlayInRegion(world, bounds, id)
             ? PacketProcessingDecision.Reject("scene.phantom_interaction") : PacketProcessingDecision.Allow;
     }
@@ -73,6 +77,8 @@ public sealed class SceneInteractionAuthorityPolicy(ISceneRuntime scenes, WorldI
     {
         if (context.PlayerId is not PlayerId playerId) return PacketProcessingDecision.Allow;
         var edit = context.Packet.AsSignNewView();
+        if (rooms?.CanAccessArea(world, playerId, new(edit.X, edit.Y, 1, 1)) == false)
+            return PacketProcessingDecision.Reject("scene.cross_room_interaction");
         PlayerSnapshot? player = null;
         if (players?.TryGet(playerId, out var current) == true && current?.WorldId == world) player = current;
         // Session aliases remain intercepted even if the scene moved, was hidden, or was disposed.
@@ -95,6 +101,7 @@ public sealed class SceneInteractionAuthorityPolicy(ISceneRuntime scenes, WorldI
         (x, y) = packet.PacketType switch
         {
             PacketTypes.Tile => (packet.AsTileView().TileX, packet.AsTileView().TileY),
+            PacketTypes.DoorUse => (packet.AsDoorUseView().TileX, packet.AsDoorUseView().TileY),
             PacketTypes.PlaceObject => (packet.AsPlaceObjectView().X, packet.AsPlaceObjectView().Y),
             PacketTypes.PaintTile => (packet.AsPaintTileView().X, packet.AsPaintTileView().Y),
             PacketTypes.PaintWall => (packet.AsPaintWallView().X, packet.AsPaintWallView().Y),

@@ -1,14 +1,29 @@
 using Vega.Contracts.Sandboxes;
+using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 
 namespace Vega.PluginSdk;
 
+/// <summary>Session-bound movement between Level 1 arenas.</summary>
+public static class SandboxSceneExtensions
+{
+    /// <summary>Reserves a place and moves this session to a pixel position inside the arena.
+    /// Failure leaves the previous membership intact. The scene must belong to this plugin activation.</summary>
+    public static ValueTask<PlayerOperationResult> EnterAsync(this ISandboxScene room, PluginPlayer player,
+        PlayerPosition spawn, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(room);
+        ArgumentNullException.ThrowIfNull(player);
+        return player.EnterSceneAsync(room, spawn, cancellationToken);
+    }
+}
+
 /// <summary>Sandbox discovery and lifecycle operations exposed to ordinary Vega plugins.</summary>
 public interface IPluginSandboxes
 {
-    /// <summary>Reserves an exclusive Level 1 arena in the current world. Call TryEnter with
-    /// player.Observer before teleporting. Disposal or plugin unload releases the reservation.
+    /// <summary>Reserves an exclusive Level 1 arena in the current world. Use room.EnterAsync(player, spawn)
+    /// to admit and teleport together. Disposal or plugin unload releases the reservation.
     /// This uses the current world's simulation and does not start a server or copy tiles.</summary>
     ISandboxScene CreateScene(string name, SceneBounds bounds, int capacity = 255);
     /// <summary>Typed local notifications between sandbox worlds and primary. Peer IDs are world IDs, not external cluster server IDs.</summary>

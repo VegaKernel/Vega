@@ -18,6 +18,92 @@ public sealed class SceneWorldAuthorityTests
     private static readonly PlayerId Viewer = new(4);
 
     [Test]
+    public async Task AdmissionReservesOnlyTheLastPlaceAndCommitsOnTheLiveSession()
+    {
+        var scenes = new SceneVisibilityRuntime();
+        var activation = Guid.NewGuid();
+        using var lobby = scenes.CreateSandbox(Arena, "lobby", "plugin", activation, new(50,50,50,50), 2, default);
+        using var target = scenes.CreateSandbox(Arena, "game", "plugin", activation, new(100,50,50,50), 1, default);
+        PlayerSnapshot Join(int slot)
+        {
+            var person = new PlayerSessionOpened(PlayerSessionId.New(), new(slot), "user", DateTimeOffset.UtcNow);
+            scenes.OpenSession(Arena, person);
+            Assert.That(lobby.TryEnter(SceneSessionObserver.From(person)), Is.True);
+            return new(person.PlayerId, "user", false, 100, 100, 20, 20, new(900,900), false, 0)
+                { SessionId = person.SessionId, WorldId = Arena };
+        }
+        var a = Join(2);
+        var b = Join(3);
+        var navigation = new DelayedNavigation();
+        var spawn = new PlayerPosition(1700, 900);
+        ValueTask<PlayerOperationResult> Move(PlayerSnapshot p) => scenes.EnterAsync(target, activation, p, spawn, navigation, default);
+        Assert.That((await scenes.EnterAsync(target, Guid.NewGuid(), a, spawn, navigation, default)).ErrorCode, Is.EqualTo("sandbox.scene.owner"));
+        Assert.That((await scenes.EnterAsync(target, activation, a, new(float.NaN, 0), navigation, default)).IsSuccess, Is.False);
+        var moving = Move(a);
+        Assert.That(moving.IsCompleted, Is.False);
+        Assert.That((await Move(b)).ErrorCode, Is.EqualTo("sandbox.scene.full"));
+        Assert.That(target.TryEnter(SceneSessionObserver.From(b)), Is.False);
+        Assert.That((lobby.PlayerCount, target.PlayerCount), Is.EqualTo((2, 0)));
+        navigation.Finish(false);
+        Assert.That((await moving).IsSuccess, Is.False);
+        Assert.That((lobby.PlayerCount, target.PlayerCount), Is.EqualTo((2, 0)));
+
+        moving = Move(b);
+        b = Join(3);
+        navigation.Finish(true);
+        Assert.That((await moving).IsSuccess, Is.False);
+        Assert.That((lobby.PlayerCount, target.PlayerCount), Is.EqualTo((2, 0)));
+        moving = Move(b);
+        navigation.Finish(true);
+        Assert.That((await moving).IsSuccess, Is.True);
+        Assert.That((lobby.PlayerCount, target.PlayerCount), Is.EqualTo((1, 1)));
+        moving = Move(b);
+        target.Dispose();
+        navigation.Finish(true);
+        Assert.That((await moving).IsSuccess, Is.False);
+    }
+
+    private sealed class DelayedNavigation : IPlayerNavigation
+    {
+        private TaskCompletionSource<bool> ready = null!;
+        public void Finish(bool success) => ready.SetResult(success);
+        public async ValueTask<PlayerOperationResult> ToSceneAsync(PlayerSnapshot player, PlayerPosition destination,
+            SceneBounds bounds, Func<bool> commit, CancellationToken token)
+        {
+            ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            return await ready.Task && commit() ? PlayerOperationResult.Applied() : PlayerOperationResult.Failed("failed");
+        }
+        public ValueTask<PlayerOperationResult> ToPositionAsync(PlayerSnapshot p, PlayerPosition target, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask<PlayerOperationResult> ToPlayerAsync(PlayerSnapshot p, PlayerSnapshot target, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask<PlayerOperationResult> ToWorldSpawnAsync(PlayerSnapshot p, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask<PlayerOperationResult> ToHomeAsync(PlayerSnapshot p, CancellationToken token) => throw new NotSupportedException();
+    }
+
+    [Test]
+    public void ArenaBoundsGuardParticipantsOutsidersAndWireSpansUntilReleased()
+    {
+        var visibility = new SceneVisibilityRuntime();
+        var policy = new SceneInteractionAuthorityPolicy(new SceneRuntime(), Arena, null, visibility);
+        var activation = Guid.NewGuid();
+        using var room = visibility.CreateSandbox(Arena, "match", "test", activation, new(100,100,50,50), 2, default);
+        var session = new PlayerSessionOpened(PlayerSessionId.New(), Viewer, "user", DateTimeOffset.UtcNow);
+        visibility.OpenSession(Arena, session);
+        var chest = new ChestGetContents { TileX = 100, TileY = 100 };
+        var reject = PacketProcessingDecision.Reject("scene.cross_room_interaction");
+        Assert.That(Process(policy, chest, PacketTypes.ChestGetContents, Viewer), Is.EqualTo(reject));
+        var wire = new MassWireOperation { StartX = 99, StartY = 110, EndX = 150, EndY = 110 };
+        Assert.That(Process(policy, wire, PacketTypes.MassWireOperation, Viewer), Is.EqualTo(reject));
+        Assert.That(visibility.CanAccessArea(WorldId.Primary, Viewer, new(100,100,1,1)), Is.True);
+        Assert.That(room.TryEnter(SceneSessionObserver.From(session)), Is.True);
+        Assert.That(Process(policy, chest, PacketTypes.ChestGetContents, Viewer).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(policy, new SignRead { X = 150, Y = 125 }, PacketTypes.SignRead, Viewer), Is.EqualTo(reject));
+        Assert.That(visibility.CanAccessArea(Arena, Viewer, new(100,100,50,50)), Is.True);
+        Assert.That(visibility.CanAccessArea(Arena, Viewer, new(100,100,51,50)), Is.False);
+        visibility.ReleaseSandboxes(activation);
+        Assert.That(Process(policy, wire, PacketTypes.MassWireOperation, Viewer).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+    }
+
+    [Test]
     public void PlayerDamageAndBuffsCannotCrossSandboxRooms()
     {
         var visibility = new SceneVisibilityRuntime();

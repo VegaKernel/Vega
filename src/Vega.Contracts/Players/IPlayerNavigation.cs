@@ -1,4 +1,5 @@
 using Vega.Contracts.Accounts;
+using Vega.Contracts.Scenes;
 
 namespace Vega.Contracts.Players;
 
@@ -6,6 +7,10 @@ namespace Vega.Contracts.Players;
 public interface IPlayerNavigation
 {
     ValueTask<PlayerOperationResult> ToPositionAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default);
+    /// <summary>Check the live hitbox and commit a reserved room on the game thread before broadcasting movement.</summary>
+    ValueTask<PlayerOperationResult> ToSceneAsync(PlayerSnapshot player, PlayerPosition destination, SceneBounds bounds,
+        Func<bool> commit, CancellationToken cancellationToken) =>
+        ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
     /// <summary>Private saved positions must revalidate the authentication tenure and physical world on the authoritative thread.</summary>
     ValueTask<PlayerOperationResult> ToAuthenticatedPositionAsync(PlayerSnapshot player, PlayerPosition destination,
         Guid worldFileId, IPlayerAccountSessionService accounts, PlayerAccountBinding binding, CancellationToken cancellationToken = default) =>

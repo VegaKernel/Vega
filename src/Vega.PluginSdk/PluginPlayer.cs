@@ -131,6 +131,9 @@ public sealed class PluginPlayer
     /// <summary>Moves this session within its world.</summary>
     public ValueTask<PlayerOperationResult> TeleportAsync(PlayerPosition destination, CancellationToken cancellationToken = default) =>
         players.TeleportAsync(Snapshot, destination, cancellationToken);
+
+    internal ValueTask<PlayerOperationResult> EnterSceneAsync(ISandboxScene room, PlayerPosition spawn, CancellationToken token) =>
+        players.EnterSceneAsync(Snapshot, room, spawn, token);
     /// <summary>Requests native healing; omitting the amount restores the live maximum health.</summary>
     public ValueTask<PlayerOperationResult> HealAsync(int amount = int.MaxValue, CancellationToken cancellationToken = default) =>
         players.Actions.HealAsync(Snapshot, amount, cancellationToken);

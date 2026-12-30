@@ -12,6 +12,24 @@ namespace Vega.Runtime.Tests;
 public sealed class ChestInteractionAuthorityPolicyTests
 {
     [Test]
+    public void ActiveChestCannotBeEditedAfterMovingToAnotherArena()
+    {
+        var rooms = new Vega.Core.Scenes.SceneVisibilityRuntime();
+        var world = new FakeWorld(2, new Dictionary<int, WorldTilePosition> { [2] = new(10, 20) });
+        var policy = new ChestInteractionAuthorityPolicy(world, rooms);
+        var session = new PlayerSessionOpened(PlayerSessionId.New(), new(4), "user", DateTimeOffset.UtcNow);
+        rooms.OpenSession(WorldId.Primary, session);
+        var owner = Guid.NewGuid();
+        using var first = rooms.CreateSandbox(WorldId.Primary, "one", "test", owner, new(10,20,10,10), 1, default);
+        using var next = rooms.CreateSandbox(WorldId.Primary, "two", "test", owner, new(20,20,10,10), 1, default);
+        var observer = Vega.Contracts.Scenes.SceneSessionObserver.From(session);
+        Assert.That(first.TryEnter(observer), Is.True);
+        Assert.That(policy.ValidateChestItem(session.PlayerId, 2, 1).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(next.TryEnter(observer), Is.True);
+        Assert.That(policy.ValidateChestItem(session.PlayerId, 2, 1).Reason, Is.EqualTo("scene.cross_room_interaction"));
+    }
+
+    [Test]
     public void ChestItemMustTargetPlayersActiveChest()
     {
         var world = new FakeWorld(activeChest: 2, new Dictionary<int, WorldTilePosition>

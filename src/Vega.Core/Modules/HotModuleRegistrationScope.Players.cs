@@ -200,6 +200,15 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default) =>
             RunExactAsync(player, operations is IPlayerNavigation, token => ((IPlayerNavigation)operations!).ToPositionAsync(player, destination, token), cancellationToken);
 
+        public ValueTask<PlayerOperationResult> EnterSceneAsync(PlayerSnapshot player, Vega.Contracts.Scenes.ISandboxScene room,
+            PlayerPosition spawn, CancellationToken cancellationToken)
+        {
+            if (operations is not IPlayerNavigation navigation || owner.worldServices.Visibility is not Vega.Core.Scenes.SceneVisibilityRuntime scenes)
+                return ValueTask.FromResult(PlayerOperationResult.DispatcherUnavailable());
+            return RunExactAsync(player, true, token => scenes.EnterAsync(room, owner.ActivationId, player, spawn, navigation, token),
+                cancellationToken);
+        }
+
         public ValueTask<PlayerOperationResult> RedirectToDimensionAsync(PlayerSnapshot player, string serverName, CancellationToken cancellationToken) =>
             RunExactAsync(player, operations is not null, token => operations!.RedirectToDimensionAsync(player, serverName, token), cancellationToken);
 

@@ -198,6 +198,8 @@ public interface IPluginPlayers
 
     /// <summary>Move only the originally observed session in its hosted world.</summary>
     internal ValueTask<PlayerOperationResult> TeleportAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default);
+    internal ValueTask<PlayerOperationResult> EnterSceneAsync(PlayerSnapshot player, Vega.Contracts.Scenes.ISandboxScene room,
+        PlayerPosition spawn, CancellationToken cancellationToken);
 
     /// <summary>Redirect the original session through its trusted Dimensions proxy.</summary>
     internal ValueTask<PlayerOperationResult> RedirectToDimensionAsync(PlayerSnapshot player, string serverName, CancellationToken cancellationToken);

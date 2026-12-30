@@ -7,6 +7,7 @@ using static Vega.Terraria.Players.TerrariaPlayerDirectory;
 using Terraria.ID;
 using Terraria.Localization;
 using Vega.Contracts.Players;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Items;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
@@ -241,6 +242,16 @@ public sealed partial class TerrariaPlayerBoundary :
 	public ValueTask<PlayerOperationResult> ToPositionAsync(PlayerSnapshot player, PlayerPosition destination, CancellationToken cancellationToken = default) =>
 		NavigateAsync(player, live => ApplyPositionTeleport(live, destination), cancellationToken);
 
+	public ValueTask<PlayerOperationResult> ToSceneAsync(PlayerSnapshot player, PlayerPosition destination, SceneBounds bounds,
+		Func<bool> commit, CancellationToken cancellationToken) =>
+		NavigateAsync(player, live =>
+		{
+			if (destination.X < bounds.X * 16f || destination.Y < bounds.Y * 16f ||
+				destination.X + live.width > bounds.Right * 16f || destination.Y + live.height > bounds.Bottom * 16f)
+				return PlayerOperationResult.Failed("sandbox.scene.invalid_spawn");
+			return ApplyPositionTeleport(live, destination, commit);
+		}, cancellationToken);
+
 	public ValueTask<PlayerOperationResult> ToAuthenticatedPositionAsync(PlayerSnapshot player, PlayerPosition destination,
 		Guid worldFileId, Vega.Contracts.Accounts.IPlayerAccountSessionService accounts, Vega.Contracts.Accounts.PlayerAccountBinding binding,
 		CancellationToken cancellationToken = default) =>
@@ -261,13 +272,13 @@ public sealed partial class TerrariaPlayerBoundary :
 			return PlayerOperationResult.Applied();
 		}, token);
 
-	internal static PlayerOperationResult ApplyPositionTeleport(global::Terraria.Player live, PlayerPosition destination)
+	internal static PlayerOperationResult ApplyPositionTeleport(global::Terraria.Player live, PlayerPosition destination, Func<bool>? commit = null)
 	{
 		if (!float.IsFinite(destination.X) || !float.IsFinite(destination.Y) || destination.X < 640f || destination.Y < 640f ||
 			destination.X > global::Terraria.Main.rightWorld - 640f - live.width ||
 			destination.Y > global::Terraria.Main.bottomWorld - 640f - live.height)
 			return PlayerOperationResult.Failed("player.teleport.invalid_destination");
-		return ApplyTeleport(live, destination);
+		return ApplyTeleport(live, destination, commit);
 	}
 
 	public ValueTask<PlayerOperationResult> ToPlayerAsync(PlayerSnapshot player, PlayerSnapshot destination, CancellationToken cancellationToken = default) =>
@@ -311,7 +322,7 @@ public sealed partial class TerrariaPlayerBoundary :
 
 	internal bool IsGameThread => dispatcher.IsGameThread;
 
-	private static PlayerOperationResult ApplyTeleport(global::Terraria.Player player, PlayerPosition destination)
+	private static PlayerOperationResult ApplyTeleport(global::Terraria.Player player, PlayerPosition destination, Func<bool>? commit = null)
 	{
 		var x = Math.Clamp(destination.X, 640f, global::Terraria.Main.rightWorld - 640f - player.width);
 		var y = Math.Clamp(destination.Y, 640f, global::Terraria.Main.bottomWorld - 640f - player.height);
@@ -321,10 +332,34 @@ public sealed partial class TerrariaPlayerBoundary :
 
 		global::Terraria.NetMessage.SendTileSquare(player.whoAmI, tileX, tileY, 15, 15, TileChangeType.None);
 		global::Terraria.RemoteClient.CheckSection(player.whoAmI, position);
-		player.Teleport(position, 1);
-		global::Terraria.NetMessage.SendData(MessageID.TeleportEntity, -1, -1, NetworkText.Empty, 0, player.whoAmI, x, y, 1);
+		if (commit is null)
+		{
+			player.Teleport(position, 1);
+			Broadcast();
+		}
+		else
+		{
+			// Native movement and publication of the new room happen within one game-thread turn.
+			var origin = player.position;
+			bool moved = false;
+			try
+			{
+				player.Teleport(position, 1);
+				moved = player.position == position && commit();
+				if (!moved) return PlayerOperationResult.Failed("sandbox.scene.cancelled");
+			}
+			finally
+			{
+				if (!moved && player.position != origin) player.Teleport(origin, 1);
+			}
+			// A delivery error after commit must not cause the plugin to retry admission.
+			try { Broadcast(); }
+			catch (Exception ex) { Console.Error.WriteLine($"Scene teleport broadcast failed: {ex}"); }
+		}
 
 		return PlayerOperationResult.Applied();
+
+		void Broadcast() => global::Terraria.NetMessage.SendData(MessageID.TeleportEntity, -1, -1, NetworkText.Empty, 0, player.whoAmI, x, y, 1);
 	}
 
 	public void Dispose()

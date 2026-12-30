@@ -409,6 +409,8 @@ public interface ISceneVisibilityRuntime
         int capacity, CancellationToken stopping);
     void ReleaseSandboxes(Guid activation);
     bool CanInteract(WorldId world, PlayerId source, PlayerId target);
+    /// <summary>Checks a physical tile area against the player's current Level 1 arena and other reserved arenas.</summary>
+    bool CanAccessArea(WorldId world, PlayerId player, SceneBounds area);
 
     bool HasAssignments { get; }
 
