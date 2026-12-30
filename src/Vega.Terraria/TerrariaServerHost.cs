@@ -89,8 +89,8 @@ public static class TerrariaServerHost
             playerBoundary.TryGetSessionPlayer(player, out _) && characters.GameplayReadiness(player);
         using var gameplayRules = new NativeWorldGameplayRules(rules, playerBoundary, services.Players.Authorization,
             services.Commands.Dispatcher, validatedReadiness, world.Events);
-        using var gameplayReadinessHooks = validatedReadiness is null ? null : new NativeGameplayReadinessHooks(
-            playerBoundary, validatedReadiness, logger, characters.Authoritative);
+        using var gameplayReadinessHooks = new NativeGameplayReadinessHooks(
+            playerBoundary, validatedReadiness, logger, characters.Authoritative, services.Scenes.Visibility, world.Id);
         using var playerPacketSecurityHooks = new NativePlayerPacketSecurityHooks(
             services.Network.PacketPolicies,
             services.Network.Connections,
@@ -183,7 +183,7 @@ public static class TerrariaServerHost
             worldDecisionHooks.Attach();
             wiringBudget?.Attach();
             npcCombatAuthority.Attach();
-            gameplayReadinessHooks?.Attach();
+            gameplayReadinessHooks.Attach();
             localHandoff?.Attach(orderedTransport);
             playerPacketSecurityHooks.Attach();
             reservedSlots?.Attach();

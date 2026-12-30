@@ -10,7 +10,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
     private readonly object sync = new();
     private readonly Dictionary<VisibilityLayerId, LayerState> layers = [];
     private readonly Dictionary<(WorldId WorldId, SceneEntity Entity), VisibilityLayerId> assignments = [];
-    private readonly Dictionary<(WorldId World, PlayerId Player), PlayerSessionId> sessions = [];
+    private readonly Dictionary<(WorldId World, PlayerId Player), (PlayerSessionId Id, long Admission)> sessions = [];
     private readonly HashSet<(WorldId World, SceneSessionObserver Observer)> entering = [];
     private readonly List<LayerState> arenas = [];
     private int arenaCount;
@@ -19,6 +19,13 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
 
     public long Revision => Volatile.Read(ref revision);
     public bool HasAssignments => Volatile.Read(ref assignmentCount) != 0;
+    public bool HasArenas => Volatile.Read(ref arenaCount) != 0;
+
+    public long GetArenaAdmission(WorldId world, PlayerId player)
+    {
+        if (!HasArenas) return 0;
+        lock (sync) return sessions.GetValueOrDefault((world, player)).Admission;
+    }
 
     // Every mutation below holds sync. Publish the cheap empty fast path before
     // exposing the revision consumed by the game-thread projection.
@@ -35,10 +42,10 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
             var key = (world, opened.PlayerId);
             if (sessions.TryGetValue(key, out var previous))
             {
-                if (previous == opened.SessionId) return;
+                if (previous.Id == opened.SessionId) return;
                 RemovePlayer(world, opened.PlayerId);
             }
-            sessions[key] = opened.SessionId;
+            sessions[key] = (opened.SessionId, 0);
             PublishMutation();
         }
     }
@@ -48,7 +55,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         lock (sync)
         {
             var key = (world, closed.PlayerId);
-            if (!sessions.TryGetValue(key, out var current) || current != closed.SessionId) return;
+            if (!sessions.TryGetValue(key, out var current) || current.Id != closed.SessionId) return;
             sessions.Remove(key);
             RemovePlayer(world, closed.PlayerId);
             PublishMutation();
@@ -73,7 +80,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
             if (layers.TryGetValue(id, out var layer))
             {
                 layer.Entities.Remove(entity);
-                if (layer.Sandbox is not null) layer.Observers.Remove(new(entity.Id));
+                EndAdmission(layer, entity);
             }
             PublishMutation();
             return true;
@@ -114,7 +121,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
 
     public bool CanAccessArea(WorldId world, PlayerId player, SceneBounds area)
     {
-        if (Volatile.Read(ref arenaCount) == 0) return true;
+        if (!HasArenas) return true;
         if (area.Width <= 0 || area.Height <= 0 || area.X > int.MaxValue - area.Width || area.Y > int.MaxValue - area.Height)
             return false;
         lock (sync)
@@ -224,6 +231,8 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
             room.Observers.Add(player.Player);
             room.Entities.Add(entity);
             runtime.assignments[key] = id;
+            // A new stay must invalidate shots even on re-entry into the same room and slot.
+            runtime.sessions[(room.WorldId, player.Player)] = (player.Session, runtime.revision + 1);
             runtime.PublishMutation();
             return true;
         }
@@ -268,7 +277,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         observers.Where(observer => IsCurrent(world, observer)).Select(static observer => observer.Player);
 
     private bool IsCurrent(WorldId world, SceneSessionObserver observer) =>
-        sessions.TryGetValue((world, observer.Player), out var session) && session == observer.Session;
+        sessions.TryGetValue((world, observer.Player), out var session) && session.Id == observer.Session;
 
     public bool CanObserve(WorldId worldId, PlayerId observer, SceneEntity entity)
     {
@@ -392,13 +401,22 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         }
     }
 
+    private void EndAdmission(LayerState layer, SceneEntity entity)
+    {
+        if (layer.Sandbox is null || entity.Kind != SceneEntityKind.Player) return;
+        var player = new PlayerId(entity.Id);
+        layer.Observers.Remove(player);
+        var key = (layer.WorldId, player);
+        if (sessions.TryGetValue(key, out var session)) sessions[key] = (session.Id, 0);
+    }
+
     private bool Remove(VisibilityLayerId id, SceneEntity entity)
     {
         lock (sync)
         {
             LayerState layer = Get(id);
             if (!layer.Entities.Remove(entity)) return false;
-            if (layer.Sandbox is not null) layer.Observers.Remove(new(entity.Id));
+            EndAdmission(layer, entity);
             if (assignments.TryGetValue((layer.WorldId, entity), out var assigned) && assigned == id)
                 assignments.Remove((layer.WorldId, entity));
             PublishMutation();
@@ -422,6 +440,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
 
             foreach (SceneEntity entity in layer.Entities)
             {
+                EndAdmission(layer, entity);
                 if (assignments.TryGetValue((layer.WorldId, entity), out var assigned) && assigned == id)
                     assignments.Remove((layer.WorldId, entity));
             }

@@ -4,8 +4,12 @@ using NUnit.Framework;
 using Terraria.ID;
 using Terraria.Net.Sockets;
 using TerrariaRuntime;
+using Vega.Contracts.Players;
+using Vega.Contracts.Scenes;
+using Vega.Contracts.Worlds;
 using Vega.Core.Events;
 using Vega.Core.Networking;
+using Vega.Core.Scenes;
 using Vega.Operations.Logging;
 using Vega.Operations.Metrics;
 using Vega.Terraria.Hooking;
@@ -36,9 +40,12 @@ public sealed class NativeItemPickupTests
         using var boundary = new TerrariaPlayerBoundary(dispatcher, registry);
         using var rates = new TerrariaInboundPacketRates(events, metrics, dispatcher);
         bool ready = true;
-        using var gate = new NativeGameplayReadinessHooks(boundary, player => ready || player.Id.Slot == 1, logger, true);
+        var rooms = new SceneVisibilityRuntime();
+        using var gate = new NativeGameplayReadinessHooks(boundary, player => ready || player.Id.Slot == 1, logger, true,
+            rooms, WorldId.Primary);
         using var security = new NativePlayerPacketSecurityHooks(
-            new PacketProcessorPipeline<PacketView>([new WorldItemSyncSanityPolicy(ItemID.Count, PrefixID.Count)]),
+            new PacketProcessorPipeline<PacketView>([new WorldItemSyncSanityPolicy(ItemID.Count, PrefixID.Count),
+                new SceneEntityInteractionAuthorityPolicy(rooms, WorldId.Primary, boundary)]),
             registry, logger, metrics, new BoundedSecuritySignalStore());
 
         int corrected = 0, releases = 0, pickups = 0;
@@ -143,6 +150,21 @@ public sealed class NativeItemPickupTests
             item.timeToKeepReservation = 0;
             item.FindOwner();
             Assert.That(item.playerIndexTheItemIsReservedFor, Is.Zero, "eligible after login");
+
+            using var room = rooms.CreateSandbox(WorldId.Primary, "loot", "test", Guid.NewGuid(), new(30, 30, 10, 10), 2, default);
+            var join = new PlayerSessionOpened(PlayerSessionId.New(), new(1), "player-1", DateTimeOffset.UtcNow);
+            rooms.OpenSession(WorldId.Primary, join);
+            Assert.That(room.TryEnter(SceneSessionObserver.From(join)), Is.True);
+            Reply(0, PacketTypes.SyncItemDespawn, 0x8f, 1);
+            Assert.That(item.active, Is.True, "a previously reserved item is now inside an arena");
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(255));
+            Assert.That(corrected, Is.EqualTo(2));
+            Game.player[1].dead = false;
+            item.timeToKeepReservation = 0;
+            item.FindOwner();
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(1), "skip the closer non-member");
+            Reply(1, PacketTypes.SyncItemDespawn, 0x8f, 1);
+            Assert.That(item.active, Is.False);
         }
         finally
         {

@@ -14,6 +14,9 @@ public static class NativeChestCapacity
 
 public interface IWorldInteractionState
 {
+    WorldTilePosition? ActiveNpcPosition(int slot) => null;
+    WorldTilePosition? DroppedItemPosition(int slot) => null;
+
     bool TryGetActiveChest(PlayerId playerId, out int chestId);
 
     bool TryGetChestPosition(int chestId, out WorldTilePosition position);

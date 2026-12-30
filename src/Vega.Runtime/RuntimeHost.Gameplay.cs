@@ -261,7 +261,7 @@ internal static partial class RuntimeHost
             new ChestInteractionAuthorityPolicy(playerBoundary, world.Visibility, runtimeWorldId),
             new TileEntityInteractionAuthorityPolicy(playerBoundary),
             new SceneInteractionAuthorityPolicy(world.Scenes, runtimeWorldId, playerBoundary, world.Visibility),
-            new SceneEntityInteractionAuthorityPolicy(world.Visibility, runtimeWorldId),
+            new SceneEntityInteractionAuthorityPolicy(world.Visibility, runtimeWorldId, playerBoundary),
             mutations,
             regionPolicy,
             new NpcCoinPickupAuthorityPolicy(),

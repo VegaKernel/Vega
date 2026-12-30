@@ -135,7 +135,7 @@ public sealed class NativeEntityVisibilityReconciliationTests
     {
         var visibility = new SceneVisibilityRuntime();
         using var boundary = new TerrariaPlayerBoundary(new InlineDispatcher());
-        using var projection = new NativeEntityVisibilityProjection(visibility, boundary, WorldId.Primary);
+        using var projection = new NativeEntityVisibilityProjection(visibility, boundary, WorldId.Primary, new(visibility, WorldId.Primary));
         using var layer = visibility.CreateLayer(WorldId.Primary, "arena", "test", []);
         var npc = new SceneEntity(SceneEntityKind.Npc, 8);
         var projectile = new SceneEntity(SceneEntityKind.Projectile, 17);
@@ -149,6 +149,141 @@ public sealed class NativeEntityVisibilityReconciliationTests
         Assert.That((int)allocated.key, Is.EqualTo((int)newKey));
         Assert.That(visibility.CanObserve(WorldId.Primary, new PlayerId(1), projectile), Is.True);
         Assert.That(visibility.HasAssignments, Is.False);
+    }
+
+    [Test, NonParallelizable]
+    public void ArenaCombatChecksNpcPositionAndPlayerSlotLifetimeBeforeNativeDamage()
+    {
+        const int owner = 1, victim = 2, slot = 6;
+        var world = WorldId.Primary;
+        var rooms = new SceneVisibilityRuntime();
+        var combat = new NativeArenaCombat(rooms, world);
+        using var arena = rooms.CreateSandbox(world, "room", "test", Guid.NewGuid(), new(10,10,20,20), 2, default);
+        void Join(int player)
+        {
+            var opened = new PlayerSessionOpened(PlayerSessionId.New(), new(player), "test", DateTimeOffset.UtcNow);
+            rooms.OpenSession(world, opened);
+            Assert.That(arena.TryEnter(SceneSessionObserver.From(opened)), Is.True);
+        }
+        var saved = (NativeMain.npc[slot], NativeMain.projectile[slot], NativeMain.player[owner]);
+        try
+        {
+            Join(owner);
+            Join(victim);
+            var npc = NativeMain.npc[slot] = new NativeNpc { active = true, position = new(320,320) };
+            var hit = global::Terraria.DataStructures.PlayerDeathReason.ByNPC(slot);
+            Assert.That(combat.AllowsHit(victim, hit), Is.True);
+            npc.position.X = 480;
+            Assert.That(combat.AllowsHit(victim, hit), Is.False);
+            NativeMain.player[owner] = new global::Terraria.Player { active = true, whoAmI = owner };
+            NativeMain.projectile[slot] = new NativeProjectile { active = true, type = 1, owner = owner, key = new(owner, 45, 1) };
+            combat.OnAllocation(slot, owner);
+            var shot = global::Terraria.DataStructures.PlayerDeathReason.ByProjectile(owner, slot);
+            Assert.That(combat.AllowsHit(victim, shot), Is.True);
+            Join(owner);
+            Assert.That(combat.AllowsHit(victim, shot), Is.False, "same slot, same room, different session");
+            combat.OnAllocation(slot, owner);
+            Assert.That(combat.AllowsHit(victim, shot), Is.True);
+        }
+        finally { (NativeMain.npc[slot], NativeMain.projectile[slot], NativeMain.player[owner]) = saved; }
+    }
+
+    [Test, NonParallelizable]
+    public void ArenaSwitchCancelsOldShotBeforeSyncAndDespawnsOnlyTheOldLifetime()
+    {
+        const int owner = 1, observer = 2, wireSlot = 37;
+        var world = WorldId.Primary;
+        var visibility = new SceneVisibilityRuntime();
+        using var boundary = new TerrariaPlayerBoundary(new InlineDispatcher());
+        using var hooks = new NativeSceneVisibilityHooks(visibility, boundary, world);
+        var activation = Guid.NewGuid();
+        using var left = visibility.CreateSandbox(world, "left", "test", activation, new(10, 10, 20, 20), 2, default);
+        using var right = visibility.CreateSandbox(world, "right", "test", activation, new(30, 10, 20, 20), 2, default);
+        var opened = new PlayerSessionOpened(PlayerSessionId.New(), new(owner), "shooter", DateTimeOffset.UtcNow);
+        var other = new PlayerSessionOpened(PlayerSessionId.New(), new(observer), "observer", DateTimeOffset.UtcNow);
+        visibility.OpenSession(world, opened);
+        visibility.OpenSession(world, other);
+        Assert.That(left.TryEnter(SceneSessionObserver.From(opened)), Is.True);
+        Assert.That(right.TryEnter(SceneSessionObserver.From(other)), Is.True);
+        var oldProjectiles = NativeMain.projectile;
+        var oldPlayers = NativeMain.player;
+        var old = (NativeMain.netMode, NativeMain.myPlayer, NativeMain.dedServ);
+        var index = NativeTestAccess.ProjectileIndex;
+        var saved = (int[,])index.Clone();
+        int syncs = 0;
+        int teleports = 0;
+        var removals = new List<int>();
+        void Capture(object? sender, Hooks.NetMessage.SendDataEventArgs args)
+        {
+            if (args.Event != HookEvent.Before || args.Result == HookResult.Cancel) return;
+            if (args.MsgType == (int)PacketTypes.ProjectileNew) syncs++;
+            if (args.MsgType == (int)PacketTypes.Teleport) teleports++;
+            if (args.MsgType == (int)PacketTypes.ProjectileDestroy && float.IsNaN(args.Number2) && float.IsNaN(args.Number3))
+                removals.Add(args.Number);
+            args.Result = HookResult.Cancel;
+        }
+        static NativeProjectile Allocate(int local, int generation)
+        {
+            var shot = NativeProjectile.NewProjectileSetup(new(owner, local, generation));
+            shot.owner = owner;
+            shot.active = true;
+            shot.type = global::Terraria.ID.ProjectileID.WoodenArrowFriendly;
+            return shot;
+        }
+        try
+        {
+            (NativeMain.netMode, NativeMain.myPlayer, NativeMain.dedServ) = (2, 255, true);
+            NativeMain.player = [new(), new() { whoAmI = owner }, new() { whoAmI = observer }];
+            NativeMain.projectile = Enumerable.Range(0, 1001).Select(i => new NativeProjectile { whoAmI = i }).ToArray();
+            hooks.Attach();
+            Hooks.NetMessage.SendData += Capture;
+            var shot = Allocate(wireSlot, 3);
+            int firstKey = shot.key;
+            var secondary = Allocate(wireSlot + 1, 1);
+            int secondKey = secondary.key;
+            Assert.That(shot.whoAmI, Is.Not.EqualTo(wireSlot));
+            void Sync(NativeProjectile p) => global::Terraria.NetMessage.SendData((int)PacketTypes.ProjectileNew, observer, -1, null, p.whoAmI);
+            Sync(shot);
+            Assert.That(syncs, Is.Zero);
+            void Teleport() => global::Terraria.NetMessage.SendData((int)PacketTypes.Teleport, observer, -1, null, 0, owner, 600, 240, 1);
+            Teleport();
+            Assert.That(teleports, Is.Zero, "teleports must respect the same observer filter as movement");
+            Assert.That(right.TryEnter(SceneSessionObserver.From(opened)), Is.True);
+            Teleport();
+            Assert.That(teleports, Is.EqualTo(1));
+            Sync(shot);
+            Assert.That(syncs, Is.Zero, "old projectile must not follow its owner into a new match");
+            var current = Allocate(wireSlot + 2, 1);
+            Sync(current);
+            Assert.That(syncs, Is.EqualTo(1));
+            Hooks.Main.NotifyDedicatedTickCompleted(Stopwatch.StartNew());
+            Assert.That(removals, Is.EquivalentTo(new[] { firstKey, secondKey }));
+            Assert.That(current.active, Is.True);
+            var replacement = Allocate(wireSlot, 4);
+            Assert.That(replacement.whoAmI, Is.EqualTo(shot.whoAmI));
+            Sync(replacement);
+            Assert.That(syncs, Is.EqualTo(2));
+            Assert.That(right.Leave(SceneSessionObserver.From(opened)), Is.True);
+            Assert.That(right.TryEnter(SceneSessionObserver.From(opened)), Is.True);
+            Sync(replacement);
+            Assert.That(syncs, Is.EqualTo(2), "same-room readmission has a new lifetime");
+            Hooks.Main.NotifyDedicatedTickCompleted(Stopwatch.StartNew());
+            Assert.That(replacement.active, Is.False);
+            var last = Allocate(wireSlot, 5);
+            visibility.ReleaseSandboxes(activation);
+            Sync(last);
+            Assert.That(syncs, Is.EqualTo(2), "last room disposed before a reveal");
+            Hooks.Main.NotifyDedicatedTickCompleted(Stopwatch.StartNew());
+            Assert.That(last.active, Is.False);
+        }
+        finally
+        {
+            Hooks.NetMessage.SendData -= Capture;
+            Array.Copy(saved, index, index.Length);
+            NativeMain.player = oldPlayers;
+            NativeMain.projectile = oldProjectiles;
+            (NativeMain.netMode, NativeMain.myPlayer, NativeMain.dedServ) = old;
+        }
     }
 
     [Test, NonParallelizable]

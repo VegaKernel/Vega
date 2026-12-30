@@ -104,6 +104,75 @@ public sealed class SceneWorldAuthorityTests
     }
 
     [Test]
+    public void NoArenaProjectilePathDoesNotAllocatePerPacket()
+    {
+        var policy = new SceneEntityInteractionAuthorityPolicy(new SceneVisibilityRuntime(), Arena);
+        using var stream = new MemoryStream();
+        new ProjectileNew { Type = 1 }.ToStream(stream, includeHeader: false);
+        var packet = PacketView.FromPayload(PacketTypes.ProjectileNew, stream.ToArray());
+        var context = new PacketProcessingContext<PacketView>(packet, PacketDirection.Inbound,
+            new ConnectionId(Viewer.Slot), Viewer, DateTimeOffset.UtcNow);
+        Assert.That(policy.Process(in context).Kind, Is.EqualTo(PacketDecisionKind.Allow));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10000; i++)
+            if (policy.Process(in context).Kind != PacketDecisionKind.Allow) Assert.Fail();
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(bytes, Is.Zero);
+    }
+
+    [Test]
+    public void EmptyReservedAreaAlsoProtectsNpcProjectilesAndBothEndsOfItemMoves()
+    {
+        var visibility = new SceneVisibilityRuntime();
+        var state = new Positions();
+        var policy = new SceneEntityInteractionAuthorityPolicy(visibility, Arena, state);
+        using var room = visibility.CreateSandbox(Arena, "reserved", "test", Guid.NewGuid(), new(10,10,20,20), 2, default);
+        void Check(TerrariaPacket packet, PacketTypes type, bool allow)
+        {
+            Assert.That(Process(policy, packet, type, Viewer).Kind,
+                Is.EqualTo(allow ? PacketDecisionKind.Allow : PacketDecisionKind.Reject), type.ToString());
+        }
+        var strike = new NpcStrike { NpcSlot = 7 };
+        var drop = new ItemDrop { ItemIndex = 400, ItemNetId = 8, Stack = 1, PositionX = 160, PositionY = 160 };
+        var moveIn = new SyncItemPosition { ItemId = 7, PositionX = 160, PositionY = 160 };
+        var moveOut = new SyncItemPosition { ItemId = 7, PositionX = 480, PositionY = 160 };
+        var projectile = new ProjectileNew { Key = new ProjectileKey((byte)Viewer.Slot, 1, 1), Type = 1, PositionX = 160, PositionY = 160 };
+        Assert.That(visibility.HasAssignments, Is.False);
+        Check(strike, PacketTypes.NpcStrike, false);
+        Check(drop, PacketTypes.ItemDrop, false);
+        Check(moveOut, PacketTypes.SyncItemPosition, false);
+        Check(projectile, PacketTypes.ProjectileNew, false);
+        state.Position = new(30, 10);
+        Check(moveIn, PacketTypes.SyncItemPosition, false);
+        Check(moveOut, PacketTypes.SyncItemPosition, true);
+        var opened = new PlayerSessionOpened(PlayerSessionId.New(), Viewer, "member", DateTimeOffset.UtcNow);
+        visibility.OpenSession(Arena, opened);
+        Assert.That(room.TryEnter(SceneSessionObserver.From(opened)), Is.True);
+        Check(strike, PacketTypes.NpcStrike, false);
+        Check(moveIn, PacketTypes.SyncItemPosition, false);
+        state.Position = new(10, 10);
+        Check(strike, PacketTypes.NpcStrike, true);
+        Check(drop, PacketTypes.ItemDrop, true);
+        Check(moveIn, PacketTypes.SyncItemPosition, true);
+        Check(moveOut, PacketTypes.SyncItemPosition, false);
+        Check(projectile, PacketTypes.ProjectileNew, true);
+        Check(new NpcTalk { PlayerId = 4, NpcTalkTarget = -1 }, PacketTypes.NpcTalk, true);
+        state.Position = null;
+        Check(strike, PacketTypes.NpcStrike, false);
+        Check(moveIn, PacketTypes.SyncItemPosition, false);
+    }
+
+    private sealed class Positions : IWorldInteractionState
+    {
+        public WorldTilePosition? Position { get; set; } = new(10, 10);
+        public WorldTilePosition? ActiveNpcPosition(int slot) => slot == 7 ? Position : null;
+        public WorldTilePosition? DroppedItemPosition(int slot) => slot == 7 ? Position : null;
+        public bool TryGetActiveChest(PlayerId playerId, out int chestId) => throw new NotSupportedException();
+        public bool TryGetChestPosition(int chestId, out WorldTilePosition position) => throw new NotSupportedException();
+        public bool TryGetTileEntityPosition(int tileEntityId, out WorldTilePosition position) => throw new NotSupportedException();
+    }
+
+    [Test]
     public void PlayerDamageAndBuffsCannotCrossSandboxRooms()
     {
         var visibility = new SceneVisibilityRuntime();

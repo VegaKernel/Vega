@@ -17,7 +17,7 @@ namespace Vega.Terraria.Hooking;
 /// assignments remain separate from the authoritative entity simulation.
 /// </summary>
 internal sealed class NativeEntityVisibilityProjection(
-    ISceneVisibilityRuntime visibility, IPlayerDirectory players, WorldId world) : IDisposable
+    ISceneVisibilityRuntime visibility, IPlayerDirectory players, WorldId world, NativeArenaCombat combat) : IDisposable
 {
     private readonly NativeEntityVisibilityReconciler reconciler = new();
     private readonly long[] projectileEpochs = new long[1000];
@@ -74,6 +74,7 @@ internal sealed class NativeEntityVisibilityProjection(
     {
         var projectile = original(key);
         int slot = projectile.whoAmI;
+        combat.OnAllocation(slot, projectile.key.Spawner);
         bool hasAssignments = visibility.HasAssignments;
         // No delivery state can retain a lifetime while both are empty.
         // Do not increment an epoch on every ordinary unlayered shot.

@@ -1,9 +1,10 @@
 using static Vega.Contracts.Localization.VegaText;
-using System.Buffers.Binary;
 using Multiplicity.Packets;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
+using Vega.Contracts.Scenes;
+using Vega.Contracts.Worlds;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Players;
 using Native = global::Terraria;
@@ -13,9 +14,9 @@ namespace Vega.Terraria.Hooking;
 /// <summary>Opt-in direct gameplay admission, distinct from malformed-packet security and native synchronization.</summary>
 internal sealed class NativeGameplayReadinessHooks(
     TerrariaPlayerBoundary players,
-    Func<PlayerSnapshot, bool> readiness,
+    Func<PlayerSnapshot, bool>? readiness,
     IOperationsLogger logger,
-    bool authoritativeCharacters = false) : IDisposable
+    bool authoritativeCharacters, ISceneVisibilityRuntime rooms, WorldId world) : IDisposable
 {
     private bool attached;
     private int failureLogged;
@@ -24,7 +25,7 @@ internal sealed class NativeGameplayReadinessHooks(
     public void Attach()
     {
         if (attached) return;
-        Hooks.MessageBuffer.GetData += OnReceiveData;
+        if (readiness is not null) Hooks.MessageBuffer.GetData += OnReceiveData;
         Hooks.NetMessage.SendData += OnReservation;
         attached = true;
     }
@@ -32,7 +33,7 @@ internal sealed class NativeGameplayReadinessHooks(
     public void Dispose()
     {
         if (!attached) return;
-        Hooks.MessageBuffer.GetData -= OnReceiveData;
+        if (readiness is not null) Hooks.MessageBuffer.GetData -= OnReceiveData;
         Hooks.NetMessage.SendData -= OnReservation;
         attached = false;
     }
@@ -62,17 +63,13 @@ internal sealed class NativeGameplayReadinessHooks(
         // A pickup crossed the readiness transition. The client has already cleared its
         // local copy, so it cannot reply to a later release request. Deny consumption,
         // return the reservation to the server and correct the predicting client.
-        int index = BinaryPrimitives.ReadUInt16LittleEndian(payload);
-        var item = Native.Main.item[index];
-        item.playerIndexTheItemIsReservedFor = Native.Main.maxPlayers;
-        item.timeSinceTheItemHasBeenReservedForSomeone = 0;
-        Native.NetMessage.TrySendData((int)PacketTypes.ItemDrop, slot, -1, null, index);
-        Native.NetMessage.TrySendData((int)PacketTypes.ItemOwner, -1, -1, null, index);
+        RejectedContentStateCorrection.ReturnPickup(slot, payload);
         return false;
     }
 
     private bool IsReady(int slot)
     {
+        if (readiness is null) return true;
         try
         {
             return players.TryGet(new PlayerId(slot), out var player) && player is not null && readiness(player);
@@ -87,6 +84,11 @@ internal sealed class NativeGameplayReadinessHooks(
         return false;
     }
 
+    private bool Eligible(int slot, Native.WorldItem item) =>
+        (ServerPlayerActors.IsActorSlot(slot) || IsReady(slot)) &&
+        (!rooms.HasArenas || rooms.CanAccessArea(world, new(slot),
+            new((int)(item.position.X / 16), (int)(item.position.Y / 16), 1, 1)));
+
     // Vanilla sees a fully connected player before SSC has admitted their character.
     // Reconsider a new broadcast reservation before a pending client can pick it up locally.
     private void OnReservation(object? sender, Hooks.NetMessage.SendDataEventArgs args)
@@ -96,7 +98,7 @@ internal sealed class NativeGameplayReadinessHooks(
             !players.IsGameThread || (uint)args.Number >= Native.Main.maxItems ||
             Native.Main.item[args.Number] is not { active: true, instanced: false } item) return;
         int owner = item.playerIndexTheItemIsReservedFor;
-        if ((uint)owner >= Native.Main.maxPlayers || ServerPlayerActors.IsActorSlot(owner) || IsReady(owner)) return;
+        if ((uint)owner >= Native.Main.maxPlayers || Eligible(owner, item)) return;
 
         // Use the original slot numbers and Terraria's distance, inventory and magnet rules.
         // This fallback runs only when the original winner is ineligible.
@@ -105,7 +107,7 @@ internal sealed class NativeGameplayReadinessHooks(
         {
             for (int i = 0; i < candidates.Length; i++)
                 if (i != owner && Native.Main.player[i] is { active: true, dead: false } player &&
-                    (ServerPlayerActors.IsActorSlot(i) || IsReady(i)))
+                    Eligible(i, item))
                     candidates[i] = player;
             int next = item.FindOwnerCandidate(candidates, Native.NPC.sWidth);
             if (next != Native.Main.maxPlayers)

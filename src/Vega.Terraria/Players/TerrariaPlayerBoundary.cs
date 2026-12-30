@@ -428,6 +428,16 @@ public sealed partial class TerrariaPlayerBoundary :
 			directory.BeginClosing(slot, GetSocket(slot));
 	}
 
+	WorldTilePosition? IWorldInteractionState.ActiveNpcPosition(int slot) =>
+		dispatcher.IsGameThread && (uint)slot < global::Terraria.Main.maxNPCs &&
+		global::Terraria.Main.npc[slot] is { active: true } npc
+			? new((int)(npc.Center.X / 16), (int)(npc.Center.Y / 16)) : null;
+
+	WorldTilePosition? IWorldInteractionState.DroppedItemPosition(int slot) =>
+		dispatcher.IsGameThread && (uint)slot < global::Terraria.Main.maxItems &&
+		global::Terraria.Main.item[slot] is { active: true } item
+			? new((int)(item.position.X / 16), (int)(item.position.Y / 16)) : null;
+
 	public bool TryGetActiveChest(PlayerId playerId, out int chestId)
 	{
 		global::Terraria.Player[] players = global::Terraria.Main.player;

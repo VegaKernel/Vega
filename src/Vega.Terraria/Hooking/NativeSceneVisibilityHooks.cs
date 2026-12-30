@@ -16,6 +16,8 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
     private readonly WorldId worldId;
     private readonly PlayerVisibilityReconciler playerVisibility = new();
     private readonly NativeEntityVisibilityProjection entityVisibility;
+    private readonly NativeArenaCombat combat;
+    private long combatRevision = -1;
     private bool reportedReconciliationFailure;
     private bool attached;
 
@@ -24,7 +26,8 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
         this.visibility = visibility;
         this.players = players;
         this.worldId = worldId;
-        entityVisibility = new(visibility, players, worldId);
+        combat = new(visibility, worldId);
+        entityVisibility = new(visibility, players, worldId, combat);
     }
 
     public void Attach()
@@ -35,6 +38,7 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
         }
 
         entityVisibility.Attach();
+        if (players is TerrariaPlayerBoundary) On.Terraria.Player.Hurt += combat.Hurt;
         Hooks.NetMessage.SendData += OnSendData;
         Hooks.Main.DedicatedTickCompleted += OnTickCompleted;
         attached = true;
@@ -48,6 +52,7 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
         }
 
         Hooks.NetMessage.SendData -= OnSendData;
+        if (players is TerrariaPlayerBoundary) On.Terraria.Player.Hurt -= combat.Hurt;
         Hooks.Main.DedicatedTickCompleted -= OnTickCompleted;
         entityVisibility.Dispose();
         attached = false;
@@ -59,6 +64,11 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
         // We require the native session boundary before touching live state.
         if (players is not TerrariaPlayerBoundary { IsGameThread: true } boundary) return;
         long revision = visibility.Revision;
+        if (revision != combatRevision)
+        {
+            combat.RetireStaleShots();
+            combatRevision = revision;
+        }
         bool planPlayers = playerVisibility.NeedsPlan(revision);
         bool planEntities = entityVisibility.NeedsPlan(revision);
         if (planPlayers || planEntities)
@@ -138,10 +148,16 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
 
     private void OnSendData(object? sender, Hooks.NetMessage.SendDataEventArgs args)
     {
-        if (forwarding || args.Event != HookEvent.Before || args.Result == HookResult.Cancel ||
-            !visibility.HasAssignments) return;
+        if (forwarding || args.Event != HookEvent.Before || args.Result == HookResult.Cancel) return;
 
         PacketTypes packet = (PacketTypes)args.MsgType;
+        // SyncOnePlayer can run before the next tick, including just after the last room closed.
+        if (packet == PacketTypes.ProjectileNew && combat.IsStale(args.Number))
+        {
+            args.Result = HookResult.Cancel;
+            return;
+        }
+        if (!visibility.HasAssignments) return;
         SceneEntity entity;
         bool projectileRemoval = packet == PacketTypes.ProjectileDestroy;
         if (projectileRemoval)
@@ -150,6 +166,13 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
             // clients which may still have the old exact key.
             if (!float.IsFinite(args.Number2) || !float.IsFinite(args.Number3) ||
                 !NativeEntityVisibilityProjection.TryResolveProjectile(args.Number, out entity)) return;
+        }
+        else if (packet == PacketTypes.Teleport)
+        {
+            // Packet 65 carries flags in number and the subject slot in number2.
+            var operation = (TeleportOperation)(args.Number & 3);
+            if (operation == TeleportOperation.Acknowledge) return;
+            entity = new(operation == TeleportOperation.Npc ? SceneEntityKind.Npc : SceneEntityKind.Player, (int)args.Number2);
         }
         else
         {

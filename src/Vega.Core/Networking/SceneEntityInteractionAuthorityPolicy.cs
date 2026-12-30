@@ -1,19 +1,22 @@
+using System.Buffers.Binary;
 using Multiplicity.Packets;
 using Multiplicity.Packets.Views;
 using Vega.Contracts.Networking;
+using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 
 namespace Vega.Core.Networking;
 
-public sealed class SceneEntityInteractionAuthorityPolicy(ISceneVisibilityRuntime visibility, WorldId? ownedWorld = null)
+public sealed class SceneEntityInteractionAuthorityPolicy(ISceneVisibilityRuntime visibility, WorldId? ownedWorld = null,
+    IWorldInteractionState? state = null)
     : IPacketProcessor<PacketView>
 {
     public PacketProcessingDecision Process(scoped in PacketProcessingContext<PacketView> context)
     {
         if (context.Direction != PacketDirection.Inbound ||
             context.PlayerId is not { } playerId ||
-            !visibility.HasAssignments)
+            (!visibility.HasAssignments && !visibility.HasArenas))
         {
             return PacketProcessingDecision.Allow;
         }
@@ -24,10 +27,56 @@ public sealed class SceneEntityInteractionAuthorityPolicy(ISceneVisibilityRuntim
             context.Packet.PayloadSpan is [var target, ..] && !visibility.CanInteract(world, playerId, new(target)))
             return PacketProcessingDecision.Reject("scene.cross_room_interaction");
 
-        return !TryResolve(context.Packet, out SceneEntity entity) || visibility.CanObserve(world, playerId, entity)
-            ? PacketProcessingDecision.Allow
-            : PacketProcessingDecision.Reject("scene.hidden_entity_interaction");
+        if (TryResolve(context.Packet, out SceneEntity entity))
+        {
+            if (!visibility.CanObserve(world, playerId, entity))
+                return PacketProcessingDecision.Reject("scene.hidden_entity_interaction");
+            if (visibility.HasArenas && !Allowed(world, playerId, state?.ActiveNpcPosition(entity.Id)))
+                return PacketProcessingDecision.Reject("scene.cross_room_interaction");
+        }
+        else if (visibility.HasArenas)
+        {
+            var packet = context.Packet;
+            switch (packet.PacketType)
+            {
+                case PacketTypes.ProjectileNew:
+                    var shot = packet.AsProjectileNewView();
+                    if (!Allowed(world, playerId, shot.PositionX, shot.PositionY))
+                        return PacketProcessingDecision.Reject("scene.cross_room_projectile");
+                    break;
+                case PacketTypes.ItemDrop:
+                    var drop = packet.AsItemDropView();
+                    return CheckItem(world, playerId, drop.ItemIndex, drop.PositionX, drop.PositionY, drop.ItemNetId != 0);
+                case PacketTypes.UpdateItemDrop:
+                    var update = packet.AsUpdateItemDropView();
+                    return CheckItem(world, playerId, update.ItemIndex, update.PositionX, update.PositionY, update.ItemNetId != 0);
+                case PacketTypes.SyncItemPosition:
+                    var move = packet.AsSyncItemPositionView();
+                    return CheckItem(world, playerId, move.ItemId, move.PositionX, move.PositionY, true);
+                case PacketTypes.SyncItemDespawn when packet.PayloadSpan.Length >= 2:
+                    return CheckItem(world, playerId, BinaryPrimitives.ReadInt16LittleEndian(packet.PayloadSpan), 0, 0, false);
+                // RemoveItemOwner only relinquishes a reservation. It must survive a room change.
+            }
+        }
+        return PacketProcessingDecision.Allow;
     }
+
+    private PacketProcessingDecision CheckItem(WorldId world, PlayerId player, int index, float x, float y, bool hasDestination)
+    {
+        // Never allow a client to pull a foreign item into its room by supplying a local destination.
+        bool existing = index != WorldItemSyncSanityPolicy.MaximumItemIndex;
+        if (existing && !Allowed(world, player, state?.DroppedItemPosition(index)) ||
+            hasDestination && !Allowed(world, player, x, y))
+            return PacketProcessingDecision.Reject("scene.cross_room_item");
+        return PacketProcessingDecision.Allow;
+    }
+
+    private bool Allowed(WorldId world, PlayerId player, WorldTilePosition? tile) =>
+        tile is { } point && visibility.CanAccessArea(world, player, new(point.X, point.Y, 1, 1));
+
+    private bool Allowed(WorldId world, PlayerId player, float x, float y) =>
+        float.IsFinite(x) && float.IsFinite(y) &&
+        visibility.CanAccessArea(world, player, new((int)(x / 16), (int)(y / 16), 1, 1));
 
     private static bool TryResolve(PacketView packet, out SceneEntity entity)
     {

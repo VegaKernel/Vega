@@ -412,6 +412,11 @@ public interface ISceneVisibilityRuntime
     /// <summary>Checks a physical tile area against the player's current Level 1 arena and other reserved arenas.</summary>
     bool CanAccessArea(WorldId world, PlayerId player, SceneBounds area);
 
+    /// <summary>True while any physical Level 1 area is reserved, even when it is empty.</summary>
+    bool HasArenas { get; }
+    /// <summary>Identifies one continuous stay in an arena. Zero denotes the open world.</summary>
+    long GetArenaAdmission(WorldId world, PlayerId player);
+
     bool HasAssignments { get; }
 
     /// <summary>Changes when observer visibility or the associated player session changes.</summary>
