@@ -19,6 +19,9 @@ public readonly record struct InboundPacketFrame(InboundPacketRate Rate, int Pay
     public bool IsTeleportAcknowledgement { get; init; }
     /// <summary>The world item slot of a parsed ItemDrop, including the new-drop sentinel. Never an inventory slot.</summary>
     public short? ItemIndex { get; init; }
+    /// <summary>The current world item owner is releasing an established reservation or confirming a pickup.
+    /// A game-thread rate-limit hint only. Native checks still apply.</summary>
+    public bool IsWorldItemAcknowledgement { get; init; }
     /// <summary>The frame selects the text module. The message, command and credentials are never exposed.</summary>
     public bool IsChatModule { get; init; }
     /// <summary>A single tile or wall update matches a purification near a player holding a sprayer.

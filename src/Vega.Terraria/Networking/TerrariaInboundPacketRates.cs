@@ -9,6 +9,7 @@ using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Terraria.Hooking;
 using Vega.Terraria.Players;
+using Game = global::Terraria.Main;
 
 namespace Vega.Terraria.Networking;
 
@@ -84,7 +85,8 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         if (!events.HasInboundPolicies(args.PacketId)) return;
         var frame = Describe(sample with { IsInWorld = NativeGameplayReadinessHooks.IsFullyConnected(slot) },
             args.Instance.readBuffer, args.ReadOffset, args.GetPayloadLength(),
-            args.PacketId == (byte)PacketTypes.TileSendSquare && dispatcher.IsGameThread);
+            (PacketTypes)args.PacketId is PacketTypes.TileSendSquare or PacketTypes.RemoveItemOwner or PacketTypes.SyncItemDespawn
+                && dispatcher.IsGameThread);
         if (events.AllowsInbound(frame)) return;
         args.Result = HookResult.Cancel;
         metrics.RecordSecurityDecision(Dropped);
@@ -99,6 +101,11 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         {
             case PacketTypes.TileSendSquare when onGameThread && rate.IsInWorld:
                 return frame with { IsPurification = PurificationUpdate.Matches(rate.Connection.Slot, buffer.AsSpan(offset, length)) };
+            case PacketTypes.RemoveItemOwner or PacketTypes.SyncItemDespawn when onGameThread && rate.IsInWorld:
+                return frame with
+                {
+                    IsWorldItemAcknowledgement = IsWorldItemAcknowledgement(rate.PacketId, rate.Connection.Slot, buffer.AsSpan(offset, length))
+                };
             case PacketTypes.Teleport when length > 0:
                 // Only the low two operation bits identify an acknowledgement.
                 // Do not materialize a Teleport object. Native validation still applies.
@@ -112,6 +119,25 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
             default:
                 return frame;
         }
+    }
+
+    internal static bool IsWorldItemAcknowledgement(int packetId, int playerSlot, ReadOnlySpan<byte> payload)
+    {
+        if ((uint)playerSlot >= Game.maxPlayers || payload.Length < sizeof(short)) return false;
+        int index = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+        if (index >= Game.maxItems || Game.item[index] is not { active: true } item ||
+            item.playerIndexTheItemIsReservedFor != playerSlot) return false;
+
+        // The client relinquishes ownership before sending either kind of release. A voluntary
+        // release can cross the server request. Reassigning the same owner resets the age to zero.
+        return packetId switch
+        {
+            (int)PacketTypes.RemoveItemOwner when payload is [_, _, 0 or 1] =>
+                item.timeSinceTheItemHasBeenReservedForSomeone == -1 ||
+                payload[2] == 0 && item.timeSinceTheItemHasBeenReservedForSomeone > 0,
+            (int)PacketTypes.SyncItemDespawn => payload.Length == sizeof(short) && Game.timeItemSlotCannotBeReusedFor[index] <= 0,
+            _ => false
+        };
     }
 
     private sealed class Window(ISocket socket, long start, long generation)

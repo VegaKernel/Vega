@@ -120,6 +120,66 @@ public sealed class InboundPacketRateTests
         }
     }
 
+    [TestCase(PacketTypes.RemoveItemOwner)]
+    [TestCase(PacketTypes.SyncItemDespawn)]
+    public void OnlyTheLiveOwnersOneShotReplyQualifiesForRateRelief(PacketTypes type)
+    {
+        const int slot = 4, index = 399;
+        var original = Game.item[index];
+        var timer = Game.timeItemSlotCannotBeReusedFor[index];
+        try
+        {
+            var item = Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.DirtBlock))
+            {
+                whoAmI = index, playerIndexTheItemIsReservedFor = slot, timeSinceTheItemHasBeenReservedForSomeone = -1
+            };
+            Game.timeItemSlotCannotBeReusedFor[index] = 0;
+            var rate = new InboundPacketRate(new(slot), (byte)type, 1, 1) { IsInWorld = true };
+            byte[] buffer = [9, 0x8f, 1, 1, 9];
+            int length = type == PacketTypes.RemoveItemOwner ? 3 : 2;
+            bool Matches() => TerrariaInboundPacketRates.Describe(rate, buffer, 1, length, true).IsWorldItemAcknowledgement;
+            Assert.That(Matches(), Is.True);
+            Assert.That(TerrariaInboundPacketRates.Describe(rate, buffer, 1, length).IsWorldItemAcknowledgement, Is.False);
+            Assert.That(TerrariaInboundPacketRates.Describe(rate with { IsInWorld = false }, buffer, 1, length, true)
+                .IsWorldItemAcknowledgement, Is.False);
+            Assert.That(TerrariaInboundPacketRates.Describe(rate, buffer, 1, length - 1, true).IsWorldItemAcknowledgement, Is.False);
+            Assert.That(TerrariaInboundPacketRates.Describe(rate, buffer, 1, length + 1, true).IsWorldItemAcknowledgement, Is.False);
+            buffer[1]++;
+            Assert.That(Matches(), Is.False, "drop sentinel");
+            buffer[1]--;
+            item.playerIndexTheItemIsReservedFor = slot + 1;
+            Assert.That(Matches(), Is.False, "foreign owner");
+            item.playerIndexTheItemIsReservedFor = slot;
+            if (type == PacketTypes.RemoveItemOwner)
+            {
+                buffer[3] = 2;
+                Assert.That(Matches(), Is.False, "noncanonical flag");
+                buffer[3] = 0;
+                Assert.That(Matches(), Is.True, "voluntary release crossed a server request");
+                item.timeSinceTheItemHasBeenReservedForSomeone = 0;
+                Assert.That(Matches(), Is.False, "duplicate after immediate reassignment");
+                item.timeSinceTheItemHasBeenReservedForSomeone = 15;
+                Assert.That(Matches(), Is.True, "client released before the server requested it");
+                buffer[3] = 1;
+                Assert.That(Matches(), Is.False, "no pending release");
+                item.timeSinceTheItemHasBeenReservedForSomeone = -1;
+            }
+            else
+            {
+                Game.timeItemSlotCannotBeReusedFor[index] = 1;
+                Assert.That(Matches(), Is.False, "slot reuse cooldown");
+                Game.timeItemSlotCannotBeReusedFor[index] = 0;
+            }
+            item.TurnToAir();
+            Assert.That(Matches(), Is.False, "already removed");
+        }
+        finally
+        {
+            Game.item[index] = original;
+            Game.timeItemSlotCannotBeReusedFor[index] = timer;
+        }
+    }
+
     [Test]
     public void InboundDetailsAreBoundedAndDoNotExposeUnrelatedPayloads()
     {

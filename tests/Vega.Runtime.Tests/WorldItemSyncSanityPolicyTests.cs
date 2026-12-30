@@ -82,13 +82,31 @@ public sealed class WorldItemSyncSanityPolicyTests
             "packet.world_item.prefix_out_of_range");
     }
 
-    [Test]
-    public void DespawnIndexIsValidated()
+    [TestCase(PacketTypes.RemoveItemOwner)]
+    [TestCase(PacketTypes.SyncItemDespawn)]
+    public void ItemAcknowledgementsRequireAnExistingSlot(PacketTypes type)
     {
-        AssertViolation(
-            PacketTypes.SyncItemDespawn,
-            Serialize(new SyncItemDespawn { ItemId = 401 }),
-            "packet.world_item.index_out_of_range");
+        Assert.That(PacketPipelineClassification.Get(type).SecurityProcessed, Is.True);
+        byte[] Payload(short index) => type == PacketTypes.RemoveItemOwner
+            ? Serialize(new RemoveItemOwner { ItemIndex = index, ForceAssignToServer = true })
+            : Serialize(new SyncItemDespawn { ItemId = index });
+        foreach (short index in new short[] { -1, 400, 401 })
+            AssertViolation(type, Payload(index), "packet.world_item.index_out_of_range");
+        var payload = Payload(399);
+        Assert.That(MultiplicityPacketProcessing.ProcessInboundPayload((byte)type, payload, 0, payload.Length,
+            new ConnectionId(7), null, new WorldItemSyncSanityPolicy(7000, 100), DateTimeOffset.UtcNow).Kind,
+            Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(type, PacketDirection.Inbound, payload[..^1]).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+        Assert.That(Process(type, PacketDirection.Inbound, [.. payload, 0]).Kind, Is.EqualTo(PacketDecisionKind.Reject));
+    }
+
+    [Test]
+    public void VoluntaryReleaseRemainsValidButUnknownFlagsDoNot()
+    {
+        Assert.That(Process(PacketTypes.RemoveItemOwner, PacketDirection.Inbound, [0, 0, 0]).Kind,
+            Is.EqualTo(PacketDecisionKind.Allow));
+        Assert.That(Process(PacketTypes.RemoveItemOwner, PacketDirection.Inbound, [0, 0, 2]).Kind,
+            Is.EqualTo(PacketDecisionKind.Reject));
     }
 
     [Test]

@@ -72,6 +72,7 @@ internal static class PacketPipelineClassification
 
             PacketTypes.ItemDrop or
             PacketTypes.UpdateItemDrop or
+            PacketTypes.RemoveItemOwner or
             PacketTypes.SyncItemsWithShimmerDeprecated or
             PacketTypes.SyncItemCannotBeTakenByEnemiesDeprecated or
             PacketTypes.SyncItemDespawn or

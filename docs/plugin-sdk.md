@@ -718,6 +718,8 @@ Resolve names once when loading settings. `Packets.TryGetId` accepts a single pr
 
 For `TileSendSquare`, `frame.IsPurification` identifies a single-cell green solution conversion near a player holding the Clentaminator or Terraformer. A block and its wall can arrive in separate frames. Use a bounded per-session budget for these updates. Exclude this ID from the general filter when charging in the ID-specific filter, since both run. The flag grants no permissions and does not skip region or tile restrictions.
 
+For `RemoveItemOwner` (39) and `SyncItemDespawn` (151), use `frame.IsWorldItemAcknowledgement` to preserve one-shot responses when a positive rate limit is exhausted. On the game thread Vega checks that the item is active and reserved for the sender. A client can release an established reservation voluntarily or answer a server request. Immediate replays after reassignment, other senders and pickups during the slot reuse cooldown use the ordinary quota. Charge these IDs only in their per-ID handlers when using this flag. Native and plugin checks still run.
+
 `frame.PayloadLength` counts bytes after the message ID. `frame.Rate` contains the connection slot, message ID and both per-type and total attempt counts, including this frame. The callback may run before login and concurrently for different clients. A slot can be reused after disconnect. Each world indexes subscriptions by message ID. An earlier veto remains effective, and returning true continues normal handling and validation. Retirement detaches the callback. Keep synchronous decisions short and in memory. Submit independent computation to the activation's bounded task API.
 
 #### Low-level extension priorities

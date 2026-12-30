@@ -27,7 +27,7 @@ public sealed class WorldItemSyncSanityPolicy(int itemTypeCount, int prefixCount
             PacketTypes.SyncItemsWithShimmerDeprecated or
             PacketTypes.SyncItemCannotBeTakenByEnemiesDeprecated =>
                 PacketProcessingDecision.Violation("packet.world_item.deprecated_packet"),
-            PacketTypes.SyncItemDespawn => ValidateIndex(context.Packet.AsSyncItemDespawnView().ItemId),
+            PacketTypes.RemoveItemOwner or PacketTypes.SyncItemDespawn => ValidateExistingItem(context.Packet),
             PacketTypes.SyncItemPosition => ValidatePosition(context.Packet.AsSyncItemPositionView()),
             _ => PacketProcessingDecision.Allow
         };
@@ -76,6 +76,19 @@ public sealed class WorldItemSyncSanityPolicy(int itemTypeCount, int prefixCount
         return prefix >= prefixCount
             ? PacketProcessingDecision.Violation("packet.world_item.prefix_out_of_range")
             : PacketProcessingDecision.Allow;
+    }
+
+    private static PacketProcessingDecision ValidateExistingItem(PacketView packet)
+    {
+        if (packet.PacketType == PacketTypes.RemoveItemOwner
+            ? packet.PayloadSpan is not [_, _, 0 or 1]
+            : packet.PayloadSpan.Length != sizeof(short))
+            return PacketProcessingDecision.Reject("packet.invalid_payload");
+
+        // Slot 400 requests a new drop. It can never identify a reserved item.
+        return packet.CreatePayloadReader().ReadInt16() is >= 0 and < MaximumItemIndex
+            ? PacketProcessingDecision.Allow
+            : PacketProcessingDecision.Violation("packet.world_item.index_out_of_range");
     }
 
     private static PacketProcessingDecision ValidateIndex(short itemIndex) =>
