@@ -21,7 +21,8 @@ public sealed class SandboxTransferTicketService : ISandboxTransferTicketService
         this.lifetime = lifetime ?? TimeSpan.FromSeconds(30);
     }
 
-    public SandboxTransferTicket Issue(string accountId, WorldId originWorldId, WorldId targetWorldId, Guid? sscLeaseId = null)
+    public SandboxTransferTicket Issue(string accountId, WorldId originWorldId, WorldId targetWorldId, Guid? sscLeaseId = null,
+        Guid targetInstanceId = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
         DateTimeOffset issued = DateTimeOffset.UtcNow;
@@ -34,7 +35,8 @@ public sealed class SandboxTransferTicketService : ISandboxTransferTicketService
             issued + lifetime,
             Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(),
             string.Empty,
-            sscLeaseId);
+            sscLeaseId,
+            targetInstanceId);
         return unsigned with { Signature = Sign(unsigned) };
     }
 
@@ -100,7 +102,8 @@ public sealed class SandboxTransferTicketService : ISandboxTransferTicketService
             ticket.IssuedAt.UtcTicks.ToString(CultureInfo.InvariantCulture),
             ticket.ExpiresAt.UtcTicks.ToString(CultureInfo.InvariantCulture),
             ticket.Nonce,
-            ticket.SscLeaseId?.ToString("N") ?? string.Empty);
+            ticket.SscLeaseId?.ToString("N") ?? string.Empty,
+            ticket.TargetInstanceId.ToString("N"));
         return Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
     }
 

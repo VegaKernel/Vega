@@ -102,7 +102,8 @@ internal static partial class RuntimeHost
         var sandboxAdmissions = new SandboxTransferAdmissionService(
             Path.Combine(sandboxDataRoot, "admissions.json"),
             transferTickets,
-            sandboxSscStore);
+            sandboxSscStore,
+            backendLaunch.IsBackend ? backendLaunch.InstanceId : Guid.Empty);
         var sandboxRouting = new SandboxRoutingService(
             sandboxDirectory,
             transferTickets,

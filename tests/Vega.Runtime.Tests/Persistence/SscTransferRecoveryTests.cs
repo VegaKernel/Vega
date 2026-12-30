@@ -111,8 +111,9 @@ public sealed class SscTransferRecoveryTests
     private sealed class OriginalTickets(ISandboxTransferTicketService inner) : ISandboxTransferTicketService
     {
         public int Consumes { get; private set; }
-        public SandboxTransferTicket Issue(string accountId, WorldId originWorldId, WorldId targetWorldId, Guid? sscLeaseId = null) =>
-            inner.Issue(accountId, originWorldId, targetWorldId, sscLeaseId);
+        public SandboxTransferTicket Issue(string accountId, WorldId originWorldId, WorldId targetWorldId, Guid? sscLeaseId = null,
+            Guid targetInstanceId = default) =>
+            inner.Issue(accountId, originWorldId, targetWorldId, sscLeaseId, targetInstanceId);
         public SandboxTransferValidationStatus ValidateAndConsume(SandboxTransferTicket ticket, WorldId world, DateTimeOffset now)
         {
             Consumes++;

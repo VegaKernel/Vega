@@ -59,7 +59,8 @@ public sealed class SandboxRoutingService(
             return Reject(originWorldId, "sandbox.transfer.not_found", GetText("Target world was not found."));
         }
 
-        if (target.State != SandboxLifecycleState.Ready || target.Endpoint is null)
+        if (target.State != SandboxLifecycleState.Ready || target.Endpoint is null ||
+            target.InstanceId is not Guid instanceId || instanceId == Guid.Empty)
         {
             return Reject(originWorldId, "sandbox.transfer.not_ready", GetText("Target world is not ready."));
         }
@@ -92,14 +93,16 @@ public sealed class SandboxRoutingService(
         }
 
         SandboxTransferTicket ticket = tickets.Issue(
-            accountId, originWorldId, targetWorldId, ssc.Lease?.LeaseId);
+            accountId, originWorldId, targetWorldId, ssc.Lease?.LeaseId, instanceId);
         return new SandboxTransferResult(true, targetWorldId, target.Endpoint, ticket);
     }
 
     public SandboxTransferResult AcceptTransfer(SandboxTransferTicket ticket, WorldId receivingWorldId)
     {
-        if (receivingWorldId != WorldId.Primary && !sandboxes.Snapshot().Any(status =>
-                status.Descriptor.WorldId == receivingWorldId && status.State == SandboxLifecycleState.Ready))
+        if (receivingWorldId == WorldId.Primary ? ticket.TargetInstanceId != Guid.Empty :
+            ticket.TargetInstanceId == Guid.Empty || !sandboxes.Snapshot().Any(status =>
+                status.Descriptor.WorldId == receivingWorldId && status.State == SandboxLifecycleState.Ready &&
+                status.InstanceId == ticket.TargetInstanceId))
         {
             return Reject(ticket.OriginWorldId, "sandbox.transfer.backend_lost", GetText("Target backend is no longer ready."));
         }

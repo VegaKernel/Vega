@@ -22,6 +22,14 @@ public sealed class SandboxControlService : ISandboxControlService
     private readonly IOperationsLogger logger;
     private readonly ISandboxSscStore sscStore;
     private readonly SemaphoreSlim operationGate = new(1, 1);
+    // One launch at a time. The launching world remains reserved while other
+    // worlds can be probed and stopped during generation and startup.
+    private volatile Launch? pendingLaunch;
+    private sealed class Launch(SandboxRuntimeState state)
+    {
+        internal SandboxRuntimeState State { get; } = state;
+        internal TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
     private readonly Dictionary<WorldId, SandboxRuntimeState> states;
     private readonly CancellationTokenSource stopping = new();
     private readonly Task monitor;
@@ -66,7 +74,7 @@ public sealed class SandboxControlService : ISandboxControlService
         {
             return states.Values
                 .OrderBy(static state => state.Descriptor.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .Select(static state => state.Snapshot())
+                .Select(state => state.Snapshot(state == pendingLaunch?.State))
                 .ToArray();
         }
     }
@@ -76,7 +84,7 @@ public sealed class SandboxControlService : ISandboxControlService
     {
         var cutoff = DateTimeOffset.UtcNow.AddSeconds(-options.HeartbeatTimeoutSeconds);
         lock (sync)
-            return states.Values.Where(s => s.Descriptor.WorldId != except && s.State == SandboxLifecycleState.Ready &&
+            return states.Values.Where(s => s != pendingLaunch?.State && s.Descriptor.WorldId != except && s.State == SandboxLifecycleState.Ready &&
                     s.LastHeartbeatAt >= cutoff)
                 .SelectMany(s => s.Players).Select(p => p.Name).ToArray();
     }
@@ -102,12 +110,12 @@ public sealed class SandboxControlService : ISandboxControlService
         }
         catch (ArgumentException ex) { return Rejected("sandbox.invalid_modules", ex.Message); }
 
-        await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
+        var worldId = new WorldId(request.WorldId.Trim());
+        await EnterOperationAsync(worldId, cancellationToken).ConfigureAwait(false);
         string? generatedTemplate = null;
         bool templateCommitted = false;
         try
         {
-            var worldId = new WorldId(request.WorldId.Trim());
             SandboxMaterializer.ValidateWorldId(worldId);
             ArgumentNullException.ThrowIfNull(request.BuildProtection);
             request.BuildProtection.Validate();
@@ -223,7 +231,7 @@ public sealed class SandboxControlService : ISandboxControlService
         if (Directory.Exists(Path.GetDirectoryName(instance)))
             return Conflict("sandbox.instance_exists", GetText("An existing instance directory must be recovered before creating a sandbox."));
         int active;
-        lock (sync) active = states.Values.Count(static state => state.Process is { HasExited: false });
+        lock (sync) active = states.Values.Count(state => state == pendingLaunch?.State || state.Process is { HasExited: false });
         if (active >= options.MaximumActiveWorlds)
             return Rejected("sandbox.admission_budget", GetText("The global active-sandbox budget is full."));
         return null;
@@ -261,7 +269,7 @@ public sealed class SandboxControlService : ISandboxControlService
         WorldId worldId,
         CancellationToken cancellationToken = default)
     {
-        await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
+        await EnterOperationAsync(worldId, cancellationToken, startsProcess: true).ConfigureAwait(false);
         try
         {
             return await StartCoreAsync(worldId, cancellationToken).ConfigureAwait(false);
@@ -276,7 +284,7 @@ public sealed class SandboxControlService : ISandboxControlService
         WorldId worldId,
         CancellationToken cancellationToken = default)
     {
-        await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
+        await EnterOperationAsync(worldId, cancellationToken).ConfigureAwait(false);
         try
         {
             return await StopCoreAsync(worldId, cancellationToken).ConfigureAwait(false);
@@ -291,7 +299,7 @@ public sealed class SandboxControlService : ISandboxControlService
         WorldId worldId,
         CancellationToken cancellationToken = default)
     {
-        await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
+        await EnterOperationAsync(worldId, cancellationToken, startsProcess: true).ConfigureAwait(false);
         try
         {
             if (!TryGet(worldId, out SandboxRuntimeState? state)) return NotFound(worldId);
@@ -321,7 +329,7 @@ public sealed class SandboxControlService : ISandboxControlService
     private async ValueTask<SandboxOperationResult> ResetCoreAsync(WorldId worldId, string? replacementSource,
         (long Revision, DateTimeOffset CreatedAt)? expected, CancellationToken cancellationToken)
     {
-        await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
+        await EnterOperationAsync(worldId, cancellationToken).ConfigureAwait(false);
         SandboxRuntimeState? resetting = null;
         try
         {
@@ -392,7 +400,7 @@ public sealed class SandboxControlService : ISandboxControlService
     private async ValueTask<SandboxOperationResult> DestroyCoreAsync(WorldId worldId,
         (long Revision, DateTimeOffset CreatedAt)? expected, CancellationToken cancellationToken)
     {
-        await EnterOperationAsync(cancellationToken).ConfigureAwait(false);
+        await EnterOperationAsync(worldId, cancellationToken).ConfigureAwait(false);
         try
         {
             if (!TryGet(worldId, out SandboxRuntimeState? state)) return NotFound(worldId);
@@ -437,6 +445,12 @@ public sealed class SandboxControlService : ISandboxControlService
         stopping.Cancel();
         try { monitor.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
         operationGate.Wait();
+        if (pendingLaunch is { } launch)
+        {
+            operationGate.Release();
+            launch.Finished.Task.GetAwaiter().GetResult();
+            operationGate.Wait();
+        }
         try
         {
             foreach (SandboxRuntimeState state in states.Values)
@@ -482,6 +496,27 @@ public sealed class SandboxControlService : ISandboxControlService
         state.DesiredRunning = true;
         state.Failure = null;
         state.ReleaseProcess();
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopping.Token);
+        var launch = new Launch(state);
+        pendingLaunch = launch;
+        operationGate.Release();
+        try
+        {
+            return await LaunchAsync(state, lifetime.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Restore the caller's gate ownership even after cancellation. Never
+            // release same-world waiters before the child and its lease settle.
+            await operationGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            pendingLaunch = null;
+            launch.Finished.TrySetResult();
+        }
+    }
+
+    private async ValueTask<SandboxOperationResult> LaunchAsync(SandboxRuntimeState state, CancellationToken cancellationToken)
+    {
+        var worldId = state.Descriptor.WorldId;
         try
         {
             bool generated = state.Descriptor.Generation is not null;
@@ -532,7 +567,7 @@ public sealed class SandboxControlService : ISandboxControlService
             try
             {
                 SandboxRuntimeState[] current;
-                lock (sync) current = states.Values.Where(state => state.Process is not null).ToArray();
+                lock (sync) current = states.Values.Where(state => state != pendingLaunch?.State && state.Process is not null).ToArray();
                 var heartbeats = await Task.WhenAll(current.Select(state => processes.ProbeAsync(state, cancellationToken))).ConfigureAwait(false);
                 DateTimeOffset now = DateTimeOffset.UtcNow;
                 lock (sync)
@@ -553,7 +588,7 @@ public sealed class SandboxControlService : ISandboxControlService
                 try
                 {
                     WorldId id = state.Descriptor.WorldId;
-                    if (!TryGet(id, out var current) || current != state || state.InstanceId != instanceId) continue;
+                    if (state == pendingLaunch?.State || !TryGet(id, out var current) || current != state || state.InstanceId != instanceId) continue;
                     if (state.Process is not null && !state.DesiredRunning)
                         await processes.StopAsync(state, cancellationToken).ConfigureAwait(false);
                 }
@@ -619,6 +654,8 @@ public sealed class SandboxControlService : ISandboxControlService
         try
         {
             ThrowIfDisposed();
+            if (pendingLaunch is not null)
+                throw new InvalidOperationException(GetText("A sandbox operation is in progress. Retry when it finishes."));
             if (states.Values.Any(state => state.Descriptor.ListenerPort == port))
                 throw new InvalidOperationException(GetText($"Port {port} is assigned to a sandbox."));
             return change(port, PublishPrimaryPort);
@@ -672,12 +709,20 @@ public sealed class SandboxControlService : ISandboxControlService
     private static SandboxOperationResult Failed(string code, string message) =>
         new(SandboxOperationStatus.Failed, ErrorCode: code, Message: message);
 
-    private async ValueTask EnterOperationAsync(CancellationToken cancellationToken)
+    private async ValueTask EnterOperationAsync(WorldId world, CancellationToken cancellationToken, bool startsProcess = false)
     {
-        await operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (!disposed) return;
-        operationGate.Release();
-        throw new ObjectDisposedException(nameof(SandboxControlService));
+        while (true)
+        {
+            await operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (disposed)
+            {
+                operationGate.Release();
+                throw new ObjectDisposedException(nameof(SandboxControlService));
+            }
+            if (pendingLaunch is not { } launch || (!startsProcess && launch.State.Descriptor.WorldId != world)) return;
+            operationGate.Release();
+            await launch.Finished.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);

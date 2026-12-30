@@ -19,6 +19,74 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class SandboxControlTests
 {
     [Test]
+    public async Task GenerationReservesJustItsWorldAndOneStartupSlot()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-launch-isolation-");
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var token = deadline.Token;
+            using var control = new SandboxControlService(root.FullName, SandboxOptions.Default, new RecordingLogger(), FindTestBackend());
+            var source = Path.Combine(root.FullName, "source.wld");
+            await File.WriteAllBytesAsync(source, [1], token);
+            foreach (string name in new[] { "heartbeat", "other", "hold-generation" })
+            {
+                bool generate = name == "hold-generation";
+                var request = new SandboxCreateRequest(name, name, generate ? null : source, SandboxPersistenceMode.Persistent, 4,
+                    new(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string>())
+                    { Generation = generate ? new(1) : null };
+                Assert.That((await control.CreateAsync(request, token)).IsSuccess, Is.True);
+                if (!generate) Assert.That((await control.StartAsync(new(name), token)).IsSuccess, Is.True);
+            }
+            SandboxStatus Status(string name) => control.Snapshot().Single(s => s.Descriptor.WorldId.Value == name);
+            var id = new WorldId("hold-generation");
+            string path = Path.Combine(root.FullName, "data", "sandboxes", "instances", id.Value, "runtime");
+            var starting = control.StartAsync(id, token).AsTask();
+            while (!File.Exists(Path.Combine(path, "generating"))) await Task.Delay(50, token);
+            var live = Status("heartbeat");
+            Assert.That(Status(id.Value).Endpoint, Is.Null);
+            Assert.That((await control.StopAsync(new("other"), token)).IsSuccess, Is.True);
+            var next = control.StartAsync(new("other"), token).AsTask();
+            using var cancelStop = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var queuedStop = control.StopAsync(id, cancelStop.Token).AsTask();
+            while (Status("heartbeat").LastHeartbeatAt <= live.LastHeartbeatAt) await Task.Delay(50, token);
+            Assert.That(Status("heartbeat").InstanceId, Is.EqualTo(live.InstanceId));
+            Assert.That(queuedStop.IsCompleted || starting.IsCompleted || next.IsCompleted, Is.False);
+            cancelStop.Cancel();
+            await Assert.CatchAsync<OperationCanceledException>(async () => await queuedStop);
+            await File.WriteAllTextAsync(Path.Combine(path, "continue-generation"), "", token);
+            Assert.That((await starting).IsSuccess, Is.True);
+            Assert.That((await next).IsSuccess, Is.True);
+            Assert.That(Status(id.Value).State, Is.EqualTo(SandboxLifecycleState.Ready));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
+    public async Task DisposingPrimaryCancelsAnInProgressGenerationWithoutWaitingForReadiness()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-launch-close-");
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var control = new SandboxControlService(root.FullName, SandboxOptions.Default, new RecordingLogger(), FindTestBackend());
+            var id = new WorldId("hold-generation");
+            var request = new SandboxCreateRequest(id.Value, "Generating", null, SandboxPersistenceMode.Persistent, 4,
+                new(SandboxAccessMode.Public), null, SandboxSscMode.Disabled, new HashSet<string>()) { Generation = new(1) };
+            Assert.That((await control.CreateAsync(request)).IsSuccess, Is.True);
+            var starting = control.StartAsync(id, deadline.Token).AsTask();
+            string marker = Path.Combine(root.FullName, "data", "sandboxes", "instances", id.Value, "runtime", "generating");
+            while (!File.Exists(marker)) await Task.Delay(50, deadline.Token);
+            using var child = Process.GetProcessById(control.Snapshot().Single().ProcessId!.Value);
+            await Task.Run(control.Dispose).WaitAsync(deadline.Token);
+            await Assert.CatchAsync<OperationCanceledException>(async () => await starting);
+            await child.WaitForExitAsync(deadline.Token);
+            Assert.That(control.Snapshot().Single().Endpoint, Is.Null);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
     public async Task ModulePlanSurvivesCatalogReloadAndTravelsOverTheParentPipe()
     {
         var root = Directory.CreateTempSubdirectory("vega-sandbox-plan-");
@@ -1009,6 +1077,44 @@ public sealed class SandboxControlTests
     }
 
     [Test]
+    public void RestartedDestinationCannotClaimAnOlderProxyOrDirectTransfer()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-ticket-instance-");
+        try
+        {
+            var first = Status(0, 8);
+            var second = first with { InstanceId = Guid.NewGuid() };
+            var control = new FakeControl(first);
+            var tickets = new SandboxTransferTicketService(Path.Combine(root.FullName, "routing.key"));
+            var routing = new SandboxRoutingService(control, tickets, () => new("127.0.0.1", 7777));
+            var world = first.Descriptor.WorldId;
+            var path = Path.Combine(root.FullName, "admissions.json");
+            var sender = new SandboxTransferAdmissionService(path, tickets);
+            var receiver = new SandboxTransferAdmissionService(path, tickets, instanceId: second.InstanceId!.Value);
+            SandboxTransferTicket Prepare() => routing.PrepareEnter("42", new HashSet<string>(), WorldId.Primary, world).Ticket!;
+            var direct = Prepare();
+            var proxy = Prepare();
+            Assert.That(proxy.TargetInstanceId, Is.EqualTo(first.InstanceId));
+            const string endpoint = "203.0.113.42", uuid = "Persisted-Client-Token";
+            Assert.That(sender.Register(proxy, endpoint, uuid, DateTimeOffset.UtcNow).Accepted, Is.True);
+            control.Statuses = [second];
+            var now = DateTimeOffset.UtcNow;
+            Assert.That(routing.AcceptTransfer(direct, world).ErrorCode, Is.EqualTo("sandbox.transfer.backend_lost"));
+            Assert.That(receiver.ValidateDirect(direct, world, now), Is.False);
+            Assert.That(receiver.ConsumeDirect(direct, world, now).Accepted, Is.False);
+            Assert.That(receiver.Consume(world, endpoint, uuid, now).Accepted, Is.False);
+            Assert.That(receiver.ValidateDirect(direct with { TargetInstanceId = second.InstanceId.Value }, world, now), Is.False);
+            var fresh = Prepare();
+            Assert.That(sender.Register(fresh, endpoint, uuid, DateTimeOffset.UtcNow).Accepted, Is.True);
+            Assert.That(receiver.Consume(world, endpoint, uuid, DateTimeOffset.UtcNow).Ticket, Is.EqualTo(fresh));
+            Assert.That(receiver.ConsumeDirect(Prepare(), world, DateTimeOffset.UtcNow).Accepted, Is.True);
+            control.Statuses = [second with { InstanceId = null }];
+            Assert.That(routing.PrepareEnter("42", new HashSet<string>(), WorldId.Primary, world).Accepted, Is.False);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
     public void RoutingRejectsCapacityAndBackendLossWithOriginFallback()
     {
         string root = Path.Combine(Path.GetTempPath(), "vega-sandbox-routing-tests", Guid.NewGuid().ToString("N"));
@@ -1168,7 +1274,7 @@ public sealed class SandboxControlTests
             new SandboxResourceSnapshot(0, 0, 0),
             0,
             null,
-            true);
+            true) { InstanceId = Guid.NewGuid() };
     }
 
     [Test]

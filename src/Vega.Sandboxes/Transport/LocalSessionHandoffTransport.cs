@@ -64,7 +64,7 @@ public sealed class LocalSessionHandoffTransport : IDisposable
             WorldId target = offer.Ticket.TargetWorldId;
             Guid? targetInstance = target == WorldId.Primary ? Guid.Empty :
                 directory.Snapshot().FirstOrDefault(s => s.Descriptor.WorldId == target && s.State == SandboxLifecycleState.Ready)?.InstanceId;
-            if (targetInstance is null) return false;
+            if (targetInstance is null || targetInstance != offer.Ticket.TargetInstanceId) return false;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, stopping.Token);
             deadline.CancelAfter(TimeSpan.FromSeconds(12));
             token = deadline.Token;
@@ -157,7 +157,7 @@ public sealed class LocalSessionHandoffTransport : IDisposable
         Request request = await ReadAsync<Request>(stream, nonce, MessageKind.Request, OfferType, id, token).ConfigureAwait(false);
         LocalSessionOffer offer = request.Offer ?? throw new InvalidDataException("Missing handoff offer.");
         if (offer.Ticket is null || offer.Ticket.TicketId != id || offer.Ticket.TargetWorldId != world || offer.Ticket.OriginWorldId == world ||
-            offer.Ticket.ExpiresAt <= DateTimeOffset.UtcNow ||
+            offer.Ticket.TargetInstanceId != instance || offer.Ticket.ExpiresAt <= DateTimeOffset.UtcNow ||
             !CurrentSender(offer.Ticket.OriginWorldId, request.SourceInstance))
             throw new InvalidDataException("Unknown handoff sender or target.");
 

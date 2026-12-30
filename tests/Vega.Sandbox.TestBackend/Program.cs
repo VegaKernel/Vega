@@ -105,6 +105,12 @@ File.WriteAllLines("backend-modules.txt", launch.EnabledModules.Order().Concat(
     launch.ServerPlugins?.Order().Select(name => "plugin:" + name) ?? ["inherit"]));
 if (launch.Generation is { } generationPlan)
 {
+    if (launch.WorldId.Value == "hold-generation")
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        File.WriteAllText("generating", Environment.ProcessId.ToString());
+        while (!File.Exists("continue-generation")) await Task.Delay(50, deadline.Token);
+    }
     int worldIndex = Array.IndexOf(launch.ServerArguments.ToArray(), "-world");
     string generatedWorld = launch.ServerArguments[worldIndex + 1];
     if (File.Exists(generatedWorld)) throw new InvalidOperationException("A generation launch must not overwrite an existing world.");

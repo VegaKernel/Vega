@@ -60,7 +60,7 @@ public sealed class LocalSessionHandoffTests
             source.Blocking = false;
 
             LocalSessionOffer Offer() => new(new(Guid.NewGuid(), "42", a, b, DateTimeOffset.UtcNow,
-                DateTimeOffset.UtcNow.AddSeconds(30), "fixture", "fixture", Guid.NewGuid()), "Fixture",
+                DateTimeOffset.UtcNow.AddSeconds(30), "fixture", "fixture", Guid.NewGuid(), ib), "Fixture",
                 0, "fixture-uuid", ClientPlatformInfo.Unknown, source.RemoteEndPoint!.ToString()!, 4200, 1200);
             Assert.That(await origin.TransferAsync(Offer(), source, _ => ValueTask.FromResult(false), token), Is.False);
             await aborted.Task.WaitAsync(token);

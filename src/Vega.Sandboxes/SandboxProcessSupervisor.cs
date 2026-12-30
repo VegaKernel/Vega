@@ -32,8 +32,8 @@ internal sealed class SandboxProcessSupervisor(
         Process process;
         try { process = Launch(state, worldPath, instanceId, statusPath, primaryPort); }
         catch { state.ReleaseProcess(); throw; }
-        state.Process = process;
         state.InstanceId = instanceId;
+        state.Process = process;
         state.StartedAt = DateTimeOffset.UtcNow;
         state.ReadyAt = null;
         state.StatusPath = statusPath;

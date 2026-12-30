@@ -53,23 +53,24 @@ internal sealed class SandboxRuntimeState(SandboxDescriptor descriptor)
         lock (this) return Process is { HasExited: false } process ? process.Id : null;
     }
 
-    public SandboxStatus Snapshot()
+    public SandboxStatus Snapshot(bool launching = false)
     {
         var worldFile = new FileInfo(Descriptor.InstanceWorldPath);
+        var state = launching ? SandboxLifecycleState.Starting : State;
         return new SandboxStatus(
             Descriptor,
-            State,
-            State == SandboxLifecycleState.Ready ? new SandboxEndpoint("127.0.0.1", Descriptor.ListenerPort) : null,
+            state,
+            state == SandboxLifecycleState.Ready ? new SandboxEndpoint("127.0.0.1", Descriptor.ListenerPort) : null,
             LiveProcessId(),
             StartedAt,
             LastHeartbeatAt,
-            ReadyAt,
+            launching ? null : ReadyAt,
             OnlinePlayers,
             TicksPerSecond,
             new SandboxResourceSnapshot(CpuPercent, WorkingSetBytes, worldFile.Exists ? worldFile.Length : 0),
             RestartCount,
             Failure,
-            DesiredRunning) { InstanceId = Process is null ? null : InstanceId, Players = State == SandboxLifecycleState.Ready ? Players : [] };
+            DesiredRunning) { InstanceId = Process is null ? null : InstanceId, Players = state == SandboxLifecycleState.Ready ? Players : [] };
     }
 
     public SandboxOperationResult Applied(string message) =>

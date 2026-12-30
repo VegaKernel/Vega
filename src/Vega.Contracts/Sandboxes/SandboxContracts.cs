@@ -203,7 +203,8 @@ public sealed record SandboxTransferTicket(
     DateTimeOffset ExpiresAt,
     string Nonce,
     string Signature,
-    Guid? SscLeaseId = null);
+    Guid? SscLeaseId = null,
+    Guid TargetInstanceId = default);
 
 public enum SandboxTransferValidationStatus
 {
@@ -222,7 +223,8 @@ public interface ISandboxTransferTicketVerifier
 
 public interface ISandboxTransferTicketService
 {
-    SandboxTransferTicket Issue(string accountId, WorldId originWorldId, WorldId targetWorldId, Guid? sscLeaseId = null);
+    SandboxTransferTicket Issue(string accountId, WorldId originWorldId, WorldId targetWorldId, Guid? sscLeaseId = null,
+        Guid targetInstanceId = default);
 
     SandboxTransferValidationStatus ValidateAndConsume(
         SandboxTransferTicket ticket,

@@ -22,18 +22,21 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
     private readonly string lockPath;
     private readonly ISandboxTransferTicketService tickets;
     private readonly ISandboxSscStore? sscStore;
+    private readonly Guid instanceId;
     private byte[]? cachedJson;
     private PersistedState? cachedState;
 
     public SandboxTransferAdmissionService(
         string path,
         ISandboxTransferTicketService tickets,
-        ISandboxSscStore? sscStore = null)
+        ISandboxSscStore? sscStore = null,
+        Guid instanceId = default)
     {
         this.path = Path.GetFullPath(path);
         lockPath = this.path + ".lock";
         this.tickets = tickets ?? throw new ArgumentNullException(nameof(tickets));
         this.sscStore = sscStore;
+        this.instanceId = instanceId;
     }
 
     public SandboxTransferAdmissionResult Register(
@@ -107,6 +110,9 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             return admission is null ? MissingAdmission() : new SandboxTransferAdmissionResult(true, Ticket: admission.Ticket);
         }, write: false);
         if (lookup.Ticket is not { } ticket) return lookup;
+        // The same endpoint and world name may now belong to another process.
+        // Check the receiving launch before claiming the admission or committing SSC.
+        if (ticket.TargetInstanceId != instanceId) return InvalidTicket(SandboxTransferValidationStatus.WrongTarget);
 
         // A signed SSC admission is consumed by the durable single-use grant below.
         // Retain it until the store acknowledges both character revisions.
@@ -151,7 +157,7 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
     /// Unlike Dimensions admission, this does not publish an IP/UUID rendezvous for a new client.</summary>
     public bool ValidateDirect(SandboxTransferTicket ticket, WorldId receivingWorldId, DateTimeOffset now)
     {
-        if (tickets is not ISandboxTransferTicketVerifier verifier ||
+        if (ticket.TargetInstanceId != instanceId || tickets is not ISandboxTransferTicketVerifier verifier ||
             verifier.Validate(ticket, receivingWorldId, now) != SandboxTransferValidationStatus.Accepted) return false;
         return WithLockedState(state => new(!state.ClosedTickets.ContainsKey(ticket.TicketId) &&
             !state.Admissions.Any(entry => entry.Ticket.TicketId == ticket.TicketId)), write: false).Accepted;
@@ -161,6 +167,7 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
     /// persistence transaction never authorizes a second live connection with this ticket.</summary>
     public SandboxTransferAdmissionResult ConsumeDirect(SandboxTransferTicket ticket, WorldId receivingWorldId, DateTimeOffset now)
     {
+        if (ticket.TargetInstanceId != instanceId) return InvalidTicket(SandboxTransferValidationStatus.WrongTarget);
         if (tickets is not ISandboxTransferTicketVerifier verifier) return MissingAdmission();
         var validation = verifier.Validate(ticket, receivingWorldId, now);
         if (validation != SandboxTransferValidationStatus.Accepted) return InvalidTicket(validation);
