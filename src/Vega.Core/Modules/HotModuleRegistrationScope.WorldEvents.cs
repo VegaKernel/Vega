@@ -121,6 +121,13 @@ internal sealed partial class HotModuleRegistrationScope
         public void OnTileInteractionRequested(Action<PlayerTileInteractionEvent> handler) => Register("world.tile.requested", handler);
         public void OnPlayerTileChangesCommitted(Action<PlayerTileChangesCommittedEvent> handler) => Register("world.tile.changes.committed", handler);
         public void AllowTileInteraction(Func<PlayerTileInteractionEvent, bool> allow) => RegisterPolicy("world.tile.policy", allow);
+        public void AdjustPlayerHits(Func<PlayerHitRequest, PlayerHitAdjustment> adjust)
+        {
+            ArgumentNullException.ThrowIfNull(adjust);
+            if (events is null) throw new NotSupportedException(GetText("World gameplay events are unavailable in this host."));
+            owner.RegisterOwned(() => events.RegisterPlayerHitPolicy(hit => owner.stopping.IsCancellationRequested ? default :
+                owner.executionGuard.InvokePolicy("world.player.hit.adjust", adjust, hit)));
+        }
         public void OnPlayerPvpChangeRequested(Action<PlayerPvpChangeRequestedEvent> handler) => Register("world.player.pvp.requested", handler);
         public void AllowPlayerPvpChange(Func<PlayerPvpChangeRequestedEvent, bool> allow) => RegisterPolicy("world.player.pvp.policy", allow);
         public void ResolveInspectionName(Func<string, string?> resolve)

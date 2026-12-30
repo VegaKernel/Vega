@@ -684,6 +684,8 @@ public sealed class PluginSdkContextTests
             Assert.That(native.Delivered, Is.EqualTo(new[] { "heal:10", "buff:1:10", "kill", "slap:1", "respawn", "give:1:2:0" }));
             Assert.That((await handle.TogglePvpAsync()).IsSuccess, Is.True);
             Assert.That(native.Delivered.Last(), Is.EqualTo("pvp"));
+            Assert.That((await handle.SetPvpAsync(true)).IsSuccess, Is.True);
+            Assert.That(native.Delivered.Last(), Is.EqualTo("pvp:True"));
             int accepted = native.Accepted;
             Assert.That((await actions.HealAsync(original with { SessionId = null }, 1)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
             Assert.That((await actions.HealAsync(original with { WorldId = new("other") }, 1)).Status, Is.EqualTo(PlayerOperationStatus.PlayerNotFound));
@@ -716,7 +718,7 @@ public sealed class PluginSdkContextTests
             Assert.That((await linkedPending).Status, Is.EqualTo(PlayerOperationStatus.Cancelled));
             Assert.That((await committed).Status, Is.EqualTo(PlayerOperationStatus.Applied));
             await retirement;
-            Assert.That(native.Delivered, Has.Count.EqualTo(8));
+            Assert.That(native.Delivered, Has.Count.EqualTo(9));
         }
         finally { native.Flush(); await scope.DisposeAsync(); }
         Assert.That((await actions.HealAsync(original, 1)).Status, Is.EqualTo(PlayerOperationStatus.Cancelled));
@@ -862,6 +864,7 @@ public sealed class PluginSdkContextTests
         }
         public ValueTask<PlayerOperationResult> HealAsync(PlayerSnapshot p, int amount, CancellationToken t = default) => Deliver(p, $"heal:{amount}", t);
         public ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot p, CancellationToken t = default) => Deliver(p, "pvp", t);
+        public ValueTask<PlayerOperationResult> SetPvpAsync(PlayerSnapshot p, bool enabled, CancellationToken t = default) => Deliver(p, $"pvp:{enabled}", t);
         public ValueTask<PlayerOperationResult> BuffAsync(PlayerSnapshot p, string buff, int seconds, CancellationToken t = default) => Deliver(p, $"buff:{buff}:{seconds}", t);
         public ValueTask<PlayerOperationResult> KillAsync(PlayerSnapshot p, CancellationToken t = default) => Deliver(p, "kill", t);
         public ValueTask<PlayerOperationResult> SlapAsync(PlayerSnapshot p, int damage, CancellationToken t = default) => Deliver(p, $"slap:{damage}", t);

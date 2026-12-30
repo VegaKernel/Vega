@@ -288,6 +288,9 @@ msgstr "Рецепт предмета с таким именем уже заре
 msgid "An outbound writer has already been started."
 msgstr "Уже начата работа писателя-отправителя."
 
+msgid "Another plugin already adjusts player hits."
+msgstr "Другой плагин уже изменяет удары между игроками."
+
 msgid "Another plugin already supplies the world NPC player count."
 msgstr "Другой плагин уже задаёт количество игроков, учитываемых NPC."
 

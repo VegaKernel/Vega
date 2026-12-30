@@ -288,6 +288,9 @@ msgstr "Ya se ha registrado una receta de objeto con ese nombre en esta activaci
 msgid "An outbound writer has already been started."
 msgstr "Ya se ha iniciado el escritor de datos salientes."
 
+msgid "Another plugin already adjusts player hits."
+msgstr "Otro plugin ya ajusta los golpes entre jugadores."
+
 msgid "Another plugin already supplies the world NPC player count."
 msgstr "Otro plugin ya define el número de jugadores que tienen en cuenta los NPC del mundo."
 

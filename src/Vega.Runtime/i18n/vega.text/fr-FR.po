@@ -288,6 +288,9 @@ msgstr "Une recette d'objet portant ce nom est déjà enregistrée pour cette in
 msgid "An outbound writer has already been started."
 msgstr "La tâche d'écriture des données sortantes a déjà été lancée."
 
+msgid "Another plugin already adjusts player hits."
+msgstr "Un autre plugin ajuste déjà les coups entre joueurs."
+
 msgid "Another plugin already supplies the world NPC player count."
 msgstr "Un autre plugin fournit déjà le nombre de joueurs utilisé par les PNJ du monde."
 

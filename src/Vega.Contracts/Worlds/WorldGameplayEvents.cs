@@ -104,6 +104,9 @@ public interface IWorldGameplayEvents
 {
     IDisposable RegisterNpcScaling(Func<WorldId, NpcScalingCount> provider);
     int? NpcScalingOverride(WorldId world);
+    /// <summary>The only active adjustment of player hits in this world, or null.</summary>
+    Func<PlayerHitRequest, PlayerHitAdjustment>? PlayerHitPolicy { get; }
+    IDisposable RegisterPlayerHitPolicy(Func<PlayerHitRequest, PlayerHitAdjustment> policy);
     IDisposable Subscribe<T>(Action<T> handler) where T : struct;
     bool HasSubscribers<T>() where T : struct;
     void Publish<T>(T value) where T : struct;

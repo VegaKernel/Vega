@@ -26,6 +26,8 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
         ? new(pvp, players, authorization) : null;
     private readonly Dictionary<int, (ISocket Socket, long Deadline)> respawns = [];
     private readonly RejectedContentStateCorrection? tombstones = rules.DisableTombstones ? new() : null;
+    // Attackers whose client predicted a different result. Used only on the game thread.
+    private readonly HashSet<(int Attacker, int Victim)> adjustedHits = [];
     private bool ControlsRespawn => rules.RespawnSeconds != 0 || rules.RespawnBossSeconds != 0;
 
     public void Attach()
@@ -39,15 +41,17 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
             players.RespawnRequested += OnAdminRespawn;
             Hooks.Main.DedicatedTickCompleted += OnTick;
         }
-        players.PvpToggle = TogglePvp;
+        players.PvpChange = ChangePvp;
         if (rules.PvpMode != WorldPvpMode.Normal || ControlsRespawn || rules.DisableSpectate || rules.ForceSoftcore ||
-            rules.SupportJourneyClients || rules.DisableTombstones || restrictions is not null || rules.TeleportByPing)
+            rules.SupportJourneyClients || rules.DisableTombstones || restrictions is not null || rules.TeleportByPing || events is not null)
             Hooks.MessageBuffer.GetData += OnPacket;
+        if (events is not null) Hooks.Main.DedicatedTickCompleted += SyncAdjustedHits;
     }
 
     public void Dispose()
     {
-        players.PvpToggle = null;
+        players.PvpChange = null;
+        Hooks.Main.DedicatedTickCompleted -= SyncAdjustedHits;
         Hooks.MessageBuffer.GetData -= OnPacket;
         if (rules.PvpMode != WorldPvpMode.Normal || rules.ForceSoftcore) Hooks.Netplay.ServerPlayerEnteringWorld -= OnEnter;
         if (restrictions is not null && commands is ICommandPolicyEvents policies)
@@ -60,14 +64,16 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
         }
     }
 
-    private PlayerOperationResult TogglePvp(PlayerSnapshot target)
+    /// <summary>Sets the requested state, or toggles it when no state is given.</summary>
+    private PlayerOperationResult ChangePvp(PlayerSnapshot target, bool? requested)
     {
         if (rules.PvpMode != WorldPvpMode.Normal) return PlayerOperationResult.Failed("pvp.forced_mode");
         int slot = target.Id.Slot;
         if (target.SessionId is not { } session || !NativeGameplayReadinessHooks.IsFullyConnected(slot) ||
             !players.TryGetSessionPlayer(target, out var live) || live.dead || live.ghost || gameplayReady?.Invoke(target) == false)
             return PlayerOperationResult.NotFound();
-        bool enabled = !live.hostile;
+        bool enabled = requested ?? !live.hostile;
+        if (enabled == live.hostile) return PlayerOperationResult.Applied();
         if (events is not null)
         {
             var intent = new PlayerPvpChangeRequestedEvent(target.WorldId, target.Id, session,
@@ -154,6 +160,11 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
             restrictions?.Check(args, type, source, Native.Main.player[source]);
             if (args.Result == HookResult.Cancel) return;
         }
+        if (type == PacketTypes.PlayerHurtV2)
+        {
+            if (events?.PlayerHitPolicy is { } policy) AdjustHit(args, policy);
+            return;
+        }
         if (rules.TeleportByPing && type == PacketTypes.LoadNetModule)
         {
             TeleportToPing(args);
@@ -191,6 +202,46 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
             Native.NetMessage.TrySendData((int)PacketTypes.PlayerTeam, slot, -1, null, slot);
             args.Result = HookResult.Cancel;
         }
+    }
+
+    private void AdjustHit(Hooks.MessageBuffer.GetDataEventArgs args, Func<PlayerHitRequest, PlayerHitAdjustment> policy)
+    {
+        int slot = args.Instance.whoAmI, length = args.GetPayloadLength();
+        if ((uint)slot >= Native.Main.maxPlayers || Native.Netplay.Clients[slot] is not { State: 10 }) return;
+        if (!MultiplicityPacketProcessing.TryParseInboundPayload(args.PacketId, args.Instance.readBuffer, args.ReadOffset, length, out var packet))
+        {
+            args.Result = HookResult.Cancel;
+            return;
+        }
+        var hit = packet.AsPlayerHurtV2View();
+        // Terraria discards hits unless both players are hostile.
+        if (hit.PlayerId == slot || hit.PlayerId >= Native.Main.maxPlayers ||
+            !players.TryGet(new(slot), out var attacker) || attacker is not { SessionId: { } attackerSession, IsHostile: true } ||
+            !players.TryGet(new(hit.PlayerId), out var victim) || victim is not { SessionId: { } victimSession, IsHostile: true }) return;
+        // The death reason has a variable length. Damage (int16), direction, flags and cooldown always end the packet.
+        var payload = args.Instance.readBuffer.AsSpan(args.ReadOffset, length);
+        var damage = payload[^5..^3];
+        ref byte flags = ref payload[^2];
+        int claimed = BinaryPrimitives.ReadInt16LittleEndian(damage);
+        bool critical = (flags & 1) != 0;
+        var change = policy(new(attacker.WorldId, attacker.Id, attackerSession, victim.Id, victimSession,
+            hit.FromItemType, hit.FromItemPrefix, hit.FromProjectileType, claimed, critical));
+        int applied = Math.Clamp(change.Damage ?? claimed, 0, short.MaxValue);
+        if (change.Reject) args.Result = HookResult.Cancel;
+        else if (applied == claimed && (change.Critical ?? critical) == critical) return;
+        BinaryPrimitives.WriteInt16LittleEndian(damage, (short)applied);
+        flags = (byte)(flags & ~1 | (change.Critical ?? critical ? 1 : 0));
+        adjustedHits.Add((slot, hit.PlayerId));
+    }
+
+    // The attacker's client has already applied its own prediction and is excluded from the native broadcast.
+    private void SyncAdjustedHits(TimeSpan duration)
+    {
+        if (adjustedHits.Count == 0) return;
+        foreach (var (attacker, victim) in adjustedHits)
+            if (Native.Netplay.Clients[attacker] is { State: 10 } && Native.Main.player[victim] is { active: true })
+                Native.NetMessage.TrySendData((int)PacketTypes.PlayerHp, attacker, -1, null, victim);
+        adjustedHits.Clear();
     }
 
     private void TeleportToPing(Hooks.MessageBuffer.GetDataEventArgs args)

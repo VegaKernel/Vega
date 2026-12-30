@@ -54,6 +54,11 @@ public interface IPluginPlayerEvents
     /// <summary>Observe an individual positive native Hurt completion, with explicit caller provenance.</summary>
     void OnPlayerHurtCompleted(Action<PlayerHurtCompletedEvent> handler);
 
+    /// <summary>Change or reject hits between players before damage is applied. Runs synchronously on the game thread
+    /// after the built-in checks. The result reaches the server, the victim and all observers. Only one plugin per world
+    /// can adjust hits. If the callback throws, the hit is left unchanged.</summary>
+    void AdjustPlayerHits(Func<PlayerHitRequest, PlayerHitAdjustment> adjust);
+
     /// <summary>Observe validated player hostility/team requests, not committed changes.</summary>
     void OnPlayerPvpChangeRequested(Action<PlayerPvpChangeRequestedEvent> handler);
 

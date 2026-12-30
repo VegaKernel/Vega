@@ -4,6 +4,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
 using Vega.Core.Events;
+using Vega.Core.Modules;
 using Vega.Core.Worlds;
 using Vega.Terraria.Hooking;
 using Vega.Terraria.Networking;
@@ -177,6 +178,8 @@ public sealed partial class PluginSdkWorldContextTests
             Assert.That((live.hostile, sent), Is.EqualTo((false, 0)));
             Assert.That((await players.TogglePvpAsync(snapshot!)).IsSuccess, Is.True);
             Assert.That((live.hostile, sent), Is.EqualTo((true, 1)));
+            Assert.That((await players.SetPvpAsync(snapshot!, true)).IsSuccess, Is.True);
+            Assert.That((live.hostile, sent), Is.EqualTo((true, 1)), "An unchanged state is not broadcast.");
             Assert.That((await players.TogglePvpAsync(snapshot!)).IsSuccess, Is.True);
             Assert.That((live.hostile, sent), Is.EqualTo((false, 2)));
         }
@@ -187,6 +190,122 @@ public sealed partial class PluginSdkWorldContextTests
             Game.player[slot] = oldPlayer;
             Array.Copy(backup, clients, clients.Length);
             (Game.netMode, Game.myPlayer, Game.dedServ) = previous;
+        }
+    }
+
+    [Test, NonParallelizable]
+    public async Task AdjustedHitsReachNativeDamageAndEveryObserver()
+    {
+        const int attacker = 231, target = 232, viewer = 233;
+        var thread = new EventGameThread { OnThread = true };
+        var events = new WorldGameplayEventHub();
+        using var players = new TerrariaPlayerBoundary(thread);
+        await using var scope = new HotModuleRegistrationScope(new(new CommandDispatcher([]), new NullLogger())
+        {
+            Players = new(Directory: players, Operations: players, GameThread: thread),
+            World = new(WorldId.Primary, events)
+        }, new("Test.Hits", Path.GetTempPath()));
+        var clients = global::Terraria.Netplay.Clients;
+        var buffers = global::Terraria.NetMessage.buffer;
+        var backup = (Clients: clients.ToArray(), Buffers: buffers.ToArray(), Players: Game.player.ToArray());
+        var previous = (Game.netMode, Game.myPlayer, Game.dedServ, Game.rand);
+        var hits = new List<(int Recipient, int Ignored, int Damage, bool Critical)>();
+        var health = new List<(int Recipient, int Player)>();
+        void Observe(object? sender, global::HookEvents.Terraria.NetMessage.SendDataEventArgs data)
+        {
+            data.ContinueExecution = false;
+            if (data.msgType == (int)Multiplicity.Packets.PacketTypes.PlayerHurtV2)
+                hits.Add((data.remoteClient, data.ignoreClient, (int)data.number2, ((int)data.number4 & 1) != 0));
+            if (data.msgType == (int)Multiplicity.Packets.PacketTypes.PlayerHp) health.Add((data.remoteClient, data.number));
+        }
+        global::HookEvents.Terraria.NetMessage.SendData += Observe;
+        try
+        {
+            (Game.netMode, Game.myPlayer, Game.dedServ, Game.rand) = (2, 255, true, new(7));
+            for (int i = 0; i < clients.Length; i++) clients[i] ??= new global::Terraria.RemoteClient { Id = i };
+            players.Attach();
+            foreach (int slot in new[] { attacker, target, viewer })
+            {
+                Game.player[slot] = new global::Terraria.Player { active = true, whoAmI = slot, name = $"P{slot}", statLife = 400, statLifeMax = 400, hostile = true };
+                clients[slot] = new global::Terraria.RemoteClient { Id = slot };
+                clients[slot].Activate(new StrikeFixtureSocket());
+                clients[slot].State = (int)TerrariaConnectionState.FullyConnected;
+                buffers[slot] = new global::Terraria.MessageBuffer { broadcast = true, whoAmI = slot };
+                global::TerrariaRuntime.Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+            }
+            var victim = Game.player[target];
+            PlayerHitRequest? seen = null;
+            PlayerHitAdjustment answer = default;
+            bool fail = false;
+            scope.WorldEvents.AdjustPlayerHits(hit =>
+            {
+                seen = hit;
+                return fail ? throw new InvalidOperationException("fixture") : answer;
+            });
+            Assert.Throws<InvalidOperationException>(() => scope.WorldEvents.AdjustPlayerHits(_ => default));
+            using var rules = new NativeWorldGameplayRules(new(), players, new NoPvpBypass(), new CommandDispatcher([]), _ => true, events);
+            rules.Attach();
+            int Hit(short damage, bool critical, string? customReason = null)
+            {
+                (seen, victim.statLife, victim.immune) = (null, 100_000, false);
+                hits.Clear();
+                health.Clear();
+                using var wire = new MemoryStream();
+                using var writer = new BinaryWriter(wire);
+                writer.Write((byte)Multiplicity.Packets.PacketTypes.PlayerHurtV2);
+                writer.Write((byte)target);
+                var reason = customReason is null ? global::Terraria.DataStructures.PlayerDeathReason.ByPlayer(attacker)
+                    : global::Terraria.DataStructures.PlayerDeathReason.ByCustomReason(customReason);
+                reason.WriteSelfTo(writer);
+                writer.Write(damage);
+                writer.Write((byte)2);
+                writer.Write((byte)(critical ? 3 : 2));
+                writer.Write((sbyte)-1);
+                wire.ToArray().CopyTo(buffers[attacker].readBuffer, 0);
+                buffers[attacker].GetData(0, (int)wire.Length, out _);
+                global::TerrariaRuntime.Hooks.Main.NotifyDedicatedTickCompleted(System.Diagnostics.Stopwatch.StartNew());
+                return 100_000 - victim.statLife;
+            }
+
+            Assert.That(Hit(50, false), Is.EqualTo(50));
+            Assert.That((seen!.Value.Attacker.Slot, seen.Value.Victim.Slot, seen.Value.Damage, seen.Value.Critical),
+                Is.EqualTo((attacker, target, 50, false)));
+            Assert.That(health, Is.Empty, "An unchanged hit needs no correction.");
+
+            answer = new(Damage: 20);
+            Assert.That(Hit(50, false), Is.EqualTo(20));
+            Assert.That(hits, Is.EqualTo(new[] { (-1, attacker, 20, false) }));
+            Assert.That(health, Is.EqualTo(new[] { (attacker, target) }));
+            Assert.That(Hit(50, false, "variable length reason"), Is.EqualTo(20));
+
+            answer = new(Critical: true);
+            Assert.That(Hit(50, false), Is.EqualTo(50), "Terraria does not double critical damage to players.");
+            Assert.That(hits.Single().Critical, Is.True);
+            answer = new(Critical: false);
+            Assert.That(Hit(50, true), Is.EqualTo(50));
+
+            answer = new(Damage: int.MaxValue);
+            Hit(50, false);
+            Assert.That(hits.Single().Damage, Is.EqualTo(short.MaxValue));
+
+            answer = new(Reject: true);
+            Assert.That(Hit(50, false), Is.Zero);
+            Assert.That(hits, Is.Empty);
+            Assert.That(health, Is.EqualTo(new[] { (attacker, target) }));
+
+            fail = true;
+            Assert.That(Hit(50, false), Is.EqualTo(50), "A faulting callback leaves the hit unchanged.");
+            await scope.DisposeAsync();
+            Assert.That(events.PlayerHitPolicy, Is.Null);
+        }
+        finally
+        {
+            global::HookEvents.Terraria.NetMessage.SendData -= Observe;
+            players.Dispose();
+            backup.Players.CopyTo(Game.player, 0);
+            backup.Clients.CopyTo(clients, 0);
+            backup.Buffers.CopyTo(buffers, 0);
+            (Game.netMode, Game.myPlayer, Game.dedServ, Game.rand) = previous;
         }
     }
 }

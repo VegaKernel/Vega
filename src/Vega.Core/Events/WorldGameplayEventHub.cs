@@ -36,6 +36,21 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
     {
         public void Dispose() => Interlocked.CompareExchange(ref owner.rodPolicy, null, policy);
     }
+    private Func<PlayerHitRequest, PlayerHitAdjustment>? hitPolicy;
+    public Func<PlayerHitRequest, PlayerHitAdjustment>? PlayerHitPolicy => Volatile.Read(ref hitPolicy);
+
+    public IDisposable RegisterPlayerHitPolicy(Func<PlayerHitRequest, PlayerHitAdjustment> policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        if (Interlocked.CompareExchange(ref hitPolicy, policy, null) is not null)
+            throw new InvalidOperationException(GetText("Another plugin already adjusts player hits."));
+        return new HitRegistration(this, policy);
+    }
+
+    private sealed class HitRegistration(WorldGameplayEventHub owner, Func<PlayerHitRequest, PlayerHitAdjustment> policy) : IDisposable
+    {
+        public void Dispose() => Interlocked.CompareExchange(ref owner.hitPolicy, null, policy);
+    }
     private int sharedChestUsers;
 
     public bool SharedChestLootEnabled => Volatile.Read(ref sharedChestUsers) > 0;

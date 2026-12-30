@@ -68,7 +68,7 @@ public sealed class PluginCallbackBoundaryTests
             "IPluginPlayerEvents.OnPlayerVitalsChanged", "IPluginPlayerEvents.OnPlayerDeathObserved",
             "IPluginPlayerEvents.OnPlayerRespawnObserved", "IPluginPlayerEvents.OnPlayerDeathCountersChanged",
             "IPluginPlayerEvents.OnPlayerPvpChanged", "IPluginPlayerEvents.OnPlayerBuffsChanged",
-            "IPluginPlayerEvents.OnPlayerHurtCompleted",
+            "IPluginPlayerEvents.OnPlayerHurtCompleted", "IPluginPlayerEvents.AdjustPlayerHits",
             "IPluginTileEvents.OnTileInteractionRequested", "IPluginTileEvents.AllowTileInteraction", "IPluginTileEvents.SelectNextTile",
             "IPluginTileEvents.ConfigureIceRod",
             "IPluginPlayerEvents.AllowPlayerItemChange",

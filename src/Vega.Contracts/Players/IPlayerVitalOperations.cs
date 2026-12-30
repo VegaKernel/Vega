@@ -4,6 +4,7 @@ namespace Vega.Contracts.Players;
 public interface IPlayerPvpOperations
 {
     ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot player, CancellationToken cancellationToken = default);
+    ValueTask<PlayerOperationResult> SetPvpAsync(PlayerSnapshot player, bool enabled, CancellationToken cancellationToken = default);
 }
 
 public interface IPlayerVitalOperations

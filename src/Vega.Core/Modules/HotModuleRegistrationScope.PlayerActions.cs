@@ -71,6 +71,9 @@ internal sealed partial class HotModuleRegistrationScope
         public ValueTask<PlayerOperationResult> TogglePvpAsync(PlayerSnapshot player, CancellationToken cancellationToken) =>
             InvokeAsync(player, directory is not null && operations is IPlayerPvpOperations,
                 token => ((IPlayerPvpOperations)operations!).TogglePvpAsync(player, token), cancellationToken);
+        public ValueTask<PlayerOperationResult> SetPvpAsync(PlayerSnapshot player, bool enabled, CancellationToken cancellationToken) =>
+            InvokeAsync(player, directory is not null && operations is IPlayerPvpOperations,
+                token => ((IPlayerPvpOperations)operations!).SetPvpAsync(player, enabled, token), cancellationToken);
         public ValueTask<PlayerOperationResult> HealAsync(PlayerSnapshot player, int amount, CancellationToken cancellationToken = default) =>
             InvokeAsync(player, VitalsAvailable, token => vitals!.HealAsync(player, amount, token), cancellationToken);
         public ValueTask<PlayerOperationResult> BuffAsync(PlayerSnapshot player, string buff, int seconds, CancellationToken cancellationToken = default) =>

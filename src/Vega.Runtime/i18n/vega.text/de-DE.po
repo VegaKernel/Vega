@@ -288,6 +288,9 @@ msgstr "Ein Gegenstandsrezept dieses Namens ist für diese Plugin-Instanz bereit
 msgid "An outbound writer has already been started."
 msgstr "Der Sendethread wurde bereits gestartet."
 
+msgid "Another plugin already adjusts player hits."
+msgstr "Ein anderes Plugin passt Treffer zwischen Spielern bereits an."
+
 msgid "Another plugin already supplies the world NPC player count."
 msgstr "Ein anderes Plugin liefert bereits die Spielerzahl für NPCs in der Welt."
 

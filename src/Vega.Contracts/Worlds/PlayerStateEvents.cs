@@ -41,6 +41,16 @@ public readonly record struct PlayerBuffsChangedEvent(PlayerStateEventSnapshot P
 /// <summary>Native execution provenance is distinct from any source declared in a death reason.</summary>
 public enum PlayerHurtSourceKind { Unverified, NativeMeleePlayer, NativeProjectile, NativeMeleeBot, NativeProjectileBot }
 
+/// <summary>A hit on another player, reported by the attacker's client and accepted by the built-in checks, before native
+/// processing. Attacker is the verified sender. Item, projectile, damage and critical flag are values claimed by that client.
+/// Damage precedes the victim's defense. Terraria shows critical hits on players but adds no damage for them.</summary>
+public readonly record struct PlayerHitRequest(WorldId WorldId, PlayerId Attacker, PlayerSessionId AttackerSession,
+    PlayerId Victim, PlayerSessionId VictimSession, int ItemType, int ItemPrefix, int ProjectileType, int Damage, bool Critical);
+
+/// <summary>Changes to one hit. The default value leaves it unchanged. Damage is limited to 0..32767,
+/// and Terraria still deals at least one point unless the hit is rejected.</summary>
+public readonly record struct PlayerHitAdjustment(int? Damage = null, bool? Critical = null, bool Reject = false);
+
 /// <summary>Positive completed native Hurt invocation for one exact world/session. NativeDamage is the method's
 /// return, not necessarily the victim's actual life reduction. Pvp and requested damage are native arguments;
 /// they do not establish a verified attacker. A melee player is attached only inside an exact native melee call.
