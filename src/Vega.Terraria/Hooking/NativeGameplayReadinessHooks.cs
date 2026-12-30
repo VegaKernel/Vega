@@ -1,26 +1,31 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Buffers.Binary;
 using Multiplicity.Packets;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Terraria.Networking;
+using Vega.Terraria.Players;
+using Native = global::Terraria;
 
 namespace Vega.Terraria.Hooking;
 
 /// <summary>Opt-in direct gameplay admission, distinct from malformed-packet security and native synchronization.</summary>
 internal sealed class NativeGameplayReadinessHooks(
-    IPlayerDirectory players,
+    TerrariaPlayerBoundary players,
     Func<PlayerSnapshot, bool> readiness,
     IOperationsLogger logger,
     bool authoritativeCharacters = false) : IDisposable
 {
     private bool attached;
     private int failureLogged;
+    private Native.Player[]? candidates;
 
     public void Attach()
     {
         if (attached) return;
         Hooks.MessageBuffer.GetData += OnReceiveData;
+        Hooks.NetMessage.SendData += OnReservation;
         attached = true;
     }
 
@@ -28,6 +33,7 @@ internal sealed class NativeGameplayReadinessHooks(
     {
         if (!attached) return;
         Hooks.MessageBuffer.GetData -= OnReceiveData;
+        Hooks.NetMessage.SendData -= OnReservation;
         attached = false;
     }
 
@@ -38,9 +44,38 @@ internal sealed class NativeGameplayReadinessHooks(
         var state = (TerrariaConnectionState)(global::Terraria.Netplay.Clients[slot]?.State ?? 0);
         var packet = (PacketTypes)args.PacketId;
         if (!ShouldApply(state, packet) && !(authoritativeCharacters && ShouldApplyPendingCharacterSync(state, packet))) return;
+        if (IsReady(slot) || (packet is PacketTypes.RemoveItemOwner or PacketTypes.SyncItemDespawn &&
+            players.IsGameThread && AllowItemRelease(args, slot))) return;
+        args.Result = HookResult.Cancel;
+    }
+
+    private static bool AllowItemRelease(Hooks.MessageBuffer.GetDataEventArgs args, int slot)
+    {
+        var buffer = args.Instance.readBuffer;
+        int offset = args.ReadOffset, length = args.GetPayloadLength();
+        if ((uint)offset > (uint)buffer.Length || (uint)length > (uint)(buffer.Length - offset)) return false;
+        var payload = buffer.AsSpan(offset, length);
+        if (!TerrariaInboundPacketRates.IsWorldItemAcknowledgement(args.PacketId, slot, payload)) return false;
+        // The character may have logged out while the server was waiting for this
+        // one-shot release. Continue through packet policies and vanilla ownership.
+        if (args.PacketId == (byte)PacketTypes.RemoveItemOwner) return true;
+        // A pickup crossed the readiness transition. The client has already cleared its
+        // local copy, so it cannot reply to a later release request. Deny consumption,
+        // return the reservation to the server and correct the predicting client.
+        int index = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+        var item = Native.Main.item[index];
+        item.playerIndexTheItemIsReservedFor = Native.Main.maxPlayers;
+        item.timeSinceTheItemHasBeenReservedForSomeone = 0;
+        Native.NetMessage.TrySendData((int)PacketTypes.ItemDrop, slot, -1, null, index);
+        Native.NetMessage.TrySendData((int)PacketTypes.ItemOwner, -1, -1, null, index);
+        return false;
+    }
+
+    private bool IsReady(int slot)
+    {
         try
         {
-            if (players.TryGet(new PlayerId(slot), out var player) && player is not null && readiness(player)) return;
+            return players.TryGet(new PlayerId(slot), out var player) && player is not null && readiness(player);
         }
         catch (Exception ex)
         {
@@ -49,7 +84,47 @@ internal sealed class NativeGameplayReadinessHooks(
             if (Interlocked.Exchange(ref failureLogged, 1) == 0)
                 logger.Log(OperationsLogLevel.Error, "character-readiness", ServerText("Gameplay readiness check failed; direct gameplay remains blocked."), ex);
         }
-        args.Result = HookResult.Cancel;
+        return false;
+    }
+
+    // Vanilla sees a fully connected player before SSC has admitted their character.
+    // Reconsider a new broadcast reservation before a pending client can pick it up locally.
+    private void OnReservation(object? sender, Hooks.NetMessage.SendDataEventArgs args)
+    {
+        if (args.MsgType != (int)PacketTypes.ItemOwner || args.Event != HookEvent.Before ||
+            args.Result == HookResult.Cancel || args.RemoteClient != -1 || args.IgnoreClient != -1 ||
+            !players.IsGameThread || (uint)args.Number >= Native.Main.maxItems ||
+            Native.Main.item[args.Number] is not { active: true, instanced: false } item) return;
+        int owner = item.playerIndexTheItemIsReservedFor;
+        if ((uint)owner >= Native.Main.maxPlayers || ServerPlayerActors.IsActorSlot(owner) || IsReady(owner)) return;
+
+        // Use the original slot numbers and Terraria's distance, inventory and magnet rules.
+        // This fallback runs only when the original winner is ineligible.
+        candidates ??= new Native.Player[Native.Main.maxPlayers];
+        try
+        {
+            for (int i = 0; i < candidates.Length; i++)
+                if (i != owner && Native.Main.player[i] is { active: true, dead: false } player &&
+                    (ServerPlayerActors.IsActorSlot(i) || IsReady(i)))
+                    candidates[i] = player;
+            int next = item.FindOwnerCandidate(candidates, Native.NPC.sWidth);
+            if (next != Native.Main.maxPlayers)
+            {
+                var player = candidates[next];
+                int range = player.GetItemGrabRange(item);
+                var reach = player.Hitbox;
+                reach.Inflate(range, range);
+                if (!reach.Intersects(item.Hitbox) && Native.Wiring.IsHopperInRangeOf(item)) next = Native.Main.maxPlayers;
+            }
+            item.playerIndexTheItemIsReservedFor = next;
+            if (next == Native.Main.maxPlayers)
+            {
+                // Avoid trying the same unready recipient every five ticks.
+                item.timeToKeepReservation = 30;
+                args.Number2 = 0;
+            }
+        }
+        finally { Array.Clear(candidates); }
     }
 
     internal static bool IsFullyConnected(int slot) => (uint)slot < (uint)global::Terraria.Netplay.Clients.Length &&
