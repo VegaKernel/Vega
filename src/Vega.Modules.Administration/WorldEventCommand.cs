@@ -147,7 +147,7 @@ public sealed class WorldEventCommand(IWorldEnvironmentService world, IPlayerDir
             return new(kind, true, Toggle: true);
 
         int wave = 1;
-        if (args.Count >= 3 && (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out wave) || wave < 1))
+        if (args.Count >= 3 && (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out wave) || wave is < 1 or > 20))
             return null;
         return new(kind, true, Wave: wave);
     }

@@ -39,7 +39,9 @@ public sealed partial class TerrariaWorldEnvironmentService
     private WorldEnvironmentMutationResult ApplyNativeEvent(NativeWorldEventChange change)
     {
         if (!Enum.IsDefined(change.Event)) return Invalid("world.event.unknown");
-        if (change.Wave.HasValue && (change.Event is not (NativeWorldEvent.FrostMoon or NativeWorldEvent.PumpkinMoon) || !change.Enabled || change.Wave < 1)) return Invalid("world.event.invalid_wave");
+        if (change.Wave is { } wave && (change.Event is not (NativeWorldEvent.FrostMoon or NativeWorldEvent.PumpkinMoon) ||
+            !change.Enabled || wave < 1 || wave >= NPC.MoonEventRequiredPointsPerWaveLookup.Length))
+            return Invalid("world.event.invalid_wave");
         if (change.EndCurrentInvasionIfActive)
         {
             if (InvasionType(change.Event) < 0 && change.Event is not (NativeWorldEvent.PumpkinMoon or NativeWorldEvent.FrostMoon))

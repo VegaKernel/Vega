@@ -61,8 +61,10 @@ public sealed class TerrariaWorldEnvironmentMutationTests
         }
     }
 
-    [Test]
-    public async Task InvasionSelectorValidatesTheWaveBeforeEndingTheCurrentInvasion()
+    [TestCase(NativeWorldEvent.PumpkinMoon, 0)]
+    [TestCase(NativeWorldEvent.PumpkinMoon, 21)]
+    [TestCase(NativeWorldEvent.FrostMoon, int.MaxValue)]
+    public async Task InvasionSelectorValidatesTheWaveBeforeEndingTheCurrentInvasion(NativeWorldEvent kind, int wave)
     {
         var service = new TerrariaWorldEnvironmentService(new GameThread(), WorldId.Primary);
         int previousSize = global::Terraria.Main.invasionSize;
@@ -71,7 +73,7 @@ public sealed class TerrariaWorldEnvironmentMutationTests
         {
             global::Terraria.Main.invasionSize = 12;
             global::Terraria.Main.pumpkinMoon = false;
-            var request = new NativeWorldEventChange(NativeWorldEvent.PumpkinMoon, true, Wave: 0)
+            var request = new NativeWorldEventChange(kind, true, Wave: wave)
                 { EndCurrentInvasionIfActive = true };
             var invalid = await service.PatchAsync(new(WorldId.Primary, new(NativeEvent: request), "fixture"));
             Assert.That(invalid.ErrorCode, Is.EqualTo("world.event.invalid_wave"));

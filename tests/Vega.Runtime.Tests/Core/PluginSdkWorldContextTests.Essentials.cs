@@ -128,6 +128,71 @@ public sealed partial class PluginSdkWorldContextTests
         public bool HasPermission(PlayerId id, string permission) => false;
     }
 
+    [TestCase(false, 15, 850)]
+    [TestCase(false, 16, 1025)]
+    [TestCase(false, 20, 0)]
+    [TestCase(true, 3, 50)]
+    [TestCase(true, 20, 0)]
+    [NonParallelizable]
+    public void MoonJoinPreservesAdmissionAndSendsLiveWaveProgress(bool snow, int wave, int required)
+    {
+        const int slot = 230;
+        using var players = new TerrariaPlayerBoundary(new EventGameThread { OnThread = true });
+        using var rules = new NativeWorldGameplayRules(new(), players, new NoPvpBypass(), new CommandDispatcher([]), null, null);
+        var clients = global::Terraria.Netplay.Clients;
+        var old = clients[slot];
+        var previous = (Game.netMode, Game.dedServ, Game.pumpkinMoon, Game.snowMoon,
+            global::Terraria.NPC.waveNumber, global::Terraria.NPC.waveKills);
+        List<int> order = [];
+        bool denied = true;
+        void Admit(object? sender, TerrariaRuntime.Hooks.MessageBuffer.GetDataEventArgs args)
+        {
+            if (denied) args.Result = TerrariaRuntime.HookResult.Cancel;
+        }
+        void Before(int id, global::Terraria.Net.Sockets.ISocket socket) => order.Add(id);
+        (int slot, int points, float required, float icon, float wave) progress = default;
+        void Send(object? sender, global::HookEvents.Terraria.NetMessage.SendDataEventArgs data)
+        {
+            data.ContinueExecution = false;
+            order.Add(data.msgType);
+            if (data.msgType == 78) progress = (data.remoteClient, data.number, data.number2, data.number3, data.number4);
+        }
+        TerrariaRuntime.Hooks.MessageBuffer.GetData += Admit;
+        TerrariaRuntime.Hooks.Netplay.ServerPlayerBeforeWorldData += Before;
+        global::HookEvents.Terraria.NetMessage.SendData += Send;
+        try
+        {
+            rules.Attach();
+            (Game.netMode, Game.dedServ, Game.pumpkinMoon, Game.snowMoon) = (2, true, !snow, snow);
+            (global::Terraria.NPC.waveNumber, global::Terraria.NPC.waveKills) = (wave, 17.5f);
+            var client = clients[slot] = new global::Terraria.RemoteClient { Id = slot };
+            client.Activate(new StrikeFixtureSocket());
+            client.State = 1;
+            var request = new global::Terraria.MessageBuffer { whoAmI = slot };
+            request.readBuffer[0] = global::Terraria.ID.MessageID.RequestWorldData;
+            request.GetData(0, 1, out _);
+            Assert.That(client.State, Is.EqualTo(1));
+            Assert.That(order, Is.Empty);
+            denied = false;
+            request.GetData(0, 1, out _);
+            Assert.That(client.State, Is.EqualTo(2));
+            Assert.That(order, Is.EqualTo(new[] { slot, 7, 78 }));
+            Assert.That(progress, Is.EqualTo((slot, 17, (float)required, snow ? 1f : 2f, (float)wave)));
+            order.Clear();
+            request.GetData(0, 1, out _);
+            Assert.That(order, Is.EqualTo(new[] { 7, 78 }));
+        }
+        finally
+        {
+            global::HookEvents.Terraria.NetMessage.SendData -= Send;
+            TerrariaRuntime.Hooks.Netplay.ServerPlayerBeforeWorldData -= Before;
+            TerrariaRuntime.Hooks.MessageBuffer.GetData -= Admit;
+            clients[slot] = old;
+            (Game.netMode, Game.dedServ, Game.pumpkinMoon, Game.snowMoon,
+                global::Terraria.NPC.waveNumber, global::Terraria.NPC.waveKills) = previous;
+        }
+    }
+
     [Test, NonParallelizable]
     public async Task TogglePvpHonorsReadinessModesGearAndVetoBeforeBroadcast()
     {

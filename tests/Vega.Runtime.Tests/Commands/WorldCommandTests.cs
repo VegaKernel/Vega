@@ -97,6 +97,9 @@ public sealed class WorldCommandTests
 
     [TestCase("pumpkin", null, 1)]
     [TestCase("pumpkin", "12", 12)]
+    [TestCase("pumpkin", "20", 20)]
+    [TestCase("pumpkin", "21", null)]
+    [TestCase("frost", "2147483647", null)]
     [TestCase("pumpkin", "0", null)]
     [TestCase("pumpkin", "+2", 2)]
     [TestCase("pirates", "2", 1)]

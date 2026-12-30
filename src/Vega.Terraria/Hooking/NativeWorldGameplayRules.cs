@@ -40,9 +40,7 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
             Hooks.Main.DedicatedTickCompleted += OnTick;
         }
         players.PvpToggle = TogglePvp;
-        if (rules.PvpMode != WorldPvpMode.Normal || ControlsRespawn || rules.DisableSpectate || rules.ForceSoftcore ||
-            rules.SupportJourneyClients || rules.DisableTombstones || restrictions is not null || rules.TeleportByPing)
-            Hooks.MessageBuffer.GetData += OnPacket;
+        Hooks.MessageBuffer.GetData += OnPacket;
     }
 
     public void Dispose()
@@ -119,9 +117,38 @@ internal sealed class NativeWorldGameplayRules(WorldGameplayRules rules, Terrari
         return true;
     }
 
+    // Terraria 1.4.5 uses a shared 20-wave table for both moons, but SyncAnInvasion
+    // still indexes a 15-wave Pumpkin Moon table during a join. Replace only case 6
+    // during these events, after admission and reserved-slot policies have run.
+    private static void SendMoonWorldData(Hooks.MessageBuffer.GetDataEventArgs args)
+    {
+        int slot = args.Instance.whoAmI;
+        if (Native.Main.netMode != 2 || (uint)slot >= Native.Main.maxPlayers) return;
+        var client = Native.Netplay.Clients[slot];
+        if (client.State == -1) return; // Native password challenge.
+        args.Result = HookResult.Cancel;
+        if (client.State < 1 || client.Status != Native.RemoteClient.ConnStatus.Active) return;
+        if (client.State == 1)
+        {
+            client.State = 2;
+            Hooks.Netplay.NotifyServerPlayerBeforeWorldData(slot);
+        }
+        Native.NetMessage.TrySendData(MessageID.WorldData, slot);
+        int wave = Native.NPC.waveNumber;
+        var required = Native.NPC.MoonEventRequiredPointsPerWaveLookup;
+        if ((uint)wave < (uint)required.Length)
+            Native.NetMessage.TrySendData(MessageID.InvasionProgressReport, slot, -1, null,
+                (int)Native.NPC.waveKills, required[wave], Native.Main.snowMoon ? 1 : 2, wave);
+    }
+
     private void OnPacket(object? sender, Hooks.MessageBuffer.GetDataEventArgs args)
     {
         if (args.Result == HookResult.Cancel) return;
+        if (args.PacketId == MessageID.RequestWorldData && (Native.Main.pumpkinMoon || Native.Main.snowMoon))
+        {
+            SendMoonWorldData(args);
+            return;
+        }
         var type = (PacketTypes)args.PacketId;
         if (type == PacketTypes.PlayerInfo && rules.SupportJourneyClients)
         {
