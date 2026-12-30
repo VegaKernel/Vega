@@ -12,7 +12,7 @@ public sealed class NativeWorldItemStatsTests
     {
         var item = new global::Terraria.Item
         {
-            type = 39, stack = 1, maxStack = 1, damage = 20, knockBack = 2, useAnimation = 20, useTime = 20,
+            type = 39, stack = 1, maxStack = 9999, damage = 20, knockBack = 2, useAnimation = 20, useTime = 20,
             shoot = 1, shootSpeed = 8, scale = 1, ammo = 0, useAmmo = 1
         };
         var stats = new CustomWorldItemStats { Damage = 50, Knockback = 4, UseTime = 15, ShootSpeed = 11, Scale = 1.25f, Color = new(1, 2, 3) };
@@ -37,7 +37,7 @@ public sealed class NativeWorldItemStatsTests
         Assert.That(new CustomWorldItemStats { Damage = ushort.MaxValue }.IsValid, Is.False);
         Assert.That(NativeWorldItemStats.CanApply(material, 10, new() { Damage = 10 }), Is.False);
         Assert.That(NativeWorldItemStats.CanApply(material, 10, new() { Color = new(1, 2, 3) }), Is.True);
-        var melee = new global::Terraria.Item { type = 24, stack = 1, maxStack = 1, damage = 15, useTime = 20, useAnimation = 20, shoot = 0 };
+        var melee = new global::Terraria.Item { type = 24, stack = 1, maxStack = 9999, damage = 15, useTime = 20, useAnimation = 20, shoot = 0 };
         Assert.That(NativeWorldItemStats.CanApply(melee, 1, new() { ShootSpeed = 15 }), Is.False);
         Assert.Throws<ArgumentException>(() => NativeWorldItemStats.Apply(material, new() { Damage = 10 }));
     }

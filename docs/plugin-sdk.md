@@ -250,8 +250,9 @@ if (plugin.CustomItems.SupportsWorldItemStats)
 
 Supported fields are color, damage, knockback, use animation/time, existing
 projectile speed, and scale; native template and finite-range validation apply.
-Gameplay overrides require a single nonstackable native item. Projectile and
-ammo identity, geometry, and arbitrary packet overrides are not exposed.
+Gameplay overrides require a stack of one. If the player already has the same item
+with the same modifier, the client adds the delivery to that stack and keeps the
+stats of the old one, so remove it first. Projectile and ammo identity, geometry, and arbitrary packet overrides are not exposed.
 Delivery uses the native world item plus native `NetMessage` sync/tweak, not a
 direct socket sender. Stock inventory/SSC, trading, death and reconnect have no
 durable identity for arbitrary custom stats; these are **transient world-item

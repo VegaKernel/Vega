@@ -42,7 +42,7 @@ public sealed partial class TerrariaPlayerBoundary : IPlayerCustomWorldItemDeliv
 internal static class NativeWorldItemStats
 {
     internal static bool CanApply(global::Terraria.Item item, int stack, CustomWorldItemStats stats) =>
-        stats.IsValid && (!stats.HasGameplayOverrides || (stack == 1 && item.maxStack == 1)) &&
+        stats.IsValid && (!stats.HasGameplayOverrides || stack == 1) &&
         (stats.Damage is null && stats.Knockback is null || item.damage > 0) &&
         (stats.UseAnimation is null || item.useAnimation > 0) && (stats.UseTime is null || item.useTime > 0) &&
         (stats.ShootSpeed is null || item.shoot > 0);
