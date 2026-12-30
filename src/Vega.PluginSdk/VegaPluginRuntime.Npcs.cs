@@ -159,14 +159,23 @@ internal static partial class VegaPluginRuntime
             int type,
             PlayerPosition position,
             PluginPlayer? target = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) => SpawnCore(type, position, target, null, cancellationToken);
+
+        public ValueTask<NpcOperationResult> SpawnAsync(
+            int type,
+            PlayerPosition position,
+            NpcSpawnStats stats,
+            CancellationToken cancellationToken = default) => SpawnCore(type, position, null, stats, cancellationToken);
+
+        private ValueTask<NpcOperationResult> SpawnCore(int type, PlayerPosition position, PluginPlayer? target,
+            NpcSpawnStats? stats, CancellationToken cancellationToken)
         {
             VegaPluginRuntimeServices current = context.WorldServices;
             if (target is not null && (target.SessionId is null || target.WorldId != current.WorldId))
                 return ValueTask.FromResult(new NpcOperationResult(NpcOperationStatus.Invalid, ErrorCode: "npc.target_unavailable"));
             return current.Npcs is { } npcs
                 ? context.RunWorldOperation(bound => npcs.SpawnAsync(
-                new NpcSpawnRequest(current.WorldId, type, position, Actor(context)) { TargetPlayer = target?.Snapshot },
+                new NpcSpawnRequest(current.WorldId, type, position, Actor(context)) { TargetPlayer = target?.Snapshot, Stats = stats },
                 bound), cancellationToken) : Unavailable();
         }
 

@@ -1,5 +1,23 @@
 # Plugin region SDK
 
+## Native area rules
+
+Create a single `World.Regions.CreateEnvironment()` for the plugin when the world is ready. On the game thread call `Replace` after region or policy changes. Pass tile rectangles in descending priority. Calling `Replace([])` clears the effects. Disposing the resource or unloading the plugin detaches its hooks.
+
+```csharp
+var region = World.Regions.FindByName("spawn");
+if (region is not null)
+{
+    var areas = World.Regions.CreateEnvironment();
+    areas.Replace([new(new(region.X, region.Y, region.Width, region.Height), BanHostile: true)]);
+}
+```
+
+`BanHostile` removes hostile projectiles and damaging enemies and moves bosses outside the area. `ClearItems` removes dropped items every two seconds. `BlockTileFrame` prevents native tile framing during gameplay. `SpawnFactor` multiplies nearby NPC counts, with zero disabling natural spawns. `Spawns` accepts positive weighted `RegionSpawn` values for natural replacements. Scripted summons retain their own type.
+
+Use `World.SpawnProjectile` and `World.DropItem` on the game thread with pixel positions. Use `World.ResetSections(player, bounds)` for a session-specific refresh in tile coordinates. `World.Npcs.SpawnAsync` also accepts `NpcSpawnStats` for non-boss health and difficulty overrides.
+
+
 Use `World.Regions.Events.ResolveInspectionName(name => ...)` to resolve a missing name for `/re info` and `/re tp`. Return one stored region name in the current world or `null` when there is no unique match. Vega checks exact names first, rejects conflicting answers, and resolves only one hop. All permission checks stay in place. Edit commands always require the real region name. The callback is synchronous and detaches on plugin unload.
 
 The `context.World.Regions` facade is scoped to the world hosted by the current Vega process. It uses the same durable relational region repository and ACLs as native `/region`, Operations and REST; no plugin-owned duplicate region store is required. Region writes are privileged plugin operations, not player command authorization.

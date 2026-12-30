@@ -24,7 +24,9 @@ internal sealed record VegaPluginRuntimeServices(
     IWorldMapColors? Map = null,
     IWorldBotService? Bots = null,
     Func<IWorldScenePresentation>? CreatePresentation = null,
-    Func<WorldId, Span<WorldProjectileSnapshot>, int>? CopyProjectiles = null)
+    Func<WorldId, Span<WorldProjectileSnapshot>, int>? CopyProjectiles = null,
+    Func<IRegionEnvironment>? CreateRegionEnvironment = null,
+    IWorldEntityActions? EntityActions = null)
 {
     public static VegaPluginRuntimeServices Empty { get; } = new(
         WorldId.Primary,
@@ -71,6 +73,20 @@ internal static partial class VegaPluginRuntime
             return current.CopyProjectiles?.Invoke(current.WorldId, destination)
                 ?? throw new NotSupportedException("Projectile snapshots are unavailable in this host.");
         }
+
+        private IWorldEntityActions Actions
+        {
+            get
+            {
+                ObjectDisposedException.ThrowIf(!context.IsActive, context);
+                return context.WorldServices.EntityActions ?? throw new NotSupportedException("World entity actions unavailable.");
+            }
+        }
+        public bool SpawnProjectile(int type, PlayerPosition position, WorldVelocity velocity, int damage, float knockback) =>
+            Actions.SpawnProjectile(Current, type, position, velocity, damage, knockback);
+        public bool DropItem(PlayerPosition position, int type, int stack, int prefix, Vega.Contracts.Items.CustomWorldItemStats? stats) =>
+            Actions.DropItem(Current, position, type, stack, prefix, stats);
+        public bool ResetSections(PluginPlayer player, SceneBounds area) => Actions.ResetSections(Current, player.Snapshot, area);
 
         public WorldId Current { get; } = context.WorldServices.WorldId;
         public IPluginWorldEnvironment Environment { get; } = new PluginEnvironment(context);

@@ -16,7 +16,7 @@ public sealed partial class TerrariaPlayerBoundary : IPlayerCustomWorldItemDeliv
             false, cancellationToken, stats);
     }
 
-    private static bool SendCustomWorldItem(global::Terraria.WorldItem worldItem, int slot, int recipient, CustomWorldItemStats stats)
+    internal static bool SendCustomWorldItem(global::Terraria.WorldItem worldItem, int slot, int recipient, CustomWorldItemStats stats)
     {
         try
         {

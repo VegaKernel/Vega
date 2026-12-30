@@ -37,7 +37,11 @@ public sealed record NpcSpawnRequest(
     /// <summary>When set, the native adapter must resolve the same live session on the game thread.</summary>
     public PlayerSnapshot? TargetPlayer { get; init; }
     public bool Boss { get; init; }
+    public NpcSpawnStats? Stats { get; init; }
 }
+
+/// <summary>Optional health and difficulty for a scripted non-boss spawn.</summary>
+public readonly record struct NpcSpawnStats(int? Health, int? Difficulty);
 
 public sealed record NpcButcherRequest(WorldId WorldId, int? Type, bool IncludeBosses, string Actor);
 
@@ -109,7 +113,11 @@ public interface IWorldNpcService
 }
 
 /// <summary>A native NPC catalog entry, including its type ID, display name and boss classification.</summary>
-public sealed record NpcTypeDefinition(int Type, string Name, bool Boss = false);
+public sealed record NpcTypeDefinition(int Type, string Name, bool Boss = false)
+{
+    /// <summary>Whether the type can replace random hostile spawns in an area.</summary>
+    public bool CanReplaceNaturalSpawn { get; init; }
+}
 
 /// <summary>Read-only native NPC type lookup. Implementations own native access and dispatch.</summary>
 public interface IWorldNpcCatalog

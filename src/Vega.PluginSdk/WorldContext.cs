@@ -17,6 +17,12 @@ public interface IPluginWorld
     /// even when the destination is too small. Only the first min(total, destination.Length) entries are written.
     /// Use from a world event or Tasks.Post. No live Terraria references are retained.</summary>
     int CopyProjectiles(Span<WorldProjectileSnapshot> destination);
+    /// <summary>Spawn one server projectile on the game thread. Position and velocity use pixels.</summary>
+    bool SpawnProjectile(int type, PlayerPosition position, WorldVelocity velocity, int damage = 0, float knockback = 0);
+    /// <summary>Drop a validated item at a pixel position on the game thread.</summary>
+    bool DropItem(PlayerPosition position, int type, int stack = 1, int prefix = 0, Vega.Contracts.Items.CustomWorldItemStats? stats = null);
+    /// <summary>Invalidate the intersecting tile sections for the exact session. Call on the game thread.</summary>
+    bool ResetSections(PluginPlayer player, SceneBounds area);
     /// <summary>Reads and changes the hosted world's environment.</summary>
     IPluginWorldEnvironment Environment { get; }
     /// <summary>Read-only tile, wall, item and paint definitions. Use Tasks.WhenReady at startup.
@@ -54,6 +60,9 @@ public interface IPluginRegions
 {
     /// <summary>Subscriptions to Region notifications and policies.</summary>
     IPluginRegionEvents Events { get; }
+
+    /// <summary>Create a plugin-owned set of local enemy, spawn, framing and item rules.</summary>
+    IRegionEnvironment CreateEnvironment();
 
     /// <summary>Reports whether region access is available for this world.</summary>
     bool IsAvailable { get; }
@@ -224,6 +233,13 @@ public interface IPluginWorldNpcs
         int type,
         PlayerPosition position,
         PluginPlayer? target = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Spawn an NPC with explicit health or difficulty. Bosses cannot be customized.</summary>
+    ValueTask<NpcOperationResult> SpawnAsync(
+        int type,
+        PlayerPosition position,
+        NpcSpawnStats stats,
         CancellationToken cancellationToken = default);
 
     /// <summary>Moves the NPC identified by the handle to the requested position.</summary>

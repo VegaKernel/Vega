@@ -14,6 +14,15 @@ internal static partial class VegaPluginRuntime
     {
         public IPluginRegionEvents Events => context.WorldEvents;
 
+        public IRegionEnvironment CreateEnvironment()
+        {
+            ObjectDisposedException.ThrowIf(!context.IsActive, context);
+            var environment = context.WorldServices.CreateRegionEnvironment?.Invoke()
+                ?? throw new NotSupportedException("Region effects are not available in this world.");
+            try { return context.Track(environment); }
+            catch { environment.Dispose(); throw; }
+        }
+
         public bool IsAvailable => context.WorldServices.Regions is not null;
 
         private (IRegionService Regions, WorldId World) RequireRegions()

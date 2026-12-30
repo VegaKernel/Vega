@@ -27,7 +27,11 @@ public sealed class TerrariaWorldNpcService(
         dispatcher.AssertGameThread();
         if (string.IsNullOrWhiteSpace(query)) return [];
         catalog ??= Enumerable.Range(1, NPCID.Count - 1).Select(id => new NpcTypeDefinition(id,
-            global::Terraria.Lang.GetNPCNameValue(id), IsBossType(id))).ToArray();
+            global::Terraria.Lang.GetNPCNameValue(id), IsBossType(id))
+        {
+            CanReplaceNaturalSpawn = ContentSamples.NpcsByNetId.TryGetValue(id, out var sample) &&
+                !sample.boss && !sample.friendly && !sample.townNPC
+        }).ToArray();
         if (int.TryParse(query, out int id)) return catalog.Where(npc => npc.Type == id).ToArray();
         var exact = catalog.Where(npc => string.Equals(npc.Name, query, StringComparison.OrdinalIgnoreCase)).ToArray();
         return exact.Length != 0 ? exact : catalog.Where(npc => npc.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -149,6 +153,8 @@ public sealed class TerrariaWorldNpcService(
         dispatcher.AssertGameThread();
         if (request.WorldId != worldId ||
             request.Type <= 0 || request.Type >= NPCID.Count ||
+            request.Stats is { } custom && (custom.Health is <= 0 or > 10000000 ||
+                custom.Difficulty is < 0 or > 3 || IsBossType(request.Type)) ||
             !float.IsFinite(request.Position.X) || !float.IsFinite(request.Position.Y) ||
             request.Position.X < 0 || request.Position.X >= global::Terraria.Main.rightWorld ||
             request.Position.Y < 0 || request.Position.Y >= global::Terraria.Main.bottomWorld)
@@ -181,6 +187,16 @@ public sealed class TerrariaWorldNpcService(
         }
 
         global::Terraria.NPC npc = global::Terraria.Main.npc[slot];
+        if (request.Stats is { } stats)
+        {
+            if (stats.Difficulty is { } difficulty)
+            {
+                var position = npc.position;
+                npc.SetDefaults(npc.type, new global::Terraria.NPCSpawnParams { difficultyOverride = difficulty });
+                npc.position = position;
+            }
+            if (stats.Health is { } health) npc.life = npc.lifeMax = health;
+        }
         if (targetPlayer is not null)
         {
             npc.target = targetPlayer.whoAmI;

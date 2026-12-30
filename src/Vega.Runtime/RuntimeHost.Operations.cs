@@ -162,7 +162,8 @@ internal static partial class RuntimeHost
             world.Visibility, world.WorldSchematics, characters.WorldNpcActors, Regions: database.Regions,
             BossDamage: new TerrariaBossDamageHistory(foundation.GameThreadDispatcher, runtimeWorldId),
             Map: new TerrariaWorldMapColors(foundation.GameThreadDispatcher, runtimeWorldId, foundation.Lifecycle), Bots: characters.WorldBots,
-            CopyProjectiles: world.WorldEntities.CopyProjectiles,
+            CopyProjectiles: world.WorldEntities.CopyProjectiles, EntityActions: world.WorldEntities,
+            CreateRegionEnvironment: () => new TerrariaRegionEnvironment(foundation.GameThreadDispatcher, runtimeWorldId, worldEvents),
             CreatePresentation: () => new TerrariaWorldScenePresentation(foundation.GameThreadDispatcher, runtimeWorldId, playerBoundary));
         var windows = new PluginWindowRegistry(inspectionPages);
         var pluginServices = new ServerPluginHostServices(commandDispatcher, logger)
