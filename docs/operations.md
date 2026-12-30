@@ -250,6 +250,8 @@ Set `defaultSpawnRate` (0–60000, default 600) and `defaultMaximumSpawns` (0–
 
 Use `/help [page]` for the commands available to the current player. `/help who` opens help for `/playing`. `/aliases who` shows the other names of `/playing`. The server console accepts these commands without the leading slash.
 
+`/who` (also `/online` and `/playing`) groups players by server. The current server comes first, followed by directly connected peers whose worlds are ready. Each server includes its active sandboxes. Use `/who 2` for the next page. With `vega.admin.seeplayerids`, `/who -i` shows slot numbers only for players in your current world. A dash means nobody is online, and an ellipsis means only the count is available.
+
 `/ban add Alice "spawn griefing" 2h` bans the connected player's available account, UUID and IP identifiers. Each identifier gets its own numeric ticket. Add `-n` to select the character name explicitly, or use `/ban add name:Alice "spawn griefing" 2h -e` for an exact identifier. Other exact prefixes are `acc:`, `ip:` and `uuid:`. Read a ticket with `/ban details 1` and revoke it with `/ban del 1`. Sandbox processes sharing the same database see the same tickets. Replication between independent databases uses the original global ban ID and assigns an administrative number in each database.
 
 ## GeoIP in player inspection

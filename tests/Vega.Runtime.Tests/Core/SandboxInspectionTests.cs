@@ -21,6 +21,36 @@ namespace Vega.Runtime.Tests.Core;
 public sealed class SandboxInspectionTests
 {
     [Test]
+    public async Task OnlyTheCurrentSandboxCanReadItsParentRoster()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-roster-");
+        try
+        {
+            var world = new WorldId("arena");
+            var generation = Guid.NewGuid();
+            var descriptor = new SandboxDescriptor(world, "Arena", "template.wld", "arena.wld",
+                SandboxPersistenceMode.Persistent, 8, new(SandboxAccessMode.Public), null,
+                SandboxSscMode.Disabled, new HashSet<string>(), 7780, 1, default, "");
+            var directory = new DirectoryStub(new(descriptor, SandboxLifecycleState.Ready,
+                new("127.0.0.1", 7780), 123, null, null, null, 0, 60, new(0, 0, 0), 0, null, true)
+            { InstanceId = generation });
+            var logger = new StructuredOperationsLogger([]);
+            using var primary = new SandboxPipeTransport(root.FullName, SandboxBackendLaunchOptions.Parse([]), directory,
+                new PluginClusterRegistry(), logger, rosters: caller => [new("Survival", caller == world ? ["Alice"] : ["Bob"])]);
+            byte[] key = Convert.FromBase64String(File.ReadAllText(Path.Combine(root.FullName, "data", "sandboxes", "control.key")).Trim());
+            var launch = new SandboxBackendLaunchOptions(true, world, generation, Path.Combine(root.FullName, "status.json"), key,
+                new HashSet<string>(), SandboxSscMode.Disabled, "", []);
+            using var backend = new SandboxPipeTransport(root.FullName, launch, directory, new PluginClusterRegistry(), logger);
+            using var stale = new SandboxPipeTransport(root.FullName, launch with { InstanceId = Guid.NewGuid() }, directory,
+                new PluginClusterRegistry(), logger);
+            Assert.That((await primary.ReadRostersAsync(default)).Single().Names, Is.EqualTo(new[] { "Bob" }));
+            Assert.That((await backend.ReadRostersAsync(default)).Single().Names, Is.EqualTo(new[] { "Alice" }));
+            Assert.That(await stale.ReadRostersAsync(default), Is.Empty);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
     public async Task PersistenceListenerSurvivesAFailedRefreshCallback()
     {
         var root = Directory.CreateTempSubdirectory("vega-persistence-retry-");

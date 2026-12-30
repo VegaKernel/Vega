@@ -227,8 +227,7 @@ internal static partial class RuntimeHost
             new ServerInfoCommand(new ProcessHostMetricsReader()),
             new TickRateCommand(operationsState, operationsState.RequestTickRateReset, operationsState.ToggleTickRateAlerts),
             new CheckUpdatesCommand(updateChecker),
-            new KickCommand(playerBoundary, playerBoundary, playerAuthorization),
-            new PlayingCommand(playerBoundary)
+            new KickCommand(playerBoundary, playerBoundary, playerAuthorization)
         ];
         var lifecycle = new RuntimeLifecycleTracker(processStartedAt);
         var networkMetrics = new NetworkMetricsCounter();

@@ -60,6 +60,33 @@ public sealed class AuthenticatedClusterTransportTests
         Assert.That(pair.First.SnapshotServers(), Is.Empty);
     }
 
+    [TestCase("pipe")]
+    [TestCase("http")]
+    public async Task RosterIncludesChildrenWithoutRewritingRouteCapacityOrPublishingNamesToPlugins(string transport)
+    {
+        using var pair = new PeerPair(ClusterServerRole.Lobby, ClusterServerRole.Game, transport);
+        var sample = new ClusterPresenceSample(RuntimeLifecycleStage.NetworkReady, 1, 2, true)
+            { PlayerNames = ["Alice", "Кирилл", "Sandbox"] };
+        Assert.That((await pair.Second.AnnouncePresenceAsync(sample)).Single().Delivery.IsDelivered, Is.True);
+        Assert.That(pair.First.SnapshotRosters().Single().Names, Is.EqualTo(sample.PlayerNames));
+        Assert.That(pair.First.SelectRoute(ClusterServerRole.Game)?.OnlinePlayers, Is.EqualTo(1));
+        Assert.That(JsonSerializer.Serialize(pair.First.SnapshotServers()), Does.Not.Contain("Alice"));
+
+        var many = Enumerable.Range(0, 255).Select(i => new string('ё', 17) + i.ToString("000")).ToArray();
+        Assert.That((await pair.Second.AnnouncePresenceAsync(sample with { PlayerNames = many })).Single().Delivery.IsDelivered, Is.True);
+        Assert.That(pair.First.SnapshotRosters().Single().Names, Is.EqualTo(many));
+        Assert.That((await pair.Second.AnnouncePresenceAsync(sample with { PlayerNames = [.. many, .. many] }))
+            .Single().Delivery.IsDelivered, Is.True);
+        var oversized = pair.First.SnapshotRosters().Single();
+        Assert.That(oversized.Unlisted, Is.EqualTo(510));
+        Assert.That(oversized.Names, Is.Empty);
+        await pair.Second.AnnouncePresenceAsync(sample with { IsWorldReady = false });
+        Assert.That(pair.First.SnapshotRosters(), Is.Empty);
+        await pair.Second.AnnouncePresenceAsync(sample);
+        await pair.Second.WithdrawPresenceAsync();
+        Assert.That(pair.First.SnapshotRosters(), Is.Empty);
+    }
+
     [Test]
     public async Task DirectoryUsesConfiguredRolesLeastUtilizationAndWithdrawalWatermarks()
     {

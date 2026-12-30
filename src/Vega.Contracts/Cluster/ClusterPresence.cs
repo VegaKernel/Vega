@@ -24,5 +24,13 @@ public interface IClusterServerDirectory
     ClusterServerStatus? SelectRoute(ClusterServerRole role);
 }
 
+/// <summary>Public character names for one logical server, including its sandbox worlds.
+/// Unlisted counts players on a peer that could only publish a count.</summary>
+public sealed record ServerRoster(string DisplayName, IReadOnlyList<string> Names, int Unlisted = 0);
+
 /// <summary>Host-owned aggregate state sampled without accessing mutable native Terraria objects.</summary>
-public readonly record struct ClusterPresenceSample(RuntimeLifecycleStage Stage, int OnlinePlayers, int MaximumPlayers, bool IsWorldReady);
+public readonly record struct ClusterPresenceSample(RuntimeLifecycleStage Stage, int OnlinePlayers, int MaximumPlayers, bool IsWorldReady)
+{
+    /// <summary>Optional public names, independent of the primary world's routing capacity.</summary>
+    public IReadOnlyList<string>? PlayerNames { get; init; }
+}

@@ -26,6 +26,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
     private readonly Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? movePlayer;
     private readonly Func<SandboxInspectionRequest, SandboxInspectionSnapshot?>? inspect;
     private readonly Action<SandboxPersistenceChange>? persistenceChanged;
+    private readonly Func<WorldId, ServerRoster[]>? rosters;
     private readonly CancellationTokenSource stopping = new();
     private readonly CancellationToken lifetime;
     private readonly SemaphoreSlim outbound = new(8, 8);
@@ -37,7 +38,8 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         Func<SandboxBackendHeartbeat>? status = null, IServerControl? control = null,
         Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? movePlayer = null,
         Func<SandboxInspectionRequest, SandboxInspectionSnapshot?>? inspect = null,
-        Action<SandboxPersistenceChange>? persistenceChanged = null)
+        Action<SandboxPersistenceChange>? persistenceChanged = null,
+        Func<WorldId, ServerRoster[]>? rosters = null)
     {
         world = launch.IsBackend ? launch.WorldId : WorldId.Primary;
         instance = launch.IsBackend ? launch.InstanceId : Guid.Empty;
@@ -50,6 +52,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         this.movePlayer = launch.IsBackend ? movePlayer : null;
         this.inspect = launch.IsBackend ? inspect : null;
         this.persistenceChanged = persistenceChanged;
+        this.rosters = launch.IsBackend ? null : rosters;
         lifetime = stopping.Token;
         // Long-running handoffs must not delay status probes or server shutdown.
         listeners = [ListenAsync(SandboxPipeOperation.Status, lifetime),
@@ -186,6 +189,27 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         finally { outbound.Release(); }
     }
 
+    /// <summary>The caller supplies its own live players. The primary adds sibling worlds and direct peers.</summary>
+    public async ValueTask<ServerRoster[]> ReadRostersAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!IsAvailable) return [];
+        if (world == WorldId.Primary) return rosters?.Invoke(world) ?? [];
+        if (!outbound.Wait(0)) return [];
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime);
+            deadline.CancelAfter(TimeSpan.FromSeconds(1));
+            var response = await SandboxPipeProtocol.ExchangeAsync(world, instance, WorldId.Primary, Guid.Empty, key,
+                SandboxPipeOperation.Roster, null, deadline.Token).ConfigureAwait(false);
+            return response.Status == ClusterDeliveryStatus.Delivered ? response.Rosters ?? [] : [];
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return []; }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        { return []; }
+        finally { outbound.Release(); }
+    }
+
     private async Task ListenAsync(SandboxPipeOperation lane, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -231,8 +255,9 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         if (operation != SandboxPipeOperation.PersistenceChange && request.PersistenceChange != SandboxPersistenceChange.None)
             throw new InvalidDataException("Invalid persistence hint lane.");
 
-        // Only shutdown and status share an endpoint. Keep every other operation on its own lane.
-        var expectedLane = operation == SandboxPipeOperation.Stop ? SandboxPipeOperation.Status : operation;
+        // Backends accept status and stop here. The primary accepts read-only roster queries.
+        var expectedLane = operation is SandboxPipeOperation.Stop or SandboxPipeOperation.Roster
+            ? SandboxPipeOperation.Status : operation;
         PipeResponse response = Rejected;
         if (lane == expectedLane)
         {
@@ -271,6 +296,13 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
                 await handler.HandleAsync(new(metadata, message), token).ConfigureAwait(false);
             }
             return Delivered;
+        }
+
+        if (operation == SandboxPipeOperation.Roster)
+        {
+            if (rosters is null || request.Notification is not null || request.Move is not null ||
+                request.Inspection is not null || !IsCurrentSender(request)) return Rejected;
+            return new(ClusterDeliveryStatus.Delivered, Rosters: rosters(new(request.Source)));
         }
 
         // Only the primary host can issue operator requests to a backend.

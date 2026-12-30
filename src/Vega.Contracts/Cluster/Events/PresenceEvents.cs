@@ -12,6 +12,8 @@ public sealed record ServerPresenceAnnounced(
     public ClusterServerRole Role { get; init; }
     public int MaximumPlayers { get; init; }
     public bool IsWorldReady { get; init; }
+    public IReadOnlyList<string>? PlayerNames { get; init; }
+    public int? RosterSize { get; init; }
 
     public string Schema => "vega.cluster.presence.announced";
 

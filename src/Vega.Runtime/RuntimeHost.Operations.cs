@@ -1,5 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Core.Commands.Administration;
+using Vega.Core.Commands.Players;
 using System.Reflection;
 using Vega.Backups;
 using Vega.Cluster.Transport;
@@ -115,6 +116,18 @@ internal static partial class RuntimeHost
             return null;
         }
         var clusterTransport = resources.Own(configuredCluster);
+        // Never forward a peer's roster. Only this server and its own children go into its heartbeat.
+        string[] LocalNames(IReadOnlyList<PlayerSnapshot> primary, WorldId? except = null) =>
+            primary.Select(p => p.Name).Concat(admission.SandboxControl?.SnapshotPlayerNames(except) ?? [])
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+        ServerRoster[] ReadRosters(WorldId caller) =>
+        [
+            new(clusterTransport?.DisplayName ?? string.Empty,
+                LocalNames(caller == WorldId.Primary ? [] : playerBoundary.SnapshotOnlinePlayers(), caller)),
+            .. clusterTransport?.SnapshotRosters() ?? []
+        ];
+
         var sandboxMessages = new PluginClusterRegistry();
         var inspectionPages = TerrariaInspectionPages.Create(foundation.GameThreadDispatcher, playerBoundary);
         var backendReporter = resources.Own(launch.BackendLaunch.IsBackend
@@ -126,13 +139,15 @@ internal static partial class RuntimeHost
             backendReporter is null ? null : backendReporter.Snapshot, world.ServerControl,
             (source, target, token) => MoveLocalPlayerAsync(playerBoundary, playerTransfer, source, target, token),
             backendReporter is null ? null : backendReporter.Inspect,
-            change => PersistenceChangeRelay.Receive(database, identity.BanService, change)));
+            change => PersistenceChangeRelay.Receive(database, identity.BanService, change), ReadRosters));
+        resources.Own(commandDispatcher.Register(new PlayingCommand(playerBoundary, sandboxTransport.ReadRostersAsync)));
         resources.Own(new PersistenceChangeRelay(database, identity.BanService, sandboxTransport));
         resources.Own(clusterTransport is null ? null : new ClusterPresenceHeartbeat(clusterTransport, () =>
         {
             var state = foundation.OperationsState.Read();
-            return new ClusterPresenceSample(foundation.Lifecycle.CurrentStage, playerBoundary.SnapshotOnlinePlayers().Count,
-                state.MaximumPlayers, state.IsWorldReady);
+            var primary = playerBoundary.SnapshotOnlinePlayers();
+            return new ClusterPresenceSample(foundation.Lifecycle.CurrentStage, primary.Count,
+                state.MaximumPlayers, state.IsWorldReady) { PlayerNames = LocalNames(primary) };
         }, logger));
         resources.Own(new Vega.Regions.RegionObservations(database.Regions, playerBoundary, worldEvents,
             runtimeWorldId, foundation.GameThreadDispatcher, logger));

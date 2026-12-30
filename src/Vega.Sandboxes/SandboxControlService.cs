@@ -71,6 +71,16 @@ public sealed class SandboxControlService : ISandboxControlService
         }
     }
 
+    /// <summary>Read the current backend names without scanning world files or probing processes.</summary>
+    public string[] SnapshotPlayerNames(WorldId? except = null)
+    {
+        var cutoff = DateTimeOffset.UtcNow.AddSeconds(-options.HeartbeatTimeoutSeconds);
+        lock (sync)
+            return states.Values.Where(s => s.Descriptor.WorldId != except && s.State == SandboxLifecycleState.Ready &&
+                    s.LastHeartbeatAt >= cutoff)
+                .SelectMany(s => s.Players).Select(p => p.Name).ToArray();
+    }
+
     public async ValueTask<SandboxOperationResult> CreateAsync(
         SandboxCreateRequest request,
         CancellationToken cancellationToken = default)

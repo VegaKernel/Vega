@@ -95,7 +95,9 @@ var receipts = await topic.BroadcastAsync(new LobbyStatus("Lobby", 20), cancella
 
 ## Server discovery and advisory routing
 
-The runtime publishes an aggregate presence heartbeat to configured peers every five seconds, with a 20-second lease. Status contains the server's declared display name, lifecycle stage, world readiness, number of connected players and configured maximum. The heartbeat is host-owned, and the typed plugin event namespace cannot update it. Withdrawals on clean shutdown and bounded expiry remove unavailable peers; delayed announcements cannot override a newer withdrawal. No account identifiers, player lists, actual network endpoints, or credentials appear in the presence API.
+The runtime publishes a presence heartbeat to configured peers every five seconds, with a 20-second lease. Status contains the server's declared display name, lifecycle stage, world readiness, number of connected players and configured maximum. The heartbeat is host-owned, and the typed plugin event namespace cannot update it. Withdrawals on clean shutdown and bounded expiry remove unavailable peers; delayed announcements cannot override a newer withdrawal. The plugin presence API exposes aggregate status only.
+
+For `/who`, the host also sends the names of players in its own world and active sandboxes to its authenticated direct peers. It never forwards a peer's list. No account IDs, slots, client addresses or UUIDs are sent. The host reports only the count when names would exceed the frame limit. Routing capacity continues to use primary-world occupancy. A sandbox requests the list from its parent over the local pipe and can still show its own players if the parent is unavailable.
 
 ```csharp
 // Read the latest authenticated observations. Configured peers that have not

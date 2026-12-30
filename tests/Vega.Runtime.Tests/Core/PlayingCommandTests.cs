@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Vega.Contracts.Cluster;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
@@ -27,6 +28,35 @@ public sealed class PlayingCommandTests
             Assert.That(result.Messages[1].Arguments, Is.EqualTo(new object?[] { "Alice, Bob" }));
             Assert.That(result.Messages[1].Arguments[0], Does.Not.Contain("Index"));
         });
+    }
+
+    [Test]
+    public async Task WhoGroupsSandboxPlayersWithTheirParentAndOnlyShowsActionableSlots()
+    {
+        var command = new PlayingCommand(new FakeDirectory([Player(4, "Alice")]), _ =>
+            ValueTask.FromResult<ServerRoster[]>([
+                new("Survival", ["alice", "Пётр"]), new("Fun", ["Bob"]), new("Lobby", [])
+            ]));
+        var result = await command.ExecuteAsync(Invocation("who", ["-i"],
+            permissions: ["vega.admin.seeplayerids"]), default);
+        Assert.That(result.Messages!.Select(m => m.Arguments[0]), Is.EqualTo(new object[]
+        {
+            3, "Survival (2): Alice (Index: 4), Пётр", "Fun (1): Bob", "Lobby (0): —"
+        }));
+    }
+
+    [Test]
+    public async Task ServerLabelsSurvivePaginationAndOlderPeersShowCountsOnly()
+    {
+        var roster = Enumerable.Range(0, 16).Select(i => $"Character-{i:00}-LongName").ToArray();
+        var command = new PlayingCommand(new FakeDirectory([]), _ =>
+            ValueTask.FromResult<ServerRoster[]>([new("Lobby", []), new("Fun", roster), new("Old", [], 2)]));
+        var first = await command.ExecuteAsync(Invocation("online", []), default);
+        Assert.That(first.Messages![0].Arguments[0], Is.EqualTo(18));
+        Assert.That(first.Messages.Last().Key, Is.EqualTo("command.playing.more"));
+        var second = await command.ExecuteAsync(Invocation("who", ["2"]), default);
+        Assert.That(second.Messages![1].Arguments[0], Does.StartWith("Fun (16): "));
+        Assert.That(second.Messages.Last().Arguments[0], Is.EqualTo("Old (2): …"));
     }
 
     [Test]

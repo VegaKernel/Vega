@@ -13,14 +13,14 @@ namespace Vega.Sandboxes.Transport;
 
 // TRPC framing is reused from TerraRuntime.Transport. The Vega message families
 // intentionally own their own schemas (not a general remote command interpreter).
-internal enum SandboxPipeOperation : uint { Status = 1, Stop = 2, Notification = 3, MovePlayer = 4, Inspect = 5, PersistenceChange = 6 }
+internal enum SandboxPipeOperation : uint { Status = 1, Stop = 2, Notification = 3, MovePlayer = 4, Inspect = 5, PersistenceChange = 6, Roster = 7 }
 
 internal sealed record PipeHello(string World, Guid Instance, byte[] Nonce);
 internal sealed record SandboxMoveRequest(PlayerId Player, PlayerSessionId Session, WorldId Target);
 internal sealed record PipeRequest(string Source, Guid SourceInstance, Guid TargetInstance, DateTimeOffset SentAt,
     PluginClusterNotification? Notification = null, SandboxMoveRequest? Move = null, SandboxInspectionRequest? Inspection = null, SandboxPersistenceChange PersistenceChange = SandboxPersistenceChange.None);
 internal sealed record PipeResponse(ClusterDeliveryStatus Status, SandboxBackendHeartbeat? Heartbeat = null, SandboxPlayerTransferResult? Transfer = null,
-    SandboxInspectionSnapshot? Inspection = null);
+    SandboxInspectionSnapshot? Inspection = null, ServerRoster[]? Rosters = null);
 
 [JsonSerializable(typeof(PipeHello))]
 [JsonSerializable(typeof(PipeRequest))]
@@ -90,6 +90,8 @@ internal static class SandboxPipeProtocol
     {
         SandboxPipeOperation.Status => MaximumStatusBytes,
         SandboxPipeOperation.Inspect => MaximumInspectionBytes,
+        // Up to 32 bounded peer announcements plus the local worlds. Only roster responses use this limit.
+        SandboxPipeOperation.Roster => 4 * 1024 * 1024,
         _ => MaximumFrameBytes
     };
 

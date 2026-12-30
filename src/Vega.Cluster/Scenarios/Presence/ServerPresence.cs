@@ -16,6 +16,7 @@ public sealed record ServerPresenceSnapshot(
     public ClusterServerRole Role { get; init; }
     public int MaximumPlayers { get; init; }
     public bool IsWorldReady { get; init; }
+    internal ServerRoster? Roster { get; init; }
 }
 
 public sealed class ServerPresenceDirectory(TimeProvider? timeProvider = null,
@@ -44,6 +45,12 @@ public sealed class ServerPresenceDirectory(TimeProvider? timeProvider = null,
             presence.MaximumPlayers is < 0 or > 255)
             throw new ArgumentException(GetText("Invalid server presence values."));
 
+        // Up to 64 process sandboxes plus the primary world. The transport also bounds frame bytes.
+        const int maxNames = 65 * 255;
+        if (presence.RosterSize is < 0 or > maxNames || presence.PlayerNames is { } names &&
+            (names.Count > maxNames || presence.RosterSize is { } size && names.Count != size ||
+             names.Any(static name => string.IsNullOrWhiteSpace(name) || name.Length > 64 || name.Any(char.IsControl))))
+            throw new ArgumentException(GetText("Invalid server presence values."));
         DateTimeOffset now = time.GetUtcNow();
         TimeSpan lifetime = presence.ExpiresAt - envelope.Metadata.Timestamp;
         if (lifetime <= TimeSpan.Zero || lifetime > MaximumLifetime)
@@ -73,7 +80,10 @@ public sealed class ServerPresenceDirectory(TimeProvider? timeProvider = null,
                 {
                     Role = role,
                     MaximumPlayers = presence.MaximumPlayers,
-                    IsWorldReady = presence.IsWorldReady
+                    IsWorldReady = presence.IsWorldReady,
+                    Roster = presence.PlayerNames is { } roster
+                        ? new(presence.DisplayName, Array.AsReadOnly(roster.ToArray()))
+                        : new(presence.DisplayName, [], presence.RosterSize ?? presence.OnlinePlayers)
                 };
                 servers[presence.ServerId] = new(envelope.Metadata.Timestamp, snapshot, receivedAt, expires - now);
             }
@@ -113,6 +123,10 @@ public sealed class ServerPresenceDirectory(TimeProvider? timeProvider = null,
                 .OrderBy(static server => server.ServerId.Value, StringComparer.Ordinal).ToArray());
         }
     }
+
+    internal ServerRoster[] SnapshotRosters() => SnapshotOnline()
+        .Where(s => s.IsWorldReady && s.Stage is >= RuntimeLifecycleStage.NetworkReady and <= RuntimeLifecycleStage.FullyWarmed)
+        .Select(s => s.Roster!).ToArray();
 
     public IReadOnlyList<ClusterServerStatus> SnapshotServers() => Array.AsReadOnly(SnapshotOnline().Select(s => new ClusterServerStatus(
         s.ServerId, s.DisplayName, s.Role, s.Stage, s.OnlinePlayers, s.MaximumPlayers, s.IsWorldReady, s.LastSeenAt, s.ExpiresAt)).ToArray());

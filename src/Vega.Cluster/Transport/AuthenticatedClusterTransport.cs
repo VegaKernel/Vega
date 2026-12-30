@@ -135,6 +135,8 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
 
     public bool IsAvailable => Volatile.Read(ref disposed) == 0 && (listener?.IsListening ?? !acceptLoop.IsCompleted);
     public ServerId LocalServerId { get; }
+    public string DisplayName => displayName;
+    public ServerRoster[] SnapshotRosters() => IsAvailable ? presence.SnapshotRosters() : [];
     public IReadOnlyList<ServerId> Peers { get; }
     public IReadOnlyList<ClusterServerStatus> SnapshotServers() => IsAvailable ? presence.SnapshotServers() : [];
     public ClusterServerStatus? SelectRoute(ClusterServerRole role) => IsAvailable ? presence.SelectRoute(role) : null;
@@ -147,9 +149,14 @@ public sealed class AuthenticatedClusterTransport : IClusterNotificationSender, 
         {
             Role = role,
             MaximumPlayers = sample.MaximumPlayers,
-            IsWorldReady = sample.IsWorldReady
+            IsWorldReady = sample.IsWorldReady,
+            PlayerNames = sample.PlayerNames,
+            RosterSize = sample.PlayerNames?.Count
         };
-        return BroadcastFrameAsync(Serialize(announcement), token);
+        var frame = Serialize(announcement);
+        // Large sandbox populations must not suppress the heartbeat or change routing capacity.
+        if (frame.Length > MaximumWireBytes) frame = Serialize(announcement with { PlayerNames = null });
+        return BroadcastFrameAsync(frame, token);
     }
 
     public ValueTask<IReadOnlyList<ClusterPeerDelivery>> WithdrawPresenceAsync(CancellationToken token = default) =>
