@@ -1,5 +1,6 @@
 using Multiplicity.Packets;
 using NUnit.Framework;
+using TerrariaRuntime;
 using Vega.Contracts.Authorization;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Players;
@@ -136,6 +137,24 @@ public sealed class WorldCommandAndPvpTests
         Assert.That(policy.BlocksProjectile(601, true), Is.True);
         Assert.That(policy.BlocksProjectile(602, true), Is.True);
         Assert.That(policy.BlocksProjectile(600, true), Is.False);
+    }
+
+    [TestCase(3, false)]
+    [TestCase(0, true)]
+    public void BlockedTeleportsKeepServerTeleportAcknowledgements(byte flags, bool cancelled)
+    {
+        using var dispatcher = new TerrariaRuntimeGameThreadDispatcher();
+        using var players = new TerrariaPlayerBoundary(dispatcher);
+        var policy = new NativePvpRestrictions(new() { BlockTeleport = true }, players, new Authorization());
+        var player = new global::Terraria.Player { hostile = true };
+        var args = new Hooks.MessageBuffer.GetDataEventArgs
+        {
+            Instance = new() { readBuffer = [(byte)PacketTypes.Teleport, flags, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+            PacketId = (byte)PacketTypes.Teleport, ReadOffset = 1, Start = 0, Length = 13
+        };
+        policy.Check(args, PacketTypes.Teleport, 0, player);
+        Assert.That(args.Result == HookResult.Cancel, Is.EqualTo(cancelled));
+        Assert.That(player.hostile, Is.Not.EqualTo(cancelled));
     }
 
     private sealed class Dispatcher : ICommandDispatcher

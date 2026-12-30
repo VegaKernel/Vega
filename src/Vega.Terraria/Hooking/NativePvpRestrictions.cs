@@ -131,7 +131,8 @@ internal sealed class NativePvpRestrictions(WorldPvpRestrictions rules, Terraria
             case PacketTypes.PlayerBuff:
                 lastEquipmentCheck[slot] = Native.Main.GameUpdateCount - 30;
                 return;
-            case PacketTypes.Teleport when rules.BlockTeleport:
+            // Without its acknowledgement a teleport made by the server leaves the player frozen at the destination.
+            case PacketTypes.Teleport when rules.BlockTeleport && !IsTeleportAcknowledgement(args):
             case PacketTypes.PlayerTeleportPortal when rules.BlockPortals:
                 if (Bypass(slot)) return;
                 args.Result = HookResult.Cancel;
@@ -140,6 +141,9 @@ internal sealed class NativePvpRestrictions(WorldPvpRestrictions rules, Terraria
                 return;
         }
     }
+
+    private static bool IsTeleportAcknowledgement(Hooks.MessageBuffer.GetDataEventArgs args) =>
+        args.GetPayloadLength() > 0 && (args.Instance.readBuffer[args.ReadOffset] & 3) == (int)TeleportOperation.Acknowledge;
 
     private static bool Parse(Hooks.MessageBuffer.GetDataEventArgs args, out PacketView packet)
     {
