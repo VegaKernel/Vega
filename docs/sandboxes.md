@@ -23,9 +23,15 @@ backup. `external` worlds are never reset or deleted by Vega.
 Descriptors record `WorldId`, display name, source and instance paths, temporary,
 persistent or external ownership, capacity, public/permission/allow-list access, idle
 TTL, SSC policy, build protection, enabled bundled modules, listener port, revision and template hash.
-An empty enabled-module set means all bundled modules. Backend command and region
+An empty enabled-module set selects the standard bundled modules. Wipe requires explicit selection. Backend command and region
 contexts carry the sandbox `WorldId`; accounts, bans and baseline authorization use the
 same configured database, while regions and module policy remain world-scoped.
+
+### Level 2 module loading
+
+The primary sends one signed module plan on the parent lifetime pipe, bound to the world and process generation. This happens before world and plugin initialization. Both processes must run matching builds. Only names travel through IPC. The backend uses files already installed in its server directory.
+
+`EnabledModules` selects built-ins by short or full name. `ServerPlugins` selects external DLLs by file stem. A missing or null plugin list inherits normal server discovery. An empty list disables external plugins. An explicit list also limits manual reload and file watching. If plugin loading is disabled globally or a requested DLL is missing, ambiguous or fails to activate, the launch fails. Include required protection plugins explicitly. Each list accepts up to 128 case-insensitively unique ASCII names of up to 100 characters, using letters, digits, underscores, hyphens or internal dots. Paths and the `.dll` suffix are rejected. This controls activation, not the permissions of loaded assemblies.
 
 Sandbox transfer SSC modes are explicit. `Inherit` uses the shared primary account scope,
 `CopyOnEnter` seeds a world-local copy and preserves the primary baseline on return,

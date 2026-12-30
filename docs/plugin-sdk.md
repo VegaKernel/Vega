@@ -645,13 +645,16 @@ For a temporary Level 1 room, reserve a rectangle in the current world and retai
 
 ```csharp
 var room = Sandboxes.CreateScene("arena-3", new SceneBounds(900, 400, 80, 50), capacity: 8);
-if (room.TryEnter(player.Observer))
+var result = await room.EnterAsync(player, new PlayerPosition(910 * 16, 410 * 16), ct);
+if (result.IsSuccess)
     player.SendMessage("You joined the arena.");
 ```
 
-Membership moves atomically between rooms of the same plugin activation. Full rooms, retired sessions and conflicting owners leave the old membership intact. Teleport separately and check the result. Use `room.Leave(player.Observer)` on exit and `room.Dispose()` at the end of the match. Unload releases remaining leases. Physics, native entities and the world file are shared. Capture reusable templates with `World.Schematics.CaptureStaticAsync(bounds)` to exclude NPCs and dropped items.
+Room bounds use tiles. The spawn position uses pixels at the player's top left. Admission reserves space until the game thread validates the live hitbox and moves the session. Full rooms, failed moves, retired sessions and conflicting owners leave the old membership intact. Wait for success before updating a match. Use `room.TryEnter(player.Observer)` for membership alone if the player is already in place. Use `room.Leave(player.Observer)` on exit and `room.Dispose()` at the end of the match. Unload releases remaining leases. Physics, native entities and the world file are shared. Capture reusable templates with `World.Schematics.CaptureStaticAsync(bounds)` to exclude NPCs and dropped items.
 
 Level 2 process management uses the sandbox directory.
+
+Set `SandboxCreateRequest.EnabledModules` to select bundled modules. To activate only installed plugins named by file stem, set `ServerPlugins = new HashSet<string> { "ArenaRules" }` in the request initializer. Omit the property to inherit the server selection or set an empty set to disable external plugins. Include all required protection plugins when selecting explicitly. See [sandbox module loading](sandboxes.md#level-2-module-loading).
 
 ```csharp
 IReadOnlyList<SandboxStatus> worlds = plugin.Sandboxes.Snapshot();

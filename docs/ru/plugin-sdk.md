@@ -394,15 +394,34 @@ protected override void Configure()
 
 ```csharp
 var room = Sandboxes.CreateScene("arena-3", new SceneBounds(900, 400, 80, 50), capacity: 8);
-if (room.TryEnter(player.Observer))
+var result = await room.EnterAsync(player, new PlayerPosition(910 * 16, 410 * 16), ct);
+if (result.IsSuccess)
     player.SendMessage("Вы вошли на арену.");
 ```
 
-Переход между комнатами одного плагина меняет видимость одним действием. Если нет места или сессия устарела, `TryEnter` возвращает `false` и прежнее место сохраняется. Переместите игрока вызовом `TeleportAsync` и проверьте результат. При выходе вызовите `room.Leave(player.Observer)`, при закрытии арены — `room.Dispose()`. Выгрузка плагина освобождает оставшиеся комнаты.
+Границы комнаты задаются в тайлах, точка входа — в пикселях по верхнему левому углу игрока. `EnterAsync` резервирует место до перемещения. Игровой поток проверяет сессию и размеры игрока. При отказе прежнее членство сохраняется. Для второго одновременного перехода возможен ответ `sandbox.scene.busy`, для заполненной арены — `sandbox.scene.full`. Меняйте состояние матча только после успеха.
+
+Если игрок уже на месте, `room.TryEnter(player.Observer)` меняет только членство и видимость. При выходе вызовите `room.Leave(player.Observer)`, при закрытии арены — `room.Dispose()`. Выгрузка плагина освобождает оставшиеся комнаты.
 
 `World.Schematics.CaptureStaticAsync(bounds)` сохраняет схему без NPC и лежащих на земле предметов. Обычный `CaptureAsync` сохраняет их. [Границы изоляции Level 1](sandboxes.md#песочницы-в-одном-процессе).
 
 Для управления процессами Level 2 используйте каталог песочниц.
+
+При создании можно явно выбрать встроенные модули и установленные плагины. В примере дочерний процесс загрузит встроенный PvP и внешний плагин из `ServerPlugins/ArenaRules.dll`.
+
+```csharp
+var request = new SandboxCreateRequest("cup", "Cup", templatePath,
+    SandboxPersistenceMode.Temporary, 16, new(SandboxAccessMode.Public),
+    null, SandboxSscMode.Isolated, new HashSet<string> { "Pvp" })
+{
+    ServerPlugins = new HashSet<string> { "ArenaRules" }
+};
+var created = await Sandboxes.CreateAsync(request, ct);
+if (created.IsSuccess)
+    await Sandboxes.StartAsync(new WorldId("cup"), ct);
+```
+
+Без `ServerPlugins` действует общая настройка загрузки плагинов. Пустое множество отключает внешние плагины в этом мире. При явном выборе включите в список и обязательные плагины защиты. [Правила запуска и перезагрузки](sandboxes.md#модули-процесса-level-2).
 
 ```csharp
 IReadOnlyList<SandboxStatus> worlds = plugin.Sandboxes.Snapshot();
