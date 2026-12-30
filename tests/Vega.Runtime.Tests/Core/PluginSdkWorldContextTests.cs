@@ -1618,18 +1618,25 @@ public sealed partial class PluginSdkWorldContextTests
         Assert.That(result.Status, Is.EqualTo(WorldSchematicCaptureStatus.Captured));
         Assert.That(SchematicBinary.Deserialize(result.Data.Span).Npcs.Single().NpcType, Is.EqualTo(22));
         Assert.That(source.Captures, Is.EqualTo(1));
+        var template = api.CaptureStaticAsync(new SceneBounds(10, 20, 2, 2));
+        dispatcher.RunPending();
+        var document = SchematicBinary.Deserialize((await template).Data.Span);
+        Assert.That(document.Npcs, Is.Empty);
+        Assert.That(document.WorldItems, Is.Empty);
+        Assert.That(document.Tiles, Has.Length.EqualTo(4));
         Assert.That((await service.CaptureAsync(WorldId.Primary, new SceneBounds(10, 20, 2, 2))).Status, Is.EqualTo(WorldSchematicCaptureStatus.Invalid));
     }
 
     private sealed class TestSchematicSource(IGameThreadDispatcher dispatcher) : ISchematicCaptureSource
     {
         public int Captures { get; private set; }
-        public SchematicDocument Capture(in SchematicBounds bounds)
+        public SchematicDocument Capture(in SchematicBounds bounds, bool includeActors = true)
         {
             Assert.That(dispatcher.IsGameThread, Is.True);
             Captures++;
             return new SchematicDocument { ContentVersion = 279, Width = bounds.Width, Height = bounds.Height,
-                Tiles = new SchematicTile[bounds.Width * bounds.Height], Npcs = [new(22, 16, 16)] };
+                Tiles = new SchematicTile[bounds.Width * bounds.Height], Npcs = includeActors ? [new(22, 16, 16)] : [],
+                WorldItems = includeActors ? [new(new(8, 1), 1, 1)] : [] };
         }
     }
 
@@ -1790,6 +1797,49 @@ public sealed partial class PluginSdkWorldContextTests
             Assert.Throws<ObjectDisposedException>(() => _ = second.Definition);
         }
         finally { await scope.DisposeAsync(); }
+    }
+
+    [Test]
+    public async Task SandboxScenesReserveBoundsAndMoveExactSessionsOnlyWithinTheirActivation()
+    {
+        var world = new WorldId("arena");
+        var visibility = new SceneVisibilityRuntime();
+        var services = new VegaPluginRuntimeServices(world, null, null, null, null, null, null, visibility);
+        HotModuleRegistrationScope Open() => new(
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = services }, new("Games", Path.GetTempPath()));
+        await using var scope = Open();
+        await using var other = Open();
+        var first = new PlayerSessionOpened(PlayerSessionId.New(), new PlayerId(1), "a", DateTimeOffset.UtcNow);
+        var second = new PlayerSessionOpened(PlayerSessionId.New(), new PlayerId(2), "b", DateTimeOffset.UtcNow);
+        visibility.OpenSession(world, first);
+        visibility.OpenSession(world, second);
+        var a = SceneSessionObserver.From(first);
+        var b = SceneSessionObserver.From(second);
+        var lobby = scope.Sandboxes.CreateScene("lobby", new(0, 0, 100, 100));
+        var game = scope.Sandboxes.CreateScene("game", new(100, 0, 100, 100), 1);
+        using var foreign = other.Sandboxes.CreateScene("game", new(200, 0, 100, 100));
+        Assert.Throws<InvalidOperationException>(() => other.Sandboxes.CreateScene("overlap", new(99, 0, 3, 1)));
+        Assert.That(lobby.TryEnter(a) && lobby.TryEnter(b), Is.True);
+        Assert.That(foreign.TryEnter(a), Is.False);
+        long revision = visibility.Revision;
+        Assert.That(game.TryEnter(a) && game.TryEnter(a), Is.True);
+        Assert.That(game.TryEnter(b) || lobby.Leave(a), Is.False);
+        Assert.That(visibility.Revision, Is.EqualTo(revision + 1));
+        Assert.That((lobby.PlayerCount, game.PlayerCount), Is.EqualTo((1, 1)));
+        Assert.That(visibility.CanObserve(world, a.Player, new(SceneEntityKind.Player, b.Player.Slot)), Is.False);
+        Assert.That(visibility.CanObserve(world, b.Player, new(SceneEntityKind.Player, a.Player.Slot)), Is.False);
+        using var layer = visibility.CreateSessionLayer(world, "other", "external", [a]);
+        Assert.That(layer.AssignPlayerSession(a), Is.False);
+        visibility.OpenSession(world, new(PlayerSessionId.New(), a.Player, "new", DateTimeOffset.UtcNow));
+        Assert.That(game.PlayerCount, Is.Zero);
+        Assert.That(game.TryEnter(a), Is.False);
+        Assert.That(game.TryEnter(b), Is.True);
+        await scope.DisposeAsync();
+        Assert.Throws<ObjectDisposedException>(() => game.TryEnter(b));
+        using var reuse = other.Sandboxes.CreateScene("replacement", game.Bounds);
+        Assert.That(reuse.TryEnter(b), Is.True);
+        game.Dispose();
+        Assert.That(reuse.PlayerCount, Is.EqualTo(1));
     }
 
     [Test]

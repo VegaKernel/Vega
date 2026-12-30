@@ -1,4 +1,5 @@
 using Vega.Contracts.Sandboxes;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 
 namespace Vega.PluginSdk;
@@ -6,9 +7,13 @@ namespace Vega.PluginSdk;
 /// <summary>Sandbox discovery and lifecycle operations exposed to ordinary Vega plugins.</summary>
 public interface IPluginSandboxes
 {
+    /// <summary>Reserves an exclusive Level 1 arena in the current world. Call TryEnter with
+    /// player.Observer before teleporting. Disposal or plugin unload releases the reservation.
+    /// This uses the current world's simulation and does not start a server or copy tiles.</summary>
+    ISandboxScene CreateScene(string name, SceneBounds bounds, int capacity = 255);
     /// <summary>Typed local notifications between sandbox worlds and primary. Peer IDs are world IDs, not external cluster server IDs.</summary>
     IPluginCluster Messages { get; }
-    /// <summary>Reports whether lifecycle operations are available from this host.</summary>
+    /// <summary>Reports whether Level 2 process lifecycle operations are available from this host.</summary>
     bool CanControl { get; }
 
     /// <summary>Lists the sandboxes known to the host.</summary>

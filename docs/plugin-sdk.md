@@ -641,7 +641,17 @@ Trusted DEBUG tooling can enumerate registered plugin configurations and read, m
 
 ## Sandboxes
 
-Every plugin receives the `Sandboxes` facade:
+For a temporary Level 1 room, reserve a rectangle in the current world and retain the lease for the match.
+
+```csharp
+var room = Sandboxes.CreateScene("arena-3", new SceneBounds(900, 400, 80, 50), capacity: 8);
+if (room.TryEnter(player.Observer))
+    player.SendMessage("You joined the arena.");
+```
+
+Membership moves atomically between rooms of the same plugin activation. Full rooms, retired sessions and conflicting owners leave the old membership intact. Teleport separately and check the result. Use `room.Leave(player.Observer)` on exit and `room.Dispose()` at the end of the match. Unload releases remaining leases. Physics, native entities and the world file are shared. Capture reusable templates with `World.Schematics.CaptureStaticAsync(bounds)` to exclude NPCs and dropped items.
+
+Level 2 process management uses the sandbox directory.
 
 ```csharp
 IReadOnlyList<SandboxStatus> worlds = plugin.Sandboxes.Snapshot();

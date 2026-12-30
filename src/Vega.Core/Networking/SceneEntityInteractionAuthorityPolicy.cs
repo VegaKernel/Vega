@@ -13,13 +13,18 @@ public sealed class SceneEntityInteractionAuthorityPolicy(ISceneVisibilityRuntim
     {
         if (context.Direction != PacketDirection.Inbound ||
             context.PlayerId is not { } playerId ||
-            !visibility.HasAssignments ||
-            !TryResolve(context.Packet, out SceneEntity entity))
+            !visibility.HasAssignments)
         {
             return PacketProcessingDecision.Allow;
         }
 
-        return visibility.CanObserve(ownedWorld ?? WorldId.Primary, playerId, entity)
+        var world = ownedWorld ?? WorldId.Primary;
+        // Both packets lead with the target slot. Leave decoding and validation to the native policies.
+        if (context.Packet.PacketType is PacketTypes.PlayerHurtV2 or PacketTypes.PlayerAddBuff &&
+            context.Packet.PayloadSpan is [var target, ..] && !visibility.CanInteract(world, playerId, new(target)))
+            return PacketProcessingDecision.Reject("scene.cross_room_interaction");
+
+        return !TryResolve(context.Packet, out SceneEntity entity) || visibility.CanObserve(world, playerId, entity)
             ? PacketProcessingDecision.Allow
             : PacketProcessingDecision.Reject("scene.hidden_entity_interaction");
     }

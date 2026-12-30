@@ -18,6 +18,32 @@ public sealed class SceneWorldAuthorityTests
     private static readonly PlayerId Viewer = new(4);
 
     [Test]
+    public void PlayerDamageAndBuffsCannotCrossSandboxRooms()
+    {
+        var visibility = new SceneVisibilityRuntime();
+        var policy = new SceneEntityInteractionAuthorityPolicy(visibility, Arena);
+        var activation = Guid.NewGuid();
+        using var room = visibility.CreateSandbox(Arena, "room", "test", activation, new(1,1,50,50), 2, default);
+        using var next = visibility.CreateSandbox(Arena, "next", "test", activation, new(51,1,50,50), 2, default);
+        var from = new PlayerSessionOpened(PlayerSessionId.New(), Viewer, "a", DateTimeOffset.UtcNow);
+        var to = new PlayerSessionOpened(PlayerSessionId.New(), new PlayerId(5), "b", DateTimeOffset.UtcNow);
+        visibility.OpenSession(Arena, from);
+        visibility.OpenSession(Arena, to);
+        Assert.That(room.TryEnter(SceneSessionObserver.From(from)), Is.True);
+        foreach (var (packet, type) in new (TerrariaPacket, PacketTypes)[]
+        {
+            (new PlayerAddBuff { PlayerId = 5, Buff = 1, Time = 30 }, PacketTypes.PlayerAddBuff),
+            (new PlayerHurtV2 { PlayerId = 5, Damage = 1 }, PacketTypes.PlayerHurtV2)
+        })
+        {
+            Assert.That(next.TryEnter(SceneSessionObserver.From(to)), Is.True);
+            Assert.That(Process(policy, packet, type, Viewer), Is.EqualTo(PacketProcessingDecision.Reject("scene.cross_room_interaction")));
+            Assert.That(room.TryEnter(SceneSessionObserver.From(to)), Is.True);
+            Assert.That(Process(policy, packet, type, Viewer), Is.EqualTo(PacketProcessingDecision.Allow));
+        }
+    }
+
+    [Test]
     public void OrdinaryVirtualChestOpenIsObservedWithoutPassingToNativeChestMutation()
     {
         var scenes = new SceneRuntime();

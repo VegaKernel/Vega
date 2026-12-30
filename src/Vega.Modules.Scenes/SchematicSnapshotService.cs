@@ -52,7 +52,7 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
         finally { SchematicOperations.Gate.Release(); }
     }
 
-    public async ValueTask<WorldSchematicCaptureResult> CaptureAsync(WorldId requestedWorld, SceneBounds bounds,
+    public async ValueTask<WorldSchematicCaptureResult> CaptureAsync(WorldId requestedWorld, SceneBounds bounds, bool includeActors = true,
         CancellationToken cancellationToken = default)
     {
         if (requestedWorld != worldId) return new(WorldSchematicCaptureStatus.Invalid, Error: GetText("World is not owned by this process."));
@@ -60,7 +60,7 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
         if (!SchematicOperations.Gate.Wait(0)) return new(WorldSchematicCaptureStatus.Busy);
         try
         {
-            var document = await CaptureDocumentAsync(new(bounds.X, bounds.Y, bounds.Width, bounds.Height), cancellationToken).ConfigureAwait(false);
+            var document = await CaptureDocumentAsync(new(bounds.X, bounds.Y, bounds.Width, bounds.Height), cancellationToken, includeActors).ConfigureAwait(false);
             if (document is null) return new(WorldSchematicCaptureStatus.Unavailable);
             byte[] encoded = await Task.Run(() => SchematicBinary.Serialize(document), cancellationToken).ConfigureAwait(false);
             return new(WorldSchematicCaptureStatus.Captured, encoded);
@@ -124,10 +124,10 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
     }
 
     // Caller owns the single operation admission for capture plus downstream encoding or file output.
-    internal ValueTask<SchematicDocument?> CaptureDocumentAsync(SchematicBounds bounds, CancellationToken cancellationToken)
+    internal ValueTask<SchematicDocument?> CaptureDocumentAsync(SchematicBounds bounds, CancellationToken cancellationToken, bool includeActors = true)
     {
         bounds.Validate();
-        return DispatchAsync<SchematicDocument?>(() => source.Capture(bounds), null, cancellationToken);
+        return DispatchAsync<SchematicDocument?>(() => source.Capture(bounds, includeActors), null, cancellationToken);
     }
 
     private ValueTask<T> DispatchAsync<T>(Func<T> action, T unavailable, CancellationToken cancellationToken)

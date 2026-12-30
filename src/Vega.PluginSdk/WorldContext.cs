@@ -275,6 +275,9 @@ public interface IPluginWorldSchematics
     ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default);
     /// <summary>Captures current world data and encodes the portable schematic format outside the game thread.</summary>
     ValueTask<WorldSchematicCaptureResult> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default);
+    /// <summary>Capture a reusable .trschem template with tiles and registered objects,
+    /// excluding NPCs and loose items even if they are inside the area during capture.</summary>
+    ValueTask<WorldSchematicCaptureResult> CaptureStaticAsync(SceneBounds bounds, CancellationToken cancellationToken = default);
     /// <summary>Materializes supported records, replacing NPCs and dropped items that overlap the destination. Registered native objects must not overlap it. This trusted operation does not authorize a player edit.</summary>
     ValueTask<WorldSchematicPlacementResult> PlaceAsync(ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default);
     /// <summary>Checks the editor's current session, build protection, regions and world-edit policies before native placement. Existing NPCs and dropped items overlapping the destination are replaced; failures restore the displaced entities.</summary>

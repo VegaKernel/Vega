@@ -15,7 +15,7 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
     public static Vega.Contracts.Worlds.WorldSectionImage CreateSection(SchematicDocument document, SceneTileArea tiles) =>
         TerrariaSchematicObjects.ToSection(document, tiles);
 
-    public SchematicDocument Capture(in SchematicBounds bounds)
+    public SchematicDocument Capture(in SchematicBounds bounds, bool includeActors = true)
     {
         dispatcher.AssertGameThread();
         bounds.Validate();
@@ -35,7 +35,7 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
             .Select(chest => CaptureChest(chest, region)).ToArray();
         SchematicSign[] signs = global::Terraria.Main.sign.Where(sign => sign is not null && Contains(sign.x, sign.y))
             .Select(sign => new SchematicSign(sign.x - region.X, sign.y - region.Y, sign.text ?? "")).ToArray();
-        SchematicNpc[] npcs = global::Terraria.Main.npc.Take(global::Terraria.Main.maxNPCs)
+        SchematicNpc[] npcs = !includeActors ? [] : global::Terraria.Main.npc.Take(global::Terraria.Main.maxNPCs)
             .Where(npc => npc is { active: true } && npc.type > 0 && ContainsPixel(npc.position.X, npc.position.Y))
             .Select(npc =>
             {
@@ -45,7 +45,7 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
                     npc.GivenName, homeless, homeless ? 0 : npc.homeTileX - region.X, homeless ? 0 : npc.homeTileY - region.Y,
                     npc.life > 0 ? npc.life : null);
             }).ToArray();
-        SchematicWorldItem[] items = global::Terraria.Main.item.Take(global::Terraria.Main.maxItems)
+        SchematicWorldItem[] items = !includeActors ? [] : global::Terraria.Main.item.Take(global::Terraria.Main.maxItems)
             .Where(item => item is { active: true } && item.type > 0 && item.stack > 0 && ContainsPixel(item.position.X, item.position.Y))
             .Select(item => new SchematicWorldItem(new(item.type, item.stack, item.prefix), item.position.X - left, item.position.Y - top)).ToArray();
         SchematicTileEntity[] entities = TileEntity.ByPosition.Values.Where(entity => Contains(entity.Position.X, entity.Position.Y))

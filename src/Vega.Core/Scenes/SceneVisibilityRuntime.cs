@@ -67,10 +67,91 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         lock (sync)
         {
             if (!assignments.Remove((worldId, entity), out var id)) return false;
-            if (layers.TryGetValue(id, out var layer)) layer.Entities.Remove(entity);
+            if (layers.TryGetValue(id, out var layer))
+            {
+                layer.Entities.Remove(entity);
+                if (layer.Sandbox is not null) layer.Observers.Remove(new(entity.Id));
+            }
             PublishMutation();
             return true;
         }
+    }
+
+    public ISandboxScene CreateSandbox(WorldId world, string name, string owner, Guid activation, SceneBounds bounds,
+        int capacity, CancellationToken stopping)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(owner);
+        if (activation == Guid.Empty) throw new ArgumentException(nameof(activation));
+        if (capacity is < 1 or > 255) throw new ArgumentOutOfRangeException(nameof(capacity));
+        if (bounds.X < 0 || bounds.Y < 0 || bounds.Width <= 0 || bounds.Height <= 0 ||
+            bounds.X > int.MaxValue - bounds.Width || bounds.Y > int.MaxValue - bounds.Height)
+            throw new ArgumentOutOfRangeException(nameof(bounds));
+        lock (sync)
+        {
+            stopping.ThrowIfCancellationRequested();
+            foreach (var existing in layers.Values)
+                if (existing.WorldId == world && existing.Sandbox is { } room && room.Bounds.Intersects(bounds))
+                    throw new InvalidOperationException("Level 1 arena overlaps an active reservation.");
+            var layer = new LayerState(VisibilityLayerId.New(), world, name, owner, []);
+            layer.Sandbox = new(this, layer.Id, activation, bounds, capacity, stopping);
+            layers.Add(layer.Id, layer);
+            return layer.Sandbox;
+        }
+    }
+
+    public void ReleaseSandboxes(Guid activation)
+    {
+        lock (sync)
+            foreach (var layer in layers.Values.Where(l => l.Sandbox?.Activation == activation).ToArray())
+                RemoveLayer(layer.Id);
+    }
+
+    public bool CanInteract(WorldId world, PlayerId source, PlayerId target)
+    {
+        if (source == target) return true;
+        lock (sync)
+        {
+            assignments.TryGetValue((world, new(SceneEntityKind.Player, source.Slot)), out var from);
+            assignments.TryGetValue((world, new(SceneEntityKind.Player, target.Slot)), out var to);
+            return from == to || (layers.GetValueOrDefault(from)?.Sandbox is null && layers.GetValueOrDefault(to)?.Sandbox is null);
+        }
+    }
+
+    private sealed class Sandbox(SceneVisibilityRuntime runtime, VisibilityLayerId id, Guid activation,
+        SceneBounds bounds, int capacity, CancellationToken stopping) : ISandboxScene
+    {
+        public Guid Activation { get; } = activation;
+        public SceneBounds Bounds { get; } = bounds;
+        public int PlayerCount { get { lock (runtime.sync) return runtime.Get(id).Observers.Count; } }
+        public bool TryEnter(SceneSessionObserver player)
+        {
+            lock (runtime.sync)
+            {
+                var room = runtime.Get(id);
+                if (stopping.IsCancellationRequested || !runtime.IsCurrent(room.WorldId, player)) return false;
+                if (room.Observers.Contains(player.Player)) return true;
+                if (room.Observers.Count >= capacity) return false;
+                // Validate the destination before detaching. One revision publishes both sides.
+                var entity = new SceneEntity(SceneEntityKind.Player, player.Player.Slot);
+                var key = (room.WorldId, entity);
+                if (runtime.assignments.TryGetValue(key, out var previous))
+                {
+                    var old = runtime.Get(previous);
+                    if (old.Sandbox?.Activation != Activation) return false;
+                    old.Observers.Remove(player.Player);
+                    old.Entities.Remove(entity);
+                }
+                room.Observers.Add(player.Player);
+                room.Entities.Add(entity);
+                runtime.assignments[key] = id;
+                runtime.PublishMutation();
+                return true;
+            }
+        }
+
+        public bool Leave(SceneSessionObserver player) => runtime.RemovePlayerSession(id, player);
+        public void Dispose() => runtime.RemoveLayer(id);
     }
 
     public IVisibilityLayerLease CreateLayer(
@@ -192,7 +273,8 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
             var world = Get(id).WorldId;
             if (!IsCurrent(world, observer)) return false;
             var entity = new SceneEntity(SceneEntityKind.Player, observer.Player.Slot);
-            if (!replace && assignments.TryGetValue((world, entity), out var existing)) return existing == id;
+            if (assignments.TryGetValue((world, entity), out var existing) &&
+                (!replace || Get(existing).Sandbox is not null)) return existing == id;
             Assign(id, entity);
             return true;
         }
@@ -219,7 +301,11 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
             {
                 if (previous == id) return;
                 if (layers.TryGetValue(previous, out LayerState? previousLayer))
+                {
+                    if (previousLayer.Sandbox is not null)
+                        throw new InvalidOperationException("Player belongs to a Level 1 arena.");
                     previousLayer.Entities.Remove(entity);
+                }
             }
 
             assignments[key] = id;
@@ -234,6 +320,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         {
             LayerState layer = Get(id);
             if (!layer.Entities.Remove(entity)) return false;
+            if (layer.Sandbox is not null) layer.Observers.Remove(new(entity.Id));
             if (assignments.TryGetValue((layer.WorldId, entity), out var assigned) && assigned == id)
                 assignments.Remove((layer.WorldId, entity));
             PublishMutation();
@@ -329,6 +416,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
     {
         public VisibilityLayerId Id { get; } = id;
         public WorldId WorldId { get; } = worldId;
+        public Sandbox? Sandbox { get; set; }
         public string Name { get; } = name;
         public string Owner { get; } = owner;
         public HashSet<PlayerId> Observers { get; set; } = observers;

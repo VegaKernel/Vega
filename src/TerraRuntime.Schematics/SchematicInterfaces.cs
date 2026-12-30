@@ -23,7 +23,7 @@ public readonly record struct SchematicPlacement(int X, int Y);
 /// </summary>
 public interface ISchematicCaptureSource
 {
-    SchematicDocument Capture(in SchematicBounds bounds);
+    SchematicDocument Capture(in SchematicBounds bounds, bool includeActors = true);
 }
 
 /// <summary>

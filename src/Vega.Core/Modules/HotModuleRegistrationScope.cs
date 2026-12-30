@@ -4,6 +4,7 @@ using Vega.Contracts.Modules;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
 using Vega.Core.Localization;
@@ -351,6 +352,25 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         IPluginCluster messages) : IPluginSandboxes
     {
         public IPluginCluster Messages => messages;
+        private bool ownsScenes;
+
+        public ISandboxScene CreateScene(string name, SceneBounds bounds, int capacity = 255)
+        {
+            lock (owner.sync)
+            {
+                ObjectDisposedException.ThrowIf(!owner.executionGuard.AcceptsCallbacks, owner);
+                var world = owner.worldServices;
+                var visibility = world.Visibility ?? throw new NotSupportedException("Scene visibility is unavailable.");
+                if (!ownsScenes)
+                {
+                    owner.RegisterCleanup(() => visibility.ReleaseSandboxes(owner.ActivationId));
+                    ownsScenes = true;
+                }
+                return visibility.CreateSandbox(world.WorldId, name, owner.pluginName, owner.ActivationId,
+                    bounds, capacity, owner.stopping);
+            }
+        }
+
         public bool CanControl => control is not null && owner.executionGuard.AcceptsCallbacks;
 
         public IReadOnlyList<SandboxStatus> Snapshot() => owner.executionGuard.AcceptsCallbacks ? directory?.Snapshot() ?? [] : [];

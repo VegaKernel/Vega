@@ -18,11 +18,15 @@ internal static partial class VegaPluginRuntime
         public ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
             context.RunWorldOperation(bound => (context.WorldServices.Schematics ?? throw new NotSupportedException()).ReadClipboardAsync(data, bound), cancellationToken);
 
-        public ValueTask<WorldSchematicCaptureResult> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default)
+        public ValueTask<WorldSchematicCaptureResult> CaptureAsync(SceneBounds bounds, CancellationToken cancellationToken = default) =>
+            Capture(bounds, true, cancellationToken);
+        public ValueTask<WorldSchematicCaptureResult> CaptureStaticAsync(SceneBounds bounds, CancellationToken cancellationToken = default) =>
+            Capture(bounds, false, cancellationToken);
+        private ValueTask<WorldSchematicCaptureResult> Capture(SceneBounds bounds, bool includeActors, CancellationToken cancellationToken)
         {
             VegaPluginRuntimeServices current = context.WorldServices;
             return current.Schematics is { } schematics
-                ? context.RunWorldOperation(bound => schematics.CaptureAsync(current.WorldId, bounds, bound), cancellationToken) :
+                ? context.RunWorldOperation(bound => schematics.CaptureAsync(current.WorldId, bounds, includeActors, bound), cancellationToken) :
                 ValueTask.FromResult(new WorldSchematicCaptureResult(WorldSchematicCaptureStatus.Unavailable));
         }
         public ValueTask<WorldSchematicPlacementResult> PlaceAsync(ReadOnlyMemory<byte> data, int x, int y, CancellationToken cancellationToken = default)

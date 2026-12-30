@@ -388,8 +388,28 @@ public interface IVisibilityLayerLease : IDisposable
         throw new NotSupportedException(GetText("Session-bound visibility is unavailable."));
 }
 
+/// <summary>A temporary Level 1 room in the existing world. Dispose to release membership and the
+/// reserved rectangle. Native tiles, physics and player positions are not changed by the lease.</summary>
+public interface ISandboxScene : IDisposable
+{
+    /// <summary>Non-overlapping arena coordinates in this world, in tiles.</summary>
+    SceneBounds Bounds { get; }
+    /// <summary>Current members. Disconnected sessions are removed automatically.</summary>
+    int PlayerCount { get; }
+    /// <summary>Moves an exact session between this plugin's rooms in one step. A full room,
+    /// a retired session or another owner's assignment leaves the current membership intact.</summary>
+    bool TryEnter(SceneSessionObserver player);
+    /// <summary>Removes the session only if it still belongs to this room.</summary>
+    bool Leave(SceneSessionObserver player);
+}
+
 public interface ISceneVisibilityRuntime
 {
+    ISandboxScene CreateSandbox(WorldId world, string name, string owner, Guid activation, SceneBounds bounds,
+        int capacity, CancellationToken stopping);
+    void ReleaseSandboxes(Guid activation);
+    bool CanInteract(WorldId world, PlayerId source, PlayerId target);
+
     bool HasAssignments { get; }
 
     /// <summary>Changes when observer visibility or the associated player session changes.</summary>

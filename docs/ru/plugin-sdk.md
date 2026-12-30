@@ -390,7 +390,19 @@ protected override void Configure()
 
 ## Sandboxes
 
-Каждый плагин получает `Sandboxes`:
+Для временной арены Level 1 создайте комнату в текущем мире. Храните её до конца матча.
+
+```csharp
+var room = Sandboxes.CreateScene("arena-3", new SceneBounds(900, 400, 80, 50), capacity: 8);
+if (room.TryEnter(player.Observer))
+    player.SendMessage("Вы вошли на арену.");
+```
+
+Переход между комнатами одного плагина меняет видимость одним действием. Если нет места или сессия устарела, `TryEnter` возвращает `false` и прежнее место сохраняется. Переместите игрока вызовом `TeleportAsync` и проверьте результат. При выходе вызовите `room.Leave(player.Observer)`, при закрытии арены — `room.Dispose()`. Выгрузка плагина освобождает оставшиеся комнаты.
+
+`World.Schematics.CaptureStaticAsync(bounds)` сохраняет схему без NPC и лежащих на земле предметов. Обычный `CaptureAsync` сохраняет их. [Границы изоляции Level 1](sandboxes.md#песочницы-в-одном-процессе).
+
+Для управления процессами Level 2 используйте каталог песочниц.
 
 ```csharp
 IReadOnlyList<SandboxStatus> worlds = plugin.Sandboxes.Snapshot();

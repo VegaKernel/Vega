@@ -24,7 +24,7 @@ public interface IWorldSchematicService
         throw new NotSupportedException();
     ValueTask<WorldSectionImage> ReadClipboardAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
-    ValueTask<WorldSchematicCaptureResult> CaptureAsync(WorldId worldId, SceneBounds bounds,
+    ValueTask<WorldSchematicCaptureResult> CaptureAsync(WorldId worldId, SceneBounds bounds, bool includeActors,
         CancellationToken cancellationToken = default);
     ValueTask<WorldSchematicPlacementResult> PlaceAsync(WorldId worldId, ReadOnlyMemory<byte> data, int x, int y,
         CancellationToken cancellationToken = default) => ValueTask.FromResult(new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable));
