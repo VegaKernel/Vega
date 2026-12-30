@@ -422,8 +422,10 @@ The [Level 1 and Level 2 development plan](ru/sandbox-plan.md) tracks the next S
 - [x] Reserve non-overlapping Level 1 arenas per plugin activation and move exact sessions between rooms. Support static arena capture for WorldSlicer.
 - [x] Reserve Level 1 admission through game-thread movement. Check arena boundaries for tile actions, chest access, wire rectangles and player-driven section edits.
 - [x] Deliver a signed, generation-bound startup module selection over the parent pipe. Apply external plugin selection to initial activation, file changes and manual reload. Reserve outbound capacity for player moves.
-- [ ] Track projectile ownership across room changes and verify native NPC and dropped item interactions.
-- [ ] Confirm destination readiness per player transfer and keep unrelated world monitoring responsive during generation.
+- [x] Bind player-keyed shots to one L1 admission, filter teleports and check NPC interactions, item movement and pickup reservations against physical rooms.
+- [x] Keep monitoring and stops available for unrelated worlds during generation. Bind L2 tickets to the destination instance and drain completed writes for the moving connection before releasing its socket.
+- [ ] Cover server-generated effects without a player key and physical movement across arena boundaries.
+- [ ] Confirm destination readiness after character restoration for each transfer, including Dimensions.
 
 Deliver the first production sandbox implementation as supervised Terraria/Vega backend processes. Each active world owns its process, game thread and mutable Terraria state; the control plane coordinates lifecycle, routing and immutable status without proxying ticks, tiles or other hot-path operations. This is the preferred isolation model from ADR 0012 and does not depend on solving single-process virtualization.
 
