@@ -256,6 +256,41 @@ public sealed class NativeTcpTransportTests
     }
 
     [Test]
+    public async Task HandoffDrainsOnlyThePausedSocketAndRetainsTheCallbackBudget()
+    {
+        await using var fixture = new Fixture(new NativeTcpTransportOptions
+        {
+            UseTransferableTcp = true, CompletionDrainBatch = 2, MaxCallbacksPerPass = 3, CallbackBudget = TimeSpan.FromSeconds(1)
+        });
+        var (peer, moving) = await fixture.ConnectAsync();
+        var (otherPeer, other) = await fixture.ConnectAsync();
+        using (peer)
+        using (otherPeer)
+        {
+            fixture.Bind(1, moving);
+            fixture.Bind(2, other);
+            List<int> delivered = [];
+            for (int i = 0; i < 4; i++) moving.AsyncSend([1], 0, 1, state => delivered.Add((int)state!), i);
+            other.AsyncSend([1], 0, 1, _ => delivered.Add(9));
+            await UntilAsync(() => moving.OutboundSnapshot.PendingCompletions == 4 && other.OutboundSnapshot.PendingCompletions == 1);
+            fixture.Host.DrainHandoffCompletions(1, moving);
+            Assert.That(delivered, Is.Empty);
+            Assert.That(moving.TryPauseForHandoff(), Is.True);
+            fixture.Host.DrainHandoffCompletions(2, moving);
+            Assert.That(delivered, Is.Empty);
+            fixture.Host.DrainHandoffCompletions(1, moving);
+            Assert.That(delivered, Is.EqualTo(new[] { 0, 1, 2 }));
+            Assert.That(moving.TryCommitHandoff(), Is.Null);
+            fixture.Host.DrainHandoffCompletions(1, moving);
+            Assert.That(delivered, Is.EqualTo(new[] { 0, 1, 2, 3 }));
+            using var socket = moving.TryCommitHandoff();
+            Assert.That(socket, Is.Not.Null);
+            Assert.That(fixture.Host.DrainCompletions(), Is.EqualTo(1));
+            Assert.That(delivered, Is.EqualTo(new[] { 0, 1, 2, 3, 9 }));
+        }
+    }
+
+    [Test]
     public async Task CompletionBurstSkipsAlreadyDequeuedCallbacksAfterPeerClose()
     {
         await using var fixture = new Fixture(new NativeTcpTransportOptions

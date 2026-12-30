@@ -113,6 +113,8 @@ internal sealed class NativeLocalSessionHandoff(IGameThreadDispatcher dispatcher
     internal Released? Release(Source source, string? staged, Action markRetired)
     {
         dispatcher.AssertGameThread();
+        host?.DrainHandoffCompletions(source.Player.Id.Slot, source.Connection);
+        // Callbacks may release the player, enqueue another send or change the character.
         if (ReadySocket(source) is null || source.Connection.OutboundSnapshot.OutstandingRequests != 0) return null;
         if (staged is not null)
         {

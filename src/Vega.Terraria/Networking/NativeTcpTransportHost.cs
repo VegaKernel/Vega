@@ -235,6 +235,29 @@ internal sealed class NativeTcpTransportHost : IDisposable
         return processed;
     }
 
+    // A busy world can finish more writes between the packet pass and every
+    // handoff attempt. Deliver just this paused socket's completed callbacks.
+    internal void DrainHandoffCompletions(int slot, NativeTcpConnection connection)
+    {
+        if (pumping || (uint)slot >= (uint)slots.Length || !connection.ReadQuiescent ||
+            !ReferenceEquals(Volatile.Read(ref slots[slot]), connection) || !ReferenceEquals(currentSocket(slot), connection)) return;
+        int remaining = Math.Min(connection.OutboundSnapshot.PendingCompletions, options.MaxCallbacksPerPass);
+        if (remaining == 0) return;
+        pumping = true;
+        try
+        {
+            long started = Stopwatch.GetTimestamp();
+            do
+            {
+                int drained = DrainPeer(slot, connection, remaining);
+                if (drained == 0) break;
+                remaining -= drained;
+            }
+            while (remaining > 0 && Stopwatch.GetElapsedTime(started) < options.CallbackBudget);
+        }
+        finally { pumping = false; }
+    }
+
     private int DrainPeer(int slot, NativeTcpConnection connection, int remaining)
     {
         if (completionBatch is not { } batch)
