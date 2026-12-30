@@ -417,6 +417,12 @@ Phase 16 is complete without the legacy global `Main.tile` replacement. `Vega.Co
 
 ## Phase 17 — isolated multi-process worlds and sandbox orchestration
 
+The [Level 1 and Level 2 development plan](ru/sandbox-plan.md) tracks the next SDK, isolation, transfer and transport milestones.
+
+- [x] Reserve non-overlapping Level 1 arenas per plugin activation and move exact sessions between rooms. Support static arena capture for WorldSlicer.
+- [ ] Coordinate admission with player movement and enforce interaction boundaries beyond direct PvP and buffs.
+- [ ] Confirm destination readiness per player transfer and keep unrelated world monitoring responsive during generation.
+
 Deliver the first production sandbox implementation as supervised Terraria/Vega backend processes. Each active world owns its process, game thread and mutable Terraria state; the control plane coordinates lifecycle, routing and immutable status without proxying ticks, tiles or other hot-path operations. This is the preferred isolation model from ADR 0012 and does not depend on solving single-process virtualization.
 
 ### World definitions and lifecycle
