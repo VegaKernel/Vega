@@ -44,6 +44,67 @@ public sealed class SqliteVegaDatabaseTests
         public event Action<PlayerSessionClosed>? Closed { add { } remove { } }
     }
 
+    private SqliteConnection OpenWriter()
+    {
+        var writer = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath, Cache = SqliteCacheMode.Shared
+        }.ToString());
+        writer.Open();
+        return writer;
+    }
+
+    private static SqliteTransaction BlockGroupReads(SqliteConnection writer)
+    {
+        var transaction = writer.BeginTransaction();
+        using var command = writer.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE vega_groups SET revision = revision WHERE name = 'default';";
+        command.ExecuteNonQuery();
+        return transaction;
+    }
+
+    [Test]
+    public async Task StalledSessionObserverDoesNotRequireAPlayerCommandToRecoverOrRevokeGrants()
+    {
+        var db = await OpenAsync();
+        var group = await db.Authorization.CreateGroupWithPermissionsAsync("helper",
+            new Dictionary<string, PermissionEffect?> { ["fixture.edit"] = PermissionEffect.Grant }, "operator");
+        var account = (await db.Accounts.CreateAsync("Fixture", "test strong password", "helper", "operator")).After!;
+        var external = await OpenAsync();
+        using var pause = new ManualResetEventSlim(true);
+        using var entered = new ManualResetEventSlim();
+        var source = (IOnlineAccountRefreshSource)db.Accounts;
+        source.OnlineAccountsRequested += () =>
+        {
+            if (!pause.IsSet) { entered.Set(); pause.Wait(10000); }
+            return [account];
+        };
+        using var refresh = db.StartAuthorizationRefresh();
+        using var auth = new PlayerSessionAuthorizationService(new Sessions());
+        var player = new PlayerId(3);
+        var session = PlayerSessionId.New();
+        auth.ReplaceAccountGroup(player, "helper", db.Authorization, account.Id, db.RoleLeases, session);
+        Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.True);
+        pause.Reset();
+        try
+        {
+            Assert.That(entered.Wait(3000), Is.True);
+            // No command, chat message or permission read can trigger recovery in this interval.
+            await Task.Delay(1100);
+            Assert.That(auth.IsAwaitingRefresh(player, session), Is.False);
+            Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.True);
+            Assert.That((await external.Authorization.SetPermissionAsync("helper", "fixture.edit", PermissionEffect.Deny,
+                group.After!.Revision, "operator")).Succeeded, Is.True);
+            Assert.That(() => auth.GetEffectiveGroupName(player, session) == "helper" &&
+                !auth.HasPermission(player, session, "fixture.edit"), Is.True.After(3000, 20));
+            db.RequestAuthorizationRefresh();
+            Assert.That(() => auth.GetEffectiveGroupName(player, session), Is.EqualTo("helper").After(3000, 20));
+            Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.False);
+        }
+        finally { pause.Set(); }
+    }
+
     [Test]
     public async Task DelayedMembershipRefreshKeepsOnlyTheChatStyleAndRechecksRevocations()
     {
@@ -63,6 +124,8 @@ public sealed class SqliteVegaDatabaseTests
         pause.Reset();
         try
         {
+            using var writer = OpenWriter();
+            using var transaction = BlockGroupReads(writer);
             Assert.That(() => auth.IsAwaitingRefresh(player, session), Is.True.After(4000, 25));
             var presentation = auth.GetChatGroup(player, session);
             Assert.That(presentation?.Name, Is.EqualTo("helper"));
@@ -70,12 +133,14 @@ public sealed class SqliteVegaDatabaseTests
             Assert.That(auth.GetChatGroup(player, PlayerSessionId.New()), Is.Null);
             Assert.That(auth.GetEffectiveGroupName(player, session), Is.Null);
             Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.False);
+            transaction.Rollback();
             var external = await OpenAsync();
             Assert.That((await external.Authorization.SetPermissionAsync("helper", "fixture.edit", PermissionEffect.Deny,
                 group.After!.Revision, "operator")).Succeeded, Is.True);
             // Keep the online-session observer stopped. Recovery must read the new denial
             // from the DB and still resolve the player's actual group.
-            Assert.That(() => auth.IsAwaitingRefresh(player, session), Is.False.After(3500, 20));
+            Assert.That(() => !auth.IsAwaitingRefresh(player, session) &&
+                !auth.HasPermission(player, session, "fixture.edit"), Is.True.After(3500, 20));
             Assert.That(auth.GetChatGroup(player, session)?.Name, Is.EqualTo("helper"));
             Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.False);
         }
@@ -131,6 +196,8 @@ public sealed class SqliteVegaDatabaseTests
         source.OnlineAccountsRequested += FailingSource;
         try
         {
+            using var writer = OpenWriter();
+            using var transaction = BlockGroupReads(writer);
             Assert.That(() => Interlocked.Read(ref failures) > 0 && !db.Authorization.HasPermission("superadmin", "test.permission"),
                 Is.True.After(5000, 50));
             meter.RecordObservableInstruments();
@@ -146,17 +213,9 @@ public sealed class SqliteVegaDatabaseTests
         var db = await OpenAsync();
         using var refresh = db.StartAuthorizationRefresh();
         Assert.That(db.Authorization.TryGetGroup("default", out _), Is.True);
-        using var writer = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var writer = OpenWriter();
+        using (var transaction = BlockGroupReads(writer))
         {
-            DataSource = databasePath, Cache = SqliteCacheMode.Shared
-        }.ToString());
-        writer.Open();
-        using (var transaction = writer.BeginTransaction())
-        {
-            using var command = writer.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = "UPDATE vega_groups SET revision = revision WHERE name = 'default';";
-            command.ExecuteNonQuery();
             await Task.Delay(1300);
             var decision = Task.Run(() => (db.Authorization.TryGetGroup("default", out _),
                 db.RoleLeases.TryFindActiveForPermission(new(1), DateTimeOffset.UtcNow, out _)));
