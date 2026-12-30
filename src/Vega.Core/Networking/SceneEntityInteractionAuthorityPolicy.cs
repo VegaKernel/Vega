@@ -31,8 +31,18 @@ public sealed class SceneEntityInteractionAuthorityPolicy(ISceneVisibilityRuntim
         {
             if (!visibility.CanObserve(world, playerId, entity))
                 return PacketProcessingDecision.Reject("scene.hidden_entity_interaction");
-            if (visibility.HasArenas && !Allowed(world, playerId, state?.ActiveNpcPosition(entity.Id)))
-                return PacketProcessingDecision.Reject("scene.cross_room_interaction");
+            if (visibility.HasArenas)
+            {
+                if (!Allowed(world, playerId, state?.ActiveNpcPosition(entity.Id)))
+                    return PacketProcessingDecision.Reject("scene.cross_room_interaction");
+                if (context.Packet.PacketType == PacketTypes.UpdateNPCHome)
+                {
+                    var home = context.Packet.AsUpdateNPCHomeView();
+                    // The eviction request has no destination. All other requests call moveRoom.
+                    if (home.Homeless != 1 && !visibility.CanAccessArea(world, playerId, new(home.HomeTileX, home.HomeTileY, 1, 1)))
+                        return PacketProcessingDecision.Reject("scene.cross_room_interaction");
+                }
+            }
         }
         else if (visibility.HasArenas)
         {

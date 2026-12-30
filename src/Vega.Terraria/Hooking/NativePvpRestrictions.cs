@@ -131,7 +131,8 @@ internal sealed class NativePvpRestrictions(WorldPvpRestrictions rules, Terraria
             case PacketTypes.PlayerBuff:
                 lastEquipmentCheck[slot] = Native.Main.GameUpdateCount - 30;
                 return;
-            case PacketTypes.Teleport when rules.BlockTeleport:
+            case PacketTypes.Teleport when rules.BlockTeleport && Parse(args, out var teleport) &&
+                teleport.AsTeleportView().Operation != TeleportOperation.Acknowledge:
             case PacketTypes.PlayerTeleportPortal when rules.BlockPortals:
                 if (Bypass(slot)) return;
                 args.Result = HookResult.Cancel;

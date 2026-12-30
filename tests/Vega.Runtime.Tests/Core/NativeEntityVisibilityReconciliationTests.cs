@@ -488,6 +488,52 @@ public sealed class NativeEntityVisibilityReconciliationTests
         }
     }
 
+    [TestCase(-1, 1)]
+    [TestCase(1, 0)]
+    public void SplitTeleportOnlyAwaitsTheMovingPlayersOwnCopy(int ignore, int expected)
+    {
+        var old = (NativeMain.netMode, NativeMain.dedServ, NativeMain.myPlayer, NativeMain.player);
+        var clients = NativeNetplay.Clients.ToArray();
+        var buffers = global::Terraria.NetMessage.buffer.ToArray();
+        var sockets = new[] { new RecordingSocket(), new RecordingSocket(), new RecordingSocket() };
+        var visibility = new SceneVisibilityRuntime();
+        using var boundary = new TerrariaPlayerBoundary(new InlineDispatcher());
+        using var hooks = new NativeSceneVisibilityHooks(visibility, boundary, WorldId.Primary);
+        try
+        {
+            (NativeMain.netMode, NativeMain.dedServ, NativeMain.myPlayer) = (2, true, 255);
+            NativeMain.player = new global::Terraria.Player[256];
+            boundary.Opened += opened => visibility.OpenSession(WorldId.Primary, opened);
+            boundary.Attach();
+            for (int slot = 1; slot <= 3; slot++)
+            {
+                NativeMain.player[slot] = new() { active = true, whoAmI = slot, name = $"p{slot}" };
+                global::Terraria.NetMessage.buffer[slot] = new() { whoAmI = slot, broadcast = true };
+                Activate(slot, sockets[slot - 1]);
+                Hooks.Netplay.NotifyServerPlayerEnteringWorld(slot);
+            }
+            using var room = visibility.CreateSandbox(WorldId.Primary, "test", "test", Guid.NewGuid(),
+                new(90, 90, 30, 30), 2, default);
+            for (int slot = 1; slot <= 2; slot++)
+            {
+                Assert.That(boundary.TryGet(new(slot), out var player), Is.True);
+                Assert.That(room.TryEnter(new(player!.Id, player.SessionId!.Value)), Is.True);
+            }
+            hooks.Attach();
+            global::Terraria.NetMessage.SendData((int)PacketTypes.Teleport, -1, ignore, null, 0, 1, 1600, 1600, 1);
+            Assert.That(sockets[0].Packets.OfType<Teleport>().Count(), Is.EqualTo(expected));
+            Assert.That(sockets[1].Packets.OfType<Teleport>().Single().TargetId, Is.EqualTo(1));
+            Assert.That(sockets[2].Packets.OfType<Teleport>(), Is.Empty);
+            Assert.That(NativeMain.player[1].unacknowledgedTeleports, Is.EqualTo(expected));
+        }
+        finally
+        {
+            (NativeMain.netMode, NativeMain.dedServ, NativeMain.myPlayer, NativeMain.player) = old;
+            clients.CopyTo(NativeNetplay.Clients, 0);
+            buffers.CopyTo(global::Terraria.NetMessage.buffer, 0);
+        }
+    }
+
     private static PlayerSnapshot Player(int slot) => new(new(slot), "player" + slot, false,
         100, 100, 20, 20, new(0, 0), false, 0) { SessionId = PlayerSessionId.New() };
 

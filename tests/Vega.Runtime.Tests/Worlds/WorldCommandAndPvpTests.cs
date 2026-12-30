@@ -138,6 +138,30 @@ public sealed class WorldCommandAndPvpTests
         Assert.That(policy.BlocksProjectile(600, true), Is.False);
     }
 
+    [Test]
+    public void BlockingPlayerTeleportsInPvpStillAllowsAcknowledgements()
+    {
+        using var dispatcher = new TerrariaRuntimeGameThreadDispatcher();
+        using var players = new TerrariaPlayerBoundary(dispatcher);
+        var policy = new NativePvpRestrictions(new() { BlockTeleport = true }, players, new Authorization());
+        var player = new global::Terraria.Player { hostile = true, active = true, whoAmI = 1 };
+        var buffer = new global::Terraria.MessageBuffer { whoAmI = 1 };
+        using var wire = new MemoryStream(buffer.readBuffer);
+        new Teleport { TargetId = 1, Operation = TeleportOperation.Acknowledge }.ToStream(wire);
+        byte id = buffer.readBuffer[2];
+        int start = 2, offset = 3, length = (int)wire.Position - 2, type = id;
+        void Check(object? sender, TerrariaRuntime.Hooks.MessageBuffer.GetDataEventArgs args) =>
+            policy.Check(args, (PacketTypes)args.PacketId, 1, player);
+        TerrariaRuntime.Hooks.MessageBuffer.GetData += Check;
+        try
+        {
+            Assert.That(TerrariaRuntime.Hooks.MessageBuffer.InvokeGetData(buffer, ref id, ref offset, ref start,
+                ref length, ref type, global::Terraria.ID.MessageID.Count), Is.True);
+            Assert.That(player.hostile, Is.True);
+        }
+        finally { TerrariaRuntime.Hooks.MessageBuffer.GetData -= Check; }
+    }
+
     private sealed class Dispatcher : ICommandDispatcher
     {
         public bool CanDispatch(string name) => name == "help";

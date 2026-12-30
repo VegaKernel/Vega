@@ -263,10 +263,16 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
         finally { forwarding = false; }
     }
 
-    private static void Forward(Hooks.NetMessage.SendDataEventArgs args, int recipient, bool silentProjectile = false) =>
-        global::Terraria.NetMessage.SendData(args.MsgType, recipient, -1, args.Text, args.Number,
+    private static void Forward(Hooks.NetMessage.SendDataEventArgs args, int recipient, bool silentProjectile = false)
+    {
+        // Terraria counts a player teleport as awaiting an ACK unless the subject
+        // is the ignored client. Only the subject's own copy can produce that ACK.
+        int ignored = args.MsgType == (int)PacketTypes.Teleport && args.Number == 0 && recipient != (int)args.Number2
+            ? (int)args.Number2 : -1;
+        global::Terraria.NetMessage.SendData(args.MsgType, recipient, ignored, args.Text, args.Number,
             silentProjectile ? float.NaN : args.Number2, silentProjectile ? float.NaN : args.Number3,
             args.Number4, args.Number5, args.Number6, args.Number7);
+    }
 
     private static bool TryResolve(PacketTypes packet, out SceneEntityKind kind)
     {

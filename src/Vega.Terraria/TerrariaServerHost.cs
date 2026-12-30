@@ -131,6 +131,7 @@ public static class TerrariaServerHost
             world.Id,
             gameThreadDispatcher,
             logger);
+        using var arenaMovement = new NativeArenaMovement(services.Scenes.Visibility, playerBoundary, world.Id);
         using var sceneVisibilityHooks = new NativeSceneVisibilityHooks(
             services.Scenes.Visibility,
             playerBoundary,
@@ -186,6 +187,7 @@ public static class TerrariaServerHost
             gameplayReadinessHooks.Attach();
             localHandoff?.Attach(orderedTransport);
             playerPacketSecurityHooks.Attach();
+            arenaMovement.Attach();
             reservedSlots?.Attach();
             gameplayRules.Attach();
             consoleCommandHooks.Attach();

@@ -113,11 +113,19 @@ public sealed class SceneWorldAuthorityTests
         var context = new PacketProcessingContext<PacketView>(packet, PacketDirection.Inbound,
             new ConnectionId(Viewer.Slot), Viewer, DateTimeOffset.UtcNow);
         Assert.That(policy.Process(in context).Kind, Is.EqualTo(PacketDecisionKind.Allow));
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10000; i++)
-            if (policy.Process(in context).Kind != PacketDecisionKind.Allow) Assert.Fail();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        // Exercise the measured loop before sampling so the first tier transition
+        // cannot charge its one-time runtime allocation to the packet path.
+        Measure(policy, in context);
+        long bytes = Measure(policy, in context);
         Assert.That(bytes, Is.Zero);
+
+        static long Measure(SceneEntityInteractionAuthorityPolicy policy, scoped in PacketProcessingContext<PacketView> context)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; i++)
+                if (policy.Process(in context).Kind != PacketDecisionKind.Allow) Assert.Fail();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     [Test]

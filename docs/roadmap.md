@@ -424,7 +424,8 @@ The [Level 1 and Level 2 development plan](ru/sandbox-plan.md) tracks the next S
 - [x] Deliver a signed, generation-bound startup module selection over the parent pipe. Apply external plugin selection to initial activation, file changes and manual reload. Reserve outbound capacity for player moves.
 - [x] Bind player-keyed shots to one L1 admission, filter teleports and check NPC interactions, item movement and pickup reservations against physical rooms.
 - [x] Keep monitoring and stops available for unrelated worlds during generation. Bind L2 tickets to the destination instance and drain completed writes for the moving connection before releasing its socket.
-- [ ] Cover server-generated effects without a player key and physical movement across arena boundaries.
+- [x] Guard the full player hitbox on L1 movement, portals and teleports. Reconcile drift per admission and count only the moving client's teleport acknowledgement.
+- [ ] Cover server-generated effects without a player key and interactions during a simulation step before position correction.
 - [ ] Confirm destination readiness after character restoration for each transfer, including Dimensions.
 
 Deliver the first production sandbox implementation as supervised Terraria/Vega backend processes. Each active world owns its process, game thread and mutable Terraria state; the control plane coordinates lifecycle, routing and immutable status without proxying ticks, tiles or other hot-path operations. This is the preferred isolation model from ADR 0012 and does not depend on solving single-process virtualization.
