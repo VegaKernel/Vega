@@ -123,6 +123,10 @@ public interface IPluginNpcEvents
 /// <summary>World-local Region notifications and policies, automatically detached on plugin unload.</summary>
 public interface IPluginRegionEvents
 {
+    /// <summary>Resolve a missing /region info or /region tp name in the current world.
+    /// Return the exact stored name or null. Conflicting answers are ignored. Never used for edits.</summary>
+    void ResolveInspectionName(Func<string, string?> resolve);
+
     /// <summary>After a player session enters any containing region (not just the top region).</summary>
     void OnRegionEntered(Action<RegionEnteredEvent> handler);
 

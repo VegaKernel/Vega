@@ -3,6 +3,9 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.Contracts.Regions;
 
+/// <summary>Host query for a missing inspection or teleport name. Only exact names in the same world can match.</summary>
+public readonly record struct RegionInspectionLookup(WorldId WorldId, string Name, Action<string> Match);
+
 public enum RegionChangeKind { Created, Updated, Renamed, AccessChanged, Deleted }
 
 /// <summary>A durable local mutation, after the repository transaction committed. Snapshots are detached.</summary>

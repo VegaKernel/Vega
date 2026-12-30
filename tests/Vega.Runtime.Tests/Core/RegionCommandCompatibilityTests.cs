@@ -10,6 +10,7 @@ using Vega.Contracts.Regions;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
+using Vega.Core.Events;
 using Vega.Core.Networking;
 using Vega.Persistence.Sqlite;
 using Vega.Regions;
@@ -217,6 +218,79 @@ public sealed class RegionCommandCompatibilityTests
         var newer = new Principal(fixture.Player.SessionId, true, true);
         Assert.That((await Dispatch(dispatcher, newer, Arena, ["define", "new session"])).Status, Is.EqualTo(CommandExecutionStatus.Failed));
         Assert.That(db.Regions.SnapshotRegions(Arena), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task InspectionAliasPreviewsAndTeleportsOnlyForAnAuthorizedSessionAndUnambiguousMatch()
+    {
+        var db = await OpenAsync();
+        await db.Regions.CreateAsync(Arena, "stored", 8, 18, 13, 13, 0, "alice", "Server");
+        await db.Regions.CreateAsync(Arena, "other", 40, 40, 2, 2, 0, "bob", "Server");
+        var player = new PlayerSnapshot(new(4), "Alice", false, 100, 100, 20, 20, new(160, 320), false, 0)
+            { SessionId = PlayerSessionId.New(), WorldId = Arena };
+        var fixture = new PlayerFixture(player, new(new(17), "alice", "default", null));
+        var previews = new List<SceneBounds>();
+        var events = new WorldGameplayEventHub();
+        using var subscription = events.Subscribe<RegionInspectionLookup>(e =>
+        {
+            if (e.WorldId == Arena && e.Name == "Cabin") e.Match("stored");
+        });
+        var command = new RegionCommand(db.Regions, fixture, fixture, events: events,
+            preview: (editor, bounds, _) => { previews.Add(bounds); return ValueTask.FromResult(editor == player); });
+        var dispatcher = new CommandDispatcher([command]);
+        var principal = new Principal(player.SessionId);
+        ValueTask<CommandExecutionResult> Re(Principal caller, params string[] args) =>
+            dispatcher.DispatchAsync(new CommandInvocation("re", args, caller, new NullOutput()) { WorldId = Arena });
+
+        var info = await Re(principal, "i", "Cabin", "-d");
+        Assert.That(info.Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(info.Messages!.Single(m => m.Key == "command.region.info-page").Arguments[0], Is.EqualTo("Cabin"));
+        var tp = await Re(principal, "tp", "Cabin");
+        Assert.That(tp.Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(tp.Messages!.Single().Arguments.Single(), Is.EqualTo("Cabin"));
+
+        var visitor = new Principal(player.SessionId, manage: false);
+        Assert.That((await Re(visitor, "info", "Cabin", "-d")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await Re(visitor, "tp", "Cabin")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await Re(new(player.SessionId, teleport: false), "tp", "Cabin")).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await Re(new(PlayerSessionId.New()), "tp", "Cabin")).Status, Is.EqualTo(CommandExecutionStatus.Failed));
+
+        using var conflict = events.Subscribe<RegionInspectionLookup>(e => e.Match("other"));
+        Assert.That((await Re(principal, "info", "Cabin", "-d")).Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That((await Re(principal, "tp", "Cabin")).Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That(previews, Is.EqualTo(new[] { new SceneBounds(8, 18, 13, 13) }));
+        Assert.That(fixture.Teleports.Single(), Is.EqualTo((player, new PlayerPosition(232, 392))));
+    }
+
+    [Test]
+    public async Task InspectionAliasIsWorldLocalAndSkippedForWritesAndExactNames()
+    {
+        var db = await OpenAsync();
+        await db.Regions.CreateAsync(Arena, "stored", 8, 18, 13, 13, 0, "alice", "Server");
+        var events = new WorldGameplayEventHub();
+        var lookups = new List<WorldId>();
+        using var subscription = events.Subscribe<RegionInspectionLookup>(e =>
+        {
+            lookups.Add(e.WorldId);
+            e.Match("stored");
+        });
+        var dispatcher = new CommandDispatcher([new RegionCommand(db.Regions, events: events)]);
+        var principal = new Principal();
+        ValueTask<CommandExecutionResult> Re(WorldId world, params string[] args) =>
+            dispatcher.DispatchAsync(new CommandInvocation("re", args, principal, new NullOutput()) { WorldId = world });
+
+        var info = await Re(Arena, "info", "cabin");
+        Assert.That(info.Messages!.Single(m => m.Key == "command.region.owner").Arguments.Single(), Is.EqualTo("alice"));
+        Assert.That((await Re(WorldId.Primary, "info", "cabin")).ErrorCode, Is.EqualTo("command.region.not-found"));
+        Assert.That((await Re(Arena, "protect", "cabin", "false")).ErrorCode, Is.EqualTo("command.region.not-found"));
+        Assert.That((await Re(Arena, "rename", "cabin", "new")).ErrorCode, Is.EqualTo("command.region.not-found"));
+        Assert.That((await Re(Arena, "del", "cabin")).ErrorCode, Is.EqualTo("command.region.not-found"));
+        Assert.That(db.Regions.SnapshotRegions(Arena).Single().Revision, Is.EqualTo(1));
+
+        await db.Regions.CreateAsync(Arena, "cabin", 40, 40, 2, 2, 0, "bob", "Server");
+        var exact = await Re(Arena, "info", "Cabin");
+        Assert.That(exact.Messages!.Single(m => m.Key == "command.region.owner").Arguments.Single(), Is.EqualTo("bob"));
+        Assert.That(lookups, Is.EqualTo(new[] { Arena, WorldId.Primary }));
     }
 
     [Test]

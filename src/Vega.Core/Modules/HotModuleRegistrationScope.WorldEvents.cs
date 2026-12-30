@@ -123,6 +123,16 @@ internal sealed partial class HotModuleRegistrationScope
         public void AllowTileInteraction(Func<PlayerTileInteractionEvent, bool> allow) => RegisterPolicy("world.tile.policy", allow);
         public void OnPlayerPvpChangeRequested(Action<PlayerPvpChangeRequestedEvent> handler) => Register("world.player.pvp.requested", handler);
         public void AllowPlayerPvpChange(Func<PlayerPvpChangeRequestedEvent, bool> allow) => RegisterPolicy("world.player.pvp.policy", allow);
+        public void ResolveInspectionName(Func<string, string?> resolve)
+        {
+            SynchronousCallback.Validate(resolve);
+            Register<Vega.Contracts.Regions.RegionInspectionLookup>("world.region.lookup", query =>
+            {
+                if (query.WorldId == owner.worldServices.WorldId && resolve(query.Name) is { } name)
+                    query.Match(name);
+            });
+        }
+
         public void OnRegionEntered(Action<Vega.Contracts.Regions.RegionEnteredEvent> handler) => Register("world.region.entered", handler);
         public void OnRegionLeft(Action<Vega.Contracts.Regions.RegionLeftEvent> handler) => Register("world.region.left", handler);
         public void OnRegionChanged(Action<Vega.Contracts.Regions.RegionChangedEvent> handler) => Register("world.region.changed", handler);

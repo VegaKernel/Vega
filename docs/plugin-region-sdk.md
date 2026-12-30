@@ -1,5 +1,7 @@
 # Plugin region SDK
 
+Use `World.Regions.Events.ResolveInspectionName(name => ...)` to resolve a missing name for `/re info` and `/re tp`. Return one stored region name in the current world or `null` when there is no unique match. Vega checks exact names first, rejects conflicting answers, and resolves only one hop. All permission checks stay in place. Edit commands always require the real region name. The callback is synchronous and detaches on plugin unload.
+
 The `context.World.Regions` facade is scoped to the world hosted by the current Vega process. It uses the same durable relational region repository and ACLs as native `/region`, Operations and REST; no plugin-owned duplicate region store is required. Region writes are privileged plugin operations, not player command authorization.
 
 ```csharp

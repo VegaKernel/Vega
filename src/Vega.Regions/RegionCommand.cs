@@ -14,7 +14,8 @@ namespace Vega.Regions;
 public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? players = null,
     IPlayerNavigation? navigation = null, IAccountService? accounts = null, IAuthorizationService? authorization = null,
     IWorldEnvironmentService? environment = null, IPlayerAccountSessionService? accountSessions = null,
-    Func<PlayerSnapshot, SceneBounds, CancellationToken, ValueTask<bool>>? preview = null, ICommandDispatcher? commands = null) : ICommandHandler
+    Func<PlayerSnapshot, SceneBounds, CancellationToken, ValueTask<bool>>? preview = null, ICommandDispatcher? commands = null,
+    IWorldGameplayEvents? events = null) : ICommandHandler
 {
     private const int PageSize = 20;
     private const int MaximumSelections = 255;
@@ -182,7 +183,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
     {
         var args = invocation.Arguments;
         if (args.Count < 2 || args.Count > 4) return Usage();
-        var region = FindByName(invocation.WorldId, args[1]);
+        var region = FindForInspection(invocation.WorldId, args[1]);
         if (region is null) return NotFound();
         var extra = args.Skip(2).Where(arg => !arg.Equals("-d", StringComparison.OrdinalIgnoreCase)).ToArray();
         bool display = args.Count - 2 > extra.Length;
@@ -363,7 +364,7 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
         if (!invocation.Principal.HasPermission("vega.navigation.tp") && !invocation.Principal.HasPermission("vega.tp.self"))
             return new(CommandExecutionStatus.Forbidden, "command.region.teleport-forbidden");
         if (navigation is null || Self(invocation) is not { } player) return MissingPlayer();
-        var region = FindByName(invocation.WorldId, string.Join(' ', invocation.Arguments.Skip(1)));
+        var region = FindForInspection(invocation.WorldId, string.Join(' ', invocation.Arguments.Skip(1)));
         if (region is null) return NotFound();
         var position = new PlayerPosition((region.X + region.Width / 2f) * 16f, (region.Y + region.Height / 2f) * 16f);
         var result = await navigation.ToPositionAsync(player, position, token).ConfigureAwait(false);
@@ -607,6 +608,27 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
         invocation.Arguments.Count < 2
             ? null
             : FindByName(invocation.WorldId, invocation.Arguments[1]);
+
+    private RegionSnapshot? FindForInspection(WorldId world, string name)
+    {
+        var exact = FindByName(world, name);
+        if (exact is not null || !ValidName(name) || events?.HasSubscribers<RegionInspectionLookup>() != true)
+            return exact;
+
+        string? target = null;
+        bool ambiguous = false;
+        events.Publish(new RegionInspectionLookup(world, name, candidate =>
+        {
+            if (!ValidName(candidate)) return;
+            if (target is null) target = candidate;
+            else if (!target.Equals(candidate, StringComparison.OrdinalIgnoreCase)) ambiguous = true;
+        }));
+        if (ambiguous || target is null) return null;
+
+        // Resolve one hop against authoritative data. The alias is only for display in these two replies.
+        var region = FindByName(world, target);
+        return region is null ? null : region with { Name = name };
+    }
 
     private RegionSnapshot? FindByName(WorldId world, string name) => regions.SnapshotRegions(world).FirstOrDefault(region =>
         region.WorldId == world && region.Name.Equals(name, StringComparison.OrdinalIgnoreCase));

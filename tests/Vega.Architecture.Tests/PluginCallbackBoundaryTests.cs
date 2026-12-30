@@ -75,7 +75,7 @@ public sealed class PluginCallbackBoundaryTests
             "IPluginTileEvents.OnPlayerTileChangesCommitted",
             "IPluginTileEvents.OnFallingBlockLanded",
             "IPluginPlayerEvents.OnPlayerPvpChangeRequested", "IPluginPlayerEvents.AllowPlayerPvpChange",
-            "IPluginRegionEvents.OnRegionEntered", "IPluginRegionEvents.OnRegionLeft", "IPluginRegionEvents.OnRegionChanged",
+            "IPluginRegionEvents.ResolveInspectionName", "IPluginRegionEvents.OnRegionEntered", "IPluginRegionEvents.OnRegionLeft", "IPluginRegionEvents.OnRegionChanged",
             "IPluginNpcEvents.OnNpcCreating", "IPluginNpcEvents.OnNpcKilled", "IPluginNpcEvents.OnNpcTransforming",
             "IPluginNpcEvents.AllowNpcSpawn", "IPluginNpcEvents.OnNpcKillCredited", "IPluginNpcEvents.SetNpcScalingPlayerCount",
             "IPluginNpcEvents.OnNpcStrikeCompleted", "IPluginNpcEvents.OnNpcStrikeCompletedWithSource",
