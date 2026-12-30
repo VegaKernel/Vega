@@ -8,6 +8,7 @@ using Vega.Contracts.Players;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
+using Vega.Core.Authorization;
 
 namespace Vega.Core.Modules;
 
@@ -16,7 +17,7 @@ internal sealed partial class HotModuleRegistrationScope
     private sealed class PluginIdentity(HotModuleRegistrationScope owner, WorldId? worldId, IPlayerDirectory? directory,
         IPlayerAccountSessionService? authentication, IAccountService? accounts, IAuthorizationService? groups,
         IPlayerAuthorizationService? playerPermissions, IGameThreadDispatcher? gameThread, IRoleLeaseService? roleLeases,
-        IReadOnlyList<string>? identityAssignmentGroups, IBanService? recoveryBans, IOfflineInventoryService? offlineInventory) : IPluginIdentity
+        IReadOnlyList<string>? identityAssignmentGroups, SessionBenefitSource? benefits, IBanService? recoveryBans, IOfflineInventoryService? offlineInventory) : IPluginIdentity
     {
         public bool AccountsAvailable => accounts is not null;
         public bool GroupsAvailable => groups is not null;
@@ -27,6 +28,17 @@ internal sealed partial class HotModuleRegistrationScope
         public bool TemporaryGroupChangesAvailable => gameThread is not null && roleLeases is IRoleLeaseChangeSource;
         private readonly HashSet<string> assignable = new(identityAssignmentGroups ?? [], StringComparer.OrdinalIgnoreCase);
         public bool GroupAssignmentsAvailable => accounts is not null && groups is not null && assignable.Count != 0;
+        public bool SessionBenefitsAvailable => benefits is not null && AuthenticatedPermissionsAvailable;
+        public bool TrySetSessionBenefits(PlayerAccountBinding binding, string? template, DateTimeOffset expiresAt = default,
+            int chatPriority = 0)
+        {
+            if (!SessionBenefitsAvailable || !IsActive() || playerPermissions is not PlayerSessionAuthorizationService sessions ||
+                !directory!.TryGet(binding.PlayerId, out var player) || player is null || player.WorldId != worldId ||
+                player.SessionId != binding.SessionId) return false;
+            return authentication!.TryRunWithBinding(binding,
+                () => sessions.SetBenefits(binding, benefits!, template, expiresAt, chatPriority), out bool applied) && applied;
+        }
+
         public bool AccountRecoveryAvailable => recoveryBans is not null && accounts is not null && groups is not null;
 
         public ValueTask<PluginIdentityMutationResult> ResetPasswordAsync(PluginAccountIdentity expected, string password,

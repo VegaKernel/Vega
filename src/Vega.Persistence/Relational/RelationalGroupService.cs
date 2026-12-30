@@ -23,7 +23,10 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
             return found;
         }
 
-        public bool HasPermission(string groupName, string permission)
+        public bool HasPermission(string groupName, string permission) => Decide(groupName, permission) == true;
+
+        // A session benefit may supply a missing grant, but never override an exclusion.
+        internal bool? Decide(string groupName, string permission)
         {
             if (string.IsNullOrWhiteSpace(groupName) || string.IsNullOrWhiteSpace(permission))
             {
@@ -34,8 +37,8 @@ internal sealed partial class RelationalGroupService(RelationalIdentityStore sto
             // No derived grants are written back to the database.
             var decision = Resolve(groupName, permission);
             if (decision == false) return false;
-            if (!ImportedPermissions.LegacyByCurrent.TryGetValue(permission, out string? imported)) return decision == true;
-            return Resolve(groupName, imported) ?? decision ?? false;
+            if (!ImportedPermissions.LegacyByCurrent.TryGetValue(permission, out string? imported)) return decision;
+            return Resolve(groupName, imported) ?? decision;
         }
 
         private bool? Resolve(string groupName, string permission)

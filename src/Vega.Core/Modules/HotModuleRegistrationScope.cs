@@ -7,6 +7,7 @@ using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using Vega.PluginSdk;
 using Vega.Core.Localization;
+using Vega.Core.Authorization;
 
 namespace Vega.Core.Modules;
 
@@ -69,8 +70,14 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         Packets = new PluginPackets(this, host.PacketRates, world.Events);
         Activity = new PluginActivity(this, world.Id, players.Directory, players.Messenger, players.GameThread,
             identity.Sessions, world.Chat, host.Commands as ICommandCompletionObservations, host.Commands as ICommandPolicyEvents, identity);
+        SessionBenefitSource? benefits = null;
+        if (activation.SessionBenefitGroups is { Count: > 0 } permitted && identity.Permissions is PlayerSessionAuthorizationService sessions)
+        {
+            benefits = new(pluginName, permitted, () => executionGuard.AcceptsCallbacks);
+            RegisterCleanup(() => sessions.RemoveBenefits(benefits));
+        }
         Identity = new PluginIdentity(this, world.Id, players.Directory, identity.Sessions, identity.Accounts,
-            identity.Groups, identity.Permissions, players.GameThread, identity.RoleLeases, activation.AssignableGroups,
+            identity.Groups, identity.Permissions, players.GameThread, identity.RoleLeases, activation.AssignableGroups, benefits,
             activation.AllowAccountRecovery && world.Id == WorldId.Primary ? identity.RecoveryBans : null,
             activation.AllowOfflineInventory && world.Id == WorldId.Primary ? identity.OfflineInventory : null);
         Statistics = new PluginStatistics(this, world.Id, players.Directory, world.Playtime);

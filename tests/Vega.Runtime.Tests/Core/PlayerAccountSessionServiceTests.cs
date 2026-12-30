@@ -459,6 +459,84 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That(identity.TryGetAuthenticatedAccount(next, out _), Is.False);
     }
 
+    [Test]
+    public async Task SessionBenefitsAreBoundToOneLoginAndOnePluginActivation()
+    {
+        var db = await OpenAsync();
+        var group = (await db.Authorization.CreateGroupAsync("fan", "default", "server")).After!;
+        await db.Authorization.SetPermissionAsync("fan", "blocked.*", PermissionEffect.Deny, group.Revision, "server");
+        var first = (await db.Authorization.CreateGroupAsync("tier1", "fan", "server")).After!;
+        await db.Authorization.SetPermissionAsync(first.Name, "bonus.use", PermissionEffect.Grant, first.Revision, "server");
+        var second = (await db.Authorization.CreateGroupAsync("tier2", first.Name, "server")).After!;
+        var granted = await db.Authorization.SetPermissionAsync(second.Name, "blocked.build", PermissionEffect.Grant, second.Revision, "server");
+        await db.Authorization.SetPresentationAsync(second.Name, new("[vote]", "!", "123456"), granted.After!.Revision, "server");
+        var account = (await db.Accounts.CreateAsync("alice", "fixture password", "fan", "server")).After!;
+        using var refresh = db.StartAuthorizationRefresh();
+        var lifecycle = new FakeLifecycle();
+        var clock = new TestClock();
+        using var permissions = new PlayerSessionAuthorizationService(lifecycle, clock);
+        using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions,
+            new LocalizationService("en-US"), lifecycle, roleLeases: db.RoleLeases);
+        var id = new PlayerId(4);
+        var session = lifecycle.Open(id);
+        var player = new PlayerSnapshot(id, "Alice", false, 100, 100, 20, 20, default, false, 0)
+            { WorldId = WorldId.Primary, SessionId = session };
+        var host = new ServerPluginHostServices(new CommandDispatcher([]), new IdentityLogger())
+        {
+            Players = new(Directory: new IdentityDirectory { Current = player }), World = new(Id: player.WorldId),
+            Identity = new(Sessions: sessions, Accounts: db.Accounts, Groups: db.Authorization, Permissions: permissions, RoleLeases: db.RoleLeases)
+        };
+        var activation = new PluginActivation("Rewards", Path.GetTempPath()) { SessionBenefitGroups = ["fan", "tier1", "tier2"] };
+        await using var scope = new HotModuleRegistrationScope(host, activation);
+        var sdk = scope.Identity;
+        Assert.That(sdk.GroupAssignmentsAvailable, Is.False);
+        var binding = (await sessions.LoginAsync(id, "alice", "fixture password", expectedSession: session)).Binding!.Value;
+        bool HasBonus() => permissions.HasPermission(id, session, "bonus.use");
+        var until = clock.Now.AddMinutes(2);
+        Assert.That(sdk.TrySetSessionBenefits(binding, "superadmin", until), Is.False);
+        Assert.That(sdk.TrySetSessionBenefits(binding, "tier2", until, 10), Is.True);
+        Assert.That(HasBonus(), Is.True);
+        Assert.That(permissions.HasPermission(id, session, "blocked.build"), Is.False);
+        Assert.That(permissions.HasPermission(id, session, "vega.group.tier2"), Is.False);
+        Assert.That(permissions.GetEffectiveGroupName(id), Is.EqualTo("fan"));
+        Assert.That(permissions.GetChatGroup(id, session)!.Name, Is.EqualTo("fan"));
+        var chat = new Vega.Core.Messaging.ChatPipeline(group: _ => permissions.GetChatGroup(id, session));
+        chat.ResolveChatPresentation += _ => new(30, Prefix: "[me]");
+        chat.ResolveChatPresentation += _ => new(5, Suffix: "?");
+        var message = chat.Process(new(player.WorldId, player, "hi", [player])).Deliveries.Single();
+        Assert.That(message.Content, Is.EqualTo("[me]Alice!: hi"));
+        Assert.That(message.Color, Is.EqualTo(new Vega.Contracts.Messaging.ChatColor(18, 52, 86)));
+        Assert.That(sdk.TrySetSessionBenefits(binding, "tier2", until.AddMinutes(1)), Is.True);
+        clock.Now = until;
+        Assert.That(HasBonus(), Is.True);
+        clock.Now = until.AddMinutes(1);
+        Assert.That(HasBonus(), Is.False);
+        until = clock.Now.AddHours(1);
+        Assert.That(sdk.TrySetSessionBenefits(binding, "tier1", until), Is.True);
+        Assert.That(db.RoleLeases.FindActive(account.Id, clock.Now), Is.Null);
+        Assert.That(sdk.TrySetSessionBenefits(binding, null), Is.True);
+        Assert.That(HasBonus(), Is.False);
+        Assert.That(sdk.TrySetSessionBenefits(binding, "tier1", until), Is.True);
+        Assert.That(sessions.Logout(id, session).Succeeded, Is.True);
+        var next = (await sessions.LoginAsync(id, "alice", "fixture password", expectedSession: session)).Binding!.Value;
+        Assert.That(sdk.TrySetSessionBenefits(binding, "tier1", until), Is.False);
+        Assert.That(HasBonus(), Is.False);
+        Assert.That(sdk.TrySetSessionBenefits(next, "tier1", until), Is.True);
+        await using var replacement = new HotModuleRegistrationScope(host, activation);
+        Assert.That(replacement.Identity.TrySetSessionBenefits(next, "tier1", until), Is.True);
+        await scope.DisposeAsync();
+        Assert.That(sdk.TrySetSessionBenefits(next, "tier1", until), Is.False);
+        Assert.That(HasBonus(), Is.True);
+        var vip = await db.RoleLeases.GrantAsync(account.Id, "vip", clock.Now, until, "server");
+        Assert.That(vip.Succeeded, Is.True);
+        Assert.That(HasBonus(), Is.False);
+        await db.RoleLeases.RevokeAsync(vip.After!.Id, vip.After.Revision, "server");
+        Assert.That(HasBonus(), Is.True);
+        await replacement.DisposeAsync();
+        Assert.That(HasBonus(), Is.False);
+        Assert.That((await db.Accounts.FindByIdAsync(account.Id))!.GroupName, Is.EqualTo("fan"));
+    }
+
     private class IdentityDirectory : IPlayerDirectory
     {
         public PlayerSnapshot? Current { get; set; }

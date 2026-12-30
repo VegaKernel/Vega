@@ -5,9 +5,10 @@ public sealed record GroupChatPresentation(string Prefix = "", string Suffix = "
 {
     public static GroupChatPresentation Default { get; } = new();
 
-    public bool IsValid => ValidAffix(Prefix) && ValidAffix(Suffix) &&
-        (Color is null || Color.Length == 6 && Color.All(Uri.IsHexDigit));
+    public bool IsValid => ValidAffix(Prefix) && ValidAffix(Suffix) && ValidColor(Color);
 
-    private static bool ValidAffix(string? value) =>
+    internal static bool ValidColor(string? value) => value is null || value.Length == 6 && value.All(Uri.IsHexDigit);
+
+    internal static bool ValidAffix(string? value) =>
         value is not null && value.Length <= 64 && !value.Any(char.IsControl);
 }

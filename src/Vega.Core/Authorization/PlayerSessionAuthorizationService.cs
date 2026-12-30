@@ -52,8 +52,12 @@ public sealed class PlayerSessionAuthorizationService :
 
 			string? effectiveGroup = GetEffectiveGroup(session, out var rules);
 			if (effectiveGroup is null) return false;
-			return IsGroupMarker(permission, effectiveGroup, rules!) ||
-				rules!.HasPermission(effectiveGroup, permission);
+			if (permission.StartsWith("vega.group.", StringComparison.OrdinalIgnoreCase))
+				return IsGroupMarker(permission, effectiveGroup, rules!) || rules!.HasPermission(effectiveGroup, permission);
+			if (session.Benefits is null || rules is not IPlayerPermissionSnapshot snapshot)
+				return rules!.HasPermission(effectiveGroup, permission);
+			return snapshot.Decide(effectiveGroup, permission) ??
+				session.Benefits.Grants(snapshot, effectiveGroup, permission, timeProvider.GetUtcNow());
 		}
 	}
 
@@ -90,8 +94,12 @@ public sealed class PlayerSessionAuthorizationService :
 			string? effectiveGroup = GetEffectiveGroup(session, out var rules);
 			if (rules is IPlayerPermissionSnapshot { Available: false } && session.Authorization is IPlayerPermissionSnapshotSource source)
 				return source.RecentChatGroup(session.AccountId, session.GroupName, session.RoleLeases is not null, timeProvider.GetUtcNow());
-			if (effectiveGroup is null) return null;
-			return rules!.TryGetGroup(effectiveGroup, out GroupSnapshot? group) ? group : null;
+			if (effectiveGroup is null || !rules!.TryGetGroup(effectiveGroup, out var group) || group is null) return null;
+			if (rules is not IPlayerPermissionSnapshot snapshot || session.AccountId is not { } account) return group;
+			var now = timeProvider.GetUtcNow();
+			if (session.RoleLeases is not null && snapshot.TryFindLease(account, now, out var active) && active is not null)
+				return group with { PresentationPriority = 20 };
+			return session.Benefits?.ChatGroup(snapshot, group, now) ?? group;
 		}
 	}
 
@@ -154,6 +162,36 @@ public sealed class PlayerSessionAuthorizationService :
 			else
 				permissions[playerId] = new SessionPermissions(granted, denied, null, null, null, null);
 		}
+	}
+
+	internal bool SetBenefits(PlayerAccountBinding binding, SessionBenefitSource source, string? template,
+		DateTimeOffset expiresAt, int priority)
+	{
+		lock (sync)
+		{
+			if (disposed || !source.Active() || !permissions.TryGetValue(binding.PlayerId, out var session) ||
+				session.SessionId != binding.SessionId || session.AccountId != binding.AccountId) return false;
+			if (template is null)
+			{
+				session.RemoveBenefits(source);
+				return true;
+			}
+			var now = timeProvider.GetUtcNow();
+			if (expiresAt <= now || priority < 0 || !source.Groups.Contains(template) ||
+				session.Authorization is not IPlayerPermissionSnapshotSource { PlayerPermissionSnapshot: { Available: true } snapshot } ||
+				snapshot.ResolveGroup(binding.AccountId, session.GroupName!, false, now) is not { } group ||
+				!source.Groups.Contains(group) || !snapshot.TryGetGroup(template, out _)) return false;
+			session.Benefits ??= new(binding.AccountId);
+			session.Benefits.Set(source, template, expiresAt, priority);
+			return true;
+		}
+	}
+
+	internal void RemoveBenefits(SessionBenefitSource source)
+	{
+		lock (sync)
+			foreach (var session in permissions.Values)
+				session.RemoveBenefits(source);
 	}
 
 	public void ReplaceAccountGroup(
@@ -238,5 +276,11 @@ public sealed class PlayerSessionAuthorizationService :
 		PlayerSessionId? SessionId = null)
 	{
 		public DateTimeOffset? ElevatedUntil { get; set; }
+		public SessionBenefits? Benefits { get; set; }
+
+		public void RemoveBenefits(SessionBenefitSource source)
+		{
+			if (Benefits?.Remove(source) == true) Benefits = null;
+		}
 	}
 }

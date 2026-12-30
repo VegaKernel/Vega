@@ -125,21 +125,45 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
 
     private GroupChatPresentation? ResolveStyle(ChatMessageContext context, GroupSnapshot? senderGroup, string acceptedText)
     {
-        GroupChatPresentation? style = senderGroup?.Presentation is { IsValid: true } valid ? valid : null;
-        if (ResolveChatPresentation is { } presentation && context.Sender.WorldId == context.WorldId &&
-            context.Sender.SessionId.HasValue && (context.IsCommandMessage || IsOrdinaryPublicChat(acceptedText)))
+        var style = senderGroup?.Presentation is { IsValid: true } valid ? valid : null;
+        if (ResolveChatPresentation is not { } handlers || context.Sender.WorldId != context.WorldId ||
+            !context.Sender.SessionId.HasValue || !(context.IsCommandMessage || IsOrdinaryPublicChat(acceptedText)))
+            return style;
+
+        var input = new ChatPresentationContext(context.Sender, senderGroup?.Name, style ?? GroupChatPresentation.Default, context.IsCommandMessage);
+        var prefix = new StyleField(style?.Prefix, senderGroup);
+        var suffix = new StyleField(style?.Suffix, senderGroup);
+        var color = new StyleField(style?.Color, senderGroup);
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
-            foreach (var handler in Delegate.EnumerateInvocationList(presentation))
+            try
             {
-                try
-                {
-                    var decision = handler(new(context.Sender, senderGroup?.Name, style ?? GroupChatPresentation.Default, context.IsCommandMessage));
-                    if (decision.Presentation is { IsValid: true } proposed) style = proposed;
-                }
-                catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Chat presentation callback failed.")); }
+                var offer = handler(input);
+                if (!offer.IsValid) continue;
+                prefix.Consider(offer.Prefix, offer);
+                suffix.Consider(offer.Suffix, offer);
+                color.Consider(offer.Color, offer);
             }
+            catch (Exception) { global::System.Diagnostics.Trace.TraceWarning(ServerText("Chat presentation callback failed.")); }
         }
-        return style;
+        if (prefix.Value == style?.Prefix && suffix.Value == style?.Suffix && color.Value == style?.Color) return style;
+        return new(prefix.Value ?? "", suffix.Value ?? "", color.Value);
+    }
+
+    private struct StyleField(string? value, GroupSnapshot? group)
+    {
+        public string? Value = value;
+        private int priority = value is null ? 0 : group?.PresentationPriority ?? 0;
+        private string? source = group?.PresentationSource;
+
+        public void Consider(string? candidate, in ChatPresentationDecision offer)
+        {
+            if (candidate is null || offer.Priority < priority ||
+                (offer.Priority == priority && string.CompareOrdinal(offer.Source, source) >= 0)) return;
+            Value = candidate;
+            priority = offer.Priority;
+            source = offer.Source;
+        }
     }
 
     private ChatPipelineResult Render(ChatMessageContext context, string content, string acceptedText, bool changed)

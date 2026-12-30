@@ -15,6 +15,8 @@ internal interface IPlayerPermissionSnapshot : IGroupPermissionReader
 {
     IReadOnlyList<GroupSnapshot> Groups { get; }
     bool Available { get; }
+    bool? Decide(string groupName, string permission);
+    bool TryFindLease(AccountId account, DateTimeOffset now, out RoleLeaseSnapshot? lease);
     string? ResolveGroup(AccountId? account, string sessionGroup, bool includeLeases, DateTimeOffset now);
 }
 

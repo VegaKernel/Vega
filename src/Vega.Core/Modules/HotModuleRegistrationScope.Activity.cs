@@ -84,14 +84,17 @@ internal sealed partial class HotModuleRegistrationScope
         {
             Ensure(ChatPresentationAvailable);
             var events = (IChatPresentationEvents)publicChat!;
-            SubscribePolicy("chat-presentation", resolve,
+            ArgumentNullException.ThrowIfNull(resolve);
+            SubscribePolicy<ChatPresentationContext, ChatPresentationDecision>("chat-presentation", context =>
+            {
+                var decision = resolve(context);
+                if (decision == default) return default;
+                if (!decision.IsValid) throw new ArgumentException("Invalid chat presentation.");
+                return decision with { Source = owner.pluginName };
+            },
                 callback => events.ResolveChatPresentation += callback,
                 callback => events.ResolveChatPresentation -= callback,
-                value => value.Sender.SessionId is { } session && IsCurrentSession(value.Sender.WorldId, value.Sender.Id, session),
-                decision =>
-                {
-                    if (decision.Presentation is { IsValid: false }) throw new ArgumentException("Invalid chat presentation.");
-                });
+                value => value.Sender.SessionId is { } session && IsCurrentSession(value.Sender.WorldId, value.Sender.Id, session));
         }
 
         public async ValueTask<PlayerOperationResult> PublishPublicChatAsync(PlayerSnapshot sender, string text, CancellationToken cancellationToken = default)

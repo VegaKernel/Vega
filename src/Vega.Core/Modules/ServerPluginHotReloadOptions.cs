@@ -14,6 +14,8 @@ public sealed record ServerPluginHotReloadOptions(
     public int FaultWindowSeconds { get; init; } = 60;
     /// <summary>Plugin name to explicit group names it may assign or replace. Empty means read-only identity.</summary>
     public Dictionary<string, string[]> IdentityGroupAssignments { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Permitted base and benefit groups for in-memory session grants. Does not allow account changes.</summary>
+    public Dictionary<string, string[]> SessionBenefitGroups { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Trusted, primary-world account recovery providers. Never enable this for untrusted plugins.</summary>
     public string[] AccountRecoveryPlugins { get; init; } = [];
     /// <summary>Exact plugin names permitted to inspect and edit offline primary inventories.</summary>
@@ -44,11 +46,15 @@ public sealed record ServerPluginHotReloadOptions(
         OfflineInventoryPlugins = (candidate?.OfflineInventoryPlugins ?? []).Where(name => !string.IsNullOrWhiteSpace(name)
             && name.Length <= 255 && !name.Any(char.IsControl)).Select(name => name.Trim()).Where(name => name != "*")
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-        IdentityGroupAssignments = (candidate?.IdentityGroupAssignments ?? new()).Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && entry.Value is not null)
+        IdentityGroupAssignments = NormalizeGroups(candidate?.IdentityGroupAssignments),
+        SessionBenefitGroups = NormalizeGroups(candidate?.SessionBenefitGroups)
+    };
+
+    private static Dictionary<string, string[]> NormalizeGroups(Dictionary<string, string[]>? groups) =>
+        (groups ?? new()).Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && entry.Value is not null)
             .GroupBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key,
                 group => group.SelectMany(entry => entry.Value).Where(name => !string.IsNullOrWhiteSpace(name) && name.Length <= 255 && !name.Any(char.IsControl) && name != "*")
-                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), StringComparer.OrdinalIgnoreCase)
-    };
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), StringComparer.OrdinalIgnoreCase);
 }
 
 public static class ServerPluginHotReloadOptionsStore

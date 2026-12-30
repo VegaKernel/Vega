@@ -32,7 +32,9 @@ public partial interface IPluginChat
     /// <summary>Reports whether display-only chat presentation overrides are supported.</summary>
     bool ChatPresentationAvailable { get; }
 
-    /// <summary>Resolves prefix, suffix and color after moderation. Return Keep to preserve the effective group's presentation; return Replace to override it without modifying permissions or chat content. Called inline for an exact session; keep it fast and thread-safe.</summary>
+    /// <summary>Propose any subset of prefix, suffix and color after moderation, e.g. <c>ctx => new(15, Prefix: "[Clan] ")</c>.
+    /// Null inherits, empty hides an affix. Higher priority wins per field. Ties use ordinal plugin name.
+    /// Each callback sees the same base style. Return default to abstain. Keep callbacks fast and thread-safe.</summary>
     void OnChatPresentation(Func<ChatPresentationContext, ChatPresentationDecision> resolve);
 
     /// <summary>Subscribes to public chat after it passes the host's chat policies.</summary>

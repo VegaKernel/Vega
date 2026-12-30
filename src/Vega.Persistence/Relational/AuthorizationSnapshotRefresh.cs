@@ -40,6 +40,8 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
             return true;
         }
 
+        public bool? Decide(string groupName, string permission) => rules.Decide(groupName, permission);
+
         public bool HasPermission(string groupName, string permission) => rules.HasPermission(groupName, permission);
 
         public bool TryGetGroup(string groupName, out GroupSnapshot? group) => rules.TryGetGroup(groupName, out group);

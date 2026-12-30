@@ -127,11 +127,19 @@ public interface IChatMessagePolicyEvents
 public readonly record struct ChatPresentationContext(PlayerSnapshot Sender, string? GroupName,
     GroupChatPresentation Presentation, bool IsCommandMessage);
 
-/// <summary>Replaces presentation only; a default decision preserves the current style.</summary>
-public readonly record struct ChatPresentationDecision(GroupChatPresentation? Presentation)
+/// <summary>Proposes only the chat fields this provider owns. Higher priorities win independently per field.</summary>
+/// <param name="Priority">Positive priority. Typical values are 10 for rewards, 15 for clans, 20 for temporary roles and 30 for personal settings.</param>
+/// <param name="Prefix">Text before the name. Null inherits, empty hides it.</param>
+/// <param name="Suffix">Text after the name. Null inherits, empty hides it.</param>
+/// <param name="Color">Six hexadecimal RGB digits, or null to inherit.</param>
+public readonly record struct ChatPresentationDecision(int Priority, string? Prefix = null, string? Suffix = null, string? Color = null)
 {
+    internal string? Source { get; init; }
+    internal bool IsValid => Priority > 0 && (Prefix is null || GroupChatPresentation.ValidAffix(Prefix)) &&
+        (Suffix is null || GroupChatPresentation.ValidAffix(Suffix)) && GroupChatPresentation.ValidColor(Color);
     public static ChatPresentationDecision Keep => default;
-    public static ChatPresentationDecision Replace(GroupChatPresentation presentation) => new(presentation);
+    public static ChatPresentationDecision Replace(GroupChatPresentation presentation) =>
+        new(1, presentation.Prefix, presentation.Suffix, presentation.Color);
 }
 
 /// <summary>Host-owned presentation extension, separate from content policies and authorization.</summary>

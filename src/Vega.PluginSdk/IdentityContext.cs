@@ -69,6 +69,15 @@ public interface IPluginIdentity
     /// <summary>Replaces all requested slots or none. A login, handoff or changed character revision may prevent the write.</summary>
     ValueTask<OfflineInventoryResult> ReplaceOfflineInventorySlotsAsync(OfflineInventorySnapshot expected,
         IReadOnlyList<InventorySlotReplacement> replacements, CancellationToken cancellationToken = default);
+    /// <summary>True if modules.json delegates sessionBenefitGroups to this plugin.</summary>
+    bool SessionBenefitsAvailable { get; }
+    /// <summary>Apply the permissions of a delegated template to this exact login. Pass null to remove this
+    /// plugin's benefits. Renewal replaces the deadline in memory. No account or role lease is changed.
+    /// A positive chat priority also proposes the template style. Zero leaves chat alone.
+    /// Returns false if the login, template or delegation is unavailable.</summary>
+    bool TrySetSessionBenefits(PlayerAccountBinding binding, string? template, DateTimeOffset expiresAt = default,
+        int chatPriority = 0);
+
     /// <summary>Requests a permanent group assignment within this plugin's delegated permissions.</summary>
     ValueTask<PluginIdentityMutationResult> AssignGroupAsync(AccountId account, string group, CancellationToken cancellationToken = default);
     /// <summary>Requests a group assignment for the account until the specified expiry time.</summary>

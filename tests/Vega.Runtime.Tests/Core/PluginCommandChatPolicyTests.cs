@@ -73,6 +73,46 @@ public sealed class PluginCommandChatPolicyTests
         Assert.That(Message().PublicContent, Is.EqualTo("raw"));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ChatFieldsHaveIndependentPrioritiesAcrossReloads(bool reverse)
+    {
+        var player = Player();
+        var chat = new ChatPipeline();
+        var host = new ServerPluginHostServices(new CommandDispatcher([]), new Logger())
+        {
+            Players = new(Directory: new Players { Current = player }),
+            World = new(Id: player.WorldId, Chat: chat)
+        };
+        HotModuleRegistrationScope Add(string name, ChatPresentationDecision decision)
+        {
+            var scope = new HotModuleRegistrationScope(host, new(name, Path.GetTempPath()));
+            scope.Activity.OnChatPresentation(_ => decision);
+            return scope;
+        }
+        var providers = new (string Name, ChatPresentationDecision Offer)[]
+        {
+            ("Voter", new(10, "[vote]", "!", "123456")), ("Clan", new(15, "[clan]")),
+            ("Other", new(15, "[other]")), ("Personal", new(30, "[me]", ""))
+        };
+        if (reverse) Array.Reverse(providers);
+        var scopes = providers.ToDictionary(p => p.Name, p => Add(p.Name, p.Offer));
+        ChatDelivery Send() => chat.Process(new(player.WorldId, player, "hi", [player])).Deliveries[0];
+        try
+        {
+            Assert.That(Send().Content, Is.EqualTo("[me]fixture: hi"));
+            Assert.That(Send().Color, Is.EqualTo(new ChatColor(18, 52, 86)));
+            await scopes["Personal"].DisposeAsync();
+            Assert.That(Send().Content, Is.EqualTo("[clan]fixture!: hi"));
+            await scopes["Clan"].DisposeAsync();
+            Assert.That(Send().Content, Is.EqualTo("[other]fixture!: hi"));
+            await scopes["Other"].DisposeAsync();
+            Assert.That(Send().Content, Is.EqualTo("[vote]fixture!: hi"));
+        }
+        finally { foreach (var scope in scopes.Values) await scope.DisposeAsync(); }
+        Assert.That(Send().Content, Is.EqualTo("fixture: hi"));
+    }
+
     [Test]
     public async Task PersonalChatStyleKeepsModerationAndEffectiveGroupAndRetiresWithPlugin()
     {
