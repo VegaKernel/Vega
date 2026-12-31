@@ -252,9 +252,6 @@ msgstr "Estado."
 msgid "command.backup.usage"
 msgstr "Sintaxis: backup | backup status"
 
-msgid "command.ban.add-usage"
-msgstr "Sintaxis: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Ejemplos de duración: 30m, 12h, 7d."
-
 msgid "command.ban.details"
 msgstr "Detalles."
 
@@ -280,13 +277,13 @@ msgid "command.ban.usage"
 msgstr "Sintaxis del comando incorrecta."
 
 msgid "command.bt.range.permission"
-msgstr "No tienes permiso para bloquear ese rango de IP."
+msgstr "Necesitas el permiso vega.admin.ban.iprange para modificar los bloqueos de rangos IP."
 
 msgid "command.bt.ticket"
-msgstr "Identificador de bloqueo."
+msgstr "Número de bloqueo."
 
 msgid "command.bt.usage"
-msgstr "Sintaxis del comando incorrecta."
+msgstr "Sintaxis incorrecta. Usa /bt help."
 
 msgid "command.checkupdates.failed"
 msgstr "No se pudieron comprobar las actualizaciones."

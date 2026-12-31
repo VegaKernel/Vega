@@ -70,11 +70,28 @@
 | `/sudo` | `sudo /command [arguments]` | `vega.su` | Игрок |
 | `/kick` | `kick <player> [reason]` | `vega.admin.kick` | Оба |
 | `/ban` | `ban add <target> [reason] [duration] [-a] [-u] [-n] [-ip] [-e]`<br>`ban del <id>`<br>`ban list [page]`<br>`ban details <id>`<br>`ban help [topic]` | `vega.admin.ban` | Оба |
-| `/bantools`, `/bantool`, `/bt` | `bantools help`<br>`add <player> <reason> [time]`<br>`addip <ip> <reason> [time]`<br>`addrange <ip/prefix> <reason> <time>`<br>`delrange <ip/prefix>`<br>`listrange [page]`<br>`info <player/IP>` | `vega.admin.ban` | Оба |
+| `/bantools`, `/bantool`, `/bt` | `bantools help`<br>`add <player> <reason> [time]`<br>`addip <ip> <reason> [time]`<br>`addrange <range> [reason] [time]`<br>`delrange <range>`<br>`listrange [page]`<br>`info <player/IP>` | `vega.admin.ban` | Оба |
 | `/mute`, `/unmute` | `mute <online-player> <duration> [reason]`<br>`mute add <player/account> [time] [reason]`<br>`mute del <player/account>`<br>`mute add <name\|account> <value> <duration> [reason]`<br>`mute list [page]`<br>`mute show <id>`<br>`unmute <player/account/slot/id>` | `vega.admin.mute`<br>`extendedbans.mute` | Оба |
 | `/whitelist` | `whitelist list [page]`<br>`on`<br>`off`<br>`add <ip\|cidr>`<br>`del <ip\|cidr>` | `vega.admin.whitelist` | Оба |
 
 Форма с отдельным именем аккаунта доступна, когда в `config/authentication.json` включён соответствующий параметр. По умолчанию `allowRegisterAnyUsername` выключен, а `allowLoginAnyUsername` включён.
+
+### Блокировка диапазонов IP
+
+В `/bt addrange` и `/bt delrange` можно заменить звёздочкой одну или две последние части IPv4-адреса. Обе границы входят в диапазон.
+
+| Маска | Запись CIDR | Первый адрес | Последний адрес |
+|---|---|---|---|
+| `100.100.100.*` | `100.100.100.0/24` | `100.100.100.0` | `100.100.100.255` |
+| `100.100.*.*` | `100.100.0.0/16` | `100.100.0.0` | `100.100.255.255` |
+
+- `/bt addrange 100.100.100.* "Спам в чате" 1h` блокирует диапазон на час. Причину из нескольких слов заключайте в кавычки.
+- `/bt addrange 100.100.100.* 30m` задаёт только срок. Если причина пропущена, Vega подставляет стандартную.
+- `/bt addrange 100.100.*.*` блокирует **65 536 адресов бессрочно**. Без срока или со сроком `0` блокировка действует до снятия, даже если указана причина.
+- `/bt info 100.100.100.42` показывает в том числе блокировки сетей, в которые входит этот IP. `/bt listrange 2` открывает вторую страницу активных диапазонов. На странице до 10 записей.
+- `/bt delrange 100.100.100.*` и `/bt delrange 100.100.100.0/24` снимают одну и ту же блокировку. Если адрес входит ещё и в заблокированную сеть `100.100.*.*`, она продолжит действовать.
+
+Для новых блокировок IPv4 разрешены префиксы от `/16` до `/32`. Старую блокировку более широкой сети можно снять по её CIDR. Для IPv6 используйте CIDR, например `2001:db8::/64`.
 
 ## Навигация и регионы
 
@@ -210,7 +227,7 @@
 | `/userinfo` (`/ui`) | IP и доступные данные GeoIP открывает `vega.players.sensitive` или `vega.admin.userinfo.ip`. Короткий UUID открывает `vega.players.sensitive` или `vega.accountinfo.details.uuid`. Для поля платформы достаточно права вызова. |
 | `/playing -i` | Идентификаторы игроков требуют `vega.admin.seeplayerids`. |
 | `/platform <player>` | Для явно указанного игрока требуется `vega.players.platform.others`. |
-| `/bantools addrange`, `delrange` | Для изменения диапазона из игры дополнительно требуется `vega.admin.ban.iprange` или `vega.admin.ban.iprange`. Для просмотра чувствительных идентификаторов в выводе банов используется `vega.moderation.sensitive`. |
+| `/bt addrange`, `/bt delrange`, `/ban del <id>` для диапазона | Для изменения блокировок сетей дополнительно требуется `vega.admin.ban.iprange`. Для `/bt info` и `/bt listrange` достаточно `vega.admin.ban`. Чтобы видеть IP-адреса, сети и UUID в ответах, нужно `vega.moderation.sensitive`. |
 | `/kick`, `/mute` | У цели может быть иммунитет к кику из игры `vega.admin.nokick`. Для мута проверяется уровень модератора относительно цели по `extendedbans.mute.<N>`, включая `extendedbans.mute.*`. |
 | `/inventory <player> set …` | Изменение слота требует SSC, `vega.inventory.mutate` и актуальной ревизии инвентаря. Для просмотра подойдут имя, однозначное начало имени или номер слота игрока. |
 | `/godmode <player>`, `/respawn <player>`, `/sync <player>` | Указание цели требует соответственно `vega.players.godmode.others`, `vega.players.respawn.others` или `vega.world.sync.others`. |

@@ -156,6 +156,9 @@ public sealed class GlobalBanService(
         return best;
     }
 
+    internal static bool Matches(GlobalBanSubject subject, BanIdentity identity) =>
+        MatchSpecificity(subject, identity) >= 0;
+
     private static int MatchSpecificity(GlobalBanSubject rawSubject, BanIdentity identity)
     {
         if (!TryNormalizeSubjectCore(rawSubject, out GlobalBanSubject? subject, out _))

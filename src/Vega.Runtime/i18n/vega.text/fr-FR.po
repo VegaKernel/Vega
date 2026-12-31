@@ -378,8 +378,50 @@ msgstr "SAUVEGARDE état={0} terminée={1} archive={2}"
 msgid "BAN · {0} · {1}:{2} · {3} · {4}"
 msgstr "BAN · {0} · {1} : {2} · {3} · {4}"
 
-msgid "BT Sub-Commands: add <player> <reason> [time] | addip <ip> <reason> [time] | addrange <ip/prefix> <reason> <time> | delrange <ip/prefix> | listrange [page] | info <player/IP>"
-msgstr "Sous-commandes BT : add <player> <reason> [time] | addip <ip> <reason> [time] | addrange <ip/prefix> <reason> <time> | delrange <ip/prefix> | listrange [page] | info <player/IP>"
+msgid "/bt add <player> <reason> [time]"
+msgstr "/bt add <joueur> <motif> [durée]"
+
+msgid "/bt addip <IP> <reason> [time]"
+msgstr "/bt addip <IP> <motif> [durée]"
+
+msgid "/bt addrange <range> [reason] [time]"
+msgstr "/bt addrange <plage IP> [motif] [durée]"
+
+msgid "/bt delrange <range>"
+msgstr "/bt delrange <plage IP>"
+
+msgid "/bt listrange [page]"
+msgstr "/bt listrange [page]"
+
+msgid "/bt info <player or IP>"
+msgstr "/bt info <joueur ou IP>"
+
+msgid "Examples: /bt addrange 100.100.100.* spam 1h | /bt addrange 100.100.*.*"
+msgstr "Exemples : /bt addrange 100.100.100.* spam 1h | /bt addrange 100.100.*.*"
+
+msgid "Use quotes for a multi-word reason. Omit the time or use 0 for a permanent ban."
+msgstr "Si le motif contient plusieurs mots, mettez-le entre guillemets. Pour un bannissement permanent, omettez la durée ou indiquez 0."
+
+msgid "Use a mask like 100.100.100.* or 100.100.*.*, or a network in CIDR notation."
+msgstr "Indiquez un masque comme 100.100.100.* ou 100.100.*.*, ou un réseau en notation CIDR."
+
+msgid "IPv4 range bans require a prefix from /16 to /32."
+msgstr "Pour bannir une plage IPv4, utilisez un préfixe compris entre /16 et /32."
+
+msgid "Invalid duration. Use 30m, 2h, 7d or 0 for a permanent ban."
+msgstr "Durée incorrecte. Indiquez par exemple 30m, 2h ou 7d. Pour un bannissement permanent, indiquez 0."
+
+msgid "Page {0} does not exist. There are {1} pages."
+msgstr "La page {0} n’existe pas. Dernière page : {1}."
+
+msgid "Banned IP ranges ({0}/{1})"
+msgstr "Plages d’adresses IP bloquées ({0}/{1})"
+
+msgid "Next page: /bt listrange {0}"
+msgstr "Page suivante : /bt listrange {0}"
+
+msgid "No active bans match this player or IP."
+msgstr "Aucun bannissement en cours pour ce joueur ou cette adresse IP."
 
 msgid "Back"
 msgstr "Précédent"
@@ -442,7 +484,7 @@ msgid "Ban ticket: {0} | {1} | {2}"
 msgstr "Bannissement : {0} | {1} | {2}"
 
 msgid "Ban {0} created for {1}; expires {2}."
-msgstr "Ban {0} créé pour {1} ; expire {2}."
+msgstr "Bannissement nº {0} de {1}. Expiration : {2}."
 
 msgid "Ban {0} was revoked."
 msgstr "Ban {0} a été révoqué."
@@ -1363,7 +1405,7 @@ msgid "IP Address: {0}."
 msgstr "Adresse IP : {0}."
 
 msgid "IP range has been removed."
-msgstr "La plage IP a été supprimée."
+msgstr "Le bannissement de la plage IP a été levé."
 
 msgid "IP: {0}   Platform: {1}"
 msgstr "IP : {0}   Plateforme : {1}"
@@ -1499,9 +1541,6 @@ msgstr "Compte non valide."
 
 msgid "Invalid administration value."
 msgstr "Valeur d'administration non valable."
-
-msgid "Invalid ban"
-msgstr "Bannissement invalide"
 
 msgid "Invalid base world, schematic or template destination."
 msgstr "Monde de base, schéma ou destination du modèle invalide."
@@ -4278,14 +4317,11 @@ msgstr "Syntaxe : backup | backup status"
 msgid "Usage: ban <player> [reason] | ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason] | ban list | ban show <id> | unban <id>."
 msgstr "Syntaxe : ban <player> [reason] | ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason] | ban list | ban show <id> | unban <id>."
 
-msgid "Usage: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Duration examples: 30m, 12h, 7d."
-msgstr "Syntaxe : ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Exemples de durée : 30m, 12h, 7d."
-
 msgid "Usage: ban show <id>."
 msgstr "Syntaxe : ban show <id>."
 
 msgid "Usage: bt listrange [page number]."
-msgstr "Syntaxe : bt listrange [page number]."
+msgstr "Utilisez /bt listrange [numéro de page]."
 
 msgid "Usage: chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"
 msgstr "Syntaxe : chestpolicy list | capture <infinite|regenerate> <x> <y> [delay-seconds] | restore <x> <y> | remove <x> <y>"

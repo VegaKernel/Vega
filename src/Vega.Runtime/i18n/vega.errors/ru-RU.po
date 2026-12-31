@@ -252,9 +252,6 @@ msgstr "Статус."
 msgid "command.backup.usage"
 msgstr "Синтаксис: backup | backup status"
 
-msgid "command.ban.add-usage"
-msgstr "Синтаксис: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Примеры длительности: 30m, 12h, 7d."
-
 msgid "command.ban.details"
 msgstr "Подробности."
 
@@ -280,13 +277,13 @@ msgid "command.ban.usage"
 msgstr "Неверный синтаксис команды."
 
 msgid "command.bt.range.permission"
-msgstr "Недостаточно прав для указанного диапазона."
+msgstr "Для изменения блокировок сетей нужно право vega.admin.ban.iprange."
 
 msgid "command.bt.ticket"
-msgstr "Билет переноса."
+msgstr "Номер блокировки."
 
 msgid "command.bt.usage"
-msgstr "Неверный синтаксис команды."
+msgstr "Неверный синтаксис. См. /bt help."
 
 msgid "command.checkupdates.failed"
 msgstr "Не удалось проверить обновления."

@@ -252,9 +252,6 @@ msgstr "État."
 msgid "command.backup.usage"
 msgstr "Syntaxe : backup | backup status"
 
-msgid "command.ban.add-usage"
-msgstr "Syntaxe : ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Exemples de durée : 30m, 12h, 7d."
-
 msgid "command.ban.details"
 msgstr "Détails."
 
@@ -280,13 +277,13 @@ msgid "command.ban.usage"
 msgstr "Syntaxe de commande incorrecte."
 
 msgid "command.bt.range.permission"
-msgstr "Permission insuffisante."
+msgstr "La permission vega.admin.ban.iprange est nécessaire pour modifier les bannissements de plages IP."
 
 msgid "command.bt.ticket"
-msgstr "Identifiant de bannissement."
+msgstr "Numéro de bannissement."
 
 msgid "command.bt.usage"
-msgstr "Syntaxe de commande incorrecte."
+msgstr "Syntaxe incorrecte. Utilisez /bt help."
 
 msgid "command.checkupdates.failed"
 msgstr "L'opération a échoué."

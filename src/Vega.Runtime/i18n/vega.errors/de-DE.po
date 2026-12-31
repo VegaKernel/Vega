@@ -252,9 +252,6 @@ msgstr "Status."
 msgid "command.backup.usage"
 msgstr "Syntax: backup | backup status"
 
-msgid "command.ban.add-usage"
-msgstr "Syntax: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Beispiele für die Dauer: 30m, 12h, 7d."
-
 msgid "command.ban.details"
 msgstr "Einzelheiten."
 
@@ -280,13 +277,13 @@ msgid "command.ban.usage"
 msgstr "Ungültige Befehlssyntax."
 
 msgid "command.bt.range.permission"
-msgstr "Keine Berechtigung für diesen Bereich des Befehls."
+msgstr "Zum Ändern von IP-Bereichssperren brauchst du die Berechtigung vega.admin.ban.iprange."
 
 msgid "command.bt.ticket"
-msgstr "Ticket."
+msgstr "Nummer der Sperre."
 
 msgid "command.bt.usage"
-msgstr "Ungültige Befehlssyntax."
+msgstr "Ungültige Syntax. Verwende /bt help."
 
 msgid "command.checkupdates.failed"
 msgstr "Operation fehlgeschlagen."

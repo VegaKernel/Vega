@@ -252,9 +252,6 @@ msgstr "Status."
 msgid "command.backup.usage"
 msgstr "Usage: backup | backup status"
 
-msgid "command.ban.add-usage"
-msgstr "Usage: ban add <name|account|uuid|ip|cidr> <value> <duration|permanent> [reason]. Duration examples: 30m, 12h, 7d."
-
 msgid "command.ban.details"
 msgstr "Details."
 
@@ -280,13 +277,13 @@ msgid "command.ban.usage"
 msgstr "Invalid command syntax."
 
 msgid "command.bt.range.permission"
-msgstr "Permission."
+msgstr "You need vega.admin.ban.iprange to change IP range bans."
 
 msgid "command.bt.ticket"
-msgstr "Ticket."
+msgstr "Ban ticket."
 
 msgid "command.bt.usage"
-msgstr "Invalid command syntax."
+msgstr "Invalid syntax. Use /bt help."
 
 msgid "command.checkupdates.failed"
 msgstr "Operation failed."

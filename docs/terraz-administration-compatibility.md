@@ -5,12 +5,21 @@ The built-in commands reuse the account/role-lease, moderation, world item and t
 | Original plugin | Commands |
 | --- | --- |
 | TempGroup | `/tg help`, `/tg add <account name/id> <group> [duration]`, `/tg del <account>`, `/tg info <account>`, `/tg list [page]`, `/tempstatus` (`/temps`, `/ts`); `/tempg` and `/tempgroup` are aliases for `/tg` |
-| ExtendedBans | `/bt add <player/account> <reason> [time]`, `/bt addip <ip> <reason> [time]`, `/bt addrange <CIDR> <reason> <time>`, `/bt delrange <CIDR>`, `/bt listrange [page]`, `/bt info <player/IP>`, `/mute add <player/account> [time] [reason]`, `/mute del <player/account>`, `/mute list [page]` |
+| ExtendedBans | `/bt add <player/account> <reason> [time]`, `/bt addip <ip> <reason> [time]`, `/bt addrange <range> [reason] [time]`, `/bt delrange <range>`, `/bt listrange [page]`, `/bt info <player/IP>`, `/mute add <player/account> [time] [reason]`, `/mute del <player/account>`, `/mute list [page]` |
 | TSExt_ItemCommands | `/item <item name/id> [amount] [prefix]`, `/give <item name/id> <player> [amount] [prefix]` (`/i`, `/g`); omitted or zero amount means native maximum stack |
 | TSExt_UICommand | `/ui <player>`, `/ai <account>`, `/ai-id <id>`; separate sensitive information permissions and platform on `/ui` |
 | TPSChecker | `/tps`, `/tpsstats`, `/tpsalerts`, `/tpsreset`; Vega-specific percentile diagnostics remain available via `/tpsmetrics` |
 
-Durations accept combinations such as `1d2h` and `10h-30m+2m`. TempGroup without expiry lasts until revoked. ExtendedBans uses Vega's durable UUID tickets rather than integer TShock tickets; `0` means permanent. Range operations require `vega.admin.ban.iprange` or `vega.admin.ban.iprange` in addition to ban permission. TPS administration requires `tickrate.admin`; low-TPS alerts are sent at most once per five seconds when TPS is below 15.
+Durations accept combinations such as `1d2h` and `10h-30m+2m`. TempGroup without expiry lasts until revoked. TPS administration requires `tickrate.admin`. Low-TPS alerts are sent at most once every five seconds when TPS is below 15.
+
+## IP range bans
+
+`/bt` is short for `/bantools`. Use `/bt addrange 100.100.100.* "chat spam" 1h` to block `100.100.100.0` through `100.100.100.255` for an hour. The equivalent CIDR is `100.100.100.0/24`. Either form works with `/bt delrange` regardless of which one you used to add the ban.
+
+- `/bt addrange 100.100.100.* 30m` uses the default reason and expires in 30 minutes. Quote multi-word reasons. Omitting the duration or specifying `0` makes the ban permanent.
+- `/bt addrange 100.100.*.*` permanently blocks all 65,536 addresses in `100.100.0.0/16`. New IPv4 bans accept prefixes from `/16` through `/32`. You can still remove an older, broader ban by its CIDR. Use CIDR for IPv6, for example `2001:db8::/64`.
+- `/bt info 100.100.100.42` includes bans covering the address. `/bt listrange [page]` lists up to ten active ranges per page. Both require `vega.admin.ban`. Viewing addresses, networks and UUIDs requires `vega.moderation.sensitive`.
+- Adding or removing a range also requires `vega.admin.ban.iprange`, including removal by ticket with `/ban del <id>`. Removing a narrower range leaves any overlapping bans in effect.
 
 ## ControlGroupOption
 

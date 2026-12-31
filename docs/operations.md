@@ -254,6 +254,8 @@ Use `/help [page]` for the commands available to the current player. `/help who`
 
 `/ban add Alice "spawn griefing" 2h` bans the connected player's available account, UUID and IP identifiers. Each identifier gets its own numeric ticket. Add `-n` to select the character name explicitly, or use `/ban add name:Alice "spawn griefing" 2h -e` for an exact identifier. Other exact prefixes are `acc:`, `ip:` and `uuid:`. Read a ticket with `/ban details 1` and revoke it with `/ban del 1`. Sandbox processes sharing the same database see the same tickets. Replication between independent databases uses the original global ban ID and assigns an administrative number in each database.
 
+Use `/bt addrange 100.100.100.* "chat spam" 1h` to ban a range for an hour. Check a matching address with `/bt info 100.100.100.42` and remove the range with `/bt delrange 100.100.100.0/24`. Omitting the duration makes a range ban permanent. See [IP range bans](terraz-administration-compatibility.md#ip-range-bans) for masks and permissions.
+
 ## GeoIP in player inspection
 
 Place a MaxMind country database at `config/GeoIP/GeoLite2-Country.mmdb` and optionally an ASN database at

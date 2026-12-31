@@ -33,9 +33,139 @@ public sealed class BanCommandTests
         var invocation = Invocation(["addrange", "192.0.2.0/24", "test", "1h"]) with { Name = "bt" };
         Assert.That((await command.ExecuteAsync(invocation, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(replica.Created.Single().Subject.Kind, Is.EqualTo(GlobalBanSubjectKind.Network));
-        Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["listrange", "1"] }, default)).Messages, Has.Count.EqualTo(1));
+        Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["listrange", "1"] }, default)).Messages!
+            .Select(m => m.Key), Is.EqualTo(new[] { "command.bt.ranges", "command.bt.range" }));
         Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["delrange", "192.0.2.0/24"] }, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
     }
+    [TestCase("100.100.100.*", "100.100.100.0/24", "100.100.100.0", "100.100.100.255", "100.100.101.0")]
+    [TestCase("100.100.*.*", "100.100.0.0/16", "100.100.0.0", "100.100.255.255", "100.101.0.0")]
+    [TestCase("100.100.100.23/32", "100.100.100.23/32", "100.100.100.23", "100.100.100.23", "100.100.100.24")]
+    [TestCase("2001:db8::5/64", "2001:db8::/64", "2001:db8::", "2001:db8::ffff:ffff:ffff:ffff", "2001:db8:0:1::")]
+    public async Task RangeDefaultsToPermanentAndMatchesOnlyItsNetwork(string input, string canonical,
+        string first, string last, string outside)
+    {
+        var replica = new FakeBans();
+        var bans = new GlobalBanService(replica);
+        var command = new BanToolsCommand(new BanCommand(new FakeDirectory([]), new FakeOperations(), bans));
+        Assert.That((await command.ExecuteAsync(Invocation("bt", ["addrange", input]), default)).Status,
+            Is.EqualTo(CommandExecutionStatus.Success));
+        var created = replica.Created.Single();
+        Assert.That(created.Subject, Is.EqualTo(new GlobalBanSubject(GlobalBanSubjectKind.Network, canonical)));
+        Assert.That(created.ExpiresAt, Is.Null);
+        Assert.That(created.Reason, Is.Not.Empty);
+        foreach (string ip in new[] { first, last, outside })
+        {
+            var hit = await bans.FindActiveBanAsync(new(null, null, null, System.Net.IPAddress.Parse(ip)));
+            Assert.That(hit is not null, Is.EqualTo(ip != outside), ip);
+        }
+        Assert.That((await command.ExecuteAsync(Invocation("bt", ["delrange", canonical]), default)).Status,
+            Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(replica.Revoked.Single().BanId, Is.EqualTo(created.BanId));
+    }
+
+    [TestCase("100.*.*.*")]
+    [TestCase("*.*.*.*")]
+    [TestCase("100.100.*.1")]
+    [TestCase("100.100.*")]
+    [TestCase("100.100.1.2.*")]
+    [TestCase("100.100.010.*")]
+    [TestCase("100.100.256.*")]
+    [TestCase("100.100.100.*/24")]
+    [TestCase("100.100.100.100/15")]
+    [TestCase("::ffff:100.100.100.100/8")]
+    [TestCase("100.100.100.100/33")]
+    [TestCase("100.100.100.100/0")]
+    public async Task BadOrOverbroadIpv4RangeIsNeverWritten(string input)
+    {
+        var replica = new FakeBans();
+        var command = new BanToolsCommand(new BanCommand(new FakeDirectory([]), new FakeOperations(), new GlobalBanService(replica)));
+        var result = await command.ExecuteAsync(Invocation("bt", ["addrange", input]), default);
+        Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That(replica.Created, Is.Empty);
+    }
+
+    [Test]
+    public async Task RangeDurationIsOptionalButInvalidTimesCannotCreatePermanentBans()
+    {
+        var replica = new FakeBans();
+        var bt = new BanToolsCommand(new BanCommand(new FakeDirectory([]), new FakeOperations(), new GlobalBanService(replica)));
+        async Task Add(string network, params string[] args) =>
+            Assert.That((await bt.ExecuteAsync(Invocation("bt", ["addrange", network, ..args]), default)).Status,
+                Is.EqualTo(CommandExecutionStatus.Success));
+        await Add("192.0.2.*", "30m");
+        await Add("192.0.3.*", "reason with spaces");
+        await Add("192.0.4.*", "reason with spaces", "2h");
+        Assert.That(replica.Created[0].ExpiresAt - replica.Created[0].CreatedAt, Is.EqualTo(TimeSpan.FromMinutes(30)));
+        Assert.That(replica.Created[1].ExpiresAt, Is.Null);
+        Assert.That(replica.Created[1].Reason, Is.EqualTo("reason with spaces"));
+        Assert.That(replica.Created[2].ExpiresAt - replica.Created[2].CreatedAt, Is.EqualTo(TimeSpan.FromHours(2)));
+        foreach (string[] args in new[] { new[] { "5x" }, new[] { "reason", "invalid" } })
+            Assert.That((await bt.ExecuteAsync(Invocation("bt", ["addrange", "192.0.5.*", ..args]), default)).Status,
+                Is.EqualTo(CommandExecutionStatus.InvalidUsage));
+        Assert.That(replica.Created, Has.Count.EqualTo(3));
+    }
+
+    [Test]
+    public async Task RangeInfoUsesForwardedAddressIncludesOverlapsAndMasksSensitiveData()
+    {
+        var player = Player(4, "Target") with
+        {
+            Connection = new(new ConnectionId(4), "127.0.0.1:1234", "192.0.2.25", ConnectionForwardingProvenance.TrustedForwarder,
+                ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected)
+        };
+        var replica = new FakeBans();
+        var command = new BanToolsCommand(new BanCommand(new FakeDirectory([player]), new FakeOperations(), new GlobalBanService(replica)));
+        foreach (var network in new[] { "192.0.*.*", "192.0.2.99/24", "127.0.0.*" })
+            await command.ExecuteAsync(Invocation("bt", ["addrange", network]), default);
+        foreach (var subject in new[] { "Target", "192.0.2.25" })
+        {
+            var query = Invocation("bt", ["info", subject]) with { Principal = new FakePrincipal(["vega.admin.ban"], false) };
+            var result = await command.ExecuteAsync(query, default);
+            Assert.That(result.Messages!.Select(m => m.Arguments[0]), Is.EquivalentTo(new[] { "1", "2" }));
+            Assert.That(result.Messages!.Select(m => m.Arguments[1]), Is.All.EqualTo("Network:<redacted>"));
+        }
+        await command.ExecuteAsync(Invocation("bt", ["delrange", "192.0.2.*"]), default);
+        Assert.That(replica.Revoked.Single().BanId, Is.EqualTo(replica.Created[1].BanId));
+    }
+
+    [Test]
+    public async Task ExistingBroadBanRequiresRangePermissionForEitherRemovalCommand()
+    {
+        var replica = new FakeBans();
+        var bans = new GlobalBanService(replica);
+        var ban = new BanCommand(new FakeDirectory([]), new FakeOperations(), bans);
+        var bt = new BanToolsCommand(ban);
+        await bans.CreateAsync(new(GlobalBanId.New(), new(GlobalBanSubjectKind.Network, "100.0.0.0/8"),
+            "legacy", "owner", DateTimeOffset.UtcNow, null, 1));
+        var principal = new FakePrincipal(["vega.admin.ban"], false);
+        var remove = Invocation("bt", ["delrange", "100.0.0.0/8"]);
+        Assert.That((await ban.ExecuteAsync(Invocation(["del", "1"]) with { Principal = principal }, default)).Status,
+            Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That((await bt.ExecuteAsync(remove with { Principal = principal }, default)).Status,
+            Is.EqualTo(CommandExecutionStatus.Forbidden));
+        Assert.That(replica.Revoked, Is.Empty);
+        Assert.That((await bt.ExecuteAsync(remove with { Principal = new FakePrincipal(["vega.admin.ban", "vega.admin.ban.iprange"], false) },
+            default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
+    }
+
+    [Test]
+    public async Task ListRangesHasTenEntriesPerPageAndHidesExpiredBans()
+    {
+        var replica = new FakeBans();
+        var bt = new BanToolsCommand(new BanCommand(new FakeDirectory([]), new FakeOperations(), new GlobalBanService(replica)));
+        for (int i = 0; i < 12; i++)
+            await bt.ExecuteAsync(Invocation("bt", ["addrange", $"192.0.{i}.*"]), default);
+        replica.Created[0] = replica.Created[0] with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1) };
+        var first = await bt.ExecuteAsync(Invocation("bt", ["listrange"]), default);
+        var last = await bt.ExecuteAsync(Invocation("bt", ["listrange", "2"]), default);
+        Assert.That(first.Messages![0].Arguments, Is.EqualTo(new[] { 1, 2 }));
+        Assert.That(first.Messages!.Count(m => m.Key == "command.bt.range"), Is.EqualTo(10));
+        Assert.That(first.Messages![^1].Key, Is.EqualTo("command.bt.next"));
+        Assert.That(last.Messages!.Select(m => m.Key), Is.EqualTo(new[] { "command.bt.ranges", "command.bt.range" }));
+        Assert.That((await bt.ExecuteAsync(Invocation("bt", ["info", "192.0.0.1"]), default)).ErrorCode,
+            Is.EqualTo("command.ban.not-found"));
+    }
+
     [Test]
     public async Task BanToolsOnlineAddAndInfoShareTheOriginalSubjectsAndSession()
     {
@@ -307,10 +437,10 @@ public sealed class BanCommandTests
             ValueTask.FromResult(PlayerOperationResult.Applied());
     }
 
-    private sealed class FakePrincipal(IReadOnlyCollection<string>? permissions = null) : ICommandPrincipal
+    private sealed class FakePrincipal(IReadOnlyCollection<string>? permissions = null, bool isServer = true) : ICommandPrincipal
     {
         public string Name => "Moderator";
-        public bool IsServer => true;
+        public bool IsServer => isServer;
         public bool HasPermission(string permission) =>
             permissions is null || permissions.Contains(permission, StringComparer.OrdinalIgnoreCase);
     }
