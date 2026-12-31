@@ -104,7 +104,9 @@ internal sealed class NativeEntityVisibilityProjection(
     {
         if (visibility.MayRestrictObservers(world, entity)) return true;
         int owner = PlayerOwner(entity);
-        return owner >= 0 && visibility.MayRestrictObservers(world, new(SceneEntityKind.Player, owner));
+        return owner >= 0
+            ? visibility.MayRestrictObservers(world, new(SceneEntityKind.Player, owner))
+            : entity.Kind == SceneEntityKind.Projectile && visibility.HasArenas;
     }
 
     internal bool CanObserve(PlayerId observer, SceneEntity entity)
@@ -113,6 +115,7 @@ internal sealed class NativeEntityVisibilityProjection(
         // hide it from that connection and never send a duplicate own-key sync.
         int owner = PlayerOwner(entity);
         if (owner == observer.Slot) return true;
+        if (owner < 0 && entity.Kind == SceneEntityKind.Projectile && !combat.CanSeeServerShot(observer.Slot, entity.Id)) return false;
         if (owner >= 0 && !visibility.CanObserve(world, observer, new(SceneEntityKind.Player, owner))) return false;
         return visibility.CanObserve(world, observer, entity);
     }

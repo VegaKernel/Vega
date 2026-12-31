@@ -416,6 +416,8 @@ public interface ISceneVisibilityRuntime
     bool HasArenas { get; }
     /// <summary>Identifies one continuous stay in an arena. Zero denotes the open world.</summary>
     long GetArenaAdmission(WorldId world, PlayerId player);
+    /// <summary>Physical reservation at a tile. A new lease at identical coordinates has a new ID.</summary>
+    VisibilityLayerId GetArenaAt(WorldId world, int x, int y);
 
     bool HasAssignments { get; }
 

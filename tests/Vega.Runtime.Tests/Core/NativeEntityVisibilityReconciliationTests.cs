@@ -189,6 +189,92 @@ public sealed class NativeEntityVisibilityReconciliationTests
     }
 
     [Test, NonParallelizable]
+    public void ArenaMovementRejectsNpcContactAndMovingDropsWithoutRewindingReusedSlots()
+    {
+        var world = WorldId.Primary;
+        var rooms = new SceneVisibilityRuntime();
+        var combat = new NativeArenaCombat(rooms, world);
+        using var arena = rooms.CreateSandbox(world, "room", "test", Guid.NewGuid(), new(10, 10, 20, 20), 2, default);
+        var opened = new PlayerSessionOpened(PlayerSessionId.New(), new(1), "test", DateTimeOffset.UtcNow);
+        rooms.OpenSession(world, opened);
+        Assert.That(arena.TryEnter(SceneSessionObserver.From(opened)), Is.True);
+        var saved = (NativeMain.npc, NativeMain.item, NativeMain.projectile, NativeMain.netMode);
+        try
+        {
+            NativeMain.netMode = 0;
+            var npc = new NativeNpc { active = true, whoAmI = 0, position = new(80, 320) };
+            var drop = new global::Terraria.WorldItem(new global::Terraria.Item(global::Terraria.ID.ItemID.StoneBlock))
+                { whoAmI = 0, position = new(320, 320), timeSinceItemSpawned = 5 };
+            NativeMain.npc = [npc];
+            NativeMain.item = [drop];
+            NativeMain.projectile = new NativeProjectile[NativeMain.maxProjectiles + 1];
+            combat.Reconcile(true);
+            npc.position.X = 320;
+            drop.position.X = 80;
+            var hit = global::Terraria.DataStructures.PlayerDeathReason.ByNPC(0);
+            Assert.That(combat.AllowsHit(1, hit), Is.False, "NPC contact before the corrective tick");
+            combat.Reconcile(false);
+            Assert.That(npc.position.X, Is.EqualTo(80));
+            Assert.That(npc.netUpdate, Is.True);
+            Assert.That(drop.position.X, Is.EqualTo(320));
+            npc = NativeMain.npc[0] = new NativeNpc { active = true, whoAmI = 0, position = new(320, 320) };
+            drop.timeSinceItemSpawned = 0;
+            drop.position.X = 80;
+            combat.Reconcile(false);
+            Assert.That(npc.position.X, Is.EqualTo(320));
+            Assert.That(combat.AllowsHit(1, hit), Is.True);
+            Assert.That(drop.position.X, Is.EqualTo(80));
+        }
+        finally { (NativeMain.npc, NativeMain.item, NativeMain.projectile, NativeMain.netMode) = saved; }
+    }
+
+    [Test, NonParallelizable]
+    public void ServerEffectsKeepTheirOriginalArenaUntilTheNativeSlotIsRecycled()
+    {
+        const int slot = 6, member = 1, other = 2, outsider = 3;
+        var world = WorldId.Primary;
+        var rooms = new SceneVisibilityRuntime();
+        var combat = new NativeArenaCombat(rooms, world);
+        var activation = Guid.NewGuid();
+        using var left = rooms.CreateSandbox(world, "left", "test", activation, new(10, 10, 20, 20), 2, default);
+        using var right = rooms.CreateSandbox(world, "right", "test", activation, new(30, 10, 20, 20), 2, default);
+        void Join(int player, ISandboxScene room)
+        {
+            var opened = new PlayerSessionOpened(PlayerSessionId.New(), new(player), "test", DateTimeOffset.UtcNow);
+            rooms.OpenSession(world, opened);
+            Assert.That(room.TryEnter(SceneSessionObserver.From(opened)), Is.True);
+        }
+        Join(member, left);
+        Join(other, right);
+        var saved = NativeMain.projectile[slot];
+        try
+        {
+            var effect = NativeMain.projectile[slot] = new NativeProjectile
+                { whoAmI = slot, active = true, type = 1, owner = 255, key = new(255, slot, 1), position = new(320, 320) };
+            combat.OnAllocation(slot, 255);
+            var hit = global::Terraria.DataStructures.PlayerDeathReason.ByProjectile(-1, slot);
+            Assert.That(combat.AllowsHit(member, hit), Is.True);
+            Assert.That(combat.AllowsHit(other, hit), Is.False);
+            Assert.That(combat.CanSeeServerShot(outsider, slot), Is.False);
+            effect.position.X = 480;
+            Assert.That(combat.IsStale(slot), Is.True);
+            Assert.That(combat.AllowsHit(other, hit), Is.False, "crossing does not change ownership");
+            combat.OnAllocation(slot, 255);
+            Assert.That(combat.AllowsHit(other, hit), Is.True);
+            right.Dispose();
+            using var replacement = rooms.CreateSandbox(world, "next", "test", activation, right.Bounds, 2, default);
+            Join(other, replacement);
+            Assert.That(combat.AllowsHit(other, hit), Is.False, "a new round must not inherit the old effect");
+            combat.OnAllocation(slot, 255);
+            effect.position.X = 80;
+            Assert.That(combat.AllowsHit(outsider, hit), Is.True);
+            effect.position.X = 320;
+            Assert.That(combat.AllowsHit(member, hit), Is.False);
+        }
+        finally { NativeMain.projectile[slot] = saved; }
+    }
+
+    [Test, NonParallelizable]
     public void ArenaSwitchCancelsOldShotBeforeSyncAndDespawnsOnlyTheOldLifetime()
     {
         const int owner = 1, observer = 2, wireSlot = 37;

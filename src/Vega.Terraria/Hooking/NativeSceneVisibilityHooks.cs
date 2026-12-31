@@ -64,9 +64,9 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
         // We require the native session boundary before touching live state.
         if (players is not TerrariaPlayerBoundary { IsGameThread: true } boundary) return;
         long revision = visibility.Revision;
-        if (revision != combatRevision)
+        if (revision != combatRevision || visibility.HasArenas)
         {
-            combat.RetireStaleShots();
+            combat.Reconcile(revision != combatRevision);
             combatRevision = revision;
         }
         bool planPlayers = playerVisibility.NeedsPlan(revision);
@@ -157,7 +157,7 @@ internal sealed class NativeSceneVisibilityHooks : IDisposable
             args.Result = HookResult.Cancel;
             return;
         }
-        if (!visibility.HasAssignments) return;
+        if (!visibility.HasAssignments && !visibility.HasArenas) return;
         SceneEntity entity;
         bool projectileRemoval = packet == PacketTypes.ProjectileDestroy;
         if (projectileRemoval)

@@ -13,13 +13,28 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
     private readonly Dictionary<(WorldId World, PlayerId Player), (PlayerSessionId Id, long Admission)> sessions = [];
     private readonly HashSet<(WorldId World, SceneSessionObserver Observer)> entering = [];
     private readonly List<LayerState> arenas = [];
-    private int arenaCount;
+    // Native entity checks read only geometry. Rebuild this small index on lease changes,
+    // never on ordinary player, projectile or observer updates.
+    private (WorldId World, SceneBounds Bounds, VisibilityLayerId Id)[] geometry = [];
     private long revision;
     private int assignmentCount;
 
     public long Revision => Volatile.Read(ref revision);
     public bool HasAssignments => Volatile.Read(ref assignmentCount) != 0;
-    public bool HasArenas => Volatile.Read(ref arenaCount) != 0;
+    public bool HasArenas => Volatile.Read(ref geometry).Length != 0;
+
+    public VisibilityLayerId GetArenaAt(WorldId world, int x, int y)
+    {
+        foreach (ref readonly var entry in Volatile.Read(ref geometry).AsSpan())
+            if (entry.Bounds.Contains(x, y) && entry.World == world) return entry.Id;
+        return default;
+    }
+
+    private void PublishGeometry()
+    {
+        Volatile.Write(ref geometry, arenas.Select(a => (a.WorldId, a.Sandbox!.Bounds, a.Id)).ToArray());
+        PublishMutation();
+    }
 
     public long GetArenaAdmission(WorldId world, PlayerId player)
     {
@@ -107,7 +122,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
             layer.Sandbox = new(this, layer.Id, activation, bounds, capacity, stopping);
             layers.Add(layer.Id, layer);
             arenas.Add(layer);
-            Volatile.Write(ref arenaCount, arenas.Count);
+            PublishGeometry();
             return layer.Sandbox;
         }
     }
@@ -435,7 +450,6 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
             if (layer.Sandbox is not null)
             {
                 arenas.Remove(layer);
-                Volatile.Write(ref arenaCount, arenas.Count);
             }
 
             foreach (SceneEntity entity in layer.Entities)
@@ -444,7 +458,8 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
                 if (assignments.TryGetValue((layer.WorldId, entity), out var assigned) && assigned == id)
                     assignments.Remove((layer.WorldId, entity));
             }
-            if (layer.Entities.Count != 0) PublishMutation();
+            if (layer.Sandbox is not null) PublishGeometry();
+            else if (layer.Entities.Count != 0) PublishMutation();
         }
     }
 
