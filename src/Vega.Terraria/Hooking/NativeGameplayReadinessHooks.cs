@@ -1,4 +1,5 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Buffers.Binary;
 using Multiplicity.Packets;
 using TerrariaRuntime;
 using Vega.Contracts.Operations;
@@ -21,27 +22,44 @@ internal sealed class NativeGameplayReadinessHooks(
     private bool attached;
     private int failureLogged;
     private Native.Player[]? candidates;
+    private const int ItemsPerTick = 4;
+    private const uint ReleaseRetryTicks = 200;
+    private readonly PendingRelease[] releases = new PendingRelease[Native.Main.maxItems];
+    private int nextItem;
+    private uint tick;
+
+    private readonly record struct PendingRelease(Native.WorldItem Item, PlayerSessionId Session, uint SentAt,
+        bool ClientReleased = false);
 
     public void Attach()
     {
         if (attached) return;
-        if (readiness is not null) Hooks.MessageBuffer.GetData += OnReceiveData;
+        Hooks.MessageBuffer.GetData += OnReceiveData;
         Hooks.NetMessage.SendData += OnReservation;
+        Hooks.Main.DedicatedTickCompleted += RecheckReservations;
         attached = true;
     }
 
     public void Dispose()
     {
         if (!attached) return;
-        if (readiness is not null) Hooks.MessageBuffer.GetData -= OnReceiveData;
+        Hooks.MessageBuffer.GetData -= OnReceiveData;
         Hooks.NetMessage.SendData -= OnReservation;
+        Hooks.Main.DedicatedTickCompleted -= RecheckReservations;
+        Array.Clear(releases);
         attached = false;
     }
 
     private void OnReceiveData(object? sender, Hooks.MessageBuffer.GetDataEventArgs args)
     {
         int slot = args.Instance.whoAmI;
-        if (args.Result == HookResult.Cancel || (uint)slot >= (uint)global::Terraria.Netplay.Clients.Length) return;
+        if (args.Result == HookResult.Cancel)
+        {
+            if ((PacketTypes)args.PacketId is PacketTypes.RemoveItemOwner or PacketTypes.SyncItemDespawn && players.IsGameThread)
+                ObserveRejectedReply(args, slot);
+            return;
+        }
+        if (readiness is null || (uint)slot >= (uint)global::Terraria.Netplay.Clients.Length) return;
         var state = (TerrariaConnectionState)(global::Terraria.Netplay.Clients[slot]?.State ?? 0);
         var packet = (PacketTypes)args.PacketId;
         if (!ShouldApply(state, packet) && !(authoritativeCharacters && ShouldApplyPendingCharacterSync(state, packet))) return;
@@ -50,13 +68,19 @@ internal sealed class NativeGameplayReadinessHooks(
         args.Result = HookResult.Cancel;
     }
 
-    private static bool AllowItemRelease(Hooks.MessageBuffer.GetDataEventArgs args, int slot)
+    private static ReadOnlySpan<byte> ItemReply(Hooks.MessageBuffer.GetDataEventArgs args, int slot)
     {
         var buffer = args.Instance.readBuffer;
         int offset = args.ReadOffset, length = args.GetPayloadLength();
-        if ((uint)offset > (uint)buffer.Length || (uint)length > (uint)(buffer.Length - offset)) return false;
+        if ((uint)offset > (uint)buffer.Length || (uint)length > (uint)(buffer.Length - offset)) return default;
         var payload = buffer.AsSpan(offset, length);
-        if (!TerrariaInboundPacketRates.IsWorldItemAcknowledgement(args.PacketId, slot, payload)) return false;
+        return TerrariaInboundPacketRates.IsWorldItemAcknowledgement(args.PacketId, slot, payload) ? payload : default;
+    }
+
+    private static bool AllowItemRelease(Hooks.MessageBuffer.GetDataEventArgs args, int slot)
+    {
+        var payload = ItemReply(args, slot);
+        if (payload.IsEmpty) return false;
         // The character may have logged out while the server was waiting for this
         // one-shot release. Continue through packet policies and vanilla ownership.
         if (args.PacketId == (byte)PacketTypes.RemoveItemOwner) return true;
@@ -85,14 +109,77 @@ internal sealed class NativeGameplayReadinessHooks(
     }
 
     private bool Eligible(int slot, Native.WorldItem item) =>
-        (ServerPlayerActors.IsActorSlot(slot) || IsReady(slot)) &&
-        (!rooms.HasArenas || rooms.CanAccessArea(world, new(slot),
-            new((int)(item.position.X / 16), (int)(item.position.Y / 16), 1, 1)));
+        (ServerPlayerActors.IsActorSlot(slot) || IsReady(slot)) && CanSeeItem(slot, item);
+
+    private bool CanSeeItem(int slot, Native.WorldItem item) =>
+        !rooms.HasArenas || rooms.CanAccessArea(world, new(slot),
+            new((int)(item.position.X / 16), (int)(item.position.Y / 16), 1, 1));
+
+    private void ObserveRejectedReply(Hooks.MessageBuffer.GetDataEventArgs args, int slot)
+    {
+        var payload = ItemReply(args, slot);
+        if (payload.IsEmpty) return;
+        int index = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+        ref var pending = ref releases[index];
+        if (pending.Item == Native.Main.item[index] && pending.Item.timeSinceTheItemHasBeenReservedForSomeone == -1 &&
+            players.TryGet(new(slot), out var player) && player?.SessionId == pending.Session)
+            pending = pending with { ClientReleased = args.PacketId == (byte)PacketTypes.RemoveItemOwner };
+    }
+
+    // Native ownership is only reconsidered every 300 ticks. Once it requests a release,
+    // the counter is frozen at -1 until the owner's reply, even if that request was lost.
+    private void RecheckReservations(TimeSpan elapsed)
+    {
+        if (!players.IsGameThread || Native.Main.netMode != 2) return;
+        tick++;
+        for (int n = 0; n < ItemsPerTick; n++)
+        {
+            int index = nextItem++;
+            if (nextItem == releases.Length) nextItem = 0;
+            ref var pending = ref releases[index];
+            if (Native.Main.item[index] is not { active: true, instanced: false } item || item.whoAmI != index ||
+                (uint)item.playerIndexTheItemIsReservedFor >= Native.Main.maxPlayers ||
+                !IsFullyConnected(item.playerIndexTheItemIsReservedFor) ||
+                Native.Main.player[item.playerIndexTheItemIsReservedFor] is not { active: true })
+            {
+                pending = default;
+                continue;
+            }
+            int owner = item.playerIndexTheItemIsReservedFor;
+            if (Native.Main.timeItemSlotCannotBeReusedFor[index] > 0 || item.timeToKeepReservation > 0 ||
+                ServerPlayerActors.IsActorSlot(owner)) continue;
+            if (item.timeSinceTheItemHasBeenReservedForSomeone >= 0)
+            {
+                // A player can log out of SSC without leaving the server or moving away.
+                pending = default;
+                if (!Eligible(owner, item)) item.FindOwner(forceAssignToServer: true);
+                continue;
+            }
+            if (pending.Item != item || unchecked(tick - pending.SentAt) < ReleaseRetryTicks ||
+                !players.TryGet(new(owner), out var player) || player?.SessionId != pending.Session) continue;
+
+            // A client relinquishes ownership locally before replying. Only re-send the
+            // owner metadata if we actually saw that reply rejected, never after a silent
+            // timeout which might instead mean a pickup. No item data or forced transfer.
+            if (pending.ClientReleased && CanSeeItem(owner, item))
+                Native.NetMessage.TrySendData((int)PacketTypes.ItemOwner, owner, -1, null, index);
+            Native.NetMessage.TrySendData((int)PacketTypes.RemoveItemOwner, owner, -1, null, index);
+        }
+    }
 
     // Vanilla sees a fully connected player before SSC has admitted their character.
     // Reconsider a new broadcast reservation before a pending client can pick it up locally.
     private void OnReservation(object? sender, Hooks.NetMessage.SendDataEventArgs args)
     {
+        if (args.MsgType == (int)PacketTypes.RemoveItemOwner && args.Event == HookEvent.Before && players.IsGameThread &&
+            (uint)args.RemoteClient < Native.Main.maxPlayers && (uint)args.Number < Native.Main.maxItems &&
+            Native.Main.item[args.Number] is { active: true, instanced: false } drop &&
+            drop.timeSinceTheItemHasBeenReservedForSomeone == -1 && args.RemoteClient == drop.playerIndexTheItemIsReservedFor &&
+            players.TryGet(new(args.RemoteClient), out var recipient) && recipient?.SessionId is { } session)
+        {
+            releases[args.Number] = new(drop, session, tick);
+            return;
+        }
         if (args.MsgType != (int)PacketTypes.ItemOwner || args.Event != HookEvent.Before ||
             args.Result == HookResult.Cancel || args.RemoteClient != -1 || args.IgnoreClient != -1 ||
             !players.IsGameThread || (uint)args.Number >= Native.Main.maxItems ||

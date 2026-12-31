@@ -25,6 +25,51 @@ namespace Vega.Runtime.Tests;
 public sealed class NativeItemPickupTests
 {
     [Test]
+    public void VanillaClientThatAlreadyReleasedAnItemNeedsAnOwnerReminderBeforeItCanReplyAgain()
+    {
+        const int index = 399;
+        var old = (Game.netMode, Game.myPlayer, Game.item[index], Native.Netplay.Clients[0]);
+        int acks = 0;
+        void Capture(object? sender, Hooks.NetMessage.SendDataEventArgs args)
+        {
+            if (args.MsgType == (int)PacketTypes.RemoveItemOwner && args.Number == index && args.Number2 == 1) acks++;
+            args.Result = HookResult.Cancel;
+        }
+        var buffer = new Native.MessageBuffer { whoAmI = 0 };
+        void Receive(TerrariaPacket packet)
+        {
+            using var stream = new MemoryStream(buffer.readBuffer);
+            packet.ToStream(stream);
+            buffer.GetData(2, (int)stream.Position - 2, out _);
+        }
+        try
+        {
+            Game.netMode = 1;
+            Game.myPlayer = 0;
+            Native.Netplay.Clients[0] = new Native.RemoteClient { Id = 0 };
+            var item = Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.DirtBlock))
+            {
+                whoAmI = index, playerIndexTheItemIsReservedFor = 0
+            };
+            Hooks.NetMessage.SendData += Capture;
+            var request = new RemoveItemOwner { ItemIndex = index };
+            Receive(request);
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(255));
+            Receive(request);
+            Assert.That(acks, Is.EqualTo(1), "the client ignores a second request when no longer the owner");
+            Receive(new ItemOwner { ItemId = index, PlayerId = 0 });
+            Receive(request);
+            Assert.That(acks, Is.EqualTo(2));
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(255));
+        }
+        finally
+        {
+            Hooks.NetMessage.SendData -= Capture;
+            (Game.netMode, Game.myPlayer, Game.item[index], Native.Netplay.Clients[0]) = old;
+        }
+    }
+
+    [Test]
     public void UnreadyCharactersCannotStrandWorldItemsOrConsumeThem()
     {
         const int index = 399;
@@ -49,6 +94,7 @@ public sealed class NativeItemPickupTests
             registry, logger, metrics, new BoundedSecuritySignalStore());
 
         int corrected = 0, releases = 0, pickups = 0;
+        var requests = new List<PacketTypes>();
         bool explicitBlock = false;
         using var releaseFilter = events.SubscribeInboundPolicy((byte)PacketTypes.RemoveItemOwner, frame =>
         {
@@ -62,8 +108,16 @@ public sealed class NativeItemPickupTests
         });
         void Capture(object? sender, Hooks.NetMessage.SendDataEventArgs args)
         {
+            if (args.Event == HookEvent.Before && args.RemoteClient == 0 && args.Number == index &&
+                (PacketTypes)args.MsgType is PacketTypes.ItemOwner or PacketTypes.RemoveItemOwner)
+                requests.Add((PacketTypes)args.MsgType);
             if (args.MsgType == (int)PacketTypes.ItemDrop && args.RemoteClient == 0 && args.Number == index) corrected++;
             args.Result = HookResult.Cancel;
+        }
+        static void Advance(int ticks)
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < ticks; i++) Hooks.Main.NotifyDedicatedTickCompleted(timer);
         }
         static void Reply(int slot, PacketTypes type, params byte[] data)
         {
@@ -100,24 +154,40 @@ public sealed class NativeItemPickupTests
             item.FindOwner();
             Assert.That(item.playerIndexTheItemIsReservedFor, Is.Zero);
 
-            // The owner logs out while a different, ready player moves next to the item.
+            // The same player remains closest after logging out. Vanilla would keep
+            // selecting them forever, even though only the second player may pick it up.
             ready = false;
-            Game.player[0].position.X = 900;
             item.FindOwner();
+            Assert.That(requests, Is.Empty);
+            item.timeToKeepReservation = 10;
+            Advance(100);
+            Assert.That(requests, Is.Empty, "respect the original reservation delay");
+            item.timeToKeepReservation = 0;
+            Advance(100);
+            Assert.That(requests, Is.EqualTo(new[] { PacketTypes.RemoveItemOwner }));
             Assert.That(item.timeSinceTheItemHasBeenReservedForSomeone, Is.EqualTo(-1));
             Reply(0, PacketTypes.RemoveItemOwner, 0x8f, 1, 2);
             Assert.That(item.playerIndexTheItemIsReservedFor, Is.Zero, "invalid force flag");
             Reply(1, PacketTypes.RemoveItemOwner, 0x8f, 1, 1);
             Assert.That(item.playerIndexTheItemIsReservedFor, Is.Zero, "another player cannot release the reservation");
             Assert.That(releases, Is.Zero);
+            Advance(199);
+            Assert.That(requests, Has.Count.EqualTo(1));
+            Advance(1);
+            Assert.That(requests, Is.EqualTo(new[] { PacketTypes.RemoveItemOwner, PacketTypes.RemoveItemOwner }),
+                "silence is not evidence of a release and must never trigger re-granting the item");
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.Zero);
+            requests.Clear();
             explicitBlock = true;
             Reply(0, PacketTypes.RemoveItemOwner, 0x8f, 1, 1);
+            Advance(200);
+            Assert.That(requests, Is.EqualTo(new[] { PacketTypes.ItemOwner, PacketTypes.RemoveItemOwner }),
+                "a client that already relinquished ownership ignores a bare repeat request");
             Assert.That(item.playerIndexTheItemIsReservedFor, Is.Zero, "an explicit block must be respected");
             explicitBlock = false;
             Reply(0, PacketTypes.RemoveItemOwner, 0x8f, 1, 1);
             Assert.That(releases, Is.EqualTo(2));
-            Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(255), "the server only requests release once");
-            Game.player[0].position.X = 500;
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(255));
             item.FindOwner();
             Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(1), "do not assign the item back to the pending player");
             Reply(0, PacketTypes.SyncItemDespawn, 0x8f, 1);
@@ -125,6 +195,9 @@ public sealed class NativeItemPickupTests
             Assert.That(corrected, Is.Zero);
             Reply(1, PacketTypes.SyncItemDespawn, 0x8f, 1);
             Assert.That(item.active, Is.False);
+            requests.Clear();
+            Advance(300);
+            Assert.That(requests, Is.Empty, "a completed pickup must not be retried");
 
             // A reservation was issued while the old character was ready, then the
             // client predicted a pickup during logout. Keep the item and repair its view.
@@ -165,6 +238,36 @@ public sealed class NativeItemPickupTests
             Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(1), "skip the closer non-member");
             Reply(1, PacketTypes.SyncItemDespawn, 0x8f, 1);
             Assert.That(item.active, Is.False);
+
+            // A different item in the same native slot must never inherit a retry.
+            room.Dispose();
+            item = Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.DirtBlock)) { whoAmI = index, position = new(500, 500) };
+            item.FindOwner();
+            item.FindOwner(forceAssignToServer: true);
+            Assert.That(item.timeSinceTheItemHasBeenReservedForSomeone, Is.EqualTo(-1));
+            explicitBlock = true;
+            Reply(0, PacketTypes.RemoveItemOwner, 0x8f, 1, 1);
+            requests.Clear();
+            Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.StoneBlock))
+            {
+                whoAmI = index, playerIndexTheItemIsReservedFor = 0, timeSinceTheItemHasBeenReservedForSomeone = -1
+            };
+            Advance(300);
+            Assert.That(requests, Is.Empty);
+
+            Game.item[index] = item;
+            var client0 = Native.Netplay.Clients[0];
+            Assert.That(boundary.TryGet(new(0), out var first), Is.True);
+            Hooks.Netplay.NotifyServerConnectionClosed(client0, client0.Socket);
+            var replacement = new TcpSocket();
+            client0.Activate(replacement);
+            Hooks.Netplay.NotifyServerConnectionActivated(client0, replacement);
+            client0.State = 10;
+            Hooks.Netplay.NotifyServerPlayerEnteringWorld(0);
+            Assert.That(boundary.TryGet(new(0), out var second), Is.True);
+            Assert.That(second!.SessionId, Is.Not.EqualTo(first!.SessionId));
+            Advance(300);
+            Assert.That(requests, Is.Empty, "never repeat the previous session's request to a new connection");
         }
         finally
         {
