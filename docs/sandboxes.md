@@ -137,6 +137,23 @@ consume that rendezvous after trusted type-0 forwarding and packet 68. Acceptanc
 target-bound and single-use; replay, expiry, wrong target and backend loss fail closed. Shared identity/bans remain server-wide. SSC and world-local region/rule
 policy are named in the descriptor rather than inferred from the process.
 
+For competing Dimensions transfers, grant registration reserves a vacancy for that backend
+generation before telling the proxy to switch. The reservation covers the gap between
+consuming the ticket and reporting the new player count. It expires with the ticket.
+
+For Dimensions transfers, the destination confirms the same session over the authenticated
+local pipe after the client has joined and character restoration has completed. A lost reply
+only repeats the receipt lookup. If the ticket expires or the caller stops waiting after the
+switch, `IsPending` means that the outcome is unknown. Do not retry the move or grant rewards.
+The short-lived arrival receipt belongs to the destination process and is separate from the
+durable character transaction.
+
+The `Vega.Sandboxes` meter exposes `vega.sandbox.ipc.active`, `vega.sandbox.ipc.busy` and
+`vega.sandbox.ipc.timeouts` for outbound requests with quotas. The `operation` tag is
+`notification`, `inspect`, `roster`, `move` or `arrival`. Caller cancellation is excluded
+from timeout counts. There are six query slots (three per target) and two slots for
+operator moves and arrival lookups.
+
 The SSC destination commits both character revisions and a receipt bound to the signed ticket
 in one transaction. Until the ticket and lease expire, a matching reconnect can finish admission
 after a rollback or a lost commit acknowledgement. Reading a receipt never reapplies the character.

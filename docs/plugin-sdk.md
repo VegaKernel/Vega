@@ -654,6 +654,8 @@ Room bounds use tiles. The spawn position uses pixels at the player's top left. 
 
 Level 2 process management uses the sandbox directory.
 
+Use `var move = await Sandboxes.TransferAsync(player, targetWorldId, ct);` to enter a running world. Update match membership on `move.Applied`. Through Dimensions, this requires the player to join and any required character restore to finish. If `move.IsPending`, check the destination roster before attempting another move or granting a reward. Use `move.ErrorCode` to diagnose a rejection.
+
 Set `SandboxCreateRequest.EnabledModules` to select bundled modules. To activate only installed plugins named by file stem, set `ServerPlugins = new HashSet<string> { "ArenaRules" }` in the request initializer. Omit the property to inherit the server selection or set an empty set to disable external plugins. Include all required protection plugins when selecting explicitly. See [sandbox module loading](sandboxes.md#level-2-module-loading).
 
 ```csharp
