@@ -1,7 +1,9 @@
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
+using Vega.Contracts.Players;
 using Vega.Core.Authorization;
+using Vega.Core.Bans;
 
 namespace Vega.Core.Commands.Players;
 
@@ -25,7 +27,7 @@ public sealed class RegisterAccountCommand(PlayerAccountSessionService sessions,
         string password = invocation.Arguments[^1];
         PlayerAccountSessionResult result = await sessions.RegisterAsync(
             player.PlayerId, accountName, password, cancellationToken, player.SessionId).ConfigureAwait(false);
-        return PlayerAccountCommandResult.Authentication(result, GetText("Account {0} registered and authenticated."));
+        return PlayerAccountCommandResult.Authentication(result, player.PlayerId, GetText("Account {0} registered and authenticated."));
     }
 }
 
@@ -49,7 +51,7 @@ public sealed class LoginAccountCommand(PlayerAccountSessionService sessions, bo
         string password = invocation.Arguments[^1];
         PlayerAccountSessionResult result = await sessions.LoginAsync(
             player.PlayerId, accountName, password, cancellationToken, player.SessionId).ConfigureAwait(false);
-        return PlayerAccountCommandResult.Authentication(result, GetText("Authenticated as {0}."));
+        return PlayerAccountCommandResult.Authentication(result, player.PlayerId, GetText("Authenticated as {0}."));
     }
 }
 
@@ -108,12 +110,15 @@ public sealed class PasswordAccountCommand(PlayerAccountSessionService sessions)
 
 internal static class PlayerAccountCommandResult
 {
-    public static CommandExecutionResult Authentication(PlayerAccountSessionResult result, string text) =>
+    public static CommandExecutionResult Authentication(PlayerAccountSessionResult result, PlayerId player, string text) =>
         result.Succeeded
             ? CommandExecutionResult.WithMessages(
                 MessageDescriptor.Success("command.account.authenticated", result.Account!.DisplayName)
                     .WithDefaultText(text))
-            : Failure(result.Code);
+            : result.Ban is { } ban
+                ? CommandExecutionResult.Failed(result.Code, MessageDescriptor.Error("command.account.banned", BanNotice.ForClient(ban, DateTimeOffset.UtcNow, player))
+                    .WithDefaultText("{0}"))
+                : Failure(result.Code);
 
     public static CommandExecutionResult Failure(string code) =>
         CommandExecutionResult.Failed(

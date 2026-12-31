@@ -459,9 +459,9 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         }
         if (bans is not null && await bans.FindActiveBanAsync(
                 new BanIdentity(characterName ?? account.Name, account.Name, uuid, System.Net.IPAddress.TryParse(ip, out var addressForBan) ? addressForBan : null),
-                cancellationToken).ConfigureAwait(false) is not null)
+                cancellationToken).ConfigureAwait(false) is { } ban)
         {
-            return PlayerAccountSessionResult.Failure("account.banned");
+            return PlayerAccountSessionResult.Failure("account.banned") with { Ban = ban };
         }
 
         var required = Volatile.Read(ref requiredPolicy);
@@ -774,6 +774,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
 
 public sealed record PlayerAccountSessionResult(bool Succeeded, string Code, AccountSnapshot? Account = null)
 {
+    internal BanSnapshot? Ban { get; init; }
     internal PlayerAccountBinding? Binding { get; init; }
     public static PlayerAccountSessionResult Success(AccountSnapshot account) =>
         new(true, "account.authenticated", account);

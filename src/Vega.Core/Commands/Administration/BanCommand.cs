@@ -2,6 +2,7 @@ using static Vega.Contracts.Localization.VegaText;
 using System.Globalization;
 using System.Net;
 using Vega.Core.Bans;
+using static Vega.Core.Bans.BanNotice;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Bans;
 using Vega.Contracts.Cluster.Events;
@@ -65,7 +66,7 @@ public sealed class BanCommand(
         if (args.Count < 2) return new(CommandExecutionStatus.InvalidUsage, "command.ban.usage");
         var options = args.Skip(2).ToArray();
         var values = options.Where(arg => arg is not ("-a" or "-u" or "-n" or "-ip" or "-e")).ToArray();
-        var reason = values.FirstOrDefault() ?? "Banned.";
+        var reason = values.FirstOrDefault() ?? GetText("No reason supplied.");
         if (values.Length > 2 || !TryParseDuration(values.ElementAtOrDefault(1) ?? "permanent", out var duration))
             return new(CommandExecutionStatus.InvalidUsage, "command.ban.usage");
 
@@ -82,7 +83,7 @@ public sealed class BanCommand(
                 _ => null
             };
             if (kind is null) return new(CommandExecutionStatus.InvalidUsage, "command.ban.usage");
-            return await AddTypedAsync(invocation.Principal, new(kind.Value, args[1][(colon + 1)..]), reason, duration, token).ConfigureAwait(false);
+            return await IssueAsync(invocation.Principal, [new(kind.Value, args[1][(colon + 1)..])], reason, duration, token).ConfigureAwait(false);
         }
 
         var matches = PlayerTargetLookup.FindByNameOrSlot(players, invocation.WorldId, args[1]);
@@ -94,27 +95,16 @@ public sealed class BanCommand(
 
         bool defaults = options.Length == values.Length;
         var subjects = await ResolveBanToolSubjectsAsync(matches, args[1], "add", token).ConfigureAwait(false);
-        var messages = new List<MessageDescriptor>();
-        foreach (var subject in subjects)
+        if (subjects is null) return Failure("command.player.session_ended", "The selected player session ended.");
+        subjects.RemoveAll(subject => subject.Kind switch
         {
-            bool selected = subject.Kind switch
-            {
-                GlobalBanSubjectKind.Account => defaults || options.Contains("-a"),
-                GlobalBanSubjectKind.Uuid => defaults || options.Contains("-u"),
-                GlobalBanSubjectKind.IpAddress => defaults || options.Contains("-ip"),
-                GlobalBanSubjectKind.PlayerName => options.Contains("-n"),
-                _ => false
-            };
-            if (!selected) continue;
-            var result = await AddTypedAsync(invocation.Principal, subject, reason, duration, token).ConfigureAwait(false);
-            if (result.Messages is { } written) messages.AddRange(written);
-            if (result.Status != CommandExecutionStatus.Success) return result with { Messages = messages };
-        }
-        if (messages.Count == 0) return Failure("command.ban.persist-failed", "Unable to persist ban.");
-        var kick = await playerOperations.KickAsync(target, GetText($"Banned: {reason}"), token).ConfigureAwait(false);
-        if (!kick.IsSuccess) messages.Add(MessageDescriptor.Warning("command.ban.kick-failed", target.Name)
-            .WithDefaultText("The ban was saved, but {0} could not be disconnected immediately."));
-        return new(CommandExecutionStatus.Success, Messages: messages);
+            GlobalBanSubjectKind.Account => !defaults && !options.Contains("-a"),
+            GlobalBanSubjectKind.Uuid => !defaults && !options.Contains("-u"),
+            GlobalBanSubjectKind.IpAddress => !defaults && !options.Contains("-ip"),
+            GlobalBanSubjectKind.PlayerName => !options.Contains("-n"),
+            _ => true
+        });
+        return await IssueAsync(invocation.Principal, subjects, reason, duration, token, target).ConfigureAwait(false);
     }
 
     internal async ValueTask<CommandExecutionResult> ExecuteBanToolsAsync(CommandInvocation invocation, CancellationToken token)
@@ -137,7 +127,7 @@ public sealed class BanCommand(
         if (action == "addip" && args.Count is 3 or 4)
         {
             if (!TryParseDuration(args.Count == 4 ? args[3] : "permanent", out var duration)) return InvalidDuration();
-            return await AddTypedAsync(invocation.Principal, new(GlobalBanSubjectKind.IpAddress, args[1]), args[2], duration, token).ConfigureAwait(false);
+            return await IssueAsync(invocation.Principal, [new(GlobalBanSubjectKind.IpAddress, args[1])], args[2], duration, token).ConfigureAwait(false);
         }
         if (action is "add" or "info" && args.Count >= 2)
             return await ExecutePlayerBanToolsAsync(invocation, action, now, token).ConfigureAwait(false);
@@ -164,8 +154,7 @@ public sealed class BanCommand(
             MessageDescriptor.Info("command.bt.ranges", page, pages).WithDefaultText("Banned IP ranges ({0}/{1})")
         };
         foreach (var b in ranges.Skip((page - 1) * size).Take(size))
-            messages.Add(MessageDescriptor.Info("command.bt.range", FormatSubject(b.Subject, invocation.Principal), b.Reason, FormatExpiry(b.ExpiresAt), b.CreatedBy)
-                .WithDefaultText("{0} - Reason: {1}, Expiration: {2}, Banned by {3}"));
+            messages.Add(DescribeTicket("command.bt.range", b, invocation.Principal));
         if (page < pages)
             messages.Add(MessageDescriptor.Info("command.bt.next", page + 1).WithDefaultText("Next page: /bt listrange {0}"));
         return CommandExecutionResult.WithMessages(messages.ToArray());
@@ -224,7 +213,7 @@ public sealed class BanCommand(
                 if (value.Length == 0 || char.IsDigit(value[0]) || value[0] is '+' or '-' or '.') return InvalidDuration();
                 reason = value;
             }
-            return await AddTypedAsync(invocation.Principal, network, reason, duration, token).ConfigureAwait(false);
+            return await IssueAsync(invocation.Principal, [network], reason, duration, token).ConfigureAwait(false);
         }
 
         var matches = bans.SnapshotActive(now).Where(b => b.Subject == network).ToArray();
@@ -242,39 +231,38 @@ public sealed class BanCommand(
             return DescribeBanToolSubjects([new(GlobalBanSubjectKind.IpAddress, args[1])], invocation, now);
         var targets = PlayerTargetLookup.FindByNameOrSlot(players, invocation.WorldId, args[1]);
         if (targets.Count > 1) return Failure("command.ban.multiple-matches", "Multiple players matched: {0}.", string.Join(", ", targets.Select(p => p.Name)));
+        if (invocation.ExpectedTargetSession is { } expected && (targets.Count != 1 || targets[0].SessionId != expected))
+            return Failure("command.player.session_ended", "The selected player session ended.");
         var subjects = await ResolveBanToolSubjectsAsync(targets, args[1], action, token).ConfigureAwait(false);
+        if (subjects is null) return Failure("command.player.session_ended", "The selected player session ended.");
         if (subjects.Count == 0) return Failure("command.ban.player-not-found", "Invalid user.");
         if (action == "info" && args.Count == 2) return DescribeBanToolSubjects(subjects, invocation, now);
         if (action == "add" && args.Count is 3 or 4)
         {
             if (!TryParseDuration(args.Count == 4 ? args[3] : "permanent", out var duration)) return InvalidDuration();
-            var createdIds = new HashSet<GlobalBanId>();
-            foreach (var subject in subjects)
-            {
-                if (!bans.TryNormalizeSubject(subject, out var normalized, out _) || normalized is null) continue;
-                var id = GlobalBanId.New();
-                if (await bans.CreateAsync(new(id, normalized, args[2], invocation.Principal.Name, now, duration is { } d ? now.Add(d) : null, 1), token).ConfigureAwait(false)) createdIds.Add(id);
-            }
-            if (createdIds.Count == 0) return Failure("command.ban.persist-failed", "Unable to persist ban.");
-            if (targets.Count == 1) await playerOperations.KickAsync(targets[0], GetText($"Banned: {args[2]}"), token).ConfigureAwait(false);
-            var tickets = bans.SnapshotActive(now).Where(ban => createdIds.Contains(ban.Id)).Select(ban => $"{ban.Subject.Kind}: {Ticket(ban)}");
-            return CommandExecutionResult.WithMessages(MessageDescriptor.Success("command.bt.add", args[1], string.Join(", ", tickets)).WithDefaultText("Player {0} is banned by ticket's: {1}"));
+            // ExtendedBans targets the authenticated account, UUID and IP. Name bans require /ban -n.
+            subjects.RemoveAll(subject => subject.Kind == GlobalBanSubjectKind.PlayerName);
+            return await IssueAsync(invocation.Principal, subjects, args[2], duration, token, targets.SingleOrDefault()).ConfigureAwait(false);
         }
         return BanToolsUsage();
     }
 
-    private async ValueTask<List<GlobalBanSubject>> ResolveBanToolSubjectsAsync(IReadOnlyList<PlayerSnapshot> targets, string input, string action, CancellationToken token)
+    private async ValueTask<List<GlobalBanSubject>?> ResolveBanToolSubjectsAsync(IReadOnlyList<PlayerSnapshot> targets, string input, string action, CancellationToken token)
     {
         var subjects = new List<GlobalBanSubject>();
         if (targets.Count == 1)
         {
             var player = targets[0];
-            subjects.Add(new(GlobalBanSubjectKind.PlayerName, player.Name));
-            if (TryGetIpAddress(player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint, out var ip) && ip is not null) subjects.Add(new(GlobalBanSubjectKind.IpAddress, ip));
-            if (!string.IsNullOrWhiteSpace(player.Connection?.ClientUuid)) subjects.Add(new(GlobalBanSubjectKind.Uuid, player.Connection.ClientUuid));
-            if (accountSessions?.TryGetAccount(player.Id, out var account) == true && account is not null &&
-                players.TryGet(player.Id, out var current) && current?.SessionId == player.SessionId && current?.WorldId == player.WorldId)
+            // Resolve the account before writing anything. An IP ban may disconnect the player immediately.
+            if (accountSessions?.TryGetAccount(player.Id, out var account) == true && account is not null)
+            {
+                if (!accountSessions.TryGetBinding(player, out var binding) || binding.AccountId != account.Id)
+                    return null;
                 subjects.Add(new(GlobalBanSubjectKind.Account, account.Name));
+            }
+            if (!string.IsNullOrWhiteSpace(player.Connection?.ClientUuid)) subjects.Add(new(GlobalBanSubjectKind.Uuid, player.Connection.ClientUuid));
+            if (TryGetIpAddress(player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint, out var ip) && ip is not null) subjects.Add(new(GlobalBanSubjectKind.IpAddress, ip));
+            subjects.Add(new(GlobalBanSubjectKind.PlayerName, player.Name));
         }
         else if (accounts is not null && await accounts.FindByNameAsync(input, token).ConfigureAwait(false) is { } account)
         {
@@ -293,52 +281,72 @@ public sealed class BanCommand(
         var identity = new BanIdentity(Value(GlobalBanSubjectKind.PlayerName), Value(GlobalBanSubjectKind.Account),
             Value(GlobalBanSubjectKind.Uuid), address);
         var matches = bans.SnapshotActive(now).Where(b => GlobalBanService.Matches(b.Subject, identity))
-            .Select(b => MessageDescriptor.Info("command.bt.ticket", Ticket(b), FormatSubject(b.Subject, invocation.Principal), b.Reason)
-                .WithDefaultText("Ban ticket: {0} | {1} | {2}")).ToArray();
+            .Select(b => DescribeTicket("command.bt.ticket", b, invocation.Principal)).ToArray();
         return matches.Length == 0 ? Failure("command.ban.not-found", "No active bans match this player or IP.")
             : CommandExecutionResult.WithMessages(matches);
     }
 
+    private static MessageDescriptor DescribeTicket(string key, BanSnapshot ban, ICommandPrincipal principal) =>
+        MessageDescriptor.Info(key, Ticket(ban), FormatSubject(ban.Subject, principal), FormatExpiry(ban.ExpiresAt), ban.Reason, ban.CreatedBy)
+            .WithDefaultText("Ban #{0} | {1} | Expires: {2} | Reason: {3} | By: {4}");
+
     private static CommandExecutionResult BanToolsUsage() => InvalidUsage("command.bt.usage", "Invalid syntax. Use /bt help.");
 
-    private async ValueTask<CommandExecutionResult> AddTypedAsync(
+    private async ValueTask<CommandExecutionResult> IssueAsync(
         ICommandPrincipal principal,
-        GlobalBanSubject subject,
+        IReadOnlyList<GlobalBanSubject> subjects,
         string reason,
         TimeSpan? duration,
-        CancellationToken cancellationToken)
+        CancellationToken token,
+        PlayerSnapshot? target = null)
     {
-        DateTimeOffset now = time.GetUtcNow();
-        var created = new GlobalBanCreated(
-            GlobalBanId.New(),
-            subject,
-            reason,
-            principal.Name,
-            now,
-            duration is TimeSpan finite ? now.Add(finite) : null,
-            1);
-
-        try
+        if (subjects.Count == 0) return Failure("command.ban.invalid-subject", "Invalid user.");
+        var now = time.GetUtcNow();
+        var created = new List<GlobalBanId>(subjects.Count);
+        bool failed = false;
+        foreach (var subject in subjects)
         {
-            if (!await bans.CreateAsync(created, cancellationToken).ConfigureAwait(false))
+            if (!bans.TryNormalizeSubject(subject, out var normalized, out var error) || normalized is null)
             {
-                return Failure("command.ban.persist-failed", "Unable to persist the ban.");
+                // A legacy account may have no usable last IP or UUID.
+                if (subjects.Count == 1 || subject.Kind == GlobalBanSubjectKind.Account)
+                    return Failure("command.ban.invalid-subject", error ?? "Invalid user.");
+                continue;
             }
-        }
-        catch (ArgumentException ex)
-        {
-            return Failure("command.ban.invalid-subject", ex.Message);
+            var id = GlobalBanId.New();
+            if (!await bans.CreateAsync(new(id, normalized, reason, principal.Name, now, now + duration, 1), token).ConfigureAwait(false))
+            {
+                failed = true;
+                break;
+            }
+            created.Add(id);
         }
 
-        var saved = bans.SnapshotActive(now).FirstOrDefault(candidate => candidate.Id == created.BanId);
-        if (saved is null) return Failure("command.ban.not-found", "Active ban not found.");
-        return CommandExecutionResult.WithMessages(
-            MessageDescriptor.Success(
-                    "command.ban.typed-applied",
-                    Ticket(saved),
-                    FormatSubject(saved.Subject, principal),
-                    FormatExpiry(saved.ExpiresAt))
-                .WithDefaultText("Ban {0} created for {1}; expires {2}."));
+        if (created.Count == 0) return Failure("command.ban.persist-failed", "Unable to persist the ban.");
+        var active = bans.SnapshotActive(now);
+        var messages = new List<MessageDescriptor>(created.Count);
+        BanSnapshot? first = null;
+        foreach (var id in created)
+        {
+            if (active.FirstOrDefault(b => b.Id == id) is not { } ban) continue;
+            first ??= ban;
+            messages.Add(MessageDescriptor.Success("command.ban.typed-applied",
+                Ticket(ban), FormatSubject(ban.Subject, principal), FormatExpiry(ban.ExpiresAt), ban.Reason)
+                .WithDefaultText("Ban #{0} | {1} | Expires: {2} | Reason: {3}"));
+        }
+        failed |= messages.Count != created.Count;
+        if (first is not null && target is not null)
+        {
+            var kick = await playerOperations.KickAsync(target, ForClient(first, time.GetUtcNow(), target.Id), token).ConfigureAwait(false);
+            if (!kick.IsSuccess) messages.Add(MessageDescriptor.Warning("command.ban.kick-failed", target.Name)
+                .WithDefaultText("The ban was saved, but {0} could not be disconnected immediately."));
+        }
+        if (failed)
+        {
+            messages.Add(MessageDescriptor.Error("command.ban.persist-failed").WithDefaultText("Unable to persist the ban."));
+            return new(CommandExecutionStatus.Failed, "command.ban.persist-failed", messages);
+        }
+        return new(CommandExecutionStatus.Success, Messages: messages);
     }
 
     private CommandExecutionResult List(CommandInvocation invocation)
@@ -446,9 +454,6 @@ public sealed class BanCommand(
         return true;
     }
 
-    private static string Ticket(BanSnapshot ban) => ban.TicketNumber?.ToString(global::System.Globalization.CultureInfo.InvariantCulture)
-        ?? ban.Id.Value.ToString("D");
-
     private static string FormatSubject(GlobalBanSubject subject, ICommandPrincipal principal)
     {
         if (subject.AdditionalIp is { } ip && principal.HasPermission("vega.moderation.sensitive"))
@@ -461,7 +466,7 @@ public sealed class BanCommand(
     }
 
     private static string FormatExpiry(DateTimeOffset? expiresAt) =>
-        expiresAt?.ToString("u", global::System.Globalization.CultureInfo.InvariantCulture) ?? GetText("never");
+        expiresAt.HasValue ? Deadline(expiresAt.Value) : GetText("never");
 
     internal static bool TryGetIpAddress(string? remoteEndpoint, out string? address)
     {

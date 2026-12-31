@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Vega.Contracts.Accounts;
 using Vega.Contracts.Cluster.Events;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Players;
@@ -33,8 +34,11 @@ public sealed class BanCommandTests
         var invocation = Invocation(["addrange", "192.0.2.0/24", "test", "1h"]) with { Name = "bt" };
         Assert.That((await command.ExecuteAsync(invocation, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(replica.Created.Single().Subject.Kind, Is.EqualTo(GlobalBanSubjectKind.Network));
-        Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["listrange", "1"] }, default)).Messages!
-            .Select(m => m.Key), Is.EqualTo(new[] { "command.bt.ranges", "command.bt.range" }));
+        var list = await command.ExecuteAsync(invocation with { Arguments = ["listrange", "1"] }, default);
+        Assert.That(list.Messages!.Select(m => m.Key), Is.EqualTo(new[] { "command.bt.ranges", "command.bt.range" }));
+        Assert.That(list.Messages![1].Arguments[0], Is.EqualTo("1"));
+        Assert.That(list.Messages![1].Arguments[2], Does.Contain("UTC"));
+        Assert.That(list.Messages![1].Arguments[3], Is.EqualTo("test"));
         Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["delrange", "192.0.2.0/24"] }, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
     }
     [TestCase("100.100.100.*", "100.100.100.0/24", "100.100.100.0", "100.100.100.255", "100.100.101.0")]
@@ -167,7 +171,7 @@ public sealed class BanCommandTests
     }
 
     [Test]
-    public async Task BanToolsOnlineAddAndInfoShareTheOriginalSubjectsAndSession()
+    public async Task BanToolsGuestUsesTheSelectedWorldAndNeverBansTheCharacterNameImplicitly()
     {
         var world = new WorldId("arena");
         var target = Player(4, "Target") with
@@ -183,16 +187,65 @@ public sealed class BanCommandTests
         Assert.That((await command.ExecuteAsync(invocation, default)).Status, Is.EqualTo(CommandExecutionStatus.Success));
         Assert.That(replica.Created.Select(ban => ban.Subject.Kind), Is.EquivalentTo(new[]
         {
-            GlobalBanSubjectKind.PlayerName, GlobalBanSubjectKind.IpAddress
+            GlobalBanSubjectKind.IpAddress
         }));
         Assert.That(operations.KickedSnapshot, Is.EqualTo(target));
         var info = await command.ExecuteAsync(invocation with { Arguments = ["info", "Target"] }, default);
         Assert.That(info.Status, Is.EqualTo(CommandExecutionStatus.Success));
-        Assert.That(info.Messages, Has.Count.EqualTo(2));
+        Assert.That(info.Messages, Has.Count.EqualTo(1));
 
         Assert.That((await command.ExecuteAsync(invocation with { Arguments = ["add", "Target", "test", "invalid-duration"] }, default)).Status,
             Is.EqualTo(CommandExecutionStatus.InvalidUsage));
-        Assert.That(replica.Created, Has.Count.EqualTo(2));
+        Assert.That(replica.Created, Has.Count.EqualTo(1));
+    }
+
+    [TestCase("bt")]
+    [TestCase("ban")]
+    public async Task LoginIsBannedEvenAfterChangingCharacterIpAndUuid(string commandName)
+    {
+        var target = Player(4, "Apelsin") with
+        {
+            SessionId = PlayerSessionId.New(),
+            Connection = new(new ConnectionId(4), "127.0.0.1:1234", "192.0.2.25", ConnectionForwardingProvenance.TrustedForwarder,
+                ClientPlatformInfo.Unknown, "initial-uuid", ConnectionLoginPhase.FullyConnected)
+        };
+        var replica = new FakeBans();
+        var operations = new FakeOperations();
+        var bans = new GlobalBanService(replica);
+        var command = new BanCommand(new FakeDirectory([target]), operations, bans, accountSessions: new Login(target));
+        ICommandHandler handler = commandName == "ban" ? command : new BanToolsCommand(command);
+        var invocation = Invocation(commandName, ["add", "Apelsin", "grief", "30m"]);
+        var result = await handler.ExecuteAsync(invocation, default);
+        Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
+        Assert.That(replica.Created.Select(b => b.Subject.Kind), Is.EquivalentTo(new[]
+        {
+            GlobalBanSubjectKind.Account, GlobalBanSubjectKind.IpAddress, GlobalBanSubjectKind.Uuid
+        }));
+        Assert.That(replica.Created.Select(b => b.ExpiresAt).Distinct().Count(), Is.EqualTo(1));
+        var account = await bans.FindActiveBanAsync(new("NewCharacter", "iBelarus", "other-uuid", System.Net.IPAddress.Parse("192.0.2.26")));
+        Assert.That(account?.Subject.Kind, Is.EqualTo(GlobalBanSubjectKind.Account));
+        Assert.That(await bans.FindActiveBanAsync(new("Apelsin", "AnotherAccount", null, null)), Is.Null);
+        Assert.That(operations.KickReason, Does.Contain($"#{account!.TicketNumber}").And.Contain("UTC").And.Contain("grief"));
+        Assert.That(operations.KickReason, Does.Not.Contain("192.0.2.25").And.Not.Contain("initial-uuid").And.Not.Contain("iBelarus"));
+        Assert.That(result.Messages, Has.Count.EqualTo(3));
+        Assert.That(result.Messages!.All(m => m.Arguments.Contains("grief")), Is.True);
+        var details = await new BanToolsCommand(command).ExecuteAsync(Invocation("bt", ["info", "Apelsin"]), default);
+        Assert.That(details.Messages, Has.Count.EqualTo(3));
+        Assert.That(details.Messages!.All(m => m.Arguments[2]!.ToString()!.Contains("UTC")), Is.True);
+    }
+
+    [Test]
+    public async Task BanningAReusedSlotCannotApplyAnotherSessionsAccount()
+    {
+        var target = Player(4, "Apelsin") with { SessionId = PlayerSessionId.New(), RemoteEndpoint = "192.0.2.25:7777" };
+        var replica = new FakeBans();
+        var operations = new FakeOperations();
+        var command = new BanToolsCommand(new BanCommand(new FakeDirectory([target]), operations, new GlobalBanService(replica),
+            accountSessions: new Login(target with { SessionId = PlayerSessionId.New() })));
+        var result = await command.ExecuteAsync(Invocation("bt", ["add", "Apelsin", "grief"]), default);
+        Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Failed));
+        Assert.That(replica.Created, Is.Empty);
+        Assert.That(operations.KickedSnapshot, Is.Null);
     }
 
     [Test]
@@ -230,7 +283,7 @@ public sealed class BanCommandTests
             Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
             Assert.That(bans.Created.Select(b => b.Subject), Is.EquivalentTo(new[] { new GlobalBanSubject(GlobalBanSubjectKind.PlayerName, "Trouble"), new GlobalBanSubject(GlobalBanSubjectKind.IpAddress, "203.0.113.7") }));
             Assert.That(operations.KickedPlayer, Is.EqualTo(target.Id));
-            Assert.That(operations.KickReason, Is.EqualTo("Banned: griefing spawn"));
+            Assert.That(operations.KickReason, Does.Contain("Permanent ban #").And.Contain("griefing spawn"));
         });
     }
 
@@ -359,6 +412,23 @@ public sealed class BanCommandTests
             new PlayerPosition(0, 0),
             false,
             0);
+
+    private sealed class Login(PlayerSnapshot player) : IPlayerAccountSessionService
+    {
+        private readonly PlayerAccountBinding binding = new(player.Id, player.SessionId!.Value, new AccountId(-444), Guid.NewGuid());
+        public bool TryGetAccount(PlayerId id, out AccountSnapshot? account)
+        {
+            account = id == binding.PlayerId ? new(binding.AccountId, "iBelarus", "default", null) : null;
+            return account is not null;
+        }
+        public bool TryGetBinding(PlayerSnapshot current, out PlayerAccountBinding value)
+        {
+            value = binding;
+            return current.Id == binding.PlayerId && current.SessionId == binding.SessionId;
+        }
+        public ValueTask<bool> SetCultureAsync(PlayerId playerId, string? culture, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+    }
 
     private sealed class FakeBans : IGlobalBanReplica
     {

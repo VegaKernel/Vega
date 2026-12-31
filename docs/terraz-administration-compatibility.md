@@ -12,6 +12,12 @@ The built-in commands reuse the account/role-lease, moderation, world item and t
 
 Durations accept combinations such as `1d2h` and `10h-30m+2m`. TempGroup without expiry lasts until revoked. TPS administration requires `tickrate.admin`. Low-TPS alerts are sent at most once every five seconds when TPS is below 15.
 
+## Player bans and tickets
+
+Use `/bt add ExamplePlayer "griefing" 30m` or `/ban add ExamplePlayer "griefing" 30m`. For a connected player the default subjects are the **authenticated account**, client UUID and effective IP, when available. A guest has no account binding. A character name may differ from the login. To block the name itself use `/ban add ExamplePlayer "griefing" 30m -n`. Use `-a` for the authenticated account alone. When no player matches, `/bt add` can look up an offline account and its last known connection details by account name.
+
+Each subject has a separate ticket with the same expiry. The player sees the matching ticket, reason and remaining time or a permanent ban notice. Use `/bt info <account>` to look up active bans, `/ban details <ticket>` to inspect a ticket and `/ban del <ticket>` to revoke that ticket. Review all related tickets when lifting a ban. IP and UUID values require `vega.moderation.sensitive` for inspection.
+
 ## IP range bans
 
 `/bt` is short for `/bantools`. Use `/bt addrange 100.100.100.* "chat spam" 1h` to block `100.100.100.0` through `100.100.100.255` for an hour. The equivalent CIDR is `100.100.100.0/24`. Either form works with `/bt delrange` regardless of which one you used to add the ban.

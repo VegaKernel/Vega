@@ -474,26 +474,29 @@ msgstr "Sauvegarde : {0} ; archive={1} ; octets={2} ; détail={3}"
 msgid "Ban"
 msgstr "Bannir"
 
+msgid "Ban #{0} | {1} | Expires: {2} | Reason: {3} | By: {4}"
+msgstr "Bannissement n° {0} | {1} | Expiration : {2} | Motif : {3} | Par : {4}"
+
+msgid "Ban #{0} | {1} | Expires: {2} | Reason: {3}"
+msgstr "Bannissement n° {0} | {1} | Expiration : {2} | Motif : {3}"
+
+msgid "Permanent ban #{0}. Reason: {1}"
+msgstr "Bannissement définitif n° {0}. Motif : {1}"
+
+msgid "Ban #{0} until {1} ({2} remaining). Reason: {3}"
+msgstr "Bannissement n° {0} jusqu’au {1}. Temps restant : {2}. Motif : {3}"
+
 msgid "Ban import contains duplicate identifiers."
 msgstr "L'importation de bannissements contient des identifiants en double."
 
 msgid "Ban subject types: name, account, uuid, ip, cidr."
 msgstr "Types de cibles de bannissement : name, account, uuid, ip, cidr."
 
-msgid "Ban ticket: {0} | {1} | {2}"
-msgstr "Bannissement : {0} | {1} | {2}"
-
-msgid "Ban {0} created for {1}; expires {2}."
-msgstr "Bannissement nº {0} de {1}. Expiration : {2}."
-
 msgid "Ban {0} was revoked."
 msgstr "Ban {0} a été révoqué."
 
 msgid "Banned {0} for '{1}'."
 msgstr "{0} a été banni pour le motif suivant : « {1} »."
-
-msgid "Banned: {0}"
-msgstr "Vous êtes banni : {0}"
 
 msgid "Between 1 and 32 mutations are allowed."
 msgstr "Entre 1 et 32 modifications sont autorisées."
@@ -2510,9 +2513,6 @@ msgstr "Joueur introuvable ; utilisez le nom exact d'un joueur connecté."
 
 msgid "Player {0}"
 msgstr "Joueur {0}"
-
-msgid "Player {0} is banned by ticket's: {1}"
-msgstr "Le joueur {0} est visé par les bannissements suivants : {1}"
 
 msgid "Players"
 msgstr "Joueurs"

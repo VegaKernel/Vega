@@ -474,26 +474,29 @@ msgstr "Copia de seguridad: {0}; archivo={1}; bytes={2}; detalle={3}"
 msgid "Ban"
 msgstr "Bloquear"
 
+msgid "Ban #{0} | {1} | Expires: {2} | Reason: {3} | By: {4}"
+msgstr "Bloqueo n.º {0} | {1} | Vence: {2} | Motivo: {3} | Aplicado por: {4}"
+
+msgid "Ban #{0} | {1} | Expires: {2} | Reason: {3}"
+msgstr "Bloqueo n.º {0} | {1} | Vence: {2} | Motivo: {3}"
+
+msgid "Permanent ban #{0}. Reason: {1}"
+msgstr "Bloqueo permanente n.º {0}. Motivo: {1}"
+
+msgid "Ban #{0} until {1} ({2} remaining). Reason: {3}"
+msgstr "Bloqueo n.º {0} hasta {1}. Tiempo restante: {2}. Motivo: {3}"
+
 msgid "Ban import contains duplicate identifiers."
 msgstr "Hay identificadores duplicados en los bloqueos importados."
 
 msgid "Ban subject types: name, account, uuid, ip, cidr."
 msgstr "Tipos de bloqueo: name, account, uuid, ip, cidr."
 
-msgid "Ban ticket: {0} | {1} | {2}"
-msgstr "Identificador de bloqueo: {0} | {1} | {2}"
-
-msgid "Ban {0} created for {1}; expires {2}."
-msgstr "Bloqueo n.º {0} para {1}. Vencimiento: {2}."
-
 msgid "Ban {0} was revoked."
 msgstr "Se ha retirado el bloqueo {0}."
 
 msgid "Banned {0} for '{1}'."
 msgstr "Se ha bloqueado a {0}. Motivo: «{1}»."
-
-msgid "Banned: {0}"
-msgstr "Estás bloqueado. Motivo: {0}"
 
 msgid "Between 1 and 32 mutations are allowed."
 msgstr "Se permiten entre 1 y 32 modificaciones."
@@ -2510,9 +2513,6 @@ msgstr "No se ha encontrado al jugador. Introduce su nombre exacto."
 
 msgid "Player {0}"
 msgstr "Jugador {0}"
-
-msgid "Player {0} is banned by ticket's: {1}"
-msgstr "El jugador {0} está bloqueado. Identificadores: {1}"
 
 msgid "Players"
 msgstr "Jugadores"

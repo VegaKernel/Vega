@@ -474,26 +474,29 @@ msgstr "Резервное копирование: {0}; архив: {1}; раз�
 msgid "Ban"
 msgstr "Забанить"
 
+msgid "Ban #{0} | {1} | Expires: {2} | Reason: {3} | By: {4}"
+msgstr "Бан №{0} | {1} | Истекает: {2} | Причина: {3} | Выдал: {4}"
+
+msgid "Ban #{0} | {1} | Expires: {2} | Reason: {3}"
+msgstr "Бан №{0} | {1} | Истекает: {2} | Причина: {3}"
+
+msgid "Permanent ban #{0}. Reason: {1}"
+msgstr "Бессрочный бан №{0}. Причина: {1}"
+
+msgid "Ban #{0} until {1} ({2} remaining). Reason: {3}"
+msgstr "Бан №{0} до {1}. Осталось {2}. Причина: {3}"
+
 msgid "Ban import contains duplicate identifiers."
 msgstr "При импорте банов обнаружены повторяющиеся идентификаторы."
 
 msgid "Ban subject types: name, account, uuid, ip, cidr."
 msgstr "Типы блокировки: name, account, uuid, ip, cidr."
 
-msgid "Ban ticket: {0} | {1} | {2}"
-msgstr "Билет блокировки: {0} | {1} | {2}"
-
-msgid "Ban {0} created for {1}; expires {2}."
-msgstr "Блокировка №{0} для {1}. Срок действия: {2}."
-
 msgid "Ban {0} was revoked."
 msgstr "Блокировка {0} снята."
 
 msgid "Banned {0} for '{1}'."
 msgstr "Игрок {0} заблокирован. Причина: «{1}»."
-
-msgid "Banned: {0}"
-msgstr "Вы заблокированы. Причина: {0}"
 
 msgid "Between 1 and 32 mutations are allowed."
 msgstr "Допускается от 1 до 32 изменений."
@@ -2510,9 +2513,6 @@ msgstr "Игрок не найден. Укажите точное имя игр�
 
 msgid "Player {0}"
 msgstr "Игрок {0}"
-
-msgid "Player {0} is banned by ticket's: {1}"
-msgstr "Игрок {0} заблокирован. Билеты блокировки: {1}"
 
 msgid "Players"
 msgstr "Игроки"

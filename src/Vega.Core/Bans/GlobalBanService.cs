@@ -168,7 +168,7 @@ public sealed class GlobalBanService(
 
         return subject!.Kind switch
         {
-            GlobalBanSubjectKind.Account when EqualsIgnoreCase(subject.Value, identity.AccountName) => 600,
+            GlobalBanSubjectKind.Account when EqualsIgnoreCase(subject.Value, identity.AccountName) => 700,
             GlobalBanSubjectKind.Uuid when TryNormalizeUuid(identity.Uuid, out string? uuid) &&
                 string.Equals(subject.Value, uuid, StringComparison.Ordinal) => 600,
             GlobalBanSubjectKind.PlayerName when EqualsIgnoreCase(subject.Value, identity.PlayerName) => 500,

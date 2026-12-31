@@ -157,7 +157,7 @@ public sealed class PersistentBanEnforcer : IDisposable
             // matches here, where the account tenure cannot be checked at the actual mutation.
             if (!TryCurrent(observed, out PlayerSnapshot? current) || ban.Subject.Kind == GlobalBanSubjectKind.Account ||
                 !StillMatches(ban, current!, null)) return null;
-            return await playerOperations.KickAsync(current!, GetText($"Banned: {ban.Reason}"), token).AsTask().WaitAsync(token).ConfigureAwait(false);
+            return await playerOperations.KickAsync(current!, BanNotice.ForClient(ban, time.GetUtcNow(), current!.Id), token).AsTask().WaitAsync(token).ConfigureAwait(false);
         }
 
         if (!dispatcher.IsGameThreadKnown) return PlayerOperationResult.DispatcherUnavailable();
@@ -197,7 +197,7 @@ public sealed class PersistentBanEnforcer : IDisposable
         // The native player boundary completes synchronously when already on its authoritative game thread.
         // If a different adapter tries to defer the operation, cancel rather than holding an auth lock over I/O.
         using var guard = CancellationTokenSource.CreateLinkedTokenSource(token);
-        ValueTask<PlayerOperationResult> operation = playerOperations.KickAsync(current, GetText($"Banned: {ban.Reason}"), guard.Token);
+        ValueTask<PlayerOperationResult> operation = playerOperations.KickAsync(current, BanNotice.ForClient(ban, time.GetUtcNow(), current.Id), guard.Token);
         if (operation.IsCompleted) return operation.GetAwaiter().GetResult();
         guard.Cancel();
         // Keep at most one deferred operation outstanding, even if an incompatible adapter ignores cancellation.

@@ -667,7 +667,7 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.That((await admission.EvaluateAsync("123", connection, default)).DisconnectMessage, Is.EqualTo("Choose a readable name"));
         var account = (await database.Accounts.FindByNameAsync("alice"))!;
         Assert.That((await admission.EvaluateAsync("other", connection with { TrustedTransferAccountId = account.Id.Value.ToString() }, default)).DisconnectMessage,
-            Does.Contain("test ban"));
+            Does.Contain("Permanent ban #1").And.Contain("test ban").And.Not.Contain("alice"));
         // A previously recorded exact UUID/IP is still a known account identity
         // for the ordinary admission checks, even during an unauthenticated transfer.
         await database.Accounts.RecordLoginWithConnectionAsync(account.Name, DateTimeOffset.UtcNow,
@@ -685,6 +685,8 @@ public sealed class PlayerAccountSessionServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(banned.Code, Is.EqualTo("account.banned"));
+            var result = PlayerAccountCommandResult.Authentication(banned, new PlayerId(1), "Authenticated as {0}.");
+            Assert.That(result.Messages!.Single().Arguments[0], Does.Contain("Permanent ban #1").And.Contain("test ban"));
             Assert.That(bannedSessions.TryGetAccount(new PlayerId(1), out _), Is.False);
         });
     }

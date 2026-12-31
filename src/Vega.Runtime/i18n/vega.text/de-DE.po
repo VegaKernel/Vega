@@ -474,26 +474,29 @@ msgstr "Backup: {0}; Archiv={1}; Größe={2} Byte; Details={3}"
 msgid "Ban"
 msgstr "Sperren"
 
+msgid "Ban #{0} | {1} | Expires: {2} | Reason: {3} | By: {4}"
+msgstr "Sperre Nr. {0} | {1} | Ablauf: {2} | Grund: {3} | Verhängt von: {4}"
+
+msgid "Ban #{0} | {1} | Expires: {2} | Reason: {3}"
+msgstr "Sperre Nr. {0} | {1} | Ablauf: {2} | Grund: {3}"
+
+msgid "Permanent ban #{0}. Reason: {1}"
+msgstr "Dauerhafte Sperre Nr. {0}. Grund: {1}"
+
+msgid "Ban #{0} until {1} ({2} remaining). Reason: {3}"
+msgstr "Sperre Nr. {0} bis {1}. Verbleibende Zeit: {2}. Grund: {3}"
+
 msgid "Ban import contains duplicate identifiers."
 msgstr "Die zu importierenden Sperren enthalten doppelte IDs."
 
 msgid "Ban subject types: name, account, uuid, ip, cidr."
 msgstr "Zulässige Sperrtypen: name, account, uuid, ip, cidr."
 
-msgid "Ban ticket: {0} | {1} | {2}"
-msgstr "Sperrticket: {0} | {1} | {2}"
-
-msgid "Ban {0} created for {1}; expires {2}."
-msgstr "Sperre Nr. {0} für {1}. Ablauf: {2}."
-
 msgid "Ban {0} was revoked."
 msgstr "Sperre {0} aufgehoben."
 
 msgid "Banned {0} for '{1}'."
 msgstr "{0} gesperrt. Grund: „{1}“."
-
-msgid "Banned: {0}"
-msgstr "Gesperrt: {0}"
 
 msgid "Between 1 and 32 mutations are allowed."
 msgstr "Es sind 1 bis 32 Änderungen zulässig."
@@ -2510,9 +2513,6 @@ msgstr "Spieler nicht gefunden. Verwende den exakten Namen eines verbundenen Spi
 
 msgid "Player {0}"
 msgstr "Spieler {0}"
-
-msgid "Player {0} is banned by ticket's: {1}"
-msgstr "Spieler {0} ist durch folgende Tickets gesperrt: {1}"
 
 msgid "Players"
 msgstr "Spieler"

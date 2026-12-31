@@ -31,6 +31,22 @@ public sealed class GlobalBanServiceTests
     }
 
     [Test]
+    public async Task AuthenticatedAccountTicketWinsOverSimultaneousUuidBanRegardlessOfReadOrder()
+    {
+        var service = CreateService(new InMemoryGlobalBanReplica());
+        var account = Ban(GlobalBanSubjectKind.Account, "alice");
+        var uuid = Ban(GlobalBanSubjectKind.Uuid, "client-uuid");
+        await service.CreateAsync(account);
+        await service.CreateAsync(uuid);
+        var records = service.SnapshotActive(Now);
+        Assert.That(records, Has.Count.EqualTo(2));
+        var identity = new BanIdentity("OtherName", "Alice", "client-uuid", null);
+        Assert.That(GlobalBanService.MatchActive(records, identity, Now)?.Id, Is.EqualTo(account.BanId));
+        Assert.That(GlobalBanService.MatchActive(records.Reverse(), identity, Now)?.Id, Is.EqualTo(account.BanId));
+        Assert.That(GlobalBanService.MatchActive(records, new("OtherName", null, "client-uuid", null), Now)?.Id, Is.EqualTo(uuid.BanId));
+    }
+
+    [Test]
     public async Task ChoosesMostSpecificOverlappingIpv6Network()
     {
         var replica = new InMemoryGlobalBanReplica();

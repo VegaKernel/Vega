@@ -30,7 +30,7 @@ public sealed class WorldBanAdmission(IConnectionAdmissionPolicy whitelist, IBan
             account = (await accounts.IdentifyConnectionAsync(playerName, banIdentity, token).ConfigureAwait(false))?.Name;
         var match = GlobalBanService.MatchActive(active, new(playerName, account, connection.ClientUuid, ip), now);
         if (match is not null)
-            return PacketProcessingDecision.Reject("admission.banned") with { Disconnect = true, DisconnectMessage = GetText($"Banned: {match.Reason}") };
+            return PacketProcessingDecision.Reject("admission.banned") with { Disconnect = true, DisconnectMessage = BanNotice.ForClient(match, now) };
         if (characterNames?.Evaluate(playerName) is { Rejected: true } rejected)
             return PacketProcessingDecision.Reject("admission.character_name") with
             { Disconnect = true, DisconnectMessage = rejected.Reason ?? GetText("Character name rejected by server policy.") };
