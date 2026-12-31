@@ -1203,6 +1203,12 @@ msgstr "Für den Zutritt zur Sandbox ist eine Übertragungsgenehmigung erforderl
 msgid "sandbox.transfer.backend_lost"
 msgstr "Der Zielprozess ist nicht mehr verfügbar."
 
+msgid "sandbox.transfer.unconfirmed"
+msgstr "Die Zielwelt hat den Beitritt nicht bestätigt. Prüfe vor einem erneuten Versuch, in welcher Welt der Spieler ist."
+
+msgid "sandbox.transfer.destination_failed"
+msgstr "Der Beitritt zur Zielwelt ist fehlgeschlagen. Prüfe die Sitzung und den Ladestatus des Charakters."
+
 msgid "sandbox.transfer.not_eligible"
 msgstr "Der Spieler ist nicht bereit für den Wechsel. Eine aktive Spielsitzung, ein geladener Charakter und eine geeignete Verbindung sind erforderlich."
 

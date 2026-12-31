@@ -1203,6 +1203,12 @@ msgstr "Hace falta autorización para entrar en el mundo de destino."
 msgid "sandbox.transfer.backend_lost"
 msgstr "El proceso de destino ya no está disponible."
 
+msgid "sandbox.transfer.unconfirmed"
+msgstr "El mundo de destino no ha confirmado la entrada. Comprueba dónde está el jugador antes de volver a intentarlo."
+
+msgid "sandbox.transfer.destination_failed"
+msgstr "No se pudo completar la entrada al mundo de destino. Comprueba la sesión del jugador y la carga del personaje."
+
 msgid "sandbox.transfer.not_eligible"
 msgstr "El jugador no está listo para el traslado. Se necesita una sesión de juego activa, un personaje cargado y una conexión compatible."
 

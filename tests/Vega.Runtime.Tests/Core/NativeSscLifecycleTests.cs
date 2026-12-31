@@ -15,8 +15,10 @@ using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Core.Authorization;
 using Vega.Core.Localization;
+using Vega.Core.Modules;
 using Vega.Persistence.Sqlite;
 using Vega.Sandboxes;
+using Vega.Sandboxes.Transport;
 using Vega.Terraria.Hooking;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Players;
@@ -130,8 +132,14 @@ public sealed class NativeSscLifecycleTests
         var store = new SandboxSscStore(Path.Combine(native.Root, "ssc.json"));
         var tickets = new SandboxTransferTicketService(Path.Combine(native.Root, "ticket.key"));
         var admissions = new SandboxTransferAdmissionService(Path.Combine(native.Root, "admissions.json"), tickets, store);
+        var receipt = new TaskCompletionSource<SandboxPlayerTransferResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = new TaskCompletionSource<Guid>();
         var transfer = new TerrariaSandboxPlayerTransfer(native.Dispatcher, metadata, admissions, store,
-            new TerrariaSandboxSscCharacterAdapter(native.Dispatcher, boundary), boundary, accounts);
+            new TerrariaSandboxSscCharacterAdapter(native.Dispatcher, boundary), boundary, accounts, (sent, token) =>
+            {
+                waiting.SetResult(sent.TicketId);
+                return new(receipt.Task.WaitAsync(token));
+            });
         Assert.That(transfer.CanTransferAsync(player, default).AsTask().Result, Is.False);
 
         metadata.ConfigureDimensions(["127.0.0.1"]);
@@ -149,7 +157,15 @@ public sealed class NativeSscLifecycleTests
         var ticket = tickets.Issue(account, WorldId.Primary, arena, lease.Lease!.LeaseId);
         native.Socket.FailTransfer = failSend;
         Task<SandboxPlayerTransferResult> pending = transfer.TransferAsync(player, new("127.0.0.1", 7811), ticket).AsTask();
+        if (!failSend)
+        {
+            native.Dispatcher.Until(() => waiting.Task.IsCompleted || pending.IsCompleted);
+            Assert.That(pending.IsCompleted, Is.False, "sending the switch is not admission");
+            Assert.That(waiting.Task.Result, Is.EqualTo(ticket.TicketId));
+            receipt.SetResult(new(true));
+        }
         native.Dispatcher.Until(() => pending.IsCompleted);
+        Assert.That(waiting.Task.IsCompleted, Is.EqualTo(!failSend));
         Assert.That(pending.GetAwaiter().GetResult().Applied, Is.EqualTo(!failSend));
         Assert.That(admissions.Consume(arena, ip, uuid, DateTimeOffset.UtcNow).Accepted, Is.EqualTo(!failSend));
         if (failSend)
@@ -319,7 +335,8 @@ public sealed class NativeSscLifecycleTests
     [TestCase(SandboxSscMode.CopyOnEnter)]
     [TestCase(SandboxSscMode.Isolated)]
     [TestCase(SandboxSscMode.Disabled)]
-    public void ConsumedTransferRestoresActualNativeCharacterForEachMode(SandboxSscMode mode)
+    [TestCase(SandboxSscMode.Inherit, true)]
+    public void ConsumedTransferRestoresActualNativeCharacterForEachMode(SandboxSscMode mode, bool missingState = false)
     {
         using var native = new NativeFixture(mode != SandboxSscMode.Disabled);
         var account = CreateAccount(native.Database, "alice");
@@ -335,30 +352,64 @@ public sealed class NativeSscLifecycleTests
         Assert.That(preparation.Accepted, Is.True, preparation.Message);
         Assert.That(store.StageTransferState(preparation.Lease!.LeaseId, accountId, payload, now).Accepted, Is.True);
         var tickets = new SandboxTransferTicketService(Path.Combine(native.Root, "control.key"));
-        var admissions = new SandboxTransferAdmissionService(Path.Combine(native.Root, "admissions.json"), tickets, store);
-        var ticket = tickets.Issue(accountId, WorldId.Primary, target, preparation.Lease.LeaseId);
-        // Typed local rendezvous, not a fabricated packet or network session.
+        var generation = Guid.NewGuid();
+        var admissions = new SandboxTransferAdmissionService(Path.Combine(native.Root, "admissions.json"), tickets, store, generation);
+        var ticket = tickets.Issue(accountId, WorldId.Primary, target, preparation.Lease.LeaseId, generation);
+        using var primary = new SandboxPipeTransport(native.Root, SandboxBackendLaunchOptions.Parse([]), new EmptyDirectory(),
+            new PluginClusterRegistry(), native.Log);
+        byte[] key = Convert.FromBase64String(File.ReadAllText(Path.Combine(native.Root, "data", "sandboxes", "control.key")).Trim());
+        var launch = new SandboxBackendLaunchOptions(true, target, generation, Path.Combine(native.Root, "status.json"), key,
+            new HashSet<string>(), mode, "", []);
+        using var backend = new SandboxPipeTransport(native.Root, launch, new EmptyDirectory(), new PluginClusterRegistry(),
+            native.Log, admissions: admissions);
         Assert.That(admissions.Register(ticket, "127.0.0.1", "fixture-client-token", now).Accepted, Is.True);
-        var accepted = admissions.Consume(target, "127.0.0.1", "fixture-client-token", DateTimeOffset.UtcNow);
-        Assert.That(accepted.Accepted, Is.True, accepted.Message);
+        var metadata = new TerrariaConnectionMetadataRegistry();
+        metadata.ConfigureDimensions(["127.0.0.1"]);
+        metadata.ConfigureSandboxAdmission(admissions, target, true);
+        metadata.ObserveInboundDetailed((byte)Multiplicity.Packets.PacketTypes.Placeholder, ConnectionMetadataRegistryTests.EncodeDimensions(0, "127.0.0.1"),
+            NativeFixture.Slot, TerrariaConnectionState.ProtocolAccepted, "127.0.0.1:12345");
+        metadata.ObserveInbound((byte)Multiplicity.Packets.PacketTypes.ClientUUID, ConnectionMetadataRegistryTests.EncodeString("fixture-client-token"),
+            NativeFixture.Slot, TerrariaConnectionState.ProtocolAccepted);
         Assert.That(admissions.Consume(target, "127.0.0.1", "fixture-client-token", DateTimeOffset.UtcNow).Accepted, Is.False);
-
-        using var boundary = new TerrariaPlayerBoundary(native.Dispatcher, new(), target);
-        var directory = new AdmittedDirectory(boundary, accepted.Ticket!.AccountId);
+        using var boundary = new TerrariaPlayerBoundary(native.Dispatcher, metadata, target);
         using var permissions = new PlayerSessionAuthorizationService(boundary);
         using var accounts = new PlayerAccountSessionService(native.Database.Accounts, native.Database.Authorization, permissions, new LocalizationService("en-US"), boundary);
         var adapter = new TerrariaSandboxSscCharacterAdapter(native.Dispatcher, boundary);
-        using var coordinator = new SandboxSscSessionCoordinator(directory, boundary, accounts, boundary, store, adapter, target, mode, native.Log);
+        var restoreStore = missingState ? new SandboxSscStore(Path.Combine(native.Root, "empty.json")) : store;
+        using var coordinator = new SandboxSscSessionCoordinator(boundary, boundary, accounts, boundary, restoreStore, adapter, target, mode, native.Log, admissions: admissions);
         using var hooks = new NativeSscLifecycleHooks(adapter, boundary, accounts, native.Dispatcher, native.Log, mode != SandboxSscMode.Disabled);
         boundary.Attach(); hooks.Attach();
-        native.Open(boundary);
-        var player = directory.SnapshotOnlinePlayers().Single(p => p.Id.Slot == NativeFixture.Slot);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        var confirmation = primary.WaitForArrivalAsync(ticket, timeout.Token).AsTask();
+        Assert.That(confirmation.Wait(200), Is.False, "consuming a grant alone is not a successful join");
+        var player = native.Open(boundary);
+        Assert.That(player.Connection?.TrustedTransferAccountId, Is.EqualTo(accountId));
+        if (missingState)
+        {
+            native.Dispatcher.Until(() => confirmation.IsCompleted);
+            Assert.That(confirmation.Result, Is.EqualTo(new SandboxPlayerTransferResult(false, "sandbox.transfer.destination_failed")));
+            Assert.That(coordinator.IsCharacterReady(player), Is.False);
+            Assert.That(Read(store, account.Id, target, mode)?.Inventory[0].Stack, Is.EqualTo(17));
+            return;
+        }
         native.Dispatcher.Until(() => accounts.TryGetBinding(player, out var binding) && binding.AccountId == account.Id &&
             (mode == SandboxSscMode.Disabled || coordinator.IsCharacterReady(player)));
+        native.Dispatcher.Until(() => confirmation.IsCompleted);
+        Assert.That(confirmation.Result.Applied, Is.True);
+        Assert.That(primary.WaitForArrivalAsync(ticket, timeout.Token).AsTask().Result.Applied, Is.True, "lost receipt can be read again");
+        using var early = new CancellationTokenSource(TimeSpan.FromMilliseconds(230));
+        Assert.That(primary.WaitForArrivalAsync(ticket with { TicketId = Guid.NewGuid() }, early.Token).AsTask().Result.IsPending, Is.True);
         if (mode == SandboxSscMode.Disabled)
         {
             Assert.That(native.Player.inventory[0].stack, Is.EqualTo(500));
             Assert.That(coordinator.GetCharacterReadiness(player), Is.EqualTo(SscCharacterReadiness.NotManaged));
+            // The process died before a retried read. A new launch at the same address
+            // must not claim the previous receipt, even if its backend key is unchanged.
+            backend.Dispose();
+            using var replacement = new SandboxPipeTransport(native.Root, launch with { InstanceId = Guid.NewGuid() },
+                new EmptyDirectory(), new PluginClusterRegistry(), native.Log, admissions: admissions);
+            using var interrupted = new CancellationTokenSource(TimeSpan.FromMilliseconds(450));
+            Assert.That(primary.WaitForArrivalAsync(ticket, interrupted.Token).AsTask().Result.IsPending, Is.True);
             return;
         }
         int expected = mode == SandboxSscMode.Isolated ? 29 : 17;
@@ -401,14 +452,9 @@ public sealed class NativeSscLifecycleTests
         Assert.That(player.statManaMax, Is.EqualTo(100));
     });
 
-    private sealed class AdmittedDirectory(TerrariaPlayerBoundary boundary, string accountId) : IPlayerDirectory
+    private sealed class EmptyDirectory : ISandboxDirectory
     {
-        private PlayerSnapshot Admitted(PlayerSnapshot player) => player with { Connection = player.Connection! with { TrustedTransferAccountId = accountId } };
-        public IReadOnlyList<PlayerSnapshot> SnapshotOnlinePlayers() => boundary.SnapshotOnlinePlayers().Select(Admitted).ToArray();
-        public bool TryGet(PlayerId id, out PlayerSnapshot? player)
-        { player = boundary.TryGet(id, out var live) && live is not null ? Admitted(live) : null; return player is not null; }
-        public bool TryFindExact(string name, out PlayerSnapshot? player)
-        { player = boundary.TryFindExact(name, out var live) && live is not null ? Admitted(live) : null; return player is not null; }
+        public IReadOnlyList<SandboxStatus> Snapshot() => [];
     }
 
     private sealed class NativeFixture : IDisposable

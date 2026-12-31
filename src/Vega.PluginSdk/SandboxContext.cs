@@ -36,6 +36,8 @@ public interface IPluginSandboxes
 
     /// <summary>Transfers the exact live player session to a ready world. The host checks
     /// world access, authorization and SSC and selects the available transport.
+    /// Applied means the destination confirmed the session and any required character restore.
+    /// IsPending means confirmation was lost or timed out. Do not repeat the transfer or grant items.
     /// The old player snapshot is retired after success.</summary>
     ValueTask<SandboxPlayerTransferResult> TransferAsync(PluginPlayer player, WorldId target,
         CancellationToken cancellationToken = default);

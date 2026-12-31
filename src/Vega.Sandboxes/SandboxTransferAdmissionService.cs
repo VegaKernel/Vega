@@ -23,6 +23,10 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
     private readonly ISandboxTransferTicketService tickets;
     private readonly ISandboxSscStore? sscStore;
     private readonly Guid instanceId;
+    private readonly ISandboxDirectory? directory;
+    // A receipt belongs only to this launch. Reading it never consumes a ticket or replays SSC.
+    private readonly Dictionary<Guid, (WorldId Source, DateTimeOffset Expires, bool? Ready)> arrivals = [];
+    private readonly Lock arrivalLock = new();
     private byte[]? cachedJson;
     private PersistedState? cachedState;
 
@@ -30,13 +34,15 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
         string path,
         ISandboxTransferTicketService tickets,
         ISandboxSscStore? sscStore = null,
-        Guid instanceId = default)
+        Guid instanceId = default,
+        ISandboxDirectory? directory = null)
     {
         this.path = Path.GetFullPath(path);
         lockPath = this.path + ".lock";
         this.tickets = tickets ?? throw new ArgumentNullException(nameof(tickets));
         this.sscStore = sscStore;
         this.instanceId = instanceId;
+        this.directory = directory;
     }
 
     public SandboxTransferAdmissionResult Register(
@@ -62,6 +68,14 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             if (validation != SandboxTransferValidationStatus.Accepted) return InvalidTicket(validation);
         }
 
+        // Never call the supervisor while holding the interprocess admission lock.
+        SandboxStatus? target = null;
+        if (directory is not null && ticket.TargetWorldId != WorldId.Primary)
+        {
+            target = directory.Snapshot().FirstOrDefault(s => s.Descriptor.WorldId == ticket.TargetWorldId);
+            if (target is not { State: SandboxLifecycleState.Ready } || target.InstanceId != ticket.TargetInstanceId)
+                return Reject("sandbox.transfer.not_ready", GetText("Target world is not ready."));
+        }
         return WithLockedState(state =>
         {
             Prune(state, now);
@@ -70,6 +84,18 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             if (existing is not null)
                 return existing.Ticket == ticket && existing.Matches(ticket.TargetWorldId, endpoint, clientUuid)
                     ? new SandboxTransferAdmissionResult(true) : MissingAdmission();
+
+            // Two sources can see the same final vacancy. Claim it before either tells
+            // Dimensions to disconnect the player from their current world.
+            if (target is not null)
+            {
+                int pending = state.Admissions.Count(a => a.Ticket.TargetInstanceId == ticket.TargetInstanceId &&
+                    !a.Matches(ticket.TargetWorldId, endpoint, clientUuid));
+                pending += state.Joining.Values.Count(j => j.Instance == ticket.TargetInstanceId &&
+                    (j.ConfirmedAt is null || target.LastHeartbeatAt is null || target.LastHeartbeatAt < j.ConfirmedAt));
+                if (target.OnlinePlayers + pending >= target.Descriptor.PlayerCapacity)
+                    return Reject("sandbox.transfer.full", GetText("Target world is full."));
+            }
 
             // A freshly issued transfer supersedes any older pending grant for this identity.
             for (int i = state.Admissions.Count - 1; i >= 0; i--)
@@ -141,7 +167,7 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             }
         }
 
-        return WithLockedState(state =>
+        var consumed = WithLockedState(state =>
         {
             if (ticket.ExpiresAt <= now + Stopwatch.GetElapsedTime(started))
                 return Reject("sandbox.transfer.expired", GetText("Transfer ticket is already expired."));
@@ -149,7 +175,51 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
                 entry.Matches(receivingWorldId, endpoint, clientUuid));
             if (index < 0) return MissingAdmission();
             state.Close(index);
+            if (directory is not null && ticket.TargetWorldId != WorldId.Primary)
+                state.Joining[ticket.TicketId] = new(instanceId, null);
             return new SandboxTransferAdmissionResult(true, Ticket: ticket);
+        });
+        if (consumed.Accepted)
+        {
+            lock (arrivalLock)
+            {
+                foreach (var entry in arrivals)
+                    if (entry.Value.Expires <= now) arrivals.Remove(entry.Key);
+                if (arrivals.Count < 4096)
+                    arrivals.Add(ticket.TicketId, (ticket.OriginWorldId, ticket.ExpiresAt, null));
+            }
+        }
+        return consumed;
+    }
+
+    internal void CompleteArrival(Guid id, bool ready)
+    {
+        lock (arrivalLock)
+            if (arrivals.TryGetValue(id, out var current) && current.Ready is null)
+                arrivals[id] = (current.Source, current.Expires, ready);
+    }
+
+    internal SandboxPlayerTransferResult? ReadArrival(WorldId source, Guid id)
+    {
+        lock (arrivalLock)
+            return arrivals.TryGetValue(id, out var current) && current.Source == source &&
+                current.Expires > DateTimeOffset.UtcNow && current.Ready is bool ready
+                ? new(ready, ready ? null : "sandbox.transfer.destination_failed") : null;
+    }
+
+    // The destination has consumed the grant but may not yet appear in a heartbeat.
+    // Keep the seat charged against older snapshots. A lost reply expires with the ticket.
+    internal void ObserveArrival(Guid id, bool joined)
+    {
+        if (directory is null) return;
+        WithLockedState(state =>
+        {
+            if (state.Joining.TryGetValue(id, out var seat) && seat.ConfirmedAt is null)
+            {
+                if (joined) state.Joining[id] = seat with { ConfirmedAt = DateTimeOffset.UtcNow };
+                else state.Joining.Remove(id);
+            }
+            return new(true);
         });
     }
 
@@ -264,7 +334,11 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
     {
         state.Admissions.RemoveAll(candidate => candidate.Ticket.ExpiresAt <= now);
         foreach (var (id, expiry) in state.ClosedTickets)
-            if (expiry <= now) state.ClosedTickets.Remove(id);
+            if (expiry <= now)
+            {
+                state.ClosedTickets.Remove(id);
+                state.Joining.Remove(id);
+            }
     }
 
     private static bool TryNormalizeEndpoint(string value, out string endpoint)
@@ -298,6 +372,7 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
     {
         public List<PersistedAdmission> Admissions { get; init; } = [];
         public Dictionary<Guid, DateTimeOffset> ClosedTickets { get; init; } = [];
+        public Dictionary<Guid, JoiningSeat> Joining { get; init; } = [];
 
         internal void Close(int index)
         {
@@ -306,6 +381,8 @@ public sealed class SandboxTransferAdmissionService : ISandboxTransferAdmissionS
             ClosedTickets[ticket.TicketId] = ticket.ExpiresAt;
         }
     }
+
+    public sealed record JoiningSeat(Guid Instance, DateTimeOffset? ConfirmedAt);
 
     public sealed record PersistedAdmission(
         SandboxTransferTicket Ticket,

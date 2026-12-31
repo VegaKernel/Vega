@@ -420,7 +420,12 @@ public interface ISandboxTransferAdmissionService
         DateTimeOffset now);
 }
 
-public sealed record SandboxPlayerTransferResult(bool Applied, string? ErrorCode = null);
+/// <summary>Applied requires a confirmed join. An unconfirmed switch must not be retried as a new transfer.</summary>
+public sealed record SandboxPlayerTransferResult(bool Applied, string? ErrorCode = null)
+{
+    /// <summary>The switch was sent, but the destination has not confirmed a final outcome.</summary>
+    public bool IsPending => !Applied && ErrorCode == "sandbox.transfer.unconfirmed";
+}
 
 public interface ISandboxPlayerTransferBoundary
 {

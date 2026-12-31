@@ -4095,9 +4095,6 @@ msgstr "Le ticket de transfert a été rejeté : {0}."
 msgid "Transferred account identity could not be restored."
 msgstr "Impossible de restaurer l'identité du compte transféré."
 
-msgid "Transferring {0} to {1}."
-msgstr "Transfert de {0} vers {1}."
-
 msgid "Turn off the stone."
 msgstr "Désactivez l'effet de pétrification."
 

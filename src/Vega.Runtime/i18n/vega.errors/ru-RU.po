@@ -1203,6 +1203,12 @@ msgstr "Требуется подтверждение допуска в целе
 msgid "sandbox.transfer.backend_lost"
 msgstr "Целевой процесс песочницы недоступен."
 
+msgid "sandbox.transfer.unconfirmed"
+msgstr "Целевой мир не подтвердил вход. Перед повторной попыткой проверьте, где находится игрок."
+
+msgid "sandbox.transfer.destination_failed"
+msgstr "Не удалось завершить вход в целевой мир. Проверьте сессию игрока и загрузку персонажа."
+
 msgid "sandbox.transfer.not_eligible"
 msgstr "Игрок не готов к переносу. Требуется активная игровая сессия, загруженный персонаж и подходящее соединение."
 

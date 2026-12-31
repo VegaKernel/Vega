@@ -48,6 +48,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     private readonly ConcurrentDictionary<AccountId, byte> explicitPrimaryOperations = new();
     private readonly SscDisconnectCheckpoints finalWrites;
     private readonly SscAccountAccess? accountAccess;
+    private readonly SandboxTransferAdmissionService? admissions;
     private readonly Task worker;
     private bool disposed;
 
@@ -63,7 +64,8 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         IOperationsLogger logger,
         TimeProvider? timeProvider = null,
         ISandboxSscStore? primaryCharacterStore = null,
-        SscAccountAccess? accountAccess = null)
+        SscAccountAccess? accountAccess = null,
+        SandboxTransferAdmissionService? admissions = null)
     {
         this.players = players ?? throw new ArgumentNullException(nameof(players));
         this.lifecycle = lifecycle ?? throw new ArgumentNullException(nameof(lifecycle));
@@ -77,6 +79,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         this.timeProvider = timeProvider ?? TimeProvider.System;
         this.primaryCharacterStore = worldId == WorldId.Primary ? primaryCharacterStore : null;
         this.accountAccess = accountAccess;
+        this.admissions = admissions;
         CommandAuthorization = new(worldId, players, accounts);
         finalWrites = new(RequestReconciliation);
         lifecycle.Closed += OnClosed;
@@ -215,6 +218,18 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                     session.Failed = true;
                     logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText("Character persistence failed; existing persisted state was preserved."), ex,
                         correlationId: session.SessionId.ToString());
+                }
+                if (connection.TransferId is Guid id && !session.ArrivalReported)
+                {
+                    // Restoration may finish while the client still requests world sections.
+                    // Never acknowledge an earlier session just because its slot is connected.
+                    if (session.Failed || session.Closing)
+                        admissions?.CompleteArrival(id, false);
+                    else if (session.Initialized && connection.LoginPhase == ConnectionLoginPhase.FullyConnected &&
+                        !session.HandoffPending && !session.Importing && IsCurrent(session))
+                        admissions?.CompleteArrival(id, true);
+                    else continue;
+                    session.ArrivalReported = true;
                 }
             }
             if (checkpoints is not null)
@@ -823,6 +838,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         }
 
         session.Closing = true;
+        if (session.Player.Connection?.TransferId is Guid id) admissions?.CompleteArrival(id, false);
         session.RestoreCancellation.Cancel();
         session.Access?.Dispose();
     }
@@ -895,6 +911,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         public long Revision { get; set; }
         public DateTimeOffset LastCheckpoint { get; set; } = now;
         public volatile bool Initialized;
+        public bool ArrivalReported;
         public volatile bool Failed;
         public volatile bool Closing;
         public volatile bool Importing;

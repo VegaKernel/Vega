@@ -4095,9 +4095,6 @@ msgstr "Das Übertragungsticket wurde abgelehnt: {0}."
 msgid "Transferred account identity could not be restored."
 msgstr "Das Konto des übertragenen Spielers konnte nicht wiederhergestellt werden."
 
-msgid "Transferring {0} to {1}."
-msgstr "{0} wird in die Welt {1} übertragen."
-
 msgid "Turn off the stone."
 msgstr "Deaktiviere den Stein."
 

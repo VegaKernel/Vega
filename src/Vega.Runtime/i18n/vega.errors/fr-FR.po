@@ -1203,6 +1203,12 @@ msgstr "Le monde de destination exige une autorisation de transfert."
 msgid "sandbox.transfer.backend_lost"
 msgstr "Le bac à sable de destination n'est plus disponible."
 
+msgid "sandbox.transfer.unconfirmed"
+msgstr "Le monde de destination n’a pas confirmé l’arrivée. Vérifiez où se trouve le joueur avant de réessayer."
+
+msgid "sandbox.transfer.destination_failed"
+msgstr "Le transfert a échoué dans le monde de destination. Vérifiez la session du joueur et le chargement de son personnage."
+
 msgid "sandbox.transfer.not_eligible"
 msgstr "Le joueur n’est pas prêt au transfert. Une session de jeu active, un personnage chargé et une connexion compatible sont nécessaires."
 

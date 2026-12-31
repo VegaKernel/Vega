@@ -1,5 +1,5 @@
-"""Disposable two-world smoke for the experimental direct session handoff.
-No external server or Dimensions is used. A local test plugin starts the sandbox.
+"""Disposable local session handoff smoke. A local test plugin starts the sandbox.
+Pass --dimensions with a built proxy checkout to test the forwarded route.
 """
 import argparse
 import re
@@ -20,14 +20,20 @@ parser.add_argument('--world-a', type=pathlib.Path, required=True)
 parser.add_argument('--world-b', type=pathlib.Path, required=True)
 parser.add_argument('--bot', type=pathlib.Path, required=True)
 parser.add_argument('--work-root', type=pathlib.Path, default=None)
+parser.add_argument('--dimensions', type=pathlib.Path, help='Built Dimensions repository with dependencies and example config.')
 parser.add_argument('--operator-moves', action='store_true', help='Use authenticated TUI operator IPC for remote-source moves.')
 parser.add_argument('--guest', action='store_true', help='Keep the bot unauthenticated, with no account and client-owned characters.')
 parser.add_argument('--client-characters', action='store_true', help='Verify handoff with SSC disabled.')
 parser.add_argument('--verify-client-inventory', action='store_true', help='Require exact nonempty client-owned items across three worlds. Requires tbot with -client-character support; ordinary identity smoke works without it.')
 parser.add_argument('--three-worlds', action='store_true', help='Verify sandbox-to-sandbox transfer on one TCP connection.')
+parser.add_argument('--last-slot', action='store_true', help='Race two SSC accounts for a single backend slot.')
 parser.add_argument('--expect-reject', action='store_true',
                     help='Use incompatible world dimensions to verify pre-commit rollback.')
 args = parser.parse_args()
+if args.last_slot and (args.guest or args.client_characters or args.three_worlds or args.expect_reject):
+    parser.error('--last-slot requires SSC and two compatible worlds')
+if args.dimensions and not args.last_slot and (not args.three_worlds or not args.operator_moves or args.expect_reject):
+    parser.error('--dimensions requires --last-slot or --three-worlds --operator-moves and compatible worlds')
 if args.guest:
     args.client_characters = True
     if not (args.three_worlds and args.operator_moves):
@@ -80,6 +86,8 @@ configure('primary-character-persistence.json', enabled=not args.client_characte
 configure('modules.json', enabled=True)
 # The test listens only on localhost and uses an isolated database and account.
 configure('sandboxes.json', backendBindAddress='127.0.0.1')
+if args.dimensions:
+    configure('security.json', dimensionsTrustedProxies=['127.0.0.1'])
 from session_logs import read_session_logs
 primary=server/'logs'
 backend=server/'logs'/'sandboxes'/'handoff'
@@ -104,6 +112,37 @@ with socket.socket() as s:
  s.bind(('127.0.0.1',0));port=s.getsockname()[1]
 env=os.environ.copy();env['VEGA_DEFAULT_CULTURE']='en-US';env.pop('VEGA_DATABASE_CONNECTION_STRING', None)
 bots=[];files=[]
+proxy=None
+client_port=port
+def start_proxy():
+    # Keep user configuration, extensions and outbound services out of the fixture.
+    checkout=args.dimensions.resolve()
+    destination=root/'proxy'
+    (destination/'configuration').mkdir(parents=True)
+    shutil.copytree(checkout/'build/dimensions',destination/'build/dimensions')
+    shutil.copy(checkout/'build/index.js',destination/'build')
+    shutil.copy(checkout/'package.json',destination)
+    subprocess.run(['node','-e',"require('fs').symlinkSync(process.argv[1],process.argv[2],'junction')",
+                    str(checkout/'node_modules'),str(destination/'node_modules')],check=True)
+    cfg=json.loads(subprocess.check_output(['node','--input-type=module','-e',
+        "import fs from 'node:fs';import {parse} from 'yaml';console.log(JSON.stringify(parse(fs.readFileSync('configuration/config.yaml.example','utf8'))))"],cwd=checkout))
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1',0))
+        proxy_port=listener.getsockname()[1]
+    cfg['servers']=[dict(listenPort=proxy_port,routingServers=[
+        dict(name="home",serverIP="127.0.0.1",serverPort=port,hidden=False,isVanilla=False)])]
+    cfg['options']['tcpRtt']['enabled']=False
+    cfg['options']['restApi']['enabled']=False
+    (destination/'configuration/config.yaml').write_text(json.dumps(cfg),encoding='utf8')
+    # Dimensions normally binds all interfaces. Restrict this disposable process to loopback.
+    boot=destination/'build/local.mjs'
+    boot.write_text("import net from 'node:net';const listen=net.Server.prototype.listen;"
+        "net.Server.prototype.listen=function(port,...args){return listen.call(this,port,'127.0.0.1',...args)};"
+        "await import('./index.js');",encoding='utf8')
+    with (root/'proxy.log').open('wb') as log:
+        child=subprocess.Popen(['node',boot.name],cwd=boot.parent,stdout=log,stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+    return child,proxy_port
 with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as stderr:
  p=subprocess.Popen([str(server/('Vega.Server.exe' if os.name=='nt' else 'Vega.Server')),'--vega-ui=plain','-world',str(server/'worlds'/'primary.wld'),'-ip','127.0.0.1','-port',str(port),'-maxplayers','4','-password','plugin-smoke','-noupnp'],cwd=server,env=env,stdin=subprocess.PIPE,stdout=stdout,stderr=stderr,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
  def send(cmd):
@@ -130,7 +169,7 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
   if not args.guest:
    send('account create '+name+' plugin-smoke default');time.sleep(.7)
   f=(root/(name+'.txt')).open('wb');files.append(f)
-  bot=subprocess.Popen([str(args.bot.resolve()),'-s',f'127.0.0.1:{port}','-n',name,'-pass','plugin-smoke','-h']+(['-manual-login'] if args.guest else [])+(['-client-character'] if args.verify_client_inventory else []),cwd=root/sub,env=env,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+  bot=subprocess.Popen([str(args.bot.resolve()),'-s',f'127.0.0.1:{client_port}','-n',name,'-pass','plugin-smoke','-h']+(['-manual-login'] if args.guest else [])+(['-client-character'] if args.verify_client_inventory else []),cwd=root/sub,env=env,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
   bots.append(bot)
   if args.client_characters:
    wait(primary,contains(name+' has joined'),n,20)
@@ -146,7 +185,8 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
   return bot
  try:
   wait(primary,contains('NetworkReady'),timeout=90)
-  send('fixture-start handoff'+(' client' if args.client_characters else '')); wait(primary,contains('/fixture-start: Success'),timeout=90)
+  if args.dimensions: proxy,client_port=start_proxy()
+  send('fixture-start handoff'+(' client' if args.client_characters else '')+(' single' if args.last_slot else '')); wait(primary,contains('/fixture-start: Success'),timeout=90)
   if args.three_worlds:
    a=len(records(primary));send('fixture-start handoff2'+(' client' if args.client_characters else ''))
    wait(primary,contains('/fixture-start: Success'),a,timeout=90)
@@ -158,6 +198,22 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
   one=connect('HandoffOne','client')
   a=len(records(primary));chat(one,client_check if args.client_characters else '/fixture-inventory set')
   wait(primary,contains('/fixture-inventory: Success'),a)
+  if args.last_slot:
+   two=connect('HandoffTwo','client2')
+   a=len(records(primary));chat(two,'/fixture-inventory set')
+   wait(primary,contains('/fixture-inventory: Success'),a)
+   a=len(records(primary));send('fixture-race')
+   wait(primary,contains('/fixture-race: Success'),a)
+   assert all(bot.poll() is None for bot in bots)
+   a,b=len(records(primary)),len(records(backend))
+   for bot in bots:chat(bot,'/fixture-inventory check')
+   wait(primary,contains('/fixture-inventory: Success'),a)
+   wait(backend,contains('/fixture-inventory: Success'),b)
+   transcripts=[(root/(name+'.txt')).read_text(errors='replace') for name in ['HandoffOne','HandoffTwo']]
+   assert all(text.count('connecting to')==1 for text in transcripts)
+   assert sorted(text.count('server restarted handshake') for text in transcripts)==[0,1]
+   print('LAST SLOT: one arrival, one player retained at source, both SSC inventories preserved',flush=True)
+   raise SystemExit(0)
   a,b=len(records(primary)),len(records(backend))
   send('worldtransfer HandoffOne handoff')
   if args.expect_reject:
@@ -196,7 +252,12 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
    wait(primary,contains('/fixture-inventory: Success'),a)
    verify_guest_permissions(one)
    text=(root/'HandoffOne.txt').read_text(errors='replace')
-   assert one.poll() is None and text.count('connecting to')==1 and text.count('server restarted handshake')==3, text
+   assert one.poll() is None and text.count('connecting to')==1, text
+   assert text.count('server restarted handshake')==3, text
+   if args.dimensions:
+    assert proxy.poll() is None
+    for folder,source,target in [(primary,'primary','handoff'),(backend,'handoff','handoff2'),(backend2,'handoff2','primary')]:
+     wait(folder,contains(f'Dimensions {source} -> {target} confirmed'),timeout=3)
    if args.guest:
     with sqlite3.connect(server/'data'/'vega.db') as db:
      assert db.execute('SELECT COUNT(*) FROM vega_accounts WHERE name = ?', ('HandoffOne',)).fetchone()[0] == 0
@@ -236,6 +297,10 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
  finally:
   for bot in bots:
    if bot.poll() is None:bot.terminate();bot.wait(timeout=5)
+  if proxy and proxy.poll() is None:proxy.terminate();proxy.wait(timeout=5)
+  dependencies=root/'proxy'/'node_modules'
+  if dependencies.is_symlink(): dependencies.unlink()
+  elif os.name=='nt' and dependencies.exists(): dependencies.rmdir()  # Remove only the fixture junction.
   for f in files:f.close()
   if p.poll() is None:
    send('exit')

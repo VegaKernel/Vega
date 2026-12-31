@@ -97,11 +97,10 @@ internal static partial class RuntimeHost
             foundation.SecuritySignals, world.PacketRates, networkOptions, worldAdmission.EvaluateAsync,
             admission.SandboxControl is { } supervisor ? supervisor.PublishPrimaryPort : null,
             identity.AccountSessions.CanUseReservedSlotAsync) { LocalHandoff = localTransfers?.Native };
-        var playerTransfer = RegisterSandboxCommands(resources, foundation, admission, identity, localTransfers);
         identity = identity with { UserCommands = RegisterAdministration(resources, foundation, admission, world, identity) };
         if (CreateOperations(resources, launch, foundation, admission, world, identity) is not { } operations) return 2;
-        if (StartPlugins(resources, launch, foundation, world, identity, characters, operations, admission, softRestart, playerTransfer) is not { } plugins) return 2;
-        StartDashboard(resources, launch, foundation, admission, world, identity, operations, plugins, playerTransfer, characters.WorldBots);
+        if (StartPlugins(resources, launch, foundation, world, identity, characters, operations, admission, softRestart, localTransfers) is not { } plugins) return 2;
+        StartDashboard(resources, launch, foundation, admission, world, identity, operations, plugins, characters.WorldBots);
         if (!launch.BackendLaunch.IsBackend && !Console.IsOutputRedirected)
             resources.Own(new ServerConsoleTitle(foundation.OperationsState, foundation.PlayerBoundary));
         return RunNative(launch, foundation, admission, world, identity, characters, packetPolicies, operations, serverArgs, nativeNetwork);

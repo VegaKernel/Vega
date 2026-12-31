@@ -103,7 +103,8 @@ internal static partial class RuntimeHost
             Path.Combine(sandboxDataRoot, "admissions.json"),
             transferTickets,
             sandboxSscStore,
-            backendLaunch.IsBackend ? backendLaunch.InstanceId : Guid.Empty);
+            backendLaunch.IsBackend ? backendLaunch.InstanceId : Guid.Empty,
+            sandboxDirectory);
         var sandboxRouting = new SandboxRoutingService(
             sandboxDirectory,
             transferTickets,

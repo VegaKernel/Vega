@@ -17,6 +17,7 @@ public sealed class TerrariaSandboxPlayerTransfer(
     ISandboxSscCharacterAdapter characterAdapter,
     TerrariaPlayerBoundary players,
     IPlayerAccountSessionService accounts,
+    Func<SandboxTransferTicket, CancellationToken, ValueTask<SandboxPlayerTransferResult>> waitForArrival,
     Func<PlayerSnapshot, CancellationToken, ValueTask<bool>>? canDirect = null,
     Func<PlayerSnapshot, SandboxTransferTicket, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? directTransfer = null) : ISandboxPlayerTransferBoundary
 {
@@ -80,8 +81,10 @@ public sealed class TerrariaSandboxPlayerTransfer(
                 global::Terraria.Netplay.Clients[player.Id.Slot].Socket.AsyncSend(packet, 0, packet.Length, static _ => { });
                 return true;
             }, token).ConfigureAwait(false);
-            registered = !sent;
-            return sent ? new(true) : new(false, "sandbox.transfer.player_not_found");
+            if (!sent) return new(false, "sandbox.transfer.player_not_found");
+            // The proxy now owns the switch. A lost acknowledgement cannot undo a committed character.
+            registered = false;
+            return await waitForArrival(ticket, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return new(false, "sandbox.transfer.cancelled"); }
         catch (IOException) { return new(false, "sandbox.transfer.io_failed"); }

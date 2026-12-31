@@ -23,6 +23,7 @@ using Vega.Persistence;
 using Vega.Regions;
 using Vega.Contracts.Regions;
 using Vega.Sandboxes;
+using Vega.Sandboxes.Transport;
 using Vega.Terraria.Networking;
 using Vega.Terraria.Players;
 using Vega.Terraria.Worlds;
@@ -172,7 +173,7 @@ internal static partial class RuntimeHost
             backendLaunch.IsBackend ? backendLaunch.SscMode : primaryCharacterOptions.Enabled ? SandboxSscMode.Inherit : SandboxSscMode.Disabled,
             logger,
             primaryCharacterStore: !backendLaunch.IsBackend && primaryCharacterOptions.Enabled ? admission.SandboxSscStore : null,
-            accountAccess: admission.SscAccess));
+            accountAccess: admission.SscAccess, admissions: admission.SandboxAdmissions));
         var inventoryService = new TerrariaPlayerInventoryService(foundation.GameThreadDispatcher, playerBoundary,
             identity.AccountSessions, authoritativeCharacters ? sandboxSscSessions.IsCharacterReady : null);
         resources.Own(commandDispatcher.Register(new InventoryCommand(playerBoundary, inventoryService)));
@@ -284,7 +285,8 @@ internal static partial class RuntimeHost
         return new(inventoryPolicy, playerPacketPolicies, CanUseNearbyChest);
     }
 
-    private static SandboxPlayerTransferCommand RegisterSandboxCommands(RuntimeResourceScope resources, Foundation foundation, Admission admission, Identity identity, LocalPlayerSessionTransfers? localTransfers)
+    private static SandboxPlayerTransferCommand RegisterSandboxCommands(RuntimeResourceScope resources, Foundation foundation, Admission admission, Identity identity,
+        LocalPlayerSessionTransfers? localTransfers, SandboxPipeTransport transport)
     {
         resources.Own(admission.SandboxControl is null
             ? null
@@ -300,6 +302,7 @@ internal static partial class RuntimeHost
                 admission.SandboxCharacterAdapter,
                 foundation.PlayerBoundary,
                 identity.AccountSessions,
+                transport.WaitForArrivalAsync,
                 localTransfers is null ? null : localTransfers.CanTransferAsync,
                 localTransfers is null ? null : localTransfers.TransferAsync),
             foundation.PlayerBoundary,

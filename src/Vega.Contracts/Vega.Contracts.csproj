@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Vega.Core" />
+    <InternalsVisibleTo Include="Vega.Terraria" />
     <InternalsVisibleTo Include="Vega.Sandboxes" />
     <InternalsVisibleTo Include="Vega.Persistence" />
   </ItemGroup>

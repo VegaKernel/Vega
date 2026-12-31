@@ -59,7 +59,7 @@ public sealed class SandboxPlayerTransferCommand(
         return applied.Applied
             ? CommandExecutionResult.WithMessages(
                 MessageDescriptor.Success("command.sandbox.transfer", player.Name, targetId.Value)
-                    .WithDefaultText("Transferring {0} to {1}."))
+                    .WithDefaultText("Player {0} transferred to {1}."))
             : CommandExecutionResult.Failed(applied.ErrorCode ?? "sandbox.transfer.failed");
     }
 

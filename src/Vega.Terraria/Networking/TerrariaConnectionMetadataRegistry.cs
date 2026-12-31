@@ -122,7 +122,8 @@ public sealed class TerrariaConnectionMetadataRegistry
                     return new(Reject("sandbox.transfer.identity_invalid"), false);
                 metadata.Published = null;
                 return new(Allow(), false);
-            }            policy = admission;
+            }
+            policy = admission;
             if (decision.Kind != PacketDecisionKind.Allow || packet.PacketType != PacketTypes.ClientUUID || policy.Service is null ||
                 !policy.Required && metadata.ForwardingProvenance != ConnectionForwardingProvenance.TrustedForwarder)
                 return new(decision, false);
@@ -152,6 +153,7 @@ public sealed class TerrariaConnectionMetadataRegistry
             if (!result.Accepted && (policy.Required || result.ErrorCode != "sandbox.transfer.admission_required"))
                 return new(Reject(result.ErrorCode ?? "sandbox.transfer.admission_rejected"), false);
             metadata.TrustedTransferAccountId = result.Ticket?.AccountId;
+            metadata.TransferId = result.Ticket?.TicketId;
             metadata.Published = null;
             metadata.AdmissionBlocked = false;
             return new(Allow(), false);
@@ -190,7 +192,8 @@ public sealed class TerrariaConnectionMetadataRegistry
                 metadata?.ClientUuid,
                 phase)
             {
-                TrustedTransferAccountId = metadata?.TrustedTransferAccountId
+                TrustedTransferAccountId = metadata?.TrustedTransferAccountId,
+                TransferId = metadata?.TransferId
             };
             if (metadata is not null) metadata.Published = snapshot;
             return snapshot;
@@ -419,6 +422,7 @@ public sealed class TerrariaConnectionMetadataRegistry
         public string? EffectiveEndpoint { get; set; }
         public ConnectionForwardingProvenance ForwardingProvenance { get; set; } = ConnectionForwardingProvenance.Direct;
         public string? TrustedTransferAccountId { get; set; }
+        public Guid? TransferId { get; set; }
         public string? ExpectedDirectUuid { get; set; }
         public bool AdmissionBlocked { get; set; }
     }

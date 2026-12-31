@@ -51,4 +51,6 @@ public sealed record ConnectionMetadataSnapshot(
     /// Never populated from client-provided metadata.
     /// </summary>
     public string? TrustedTransferAccountId { get; init; }
+    // Correlates the consumed Dimensions admission with this exact native connection.
+    internal Guid? TransferId { get; init; }
 }

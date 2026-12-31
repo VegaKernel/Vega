@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -27,12 +28,10 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
     private readonly Func<SandboxInspectionRequest, SandboxInspectionSnapshot?>? inspect;
     private readonly Action<SandboxPersistenceChange>? persistenceChanged;
     private readonly Func<WorldId, ServerRoster[]>? rosters;
+    private readonly SandboxTransferAdmissionService? admissions;
     private readonly CancellationTokenSource stopping = new();
     private readonly CancellationToken lifetime;
-    // Keep two of the eight outbound calls available to the operator even if a peer stops reading.
-    private readonly SemaphoreSlim moves = new(2, 2);
-    private readonly Dictionary<string, int> pendingByWorld = new(StringComparer.OrdinalIgnoreCase);
-    private int pending;
+    private readonly SandboxPipeQuotas quotas = new();
     private readonly Task[] listeners;
     private int disposed;
 
@@ -42,7 +41,8 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>>? movePlayer = null,
         Func<SandboxInspectionRequest, SandboxInspectionSnapshot?>? inspect = null,
         Action<SandboxPersistenceChange>? persistenceChanged = null,
-        Func<WorldId, ServerRoster[]>? rosters = null)
+        Func<WorldId, ServerRoster[]>? rosters = null,
+        SandboxTransferAdmissionService? admissions = null)
     {
         world = launch.IsBackend ? launch.WorldId : WorldId.Primary;
         instance = launch.IsBackend ? launch.InstanceId : Guid.Empty;
@@ -56,9 +56,11 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         this.inspect = launch.IsBackend ? inspect : null;
         this.persistenceChanged = persistenceChanged;
         this.rosters = launch.IsBackend ? null : rosters;
+        this.admissions = admissions;
         lifetime = stopping.Token;
         // Long-running handoffs must not delay status probes or server shutdown.
         listeners = [ListenAsync(SandboxPipeOperation.Status, lifetime),
+            .. (admissions is null ? Array.Empty<Task>() : [ListenAsync(SandboxPipeOperation.Arrival, lifetime)]),
             .. Enumerable.Range(0, 4).Select(_ => ListenAsync(SandboxPipeOperation.Notification, lifetime)),
             .. (persistenceChanged is null ? Array.Empty<Task>() : [ListenAsync(SandboxPipeOperation.PersistenceChange, lifetime)]),
             .. (this.movePlayer is null ? Array.Empty<Task>() : [ListenAsync(SandboxPipeOperation.MovePlayer, lifetime)]),
@@ -79,32 +81,12 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         }
     }
 
-    private bool TryBeginQuery(string target)
-    {
-        lock (pendingByWorld)
-        {
-            int count = pendingByWorld.GetValueOrDefault(target);
-            if (count >= 3 || pending >= 6) return false;
-            pendingByWorld[target] = count + 1;
-            pending++;
-            return true;
-        }
-    }
-
-    private void EndQuery(string target)
-    {
-        lock (pendingByWorld)
-        {
-            if (--pendingByWorld[target] == 0) pendingByWorld.Remove(target);
-            pending--;
-        }
-    }
-
     public async ValueTask<ClusterDeliveryResult> SendAsync(ServerId target, PluginClusterNotification notification, CancellationToken token = default)
     {
         if (!notification.IsValid || !ValidWorld(target.Value) || target == LocalServerId)
             return new(ClusterDeliveryStatus.Rejected, "sandbox.message_invalid");
-        if (!IsAvailable || !TryBeginQuery(target.Value)) return ClusterDeliveryResult.Unavailable("sandbox.message_busy");
+        if (!IsAvailable || !quotas.TryBegin(SandboxPipeOperation.Notification, target.Value))
+            return ClusterDeliveryResult.Unavailable("sandbox.message_busy");
         try
         {
             Guid? targetInstance = target.Value == WorldId.Primary.Value ? Guid.Empty :
@@ -117,10 +99,13 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
             return new(response.Status);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        { return new(ClusterDeliveryStatus.TimedOut); }
+        {
+            if (IsAvailable) quotas.TimedOut(SandboxPipeOperation.Notification);
+            return new(ClusterDeliveryStatus.TimedOut);
+        }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         { return ClusterDeliveryResult.Unavailable("sandbox.message_unavailable"); }
-        finally { EndQuery(target.Value); }
+        finally { quotas.End(SandboxPipeOperation.Notification, target.Value); }
     }
 
     public async ValueTask<IReadOnlyList<ClusterPeerDelivery>> BroadcastAsync(PluginClusterNotification notification, CancellationToken token = default)
@@ -163,13 +148,72 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
     private static bool ValidPersistenceChange(SandboxPersistenceChange change) => change != SandboxPersistenceChange.None &&
         (change & ~(SandboxPersistenceChange.Authorization | SandboxPersistenceChange.Regions | SandboxPersistenceChange.Bans)) == 0;
 
+    /// <summary>Read the receipt for one switch. Lost replies only repeat the read, never the switch.</summary>
+    public async ValueTask<SandboxPlayerTransferResult> WaitForArrivalAsync(SandboxTransferTicket ticket, CancellationToken token)
+    {
+        if (ticket.OriginWorldId != world || ticket.TargetWorldId == world)
+            return new(false, "sandbox.transfer.not_eligible");
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime);
+        var remaining = ticket.ExpiresAt - DateTimeOffset.UtcNow;
+        if (remaining <= TimeSpan.Zero) return new(false, "sandbox.transfer.unconfirmed");
+        wait.CancelAfter(remaining);
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            for (int delay = 100; ; delay = Math.Min(delay * 2, 500))
+            {
+                await Task.Delay(delay, wait.Token).ConfigureAwait(false);
+                if (!quotas.TryBegin(SandboxPipeOperation.Arrival, ticket.TargetWorldId.Value)) continue;
+                try
+                {
+                    using var attempt = CancellationTokenSource.CreateLinkedTokenSource(wait.Token);
+                    attempt.CancelAfter(TimeSpan.FromSeconds(1));
+                    var response = await SandboxPipeProtocol.ExchangeAsync(world, instance, ticket.TargetWorldId,
+                        ticket.TargetInstanceId, key, SandboxPipeOperation.Arrival, null, attempt.Token,
+                        arrivalId: ticket.TicketId).ConfigureAwait(false);
+                    if (response.Status == ClusterDeliveryStatus.Delivered && response.Transfer is { } result)
+                    {
+                        if (ticket.TargetWorldId != WorldId.Primary && admissions is not null)
+                        {
+                            try { admissions.ObserveArrival(ticket.TicketId, result.Applied); }
+                            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+                            {
+                                // Failure to release a short-lived seat cannot undo an acknowledged join.
+                                logger.Log(OperationsLogLevel.Warning, "sandboxes",
+                                    $"Seat update for {ticket.TargetWorldId.Value} deferred until expiry ({ex.GetType().Name}).");
+                            }
+                        }
+                        Record(result.Applied ? "confirmed" : "failed");
+                        return result;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or OperationCanceledException)
+                {
+                    if (ex is OperationCanceledException && !wait.IsCancellationRequested)
+                        quotas.TimedOut(SandboxPipeOperation.Arrival);
+                    // A backend may still be finishing its previous exchange. The ticket bounds retries.
+                }
+                finally { quotas.End(SandboxPipeOperation.Arrival, ticket.TargetWorldId.Value); }
+            }
+        }
+        catch (OperationCanceledException) when (wait.IsCancellationRequested)
+        {
+            Record("unconfirmed");
+            return new(false, "sandbox.transfer.unconfirmed");
+        }
+
+        void Record(string stage) => logger.Log(stage == "confirmed" ? OperationsLogLevel.Information : OperationsLogLevel.Warning,
+            "sandboxes", $"Dimensions {world.Value} -> {ticket.TargetWorldId.Value} {stage} ({Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms).",
+            correlationId: ticket.TicketId.ToString("N"));
+    }
+
     /// <summary>Operator-only request to the current owning backend; gameplay remains on that backend.</summary>
     public async ValueTask<SandboxPlayerTransferResult> MovePlayerAsync(SandboxPlayerPresence source, WorldId target, CancellationToken token)
     {
         if (world != WorldId.Primary || source.WorldId == WorldId.Primary || target == source.WorldId || !ValidWorld(target.Value))
             return new(false, "sandbox.transfer.not_eligible");
         if (!IsAvailable) return new(false, "sandbox.transfer.io_failed");
-        if (!moves.Wait(0)) return new(false, "sandbox.transfer.busy");
+        if (!quotas.TryBegin(SandboxPipeOperation.MovePlayer, source.WorldId.Value)) return new(false, "sandbox.transfer.busy");
         try
         {
             var backend = directory.Snapshot().FirstOrDefault(s => s.Descriptor.WorldId == source.WorldId && s.State == SandboxLifecycleState.Ready);
@@ -183,10 +227,13 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
             return response.Transfer ?? new(false, "sandbox.transfer.direct_rejected");
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        { return new(false, "sandbox.transfer.control_timeout"); }
+        {
+            if (IsAvailable) quotas.TimedOut(SandboxPipeOperation.MovePlayer);
+            return new(false, "sandbox.transfer.control_timeout");
+        }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         { return new(false, "sandbox.transfer.io_failed"); }
-        finally { moves.Release(); }
+        finally { quotas.End(SandboxPipeOperation.MovePlayer, source.WorldId.Value); }
     }
 
     /// <summary>Read one operator view from the exact backend generation, without executing commands.</summary>
@@ -194,7 +241,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         SandboxInspectionRequest request, CancellationToken token)
     {
         if (world != WorldId.Primary || target == WorldId.Primary || generation == Guid.Empty ||
-            !ValidWorld(target.Value) || !request.IsValid || !IsAvailable || !TryBeginQuery(target.Value)) return null;
+            !ValidWorld(target.Value) || !request.IsValid || !IsAvailable || !quotas.TryBegin(SandboxPipeOperation.Inspect, target.Value)) return null;
         try
         {
             var backend = directory.Snapshot().FirstOrDefault(s => s.Descriptor.WorldId == target &&
@@ -208,10 +255,14 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
             return response.Status == ClusterDeliveryStatus.Delivered && response.Inspection is { } result &&
                 result.WorldId == target && result.InstanceId == generation && result.Kind == request.Kind ? result : null;
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            if (IsAvailable) quotas.TimedOut(SandboxPipeOperation.Inspect);
+            return null;
+        }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         { return null; }
-        finally { EndQuery(target.Value); }
+        finally { quotas.End(SandboxPipeOperation.Inspect, target.Value); }
     }
 
     /// <summary>The caller supplies its own live players. The primary adds sibling worlds and direct peers.</summary>
@@ -220,7 +271,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         token.ThrowIfCancellationRequested();
         if (!IsAvailable) return [];
         if (world == WorldId.Primary) return rosters?.Invoke(world) ?? [];
-        if (!TryBeginQuery(WorldId.Primary.Value)) return [];
+        if (!quotas.TryBegin(SandboxPipeOperation.Roster, WorldId.Primary.Value)) return [];
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime);
@@ -229,10 +280,14 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
                 SandboxPipeOperation.Roster, null, deadline.Token).ConfigureAwait(false);
             return response.Status == ClusterDeliveryStatus.Delivered ? response.Rosters ?? [] : [];
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return []; }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            if (IsAvailable) quotas.TimedOut(SandboxPipeOperation.Roster);
+            return [];
+        }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         { return []; }
-        finally { EndQuery(WorldId.Primary.Value); }
+        finally { quotas.End(SandboxPipeOperation.Roster, WorldId.Primary.Value); }
     }
 
     private async Task ListenAsync(SandboxPipeOperation lane, CancellationToken token)
@@ -277,6 +332,8 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
             throw new InvalidDataException("Invalid sandbox transport request.");
 
         var operation = (SandboxPipeOperation)frame.Header.MessageType;
+        if ((operation == SandboxPipeOperation.Arrival) != request.ArrivalId.HasValue)
+            throw new InvalidDataException("Invalid arrival query lane.");
         if (operation != SandboxPipeOperation.PersistenceChange && request.PersistenceChange != SandboxPersistenceChange.None)
             throw new InvalidDataException("Invalid persistence hint lane.");
 
@@ -304,6 +361,13 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
     private async ValueTask<PipeResponse> DispatchAsync(SandboxPipeOperation operation, PipeRequest request,
         Guid correlationId, CancellationToken token)
     {
+        if (operation == SandboxPipeOperation.Arrival)
+        {
+            if (admissions is null || request.ArrivalId is not Guid id || id == Guid.Empty ||
+                request.Move is not null || request.Notification is not null || request.Inspection is not null ||
+                !IsCurrentSender(request)) return Rejected;
+            return new(ClusterDeliveryStatus.Delivered, Transfer: admissions.ReadArrival(new(request.Source), id));
+        }
         if (operation is SandboxPipeOperation.Notification or SandboxPipeOperation.PersistenceChange)
         {
             if (request.Move is not null || request.Inspection is not null || !IsCurrentSender(request)) return Rejected;
@@ -373,6 +437,7 @@ public sealed class SandboxPipeTransport : IClusterNotificationSender, IDisposab
         {
             logger.Log(OperationsLogLevel.Warning, "sandbox-transport", "TRPC shutdown timed out waiting for a notification handler.");
         }
+        quotas.Dispose();
         stopping.Dispose();
     }
 }

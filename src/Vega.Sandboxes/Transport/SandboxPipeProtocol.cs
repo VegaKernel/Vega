@@ -13,12 +13,13 @@ namespace Vega.Sandboxes.Transport;
 
 // TRPC framing is reused from TerraRuntime.Transport. The Vega message families
 // intentionally own their own schemas (not a general remote command interpreter).
-internal enum SandboxPipeOperation : uint { Status = 1, Stop = 2, Notification = 3, MovePlayer = 4, Inspect = 5, PersistenceChange = 6, Roster = 7 }
+internal enum SandboxPipeOperation : uint { Status = 1, Stop = 2, Notification = 3, MovePlayer = 4, Inspect = 5, PersistenceChange = 6, Roster = 7, Arrival = 8 }
 
 internal sealed record PipeHello(string World, Guid Instance, byte[] Nonce);
 internal sealed record SandboxMoveRequest(PlayerId Player, PlayerSessionId Session, WorldId Target);
 internal sealed record PipeRequest(string Source, Guid SourceInstance, Guid TargetInstance, DateTimeOffset SentAt,
-    PluginClusterNotification? Notification = null, SandboxMoveRequest? Move = null, SandboxInspectionRequest? Inspection = null, SandboxPersistenceChange PersistenceChange = SandboxPersistenceChange.None);
+    PluginClusterNotification? Notification = null, SandboxMoveRequest? Move = null, SandboxInspectionRequest? Inspection = null, SandboxPersistenceChange PersistenceChange = SandboxPersistenceChange.None,
+    Guid? ArrivalId = null);
 internal sealed record PipeResponse(ClusterDeliveryStatus Status, SandboxBackendHeartbeat? Heartbeat = null, SandboxPlayerTransferResult? Transfer = null,
     SandboxInspectionSnapshot? Inspection = null, ServerRoster[]? Rosters = null);
 
@@ -44,11 +45,12 @@ internal static class SandboxPipeProtocol
 
     internal static string PipeName(WorldId world, Guid instance, byte[] key, SandboxPipeOperation operation) =>
         PipeName(world, instance, key, operation != SandboxPipeOperation.Notification) +
-        (operation == SandboxPipeOperation.MovePlayer ? "-move" : operation == SandboxPipeOperation.Inspect ? "-inspect" : operation == SandboxPipeOperation.PersistenceChange ? "-persistence" : "");
+        (operation == SandboxPipeOperation.MovePlayer ? "-move" : operation == SandboxPipeOperation.Inspect ? "-inspect" :
+         operation == SandboxPipeOperation.PersistenceChange ? "-persistence" : operation == SandboxPipeOperation.Arrival ? "-arrival" : "");
 
     internal static async ValueTask<PipeResponse> ExchangeAsync(WorldId source, Guid sourceInstance, WorldId target, Guid expectedInstance,
         byte[] key, SandboxPipeOperation operation, PluginClusterNotification? notification, CancellationToken token, SandboxMoveRequest? move = null,
-        SandboxInspectionRequest? inspection = null, SandboxPersistenceChange persistenceChange = SandboxPersistenceChange.None)
+        SandboxInspectionRequest? inspection = null, SandboxPersistenceChange persistenceChange = SandboxPersistenceChange.None, Guid? arrivalId = null)
     {
         using var pipe = new NamedPipeClientStream(".", PipeName(target, expectedInstance, key, operation),
             PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -65,7 +67,7 @@ internal static class SandboxPipeProtocol
             hello.Instance != expectedInstance)
             throw new InvalidDataException("Sandbox transport instance changed.");
         Guid correlation = Guid.NewGuid();
-        byte[] request = JsonSerializer.SerializeToUtf8Bytes(new PipeRequest(source.Value, sourceInstance, hello.Instance, DateTimeOffset.UtcNow, notification, move, inspection, persistenceChange),
+        byte[] request = JsonSerializer.SerializeToUtf8Bytes(new PipeRequest(source.Value, sourceInstance, hello.Instance, DateTimeOffset.UtcNow, notification, move, inspection, persistenceChange, arrivalId),
             SandboxPipeJson.Default.PipeRequest);
         await WriteSignedAsync(pipe, key, hello.Nonce, MessageKind.Request, (uint)operation, correlation, request, token).ConfigureAwait(false);
         var response = await ReadSignedAsync(pipe, key, hello.Nonce, token, ResponseLimit(operation)).ConfigureAwait(false);

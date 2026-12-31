@@ -4095,9 +4095,6 @@ msgstr "Запрос на перенос отклонён: {0}."
 msgid "Transferred account identity could not be restored."
 msgstr "Не удалось восстановить данные аккаунта перенесённого игрока."
 
-msgid "Transferring {0} to {1}."
-msgstr "Перенос игрока {0} в мир «{1}»."
-
 msgid "Turn off the stone."
 msgstr "Выключи камень."
 

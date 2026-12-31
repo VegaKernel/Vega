@@ -236,6 +236,53 @@ public sealed class SandboxControlTests
         finally { root.Delete(true); }
     }
 
+    [Test, NonParallelizable]
+    public async Task SandboxMeterReportsSaturationAndSeparatesCallerCancellationFromTimeouts()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-pipe-quota-");
+        try
+        {
+            var readings = new Dictionary<string, long>();
+            using var meter = new System.Diagnostics.Metrics.MeterListener();
+            meter.InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == "Vega.Sandboxes") listener.EnableMeasurementEvents(instrument);
+            };
+            meter.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
+            {
+                if (tags.Length == 1 && tags[0].Key == "operation" && tags[0].Value is "roster")
+                    readings[instrument.Name] = value;
+            });
+            meter.Start();
+            using var directory = new FakeControl();
+            var launch = new SandboxBackendLaunchOptions(true, new("arena"), Guid.NewGuid(),
+                Path.Combine(root.FullName, "status.json"), System.Security.Cryptography.RandomNumberGenerator.GetBytes(32),
+                new HashSet<string>(), SandboxSscMode.Disabled, "", []);
+            using var backend = new SandboxPipeTransport(root.FullName, launch, directory, new PluginClusterRegistry(), new RecordingLogger());
+            // No primary listener. Three requests can wait on its pipe, the fourth must return immediately.
+            using var cancel = new CancellationTokenSource();
+            var pending = Enumerable.Range(0, 3).Select(_ => backend.ReadRostersAsync(cancel.Token).AsTask()).ToArray();
+            Assert.That(await backend.ReadRostersAsync(default), Is.Empty);
+            meter.RecordObservableInstruments();
+            Assert.That(readings["vega.sandbox.ipc.active"], Is.EqualTo(3));
+            Assert.That(readings["vega.sandbox.ipc.busy"], Is.EqualTo(1));
+            cancel.Cancel();
+            await Assert.CatchAsync<OperationCanceledException>(async () => { await Task.WhenAll(pending); });
+            meter.RecordObservableInstruments();
+            Assert.That(readings["vega.sandbox.ipc.active"], Is.Zero);
+            Assert.That(readings["vega.sandbox.ipc.timeouts"], Is.Zero);
+            Assert.That(await backend.ReadRostersAsync(default), Is.Empty);
+            meter.RecordObservableInstruments();
+            Assert.That(readings["vega.sandbox.ipc.active"], Is.Zero);
+            Assert.That(readings["vega.sandbox.ipc.timeouts"], Is.EqualTo(1));
+            backend.Dispose();
+            readings.Clear();
+            meter.RecordObservableInstruments();
+            Assert.That(readings, Is.Empty);
+        }
+        finally { root.Delete(true); }
+    }
+
     [Test]
     public async Task CreationSettingsAndManualStartSurviveControlPlaneRestart()
     {
@@ -633,6 +680,43 @@ public sealed class SandboxControlTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
+    }
+
+    [Test]
+    public async Task DimensionsReservesTheLastSeatAcrossSourcesBeforeSendingTheSwitch()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-seats-");
+        try
+        {
+            var tickets = new SandboxTransferTicketService(Path.Combine(root.FullName, "control.key"));
+            var status = Status(online: 3, capacity: 4);
+            var world = status.Descriptor.WorldId;
+            var instance = status.InstanceId!.Value;
+            using var directory = new FakeControl(status);
+            var path = Path.Combine(root.FullName, "admissions.json");
+            var sources = new[] { WorldId.Primary, new WorldId("second") };
+            var gates = sources.Select(_ => new SandboxTransferAdmissionService(path, tickets, directory: directory)).ToArray();
+            var offers = sources.Select((source, i) => tickets.Issue($"user{i}", source, world, targetInstanceId: instance)).ToArray();
+            SandboxTransferAdmissionResult Register(int i) =>
+                gates[i].Register(offers[i], "127.0.0.1", $"client-{i}", DateTimeOffset.UtcNow);
+            var results = await Task.WhenAll(Task.Run(() => Register(0)), Task.Run(() => Register(1)));
+            Assert.That(results.Count(r => r.Accepted), Is.EqualTo(1));
+            int winner = results[0].Accepted ? 0 : 1;
+            int waiting = 1 - winner;
+            Assert.That(results[waiting].ErrorCode, Is.EqualTo("sandbox.transfer.full"));
+            Assert.That(Register(winner).Accepted, Is.True, "idempotent grant");
+            gates[winner].Withdraw(offers[winner].TicketId);
+            Assert.That(Register(waiting).Accepted, Is.True, "withdraw releases exactly that seat");
+            var destination = new SandboxTransferAdmissionService(path, tickets, instanceId: instance, directory: directory);
+            Assert.That(destination.Consume(world, "127.0.0.1", $"client-{waiting}", DateTimeOffset.UtcNow).Accepted, Is.True);
+            offers[winner] = tickets.Issue("late", sources[winner], world, targetInstanceId: instance);
+            Assert.That(Register(winner).ErrorCode, Is.EqualTo("sandbox.transfer.full"), "consuming a ticket is not leaving a seat");
+            directory.Statuses = [status with { InstanceId = Guid.NewGuid() }];
+            Assert.That(Register(winner).ErrorCode, Is.EqualTo("sandbox.transfer.not_ready"));
+            offers[winner] = tickets.Issue("late", sources[winner], world, targetInstanceId: directory.Statuses[0].InstanceId!.Value);
+            Assert.That(Register(winner).Accepted, Is.True, "a relaunch does not inherit old seats");
+        }
+        finally { root.Delete(true); }
     }
 
     [TestCase("755a3c87-6f2b-4ec9-aed4-b8eeaf855c81")]

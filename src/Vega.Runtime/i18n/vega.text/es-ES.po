@@ -4095,9 +4095,6 @@ msgstr "Se ha rechazado la solicitud de traslado: {0}."
 msgid "Transferred account identity could not be restored."
 msgstr "No se pudo recuperar la identidad de la cuenta trasladada."
 
-msgid "Transferring {0} to {1}."
-msgstr "Trasladando a {0} hasta {1}."
-
 msgid "Turn off the stone."
 msgstr "Apaga la piedra."
 

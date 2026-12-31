@@ -86,7 +86,7 @@ internal static partial class RuntimeHost
         return new(pluginRest, worldImages, backups);
     }
 
-    private static Plugins? StartPlugins(RuntimeResourceScope resources, Launch launch, Foundation foundation, World world, Identity identity, Characters characters, Operations operations, Admission admission, SoftRestartCoordinator softRestart, SandboxPlayerTransferCommand playerTransfer)
+    private static Plugins? StartPlugins(RuntimeResourceScope resources, Launch launch, Foundation foundation, World world, Identity identity, Characters characters, Operations operations, Admission admission, SoftRestartCoordinator softRestart, LocalPlayerSessionTransfers? localTransfers)
     {
         var runtimeWorldId = foundation.RuntimeWorldId;
         var playerBoundary = foundation.PlayerBoundary;
@@ -134,12 +134,16 @@ internal static partial class RuntimeHost
             ? new SandboxBackendReporter(launch.BackendLaunch, foundation.Lifecycle, foundation.OperationsState, playerBoundary,
                 foundation.LogStore, inspectionPages)
             : null);
+        SandboxPlayerTransferCommand? playerTransfer = null;
         var sandboxTransport = resources.Own(new SandboxPipeTransport(AppContext.BaseDirectory, launch.BackendLaunch,
             admission.SandboxDirectory, sandboxMessages, logger,
             backendReporter is null ? null : backendReporter.Snapshot, world.ServerControl,
-            (source, target, token) => MoveLocalPlayerAsync(playerBoundary, playerTransfer, source, target, token),
+            (source, target, token) => playerTransfer is { } transfer
+                ? MoveLocalPlayerAsync(playerBoundary, transfer, source, target, token)
+                : ValueTask.FromResult(new SandboxPlayerTransferResult(false, "sandbox.transfer.not_ready")),
             backendReporter is null ? null : backendReporter.Inspect,
-            change => PersistenceChangeRelay.Receive(database, identity.BanService, change), ReadRosters));
+            change => PersistenceChangeRelay.Receive(database, identity.BanService, change), ReadRosters, admission.SandboxAdmissions));
+        playerTransfer = RegisterSandboxCommands(resources, foundation, admission, identity, localTransfers, sandboxTransport);
         resources.Own(commandDispatcher.Register(new PlayingCommand(playerBoundary, sandboxTransport.ReadRostersAsync)));
         resources.Own(new PersistenceChangeRelay(database, identity.BanService, sandboxTransport));
         resources.Own(clusterTransport is null ? null : new ClusterPresenceHeartbeat(clusterTransport, () =>
@@ -211,10 +215,10 @@ internal static partial class RuntimeHost
         var modules = new CompositeModuleOperationsCatalog(
             staticModules,
             new HotReloadableModuleOperationsCatalog(serverPlugins));
-        return new(clusterTransport, serverPlugins, modules, windows, sandboxTransport);
+        return new(clusterTransport, serverPlugins, modules, windows, sandboxTransport, playerTransfer);
     }
 
-    private static void StartDashboard(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Operations operations, Plugins plugins, SandboxPlayerTransferCommand playerTransfer, IWorldBotService bots)
+    private static void StartDashboard(RuntimeResourceScope resources, Launch launch, Foundation foundation, Admission admission, World world, Identity identity, Operations operations, Plugins plugins, IWorldBotService bots)
     {
         var playerBoundary = foundation.PlayerBoundary;
         var operationsState = foundation.OperationsState;
@@ -268,7 +272,7 @@ internal static partial class RuntimeHost
             pages: plugins.Windows,
             operators: new(playerBoundary, admission.SandboxControl, (source, target, token) =>
                 source.WorldId == foundation.RuntimeWorldId
-                    ? MoveLocalPlayerAsync(playerBoundary, playerTransfer, source, target, token)
+                    ? MoveLocalPlayerAsync(playerBoundary, plugins.PlayerTransfer, source, target, token)
                     : plugins.SandboxTransport.MovePlayerAsync(source, target, token), operationsCommands.ModerateAsync,
                 launch.BackendLaunch.IsBackend ? null : launch.ServerConfiguration.SaveListenerDefaults,
                 admission.SandboxControl is { } supervisor ? port => supervisor.ChangePrimaryPort(port, TerrariaServerHost.ChangeListenerPort) : null,
@@ -338,5 +342,6 @@ internal static partial class RuntimeHost
         ServerPluginHotReloadHost ServerPlugins,
         CompositeModuleOperationsCatalog Modules,
         PluginWindowRegistry Windows,
-        SandboxPipeTransport SandboxTransport);
+        SandboxPipeTransport SandboxTransport,
+        SandboxPlayerTransferCommand PlayerTransfer);
 }

@@ -1203,6 +1203,12 @@ msgstr "The destination requires transfer admission."
 msgid "sandbox.transfer.backend_lost"
 msgstr "The destination sandbox is no longer available."
 
+msgid "sandbox.transfer.unconfirmed"
+msgstr "The destination did not confirm entry. Check the player’s current world before retrying."
+
+msgid "sandbox.transfer.destination_failed"
+msgstr "The destination could not finish the transfer. Check the player’s session and character."
+
 msgid "sandbox.transfer.not_eligible"
 msgstr "The player is not ready to move. An active game session, a loaded character and a compatible connection are required."
 
