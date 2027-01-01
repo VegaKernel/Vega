@@ -4,6 +4,9 @@ namespace Vega.Contracts.Accounts;
 
 public interface IPlayerAccountSessionService
 {
+    /// <summary>Display only. An outstanding confirmation never grants a binding.</summary>
+    bool AwaitingTelegramConfirmation(PlayerSnapshot player) => false;
+
     bool TryGetAccount(PlayerId playerId, out AccountSnapshot? account);
 
     /// <summary>Returns the current identity epoch for this connection, including guest tenures.

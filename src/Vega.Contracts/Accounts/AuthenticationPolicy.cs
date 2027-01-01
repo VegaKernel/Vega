@@ -26,6 +26,8 @@ public readonly record struct PlayerAuthenticationAttempt(PlayerId PlayerId, Pla
 /// <summary>A policy can veto this binding. Allow continues the host's normal validation.</summary>
 public readonly record struct AuthenticationPolicyDecision(bool Rejected)
 {
+    /// <summary>Optional display hint for this rejected attempt. Cancel when the Telegram request ends.</summary>
+    public CancellationToken TelegramConfirmation { get; init; }
     public static AuthenticationPolicyDecision Allow => default;
     public static AuthenticationPolicyDecision Reject => new(true);
 }

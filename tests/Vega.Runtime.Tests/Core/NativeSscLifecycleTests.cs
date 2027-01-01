@@ -537,6 +537,10 @@ public sealed class NativeSscLifecycleTests
         Assert.That(NativeGameplayReadinessHooks.IsStaleLife(400, [3, 0, 0, 144, 1], 0, 5), Is.False);
         Assert.That(NativeGameplayReadinessHooks.IsStaleLife(400, [3, 0, 0, 149, 1], 0, 5), Is.False);
         Assert.That(NativeGameplayReadinessHooks.IsStaleLife(400, [3], 0, 5), Is.False);
+        Assert.That(GuestSpawnHold.Prompt(false, false, true), Does.Contain("/login").And.Not.Contain("/register"));
+        Assert.That(GuestSpawnHold.Prompt(false, false, false), Does.Contain("/register").And.Not.Contain("/login"));
+        Assert.That(GuestSpawnHold.Prompt(false, true, true), Does.Contain("Telegram").And.Not.Contain("/login"));
+        Assert.That(GuestSpawnHold.Prompt(true, true, true), Does.Contain("character loads"));
         Assert.That(GuestSpawnHold.Block(Multiplicity.Packets.PacketTypes.PlayerUpdate, 0), Is.True);
         Assert.That(GuestSpawnHold.Block(Multiplicity.Packets.PacketTypes.Teleport, 3), Is.False);
         Assert.That(GuestSpawnHold.Block(Multiplicity.Packets.PacketTypes.CustomServerAck, 0), Is.False);

@@ -106,6 +106,13 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
         return ValueTask.CompletedTask;
     }
 
+    public bool AwaitingTelegramConfirmation(PlayerSnapshot player)
+    {
+        lock (sync)
+            return CurrentEpoch(player) is not null &&
+                sessionStamps[player.Id].TelegramConfirmation is { CanBeCanceled: true, IsCancellationRequested: false };
+    }
+
     public long? GetAuthenticationEpoch(PlayerSnapshot player)
     {
         lock (sync) return CurrentEpoch(player);
@@ -505,7 +512,11 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
                 return PlayerAccountSessionResult.Failure(error);
 
             authenticated[playerId] = current;
-            if (stamp is not null) stamp.AuthenticationEpoch++;
+            if (stamp is not null)
+            {
+                stamp.TelegramConfirmation = default;
+                stamp.AuthenticationEpoch++;
+            }
             Guid authenticationId = Guid.NewGuid();
             authenticationIds[playerId] = authenticationId;
             if (stamp?.Id is { } sessionId) establishedBinding = new(playerId, sessionId, current.Id, authenticationId);
@@ -537,13 +548,24 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
             if (BindingConflictLocked(playerId, account, stamp, epoch) is { } error) return error;
         }
 
+        bool Denied(AuthenticationPolicyDecision decision)
+        {
+            if (decision.Rejected && decision.TelegramConfirmation.CanBeCanceled)
+            {
+                lock (sync)
+                    if (ReferenceEquals(sessionStamps.GetValueOrDefault(playerId), stamp) && !authenticated.ContainsKey(playerId))
+                        stamp.TelegramConfirmation = decision.TelegramConfirmation;
+            }
+            return decision.Rejected;
+        }
+
         // External callbacks never hold the account lock. Check the same tenure again before recording the login.
         foreach (var policy in Delegate.EnumerateInvocationList(policies))
         {
-            try { if (policy(attempt).Rejected) return "account.authentication-denied"; }
+            try { if (Denied(policy(attempt))) return "account.authentication-denied"; }
             catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Authentication policy failed ({0}).", ex.GetType().Name); }
         }
-        if (required is not null && (!PolicyAvailable(required) || required.Evaluate(attempt).Rejected || !PolicyAvailable(required)))
+        if (required is not null && (!PolicyAvailable(required) || Denied(required.Evaluate(attempt)) || !PolicyAvailable(required)))
             return "account.authentication-denied";
         lock (sync) return BindingConflictLocked(playerId, account, stamp, epoch);
     }
@@ -749,6 +771,7 @@ public sealed class PlayerAccountSessionService : IPlayerAccountSessionService, 
     private sealed class SessionStamp(PlayerSessionId? id)
     {
         public PlayerSessionId? Id { get; } = id;
+        public CancellationToken TelegramConfirmation { get; set; }
         public bool EntryAttempted { get; set; }
         public bool TrustedTransferConsumed { get; set; }
         public long AuthenticationEpoch { get; set; }

@@ -6338,3 +6338,6 @@ msgstr "Anmelden mit /login <Passwort>."
 
 msgid "Use /register <password> to create an account."
 msgstr "Konto erstellen mit /register <Passwort>."
+
+msgid "Please confirm your login in Telegram."
+msgstr "Bitte bestätige deine Anmeldung in Telegram."

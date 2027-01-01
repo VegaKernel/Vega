@@ -145,17 +145,21 @@ internal sealed class GuestSpawnHold(TerrariaPlayerBoundary players, IPlayerAcco
             Pin(state, now);
             if (now < state.NextPrompt) continue;
             state.NextPrompt = now + 15_000;
-            var message = accounts.TryGetBinding(session, out _)
-                ? ForPlayer(session.Id, "Please wait while your character loads.")
-                : state.Registered switch
-                {
-                    true => ForPlayer(session.Id, "Use /login <password> to sign in."),
-                    false => ForPlayer(session.Id, "Use /register <password> to create an account."),
-                    _ => ForPlayer(session.Id, "Use /register <password> to create an account or /login <password> to sign in.")
-                };
+            var message = ForPlayer(session.Id, Prompt(accounts.TryGetBinding(session, out _),
+                accounts.AwaitingTelegramConfirmation(session), state.Registered));
             _ = players.SendMessageAsync(session, message);
         }
     }
+
+    internal static string Prompt(bool loading, bool confirming, bool? registered) =>
+        (loading, confirming, registered) switch
+        {
+            (true, _, _) => "Please wait while your character loads.",
+            (_, true, _) => "Please confirm your login in Telegram.",
+            (_, _, true) => "Use /login <password> to sign in.",
+            (_, _, false) => "Use /register <password> to create an account.",
+            _ => "Use /register <password> to create an account or /login <password> to sign in."
+        };
 
     public void Dispose()
     {
