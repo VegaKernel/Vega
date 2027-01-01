@@ -18,8 +18,9 @@ public sealed class WorldBanAdmission(IConnectionAdmissionPolicy whitelist, IBan
         string? endpoint = connection.EffectiveEndpoint ?? connection.TransportEndpoint;
         IPAddress? ip = IPAddress.TryParse(endpoint, out var address) ? address :
             endpoint is not null && IPEndPoint.TryParse(endpoint, out var remote) ? remote.Address : null;
-        var now = DateTimeOffset.UtcNow;
-        var active = bans.SnapshotActive(now);
+        var service = bans as GlobalBanService;
+        var change = service?.Change;
+        var active = await bans.SnapshotActiveAsync(DateTimeOffset.UtcNow, token).ConfigureAwait(false);
         string? account = null;
         // A guest transfer must obey the same account-ban lookup as an ordinary
         // unauthenticated connection; its guest marker must not hide a known UUID.
@@ -27,7 +28,12 @@ public sealed class WorldBanAdmission(IConnectionAdmissionPolicy whitelist, IBan
             ? connection with { TrustedTransferAccountId = null } : connection;
         if (active.Any(b => b.Subject.Kind == GlobalBanSubjectKind.Account &&
             (banIdentity.TrustedTransferAccountId is not null || string.Equals(b.Subject.Value, playerName, StringComparison.OrdinalIgnoreCase))))
+        {
             account = (await accounts.IdentifyConnectionAsync(playerName, banIdentity, token).ConfigureAwait(false))?.Name;
+            if (change != service?.Change)
+                active = await bans.SnapshotActiveAsync(DateTimeOffset.UtcNow, token).ConfigureAwait(false);
+        }
+        var now = DateTimeOffset.UtcNow;
         var match = GlobalBanService.MatchActive(active, new(playerName, account, connection.ClientUuid, ip), now);
         if (match is not null)
             return PacketProcessingDecision.Reject("admission.banned") with { Disconnect = true, DisconnectMessage = BanNotice.ForClient(match, now) };

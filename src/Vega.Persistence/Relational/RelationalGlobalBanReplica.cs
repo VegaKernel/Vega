@@ -138,15 +138,32 @@ internal sealed class RelationalGlobalBanReplica(
     public IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now)
     {
         ensureReady();
-        using DbConnection connection = connections.Open();
-        using DbCommand command = connection.CreateCommand();
-        command.CommandText = sql.SnapshotActive;
-        command.AddParameter("@now", Format(now));
-
-        using DbDataReader reader = command.ExecuteReader();
+        using var connection = connections.Open();
+        using var command = connection.CreateCommand();
+        PrepareSnapshot(command, now);
+        using var reader = command.ExecuteReader();
         var active = new List<GlobalBanCreated>();
         while (reader.Read()) active.Add(GlobalBanReader.Read(reader));
         return active.AsReadOnly();
+    }
+
+    public async ValueTask<IReadOnlyList<GlobalBanCreated>> SnapshotActiveAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        ensureReady();
+        await using var connection = await connections.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        PrepareSnapshot(command, now);
+        if (command.CommandTimeout is 0 or > 5) command.CommandTimeout = 5;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var active = new List<GlobalBanCreated>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) active.Add(GlobalBanReader.Read(reader));
+        return active.AsReadOnly();
+    }
+
+    private void PrepareSnapshot(DbCommand command, DateTimeOffset now)
+    {
+        command.CommandText = sql.SnapshotActive;
+        command.AddParameter("@now", Format(now));
     }
 
     private static void Validate(GlobalBanCreated created)

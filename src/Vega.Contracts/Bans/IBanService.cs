@@ -26,6 +26,12 @@ public interface IBanService
     BanSnapshot? FindTicket(long number);
 
     IReadOnlyList<BanSnapshot> SnapshotActive(DateTimeOffset now);
+
+    ValueTask<IReadOnlyList<BanSnapshot>> SnapshotActiveAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(SnapshotActive(now));
+    }
 }
 
 public sealed record BanIdentity(

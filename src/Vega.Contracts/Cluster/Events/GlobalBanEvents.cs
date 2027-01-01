@@ -57,4 +57,10 @@ public interface IGlobalBanReplica
     GlobalBanCreated? FindTicket(long number);
 
     IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now);
+
+    ValueTask<IReadOnlyList<GlobalBanCreated>> SnapshotActiveAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(SnapshotActive(now));
+    }
 }

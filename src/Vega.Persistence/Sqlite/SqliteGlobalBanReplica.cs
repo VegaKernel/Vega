@@ -147,8 +147,30 @@ internal sealed class SqliteGlobalBanReplica(
     public IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now)
     {
         ensureReady();
-        using SqliteConnection connection = connections.Open();
-        using SqliteCommand command = connection.CreateCommand();
+        using var connection = connections.Open();
+        using var command = connection.CreateCommand();
+        PrepareSnapshot(command, now);
+        using var reader = command.ExecuteReader();
+        var active = new List<GlobalBanCreated>();
+        while (reader.Read()) active.Add(GlobalBanReader.Read(reader));
+        return active.AsReadOnly();
+    }
+
+    public async ValueTask<IReadOnlyList<GlobalBanCreated>> SnapshotActiveAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        ensureReady();
+        await using var connection = await connections.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        PrepareSnapshot(command, now);
+        if (command.CommandTimeout is 0 or > 5) command.CommandTimeout = 5;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var active = new List<GlobalBanCreated>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) active.Add(GlobalBanReader.Read(reader));
+        return active.AsReadOnly();
+    }
+
+    private static void PrepareSnapshot(SqliteCommand command, DateTimeOffset now)
+    {
         command.CommandText =
             """
             SELECT id, subject_kind, subject_value, reason, created_by,
@@ -160,11 +182,6 @@ internal sealed class SqliteGlobalBanReplica(
             ORDER BY created_at_utc, id;
             """;
         command.Parameters.AddWithValue("$now", Format(now));
-
-        using SqliteDataReader reader = command.ExecuteReader();
-        var active = new List<GlobalBanCreated>();
-        while (reader.Read()) active.Add(GlobalBanReader.Read(reader));
-        return active.AsReadOnly();
     }
 
     private static void Validate(GlobalBanCreated created)

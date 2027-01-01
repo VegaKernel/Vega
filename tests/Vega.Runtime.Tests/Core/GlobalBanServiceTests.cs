@@ -126,6 +126,124 @@ public sealed class GlobalBanServiceTests
         Assert.That(service.TryNormalizeSubject(new(GlobalBanSubjectKind.Uuid, new string('x', 129)), out _, out _), Is.False);
     }
 
+    private static readonly BanIdentity Alice = new("alice", null, null, null);
+
+    [Test]
+    public async Task ConcurrentChecksShareOnlyOutstandingReadsAndOneDisconnectDoesNotCancelTheOthers()
+    {
+        var repo = new DelayedReplica();
+        var service = CreateService(repo);
+        using var disconnected = new CancellationTokenSource();
+        Task first = service.SnapshotActiveAsync(Now, disconnected.Token).AsTask();
+        var token = await repo.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var checks = Enumerable.Range(0, 255).Select(_ => service.FindActiveBanAsync(Alice).AsTask()).ToArray();
+        disconnected.Cancel();
+        await Assert.CatchAsync<OperationCanceledException>(async () => await first);
+        Assert.That(token.IsCancellationRequested, Is.False);
+        repo.Release.SetResult();
+        Assert.That(await Task.WhenAll(checks), Is.All.Null);
+        Assert.That(repo.Reads, Is.EqualTo(1));
+
+        // A different world can commit directly without an invalidation hint.
+        var ban = Ban(GlobalBanSubjectKind.PlayerName, "alice");
+        await repo.ApplyCreatedAsync(ban);
+        Assert.That((await service.FindActiveBanAsync(Alice))?.Id, Is.EqualTo(ban.BanId));
+        Assert.That(repo.Reads, Is.EqualTo(2));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ChangesDuringAReadDiscardItsStaleDecision(bool revoke)
+    {
+        var repo = new DelayedReplica();
+        var service = CreateService(repo);
+        var ban = Ban(GlobalBanSubjectKind.PlayerName, "alice");
+        if (revoke) await service.CreateAsync(ban);
+        var result = service.FindActiveBanAsync(Alice).AsTask();
+        await repo.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        if (revoke) await service.RevokeAsync(new(ban.BanId, "console", Now, 2));
+        else
+        {
+            await repo.ApplyCreatedAsync(ban);
+            service.RequestRefresh();
+        }
+        repo.Release.SetResult();
+        Assert.That((await result)?.Id, Is.EqualTo(revoke ? (GlobalBanId?)null : ban.BanId));
+        Assert.That(repo.Reads, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task LastWaiterCancelsSqlAndAnUnresponsiveDriverCannotCreateMoreReads()
+    {
+        var repo = new DelayedReplica();
+        var service = CreateService(repo);
+        using var disconnected = new CancellationTokenSource();
+        var check = service.FindActiveBanAsync(Alice, disconnected.Token).AsTask();
+        var token = await repo.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        try
+        {
+            disconnected.Cancel();
+            await Assert.CatchAsync<OperationCanceledException>(async () => await check);
+            Assert.That(token.IsCancellationRequested, Is.True);
+            await Assert.CatchAsync<OperationCanceledException>(async () =>
+                await service.FindActiveBanAsync(Alice).AsTask().WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.That(repo.Reads, Is.EqualTo(1));
+        }
+        finally { repo.Release.SetResult(); }
+    }
+
+    [Test]
+    public async Task LookupTimesOutEvenWhenSqlIgnoresCancellation()
+    {
+        var repo = new DelayedReplica();
+        var service = CreateService(repo);
+        var check = service.FindActiveBanAsync(Alice).AsTask();
+        var token = await repo.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        try
+        {
+            Assert.That(await Task.WhenAny(check, Task.Delay(TimeSpan.FromSeconds(8))), Is.SameAs(check));
+            await Assert.ThatAsync(async () => await check,
+                Throws.InstanceOf<TimeoutException>().Or.InstanceOf<OperationCanceledException>());
+            Assert.That(token.IsCancellationRequested, Is.True);
+        }
+        finally { repo.Release.SetResult(); }
+    }
+
+    [Test]
+    public async Task FailedReadNeverAllowsAndTheNextAttemptCanRecover()
+    {
+        var repo = new DelayedReplica();
+        var service = CreateService(repo);
+        repo.Release.SetException(new IOException("offline"));
+        await Assert.ThrowsAsync<IOException>(async () => await service.FindActiveBanAsync(Alice));
+        Assert.That(await service.FindActiveBanAsync(Alice), Is.Null);
+        Assert.That(repo.Reads, Is.EqualTo(2));
+    }
+
+    private sealed class DelayedReplica : IGlobalBanReplica
+    {
+        private readonly InMemoryGlobalBanReplica inner = new();
+        public readonly TaskCompletionSource<CancellationToken> Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Reads;
+
+        public async ValueTask<IReadOnlyList<GlobalBanCreated>> SnapshotActiveAsync(DateTimeOffset now, CancellationToken token)
+        {
+            var snapshot = inner.SnapshotActive(now);
+            if (Interlocked.Increment(ref Reads) == 1)
+            {
+                Started.SetResult(token);
+                await Release.Task; // Simulate a provider that ignores cancellation.
+            }
+            return snapshot;
+        }
+
+        public IReadOnlyList<GlobalBanCreated> SnapshotActive(DateTimeOffset now) => throw new InvalidOperationException("Synchronous ban read");
+        public GlobalBanCreated? FindTicket(long number) => inner.FindTicket(number);
+        public ValueTask<bool> ApplyCreatedAsync(GlobalBanCreated created, CancellationToken token = default) => inner.ApplyCreatedAsync(created, token);
+        public ValueTask<bool> ApplyRevokedAsync(GlobalBanRevoked revoked, CancellationToken token = default) => inner.ApplyRevokedAsync(revoked, token);
+    }
+
     private static GlobalBanService CreateService(IGlobalBanReplica replica) =>
         new(replica, new FrozenTimeProvider(Now));
 

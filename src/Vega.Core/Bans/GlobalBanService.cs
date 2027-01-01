@@ -1,4 +1,6 @@
 using static Vega.Contracts.Localization.VegaText;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
 using Vega.Contracts.Bans;
@@ -14,7 +16,15 @@ public sealed class GlobalBanService(
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     public event Action? ChangeCommitted;
     internal event Action? RefreshRequested;
-    public void RequestRefresh() => Notify(RefreshRequested);
+    private readonly Lock readGate = new();
+    private ActiveRead? reading;
+    private long change;
+    internal long Change => Volatile.Read(ref change);
+    public void RequestRefresh()
+    {
+        Interlocked.Increment(ref change);
+        Notify(RefreshRequested);
+    }
 
     private static void Notify(Action? listeners)
     {
@@ -27,8 +37,8 @@ public sealed class GlobalBanService(
     {
         if (changed)
         {
-            Notify(ChangeCommitted);
             RequestRefresh();
+            Notify(ChangeCommitted);
         }
         return changed;
     }
@@ -121,20 +131,96 @@ public sealed class GlobalBanService(
         CancellationToken cancellationToken = default) =>
         Publish(await replica.ApplyRevokedAsync(revoked, cancellationToken).ConfigureAwait(false));
 
-    public ValueTask<BanSnapshot?> FindActiveBanAsync(
+    public async ValueTask<BanSnapshot?> FindActiveBanAsync(
         BanIdentity identity,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(identity);
-        cancellationToken.ThrowIfCancellationRequested();
-        DateTimeOffset now = time.GetUtcNow();
-        return ValueTask.FromResult(MatchActive(SnapshotActive(now), identity, now));
+        var active = await SnapshotActiveAsync(time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        return MatchActive(active, identity, time.GetUtcNow());
     }
 
     public BanSnapshot? FindTicket(long number) => replica.FindTicket(number) is { } entry ? ToSnapshot(entry) : null;
 
     public IReadOnlyList<BanSnapshot> SnapshotActive(DateTimeOffset now) =>
         Array.AsReadOnly(replica.SnapshotActive(now).Select(ToSnapshot).ToArray());
+
+    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(5);
+    private static readonly Meter Meter = new("Vega.Bans");
+    private static readonly Histogram<double> WaitDuration = Meter.CreateHistogram<double>("vega.bans.wait.duration", "ms");
+    private static readonly Histogram<double> ReadDuration = Meter.CreateHistogram<double>("vega.bans.read.duration", "ms");
+
+    // Share outstanding work only. Independent worlds can write the database without notifying this process.
+    private sealed class ActiveRead(long change)
+    {
+        internal readonly long Change = change;
+        internal readonly CancellationTokenSource Deadline = new(ReadTimeout);
+        internal readonly TaskCompletionSource<IReadOnlyList<BanSnapshot>> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Waiters;
+    }
+
+    public async ValueTask<IReadOnlyList<BanSnapshot>> SnapshotActiveAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        long started = Stopwatch.GetTimestamp();
+        try
+        {
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var remaining = ReadTimeout - Stopwatch.GetElapsedTime(started);
+                if (remaining <= TimeSpan.Zero) throw new TimeoutException();
+                ActiveRead current;
+                lock (readGate)
+                {
+                    if (reading is null)
+                    {
+                        current = reading = new(Change);
+                        // SQLite can block even in its async methods. Never block a caller or hold the gate over I/O.
+                        _ = Task.Run(() => ReadAsync(current, now));
+                    }
+                    else current = reading;
+                    current.Waiters++;
+                }
+                try
+                {
+                    var active = await current.Result.Task.WaitAsync(remaining, cancellationToken).ConfigureAwait(false);
+                    if (current.Change == Change) return active;
+                }
+                finally
+                {
+                    lock (readGate)
+                        if (--current.Waiters == 0 && current == reading) _ = current.Deadline.CancelAsync();
+                }
+            }
+        }
+        finally { WaitDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds); }
+    }
+
+    private async Task ReadAsync(ActiveRead current, DateTimeOffset now)
+    {
+        long started = Stopwatch.GetTimestamp();
+        using var deadline = current.Deadline;
+        var token = deadline.Token;
+        // Fail closed at the deadline even if the driver ignores cancellation. Keep this one
+        // read registered until it exits, so repeated joins cannot build up stuck SQL calls.
+        using var registration = token.Register(() => current.Result.TrySetCanceled(token));
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            var rows = await replica.SnapshotActiveAsync(now, token).ConfigureAwait(false);
+            var active = Array.AsReadOnly(rows.Select(ToSnapshot).ToArray());
+            token.ThrowIfCancellationRequested();
+            lock (readGate) reading = null;
+            current.Result.TrySetResult(active);
+        }
+        catch (Exception ex)
+        {
+            lock (readGate) reading = null;
+            if (token.IsCancellationRequested) current.Result.TrySetCanceled(token);
+            else current.Result.TrySetException(ex);
+        }
+        finally { ReadDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds); }
+    }
 
     /// <summary>Match an already-read active-ban snapshot without accessing persistence.</summary>
     internal static BanSnapshot? MatchActive(IEnumerable<BanSnapshot> active, BanIdentity identity, DateTimeOffset now)

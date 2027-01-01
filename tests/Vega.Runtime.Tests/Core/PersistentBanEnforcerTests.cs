@@ -91,12 +91,14 @@ public sealed class PersistentBanEnforcerTests
         using var enforcer = Create(repo, players, ops, dispatcher, accounts);
 
         Task staleScan = enforcer.ScanOnceAsync();
+        await dispatcher.WaitForPendingAsync();
         accounts.Binding = accounts.Binding with { AuthenticationId = Guid.NewGuid() };
         dispatcher.ExecutePending();
         await staleScan;
         Assert.That(ops.Kicked, Is.Empty);
 
         Task currentScan = enforcer.ScanOnceAsync();
+        await dispatcher.WaitForPendingAsync();
         dispatcher.ExecutePending();
         await currentScan;
         Assert.That(ops.Kicked, Is.EqualTo(new[] { player }));
@@ -113,7 +115,27 @@ public sealed class PersistentBanEnforcerTests
         var ops = new RecordingOperations();
         using var enforcer = Create(repo, players, ops, dispatcher);
         Task scan = enforcer.ScanOnceAsync();
+        await dispatcher.WaitForPendingAsync();
         players.Online = [player with { SessionId = PlayerSessionId.New() }];
+        dispatcher.ExecutePending();
+        await scan;
+        Assert.That(ops.Kicked, Is.Empty);
+    }
+
+    [Test]
+    public async Task RevocationPreventsAnAlreadyQueuedKick()
+    {
+        var service = new GlobalBanService((await OpenAsync()).GlobalBans);
+        var player = Player(0, WorldId.Primary, "192.0.2.4");
+        var ban = Ban(GlobalBanSubjectKind.PlayerName, player.Name);
+        await service.CreateAsync(ban);
+        var dispatcher = new ManualDispatcher();
+        var ops = new RecordingOperations();
+        using var enforcer = new PersistentBanEnforcer(service, new DirectoryStub(player), ops, new LifecycleStub(),
+            new LoggerStub(), null, dispatcher, null, null, startWorker: false);
+        Task scan = enforcer.ScanOnceAsync();
+        await dispatcher.WaitForPendingAsync();
+        Assert.That(await service.RevokeAsync(new(ban.BanId, "console", DateTimeOffset.UtcNow, ban.Revision + 1)), Is.True);
         dispatcher.ExecutePending();
         await scan;
         Assert.That(ops.Kicked, Is.Empty);
@@ -130,6 +152,7 @@ public sealed class PersistentBanEnforcerTests
         using var enforcer = Create(repo, new DirectoryStub(player), ops, dispatcher);
         using var cancellation = new CancellationTokenSource();
         Task scan = enforcer.ScanOnceAsync(cancellation.Token);
+        await dispatcher.WaitForPendingAsync();
         cancellation.Cancel();
         try { await scan; Assert.Fail("The pending scan must observe cancellation."); }
         catch (OperationCanceledException) { }
@@ -211,16 +234,18 @@ public sealed class PersistentBanEnforcerTests
 
     private sealed class ManualDispatcher : IGameThreadDispatcher
     {
-        private Action? pending;
+        private TaskCompletionSource<Action> pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task WaitForPendingAsync() => pending.Task.WaitAsync(TimeSpan.FromSeconds(5));
         public bool IsGameThreadKnown => true;
         public bool IsGameThread { get; private set; }
         public void AssertGameThread() => Assert.That(IsGameThread, Is.True);
-        public bool TryPost(string name, Action action) { Assert.That(pending is null, Is.True); pending = action; return true; }
+        public bool TryPost(string name, Action action) => pending.TrySetResult(action);
         public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
         public void ExecutePending()
         {
-            Action action = pending ?? throw new InvalidOperationException("No queued kick");
-            pending = null;
+            Assert.That(pending.Task.IsCompletedSuccessfully, Is.True);
+            Action action = pending.Task.Result;
+            pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
             IsGameThread = true;
             try { action(); }
             finally { IsGameThread = false; }

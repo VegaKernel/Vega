@@ -27,6 +27,7 @@ public sealed class PersistentBanEnforcer : IDisposable
     private readonly Task worker;
     private readonly Dictionary<PlayerSessionId, (GlobalBanId BanId, DateTimeOffset AttemptedAt)> attempts = [];
     private Task? deferredKick;
+    private long? scanChange;
     private DateTimeOffset? lastFailureLog;
     private int disposed;
 
@@ -104,8 +105,9 @@ public sealed class PersistentBanEnforcer : IDisposable
         token.ThrowIfCancellationRequested();
         if (deferredKick is { IsCompleted: false }) return;
         deferredKick = null;
+        scanChange = (bans as GlobalBanService)?.Change;
+        IReadOnlyList<BanSnapshot> active = await bans.SnapshotActiveAsync(time.GetUtcNow(), token).ConfigureAwait(false);
         DateTimeOffset now = time.GetUtcNow();
-        IReadOnlyList<BanSnapshot> active = bans.SnapshotActive(now);
         foreach (PlayerSnapshot observed in online)
         {
             token.ThrowIfCancellationRequested();
@@ -190,6 +192,8 @@ public sealed class PersistentBanEnforcer : IDisposable
     }
 
     private bool StillMatches(BanSnapshot ban, PlayerSnapshot current, string? accountName) =>
+        // A revocation may have arrived while the kick waited for the game thread.
+        scanChange == (bans as GlobalBanService)?.Change &&
         GlobalBanService.MatchActive([ban], Identity(current, accountName), time.GetUtcNow()) is not null;
 
     private PlayerOperationResult KickNow(PlayerSnapshot current, BanSnapshot ban, CancellationToken token)
