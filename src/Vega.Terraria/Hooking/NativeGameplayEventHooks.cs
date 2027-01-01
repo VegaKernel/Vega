@@ -95,6 +95,24 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
     // breaks the sequence. No inbound operation waits for, or is dropped by, this filter.
     private readonly record struct InventoryRelay(global::Terraria.Net.Sockets.ISocket Socket, int Sender, int Slot, int Type, int Stack, int Prefix, bool Favorite, uint Tick);
     private InventoryRelay? lastRelay;
+    private (global::Terraria.Net.Sockets.ISocket Socket, int Source, int Life, int Max, uint Tick)? lastLife;
+
+    private bool RepeatedLifeRelay(Hooks.NetMessage.SendDataEventArgs args)
+    {
+        int source = args.Number;
+        if (args.Result == HookResult.Cancel || args.RemoteClient != -1 || args.IgnoreClient != source ||
+            (uint)source >= Main.maxPlayers || !NativeGameplayReadinessHooks.IsFullyConnected(source) ||
+            Main.player[source] is not { active: true } player)
+        {
+            lastLife = null;
+            return false;
+        }
+        var state = (global::Terraria.Netplay.Clients[source].Socket, source, player.statLife, player.statLifeMax, Main.GameUpdateCount);
+        if (args.Event == HookEvent.After) lastLife = state;
+        else if (args.Event == HookEvent.Before && lastLife == state) return true;
+        else lastLife = null;
+        return false;
+    }
 
     private bool RepeatedRelay(Hooks.NetMessage.SendDataEventArgs args)
     {
@@ -120,7 +138,8 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
 
     private void OnWorldBroadcast(object? sender, Hooks.NetMessage.SendDataEventArgs args)
     {
-        if (args.MsgType == (int)PacketTypes.PlayerSlot && dispatcher.IsGameThread && RepeatedRelay(args))
+        if (args.MsgType == (int)PacketTypes.PlayerSlot && dispatcher.IsGameThread && RepeatedRelay(args) ||
+            args.MsgType == (int)PacketTypes.PlayerHp && dispatcher.IsGameThread && RepeatedLifeRelay(args))
         {
             args.Result = HookResult.Cancel;
             return;
@@ -138,6 +157,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
     {
         if (!Volatile.Read(ref attached) || !dispatcher.IsGameThread) return;
         lastRelay = null;
+        lastLife = null;
         if (iceRod is not null)
         {
             try

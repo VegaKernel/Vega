@@ -494,7 +494,7 @@ public sealed class NativeSscLifecycleTests
     }
 
     [Test]
-    public void OnlyIdenticalCompletedInventoryRelaysAreSuppressed()
+    public void OnlyIdenticalCompletedInventoryAndLifeRelaysAreSuppressed()
     {
         using var native = new NativeFixture(false);
         using var boundary = new TerrariaPlayerBoundary(native.Dispatcher);
@@ -503,11 +503,11 @@ public sealed class NativeSscLifecycleTests
         using var hooks = new NativeGameplayEventHooks(WorldId.Primary, new Vega.Core.Events.WorldGameplayEventHub(),
             native.Dispatcher, native.Log);
         hooks.Attach();
-        bool Relay(bool direct = false)
+        bool Relay(bool direct = false, int message = MessageID.SyncEquipment)
         {
             var args = new TerrariaRuntime.Hooks.NetMessage.SendDataEventArgs
             {
-                Event = TerrariaRuntime.HookEvent.Before, MsgType = MessageID.SyncEquipment,
+                Event = TerrariaRuntime.HookEvent.Before, MsgType = message,
                 RemoteClient = direct ? 1 : -1, IgnoreClient = NativeFixture.Slot, Number = NativeFixture.Slot
             };
             if (TerrariaRuntime.Hooks.NetMessage.InvokeSendData(args) == TerrariaRuntime.HookResult.Cancel) return false;
@@ -523,6 +523,17 @@ public sealed class NativeSscLifecycleTests
         Assert.That(Relay(), Is.True);
         native.Player.inventory[0].favorited = true;
         Assert.That(Relay(), Is.True);
+        bool Life(bool direct = false) => Relay(direct, (int)Multiplicity.Packets.PacketTypes.PlayerHp);
+        Assert.That(Life(), Is.True);
+        Assert.That(Life(), Is.False);
+        native.Player.statLife--;
+        Assert.That(Life(), Is.True);
+        native.Player.statLife++;
+        Assert.That(Life(), Is.True);
+        native.Player.statLifeMax += 20;
+        Assert.That(Life(), Is.True);
+        Assert.That(Life(true), Is.True);
+        Assert.That(Life(), Is.True);
         Assert.That(Relay(direct: true), Is.True);
         Assert.That(Relay(), Is.True);
         native.Reconnect(boundary);

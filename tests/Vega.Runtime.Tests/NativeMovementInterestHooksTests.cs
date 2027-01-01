@@ -41,12 +41,20 @@ public sealed class NativeMovementInterestHooksTests
             Hooks.NetMessage.InvokeSendData(new() { Event = HookEvent.Before, MsgType = MessageID.PlayerControls,
                 RemoteClient = -1, IgnoreClient = source, Number = source });
 
-            bool Suppressed(int distance, byte packet = MessageID.PlayerControls)
+            bool Suppressed(int distance, byte packet = MessageID.PlayerControls, byte controls = 0, byte velocity = 0,
+                byte remaining = 0)
             {
                 players[target].position.X = distance;
-                byte[] bytes = new byte[17];
+                byte[] bytes = new byte[packet == MessageID.ItemRotationAndAnimation ? 12 : 17];
                 bytes[2] = packet;
                 bytes[3] = source;
+                bytes[4] = controls;
+                bytes[5] = velocity;
+                if (packet == MessageID.ItemRotationAndAnimation)
+                {
+                    bytes[8] = remaining;
+                    bytes[10] = 30;
+                }
                 Hooks.NetMessage.InvokeSendBytes(remote.Socket, bytes, 0, bytes.Length, remote.ServerWriteCallBack, null, target);
                 return suppressed;
             }
@@ -61,6 +69,24 @@ public sealed class NativeMovementInterestHooksTests
             Assert.That(Suppressed(3200), Is.False);
             Assert.That(Suppressed(4000), Is.False);
             Assert.That(Suppressed(4000), Is.True);
+            Assert.That(Suppressed(4000, controls: 4, velocity: 4), Is.False);
+            Assert.That(Suppressed(4000, controls: 4, velocity: 4), Is.True);
+            Assert.That(Suppressed(4000, velocity: 4), Is.False);
+            Assert.That(Suppressed(4000), Is.False, "Do not lose the stop transition.");
+
+            const byte animation = MessageID.ItemRotationAndAnimation;
+            Hooks.NetMessage.InvokeSendData(new() { Event = HookEvent.Before, MsgType = animation,
+                RemoteClient = -1, IgnoreClient = source, Number = source });
+            Assert.That(Suppressed(4000, animation, remaining: 29), Is.False);
+            Assert.That(Suppressed(4000, animation, remaining: 23), Is.True);
+            Assert.That(Suppressed(4000, animation, remaining: 27), Is.False, "New swing");
+            players[source].selectedItemState.Select(1);
+            Assert.That(Suppressed(4000, animation, remaining: 24), Is.False);
+            Assert.That(Suppressed(4000, animation, remaining: 13), Is.True);
+            Assert.That(Suppressed(4000, animation, remaining: 0), Is.False);
+            Assert.That(Suppressed(0, animation, remaining: 20), Is.False);
+            Assert.That(Suppressed(0, animation, remaining: 19), Is.False);
+            Assert.That(Suppressed(4000, animation, remaining: 18), Is.False);
         }
         finally
         {
