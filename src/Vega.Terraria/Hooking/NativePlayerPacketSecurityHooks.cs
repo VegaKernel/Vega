@@ -191,17 +191,6 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
             else if (decision.Kind != PacketDecisionKind.Allow)
             {
                 RecordRejection(args, slot, decision);
-                if (RejectedContentStateCorrection.ShouldRestore((PacketTypes)args.PacketId, decision.Reason) &&
-                    connectionState == TerrariaConnectionState.FullyConnected &&
-                    MultiplicityPacketProcessing.TryParseInboundPayload(args.PacketId, args.Instance.readBuffer,
-                        args.ReadOffset, payloadLength, out var rejected))
-                {
-                    try { contentCorrection.Restore(rejected, slot, decision.Reason); }
-                    catch (Exception ex)
-                    {
-                        logger.Log(OperationsLogLevel.Warning, "packet-security", ServerText($"Client state correction failed for slot {slot}; the prohibited action remains rejected."), ex);
-                    }
-                }
             }
             else
             {
@@ -210,7 +199,7 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         }
         catch (Exception ex)
         {
-            if (preWorldInventory)
+            if (preWorldInventory || (PacketTypes)args.PacketId is PacketTypes.PlayerSlot or PacketTypes.SyncLoadout)
             {
                 logger.Log(OperationsLogLevel.Error, "packet-security", ServerText("Initial character synchronization could not be validated."), ex);
                 RecordRejection(args, slot, PacketProcessingDecision.Reject("packet.inventory.validation_failed"));
@@ -247,6 +236,20 @@ internal sealed class NativePlayerPacketSecurityHooks : IDisposable
         args.Result = HookResult.Cancel;
         TerrariaConnectionState connectionState = GetConnectionState(slot);
         metrics.RecordSecurityDecision(decision);
+        if (connectionState == TerrariaConnectionState.FullyConnected &&
+            RejectedContentStateCorrection.ShouldRestore((PacketTypes)args.PacketId, decision.Reason))
+        {
+            try
+            {
+                if (MultiplicityPacketProcessing.TryParseInboundPayload(args.PacketId, args.Instance.readBuffer,
+                    args.ReadOffset, args.GetPayloadLength(), out var rejected))
+                    contentCorrection.Restore(rejected, slot, decision.Reason);
+            }
+            catch (Exception ex)
+            {
+                logger.Log(OperationsLogLevel.Warning, "packet-security", ServerText($"Client state correction failed for slot {slot}; the prohibited action remains rejected."), ex);
+            }
+        }
         ConnectionMetadataSnapshot connection = connectionMetadata.Snapshot(
             slot,
             TryGetRemoteEndpoint(args),

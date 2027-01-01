@@ -17,6 +17,7 @@ internal sealed class RejectedContentStateCorrection
 
     // A predicted killing blow hides the NPC locally regardless of which policy rejected it.
     internal static bool ShouldRestore(PacketTypes type, string? reason) =>
+        type is PacketTypes.PlayerSlot or PacketTypes.ChestItem or PacketTypes.SyncLoadout ||
         type == PacketTypes.SyncItemDespawn && reason == "scene.cross_room_item" ||
         type is PacketTypes.NpcStrike or PacketTypes.NpcItemStrike or PacketTypes.NpcAddBuff ||
         reason is "restriction.item_use" or "restriction.projectile" or "restriction.tile" or "scene.cross_room_projectile" or
@@ -37,6 +38,11 @@ internal sealed class RejectedContentStateCorrection
     {
         switch (packet.PacketType)
         {
+            case PacketTypes.PlayerSlot:
+            case PacketTypes.ChestItem:
+            case PacketTypes.SyncLoadout:
+                RestoreInventory(packet, slot);
+                break;
             case PacketTypes.SyncItemDespawn:
                 ReturnPickup(slot, packet.PayloadSpan);
                 break;
@@ -77,6 +83,36 @@ internal sealed class RejectedContentStateCorrection
                 npc.TryRestore(packet, slot);
                 break;
         }
+    }
+
+    private static void RestoreInventory(PacketView packet, int slot)
+    {
+        NetworkDeliveryMetrics.InventoryRejected.Add(1);
+        if ((uint)slot >= Main.maxPlayers || Main.player[slot] is not { active: true } player) return;
+        int owner = slot, index;
+        switch (packet.PacketType)
+        {
+            case PacketTypes.PlayerSlot:
+                var change = packet.AsPlayerSlotView();
+                index = change.SlotId;
+                if (change.PlayerId != slot || (uint)index >= TerrariaPacketSecurityLimits.CharacterSlotCount) return;
+                break;
+            case PacketTypes.ChestItem:
+                var chest = packet.AsChestItemView();
+                owner = chest.ChestId;
+                index = chest.ItemSlot;
+                // A denied packet cannot be used to read a different or unopened chest.
+                if (player.chest != owner || (uint)owner >= Main.chest.Length ||
+                    Main.chest[owner]?.item is not { } items || (uint)index >= items.Length) return;
+                break;
+            default:
+                if (new SyncLoadoutView(packet).PlayerId != slot) return;
+                index = player.CurrentLoadoutIndex;
+                break;
+        }
+        // Native serialization reads the current item. Never echo the rejected stack or prefix.
+        NetMessage.SendData((int)packet.PacketType, slot, -1, null, owner, index);
+        NetworkDeliveryMetrics.InventoryResync.Add(1);
     }
 
     private static void RestoreTile(int slot, int x, int y, int type, int style, int alternate)

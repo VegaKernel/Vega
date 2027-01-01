@@ -226,7 +226,7 @@ internal static partial class RuntimeHost
             player => playerBoundary.TryGetSessionPlayer(player, out var native)
                 ? new CurrentPlayerIntentState(new PlayerPosition(native.position.X, native.position.Y), native.hostile, native.team,
                     native.maxMinions, native.maxTurrets) : null,
-            foundation.Logger, playerBoundary.CorrectDeniedItem, TerrariaWorldEntityMaintenance.ProjectileDefaults);
+            foundation.Logger, projectileDefaults: TerrariaWorldEntityMaintenance.ProjectileDefaults);
         var mutations = new WorldMutationSanityPolicy(
             static () => TerrariaPacketSecurityLimits.WorldWidth,
             static () => TerrariaPacketSecurityLimits.WorldHeight,

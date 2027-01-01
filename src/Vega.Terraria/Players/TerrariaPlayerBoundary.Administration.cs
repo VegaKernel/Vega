@@ -188,15 +188,6 @@ public sealed partial class TerrariaPlayerBoundary : IPlayerPvpOperations
 		return false;
 	}
 
-	public void CorrectDeniedItem(PlayerSnapshot expected, Vega.Contracts.Worlds.PlayerItemChangeRequest request)
-	{
-		if (!dispatcher.IsGameThread || !TryGetSessionPlayer(expected, out var live)) return;
-		if (request.Kind == Vega.Contracts.Worlds.PlayerItemChangeKind.InventorySlot)
-			global::Terraria.NetMessage.SendData(MessageID.SyncEquipment, expected.Id.Slot, -1, null, expected.Id.Slot, request.Slot);
-		else if (request.ChestId is { } chest && live.chest == chest)
-			global::Terraria.NetMessage.SendData(MessageID.SyncChestItem, expected.Id.Slot, -1, null, chest, request.Slot);
-	}
-
 	public ValueTask<PlayerOperationResult> GiveAsync(PlayerSnapshot player, string item, int stack, int prefix, CancellationToken cancellationToken = default) =>
 		GiveItemAsync(player, item, stack, prefix, false, cancellationToken);
 

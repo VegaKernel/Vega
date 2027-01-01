@@ -11,6 +11,50 @@ namespace Vega.Runtime.Tests.Worlds;
 public sealed class RejectedNpcStateCorrectionTests
 {
     [Test]
+    public void InventoryDenialsTargetTheAuthoritativeSlotAcross255Players()
+    {
+        var saved = Main.player;
+        var correction = new RejectedContentStateCorrection();
+        var sent = new int[255];
+        int unexpected = 0;
+        void Observe(object? _, Hooks.NetMessage.SendDataEventArgs e)
+        {
+            if (e.Event != HookEvent.Before) return;
+            e.Result = HookResult.Cancel;
+            if (e.MsgType != (int)PacketTypes.PlayerSlot || (uint)e.RemoteClient >= 255 ||
+                e.Number != e.RemoteClient || e.Number2 != 3) unexpected++;
+            else sent[e.RemoteClient]++;
+        }
+        try
+        {
+            Main.player = (global::Terraria.Player[])saved.Clone();
+            Hooks.NetMessage.SendData += Observe;
+            Assert.That(RejectedContentStateCorrection.ShouldRestore(PacketTypes.PlayerSlot, "packet.inventory.stack_out_of_range"), Is.True);
+            for (int slot = 0; slot < 255; slot++)
+            {
+                var player = Main.player[slot] = new global::Terraria.Player { whoAmI = slot, active = true, chest = -1 };
+                player.inventory[3] = new global::Terraria.Item { type = 1, stack = slot + 1 };
+                using var stream = new MemoryStream();
+                new PlayerSlot { PlayerId = (byte)slot, SlotId = 3, Stack = 9999, ItemNetId = 8 }.ToStream(stream, includeHeader: false);
+                var packet = PacketView.FromPayload(PacketTypes.PlayerSlot, stream.ToArray());
+                for (int i = 0; i < 64; i++) correction.Restore(packet, slot, "packet.item_policy.denied");
+                correction.Restore(packet, (slot + 1) % 255, "packet.player_identity_mismatch");
+                stream.SetLength(0);
+                new ChestItem { ChestId = 1, ItemSlot = 3, Stack = 9999, ItemNetId = 8 }.ToStream(stream, includeHeader: false);
+                correction.Restore(PacketView.FromPayload(PacketTypes.ChestItem, stream.ToArray()), slot, "packet.item_policy.denied");
+                Assert.That((player.inventory[3].type, player.inventory[3].stack), Is.EqualTo((1, slot + 1)));
+            }
+            Assert.That(sent, Is.All.EqualTo(64));
+            Assert.That(unexpected, Is.Zero);
+        }
+        finally
+        {
+            Hooks.NetMessage.SendData -= Observe;
+            Main.player = saved;
+        }
+    }
+
+    [Test]
     public void RejectedContentRestoresOnlyOriginatingClient()
     {
         const int slot = 2;
