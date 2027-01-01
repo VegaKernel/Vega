@@ -23,7 +23,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         // An unavailable view exposes no grants. Recovery can still enumerate its account IDs.
         internal Snapshot Invalidate() => new(new([], 0), membership, [], -1);
         internal long Age => Environment.TickCount64 - observed;
-        internal bool IsFresh => observed >= 0 && Age < 1000;
+        internal bool IsFresh => observed >= 0 && Age < SnapshotTiming.MaximumAgeMs;
 
         public string? ResolveGroup(AccountId? account, string sessionGroup, bool includeLeases, DateTimeOffset now)
         {
@@ -64,7 +64,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
     private readonly Histogram<double> duration;
     private long lastObservation = -1;
     private Snapshot current = Snapshot.Empty;
-    private const int RenewAtMilliseconds = 750;
+    private readonly int period;
     private readonly Timer recovery;
     private bool recovering;
     private readonly Counter<long> recoveries;
@@ -78,7 +78,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         }
     }
 
-    // Successful polls postpone this one-shot timer. It never runs on the permission check path.
+    // Completed polls postpone this one-shot timer. It never runs on the permission check path.
     private void Recover(object? state)
     {
         Snapshot basis;
@@ -86,7 +86,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         {
             basis = current;
             if (stopping.IsCancellationRequested || recovering) return;
-            if (basis.Available && basis.Age < RenewAtMilliseconds)
+            if (basis.Available && basis.Age < period)
             {
                 ScheduleRecovery();
                 return;
@@ -136,13 +136,13 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
 
     private void ScheduleRecovery()
     {
-        // Keep the same minimum gap between slow reads as the regular worker.
-        long delay = current.IsFresh ? Math.Max(50, RenewAtMilliseconds - current.Age) : 500;
-        recovery.Change(delay, Timeout.Infinite);
+        // Only probe when the normal worker has stalled, including in a session callback.
+        recovery.Change(period + Math.Min(period, 5000), Timeout.Infinite);
     }
 
-    public AuthorizationSnapshotRefresh(IVegaDatabase database, Func<DbConnection> open)
+    public AuthorizationSnapshotRefresh(IVegaDatabase database, Func<DbConnection> open, int period = SnapshotTiming.ReconcileMs)
     {
+        this.period = period;
         this.database = database;
         this.open = open;
         accounts = (RelationalAccountService)database.Accounts;
@@ -168,7 +168,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
             throw new InvalidOperationException("Authorization refresh already started.");
         }
         accounts.Refresh = leases.Refresh = this;
-        if (database.IsReady) Reload();
+        if (database.IsReady && !Reload()) wake.Set();
         // Database reads here are synchronous. Do not queue revocation checks behind gameplay or plugin I/O.
         worker = new Thread(Run) { IsBackground = true, Name = "Vega authorization" };
         worker.Start();
@@ -199,20 +199,21 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
 
     private void Run()
     {
-        int period = database is Vega.Persistence.Sqlite.SqliteVegaDatabase ? 650 : 450;
-        int delay = period;
+        int delay = period, retry = 0;
         while (!stopping.IsCancellationRequested)
         {
             wake.WaitOne(delay);
             if (stopping.IsCancellationRequested) return;
-            long start = Environment.TickCount64;
-            try { if (database.IsReady) Reload(); }
+            bool success = false;
+            try { success = database.IsReady && Reload(); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // An observer failure must never terminate the dedicated worker or the process.
                 RecordFailure(ex);
             }
-            delay = (int)Math.Max(50, period - (Environment.TickCount64 - start));
+            delay = SnapshotTiming.NextDelay(ref retry, success, period);
+            lock (publication)
+                if (!stopping.IsCancellationRequested) ScheduleRecovery();
         }
     }
 
@@ -220,6 +221,11 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
     {
         if (stopping.IsCancellationRequested) return;
         InvalidateCurrent();
+        Wake();
+    }
+
+    private void Wake()
+    {
         try { wake.Set(); }
         catch (ObjectDisposedException) { }
     }
@@ -233,15 +239,18 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         }
     }
 
-    internal void IncludeLogin(AccountSnapshot account) => Reload(changedAccount: account);
+    internal void IncludeLogin(AccountSnapshot account)
+    {
+        if (!Reload(changedAccount: account)) Wake();
+    }
 
     internal void AfterMutation(AccountSnapshot? changedAccount = null)
     {
         // A locally committed revocation must never fall back to the previous generation on error.
-        Reload(invalidate: true, changedAccount);
+        if (!Reload(invalidate: true, changedAccount)) Wake();
     }
 
-    private void Reload(bool invalidate = false, AccountSnapshot? changedAccount = null)
+    private bool Reload(bool invalidate = false, AccountSnapshot? changedAccount = null)
     {
         List<AccountChange> changes;
         long start = Stopwatch.GetTimestamp();
@@ -251,7 +260,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
             var online = accounts.GetOnlineAccounts();
             lock (sync)
             {
-                if (stopping.IsCancellationRequested) return;
+                if (stopping.IsCancellationRequested) return false;
                 long observed = Environment.TickCount64;
                 if (changedAccount is not null && !invalidate)
                     recentLogins[changedAccount.Id] = observed;
@@ -266,7 +275,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
                 var next = ReadSnapshot(online, out changes);
                 lock (publication)
                 {
-                    if (generation != invalidationGeneration || !next.IsFresh || next.Observed < current.Observed) return;
+                    if (generation != invalidationGeneration || !next.IsFresh || next.Observed < current.Observed) return false;
                     Publish(next);
                 }
             }
@@ -274,11 +283,12 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             RecordFailure(ex);
-            return;
+            return false;
         }
         finally { duration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds); }
         // Session notifications may call back into the database. They run after publication and outside its lock.
         if (!invalidate && changedAccount is null) accounts.PublishOnlineChanges(changes);
+        return true;
     }
 
     // Joining accounts are outside the online refresh set. Never publish their single-account view globally.

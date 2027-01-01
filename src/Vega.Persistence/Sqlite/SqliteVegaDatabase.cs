@@ -76,8 +76,9 @@ public sealed class SqliteVegaDatabase : IVegaDatabase, IVegaOfflineImport
 
     public int SchemaVersion => Volatile.Read(ref schemaVersion);
 
-    public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this, connections.Open);
-    public IDisposable StartRegionRefresh(WorldId world) => ((RelationalRegionService)Regions).StartBackgroundRefresh(world, () => IsReady);
+    internal int ReconcileMs { get; set; } = SnapshotTiming.ReconcileMs;
+    public IDisposable StartAuthorizationRefresh() => new AuthorizationSnapshotRefresh(this, connections.Open, ReconcileMs);
+    public IDisposable StartRegionRefresh(WorldId world) => ((RelationalRegionService)Regions).StartBackgroundRefresh(world, () => IsReady, ReconcileMs);
     public void RequestAuthorizationRefresh() => ((RelationalGroupService)Authorization).Refresh?.RequestRefresh();
     public void RequestRegionRefresh() => ((RelationalRegionService)Regions).RequestRefresh();
 

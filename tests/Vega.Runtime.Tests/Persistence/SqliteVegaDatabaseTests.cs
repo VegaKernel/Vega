@@ -9,6 +9,7 @@ using Vega.Contracts.Regions;
 using Vega.Contracts.Moderation;
 using Vega.Contracts.Worlds;
 using Vega.Persistence.Sqlite;
+using Vega.Persistence.Relational;
 
 namespace Vega.Runtime.Tests.Persistence;
 
@@ -68,6 +69,7 @@ public sealed class SqliteVegaDatabaseTests
     public async Task StalledSessionObserverDoesNotRequireAPlayerCommandToRecoverOrRevokeGrants()
     {
         var db = await OpenAsync();
+        db.ReconcileMs = 350;
         var group = await db.Authorization.CreateGroupWithPermissionsAsync("helper",
             new Dictionary<string, PermissionEffect?> { ["fixture.edit"] = PermissionEffect.Grant }, "operator");
         var account = (await db.Accounts.CreateAsync("Fixture", "test strong password", "helper", "operator")).After!;
@@ -106,9 +108,10 @@ public sealed class SqliteVegaDatabaseTests
     }
 
     [Test]
-    public async Task DelayedMembershipRefreshKeepsOnlyTheChatStyleAndRechecksRevocations()
+    public async Task InvalidatedMembershipCannotReuseOldGrantsAndRechecksRevocations()
     {
         var db = await OpenAsync();
+        db.ReconcileMs = 350;
         var group = await db.Authorization.CreateGroupWithPermissionsAsync("helper",
             new Dictionary<string, PermissionEffect?> { ["fixture.edit"] = PermissionEffect.Grant }, "operator");
         var account = (await db.Accounts.CreateAsync("Fixture", "test strong password", "helper", "operator")).After!;
@@ -126,10 +129,10 @@ public sealed class SqliteVegaDatabaseTests
         {
             using var writer = OpenWriter();
             using var transaction = BlockGroupReads(writer);
-            Assert.That(() => auth.IsAwaitingRefresh(player, session), Is.True.After(4000, 25));
+            db.RequestAuthorizationRefresh();
+            Assert.That(auth.IsAwaitingRefresh(player, session), Is.True);
             var presentation = auth.GetChatGroup(player, session);
-            Assert.That(presentation?.Name, Is.EqualTo("helper"));
-            Assert.That(presentation!.Permissions, Is.Empty);
+            Assert.That(presentation, Is.Null);
             Assert.That(auth.GetChatGroup(player, PlayerSessionId.New()), Is.Null);
             Assert.That(auth.GetEffectiveGroupName(player, session), Is.Null);
             Assert.That(auth.HasPermission(player, session, "fixture.edit"), Is.False);
@@ -174,6 +177,7 @@ public sealed class SqliteVegaDatabaseTests
     public async Task RefreshFailureReportsLastSuccessfulAgeAndRecovers()
     {
         var db = await OpenAsync();
+        db.ReconcileMs = 350;
         using var meter = new System.Diagnostics.Metrics.MeterListener();
         long failures = 0;
         double age = -1;
@@ -198,19 +202,22 @@ public sealed class SqliteVegaDatabaseTests
         {
             using var writer = OpenWriter();
             using var transaction = BlockGroupReads(writer);
-            Assert.That(() => Interlocked.Read(ref failures) > 0 && !db.Authorization.HasPermission("superadmin", "test.permission"),
+            Assert.That(() => Interlocked.Read(ref failures) > 0 && db.Authorization.HasPermission("superadmin", "test.permission"),
                 Is.True.After(5000, 50));
+            await Task.Delay(1100);
             meter.RecordObservableInstruments();
             Assert.That(age, Is.GreaterThanOrEqualTo(1d));
         }
         finally { source.OnlineAccountsRequested -= FailingSource; }
+        db.RequestAuthorizationRefresh();
         Assert.That(() => db.Authorization.HasPermission("superadmin", "test.permission"), Is.True.After(5000, 50));
     }
 
     [Test]
-    public async Task PermissionChecksFailClosedWithoutWaitingForLockedDatabaseAndRecover()
+    public async Task PermissionChecksKeepLastGoodSnapshotUntilInvalidationWithoutBlocking()
     {
         var db = await OpenAsync();
+        db.ReconcileMs = 300;
         using var refresh = db.StartAuthorizationRefresh();
         Assert.That(db.Authorization.TryGetGroup("default", out _), Is.True);
         using var writer = OpenWriter();
@@ -219,12 +226,54 @@ public sealed class SqliteVegaDatabaseTests
             await Task.Delay(1300);
             var decision = Task.Run(() => (db.Authorization.TryGetGroup("default", out _),
                 db.RoleLeases.TryFindActiveForPermission(new(1), DateTimeOffset.UtcNow, out _)));
-            Assert.That(await decision.WaitAsync(TimeSpan.FromMilliseconds(800)), Is.EqualTo((false, false)));
+            Assert.That(await decision.WaitAsync(TimeSpan.FromMilliseconds(800)), Is.EqualTo((true, true)));
+            db.RequestAuthorizationRefresh();
+            Assert.That(db.Authorization.TryGetGroup("default", out _), Is.False);
             transaction.Rollback();
         }
         Assert.That(() => db.Authorization.TryGetGroup("default", out _) &&
             db.RoleLeases.TryFindActiveForPermission(new(1), DateTimeOffset.UtcNow, out _),
             Is.True.After(5000, 50));
+    }
+
+    [Test]
+    public async Task IdleWorkersDoNotRereadEverySecondAndNewWorldWakesImmediately()
+    {
+        var db = await OpenAsync();
+        int reads = 0;
+        ((IOnlineAccountRefreshSource)db.Accounts).OnlineAccountsRequested += () =>
+        {
+            Interlocked.Increment(ref reads);
+            return [];
+        };
+        using var auth = db.StartAuthorizationRefresh();
+        using var regions = db.StartRegionRefresh(WorldId.Primary);
+        var remote = await OpenAsync();
+        var created = await remote.Regions.CreateAsync(new("extra"), "zone", 10, 10, 20, 20, 1, null, "Server");
+        Assert.That(created.Succeeded, Is.True);
+        Assert.That(() => db.Regions.TrySnapshotRegions(new("extra"), out var list) && list.Count == 1, Is.True.After(2500, 20));
+        await remote.Regions.DeleteAsync(created.After!, "Server");
+        await Task.Delay(1700);
+        Assert.That(Volatile.Read(ref reads), Is.EqualTo(1));
+        Assert.That(db.Regions.TrySnapshotRegions(new("extra"), out var cached), Is.True);
+        Assert.That(cached, Has.Count.EqualTo(1));
+        db.RequestRegionRefresh();
+        Assert.That(() => db.Regions.TrySnapshotRegions(new("extra"), out var list) && list.Count == 0, Is.True.After(2500, 20));
+    }
+
+    [Test]
+    public void OutageGraceIsBoundedAndRetriesSlowDown()
+    {
+        var stale = new AuthorizationSnapshotRefresh.Snapshot(new([], 0), [], [],
+            Environment.TickCount64 - SnapshotTiming.MaximumAgeMs);
+        Assert.That(stale.IsFresh, Is.False);
+        int retry = 0;
+        foreach (int expected in new[] { 2000, 4000, 8000, 16000, 30000, 30000 })
+        {
+            int delay = SnapshotTiming.NextDelay(ref retry, false, SnapshotTiming.ReconcileMs);
+            Assert.That(delay, Is.EqualTo(expected));
+        }
+        Assert.That(SnapshotTiming.NextDelay(ref retry, true, SnapshotTiming.ReconcileMs), Is.EqualTo(30000));
     }
 
     [Test]
@@ -300,12 +349,13 @@ public sealed class SqliteVegaDatabaseTests
     }
 
     [Test]
-    public async Task RegionBackgroundSnapshotObservesRemoteWritesAndFailsClosedWhenUnavailable()
+    public async Task RegionSnapshotSurvivesOutageButFailsClosedOnExplicitInvalidation()
     {
         var db = await OpenAsync();
         var world = WorldId.Primary;
         var created = await db.Regions.CreateAsync(world, "zone", 10, 10, 20, 20, 1, null, "Server");
         Assert.That(created.Succeeded, Is.True);
+        db.ReconcileMs = 350;
         using var refresh = db.StartRegionRefresh(world);
         Assert.That(() => db.Regions.TrySnapshotRegions(world, out var view) && view.Count == 1,
             Is.True.After(5000, 50));
@@ -328,7 +378,11 @@ public sealed class SqliteVegaDatabaseTests
         await command.ExecuteNonQueryAsync();
         try
         {
-            Assert.That(() => !db.Regions.TrySnapshotRegions(world, out _), Is.True.After(5000, 50));
+            await Task.Delay(1200);
+            Assert.That(db.Regions.TrySnapshotRegions(world, out var retained), Is.True);
+            Assert.That(retained.Single().Flags["build"], Is.False);
+            db.RequestRegionRefresh();
+            Assert.That(db.Regions.TrySnapshotRegions(world, out _), Is.False);
             // Snapshot content remains available for inspection, but the freshness flag prevents authorization.
             Assert.That(db.Regions.TrySnapshotRegions(world, out var stale), Is.False);
             Assert.That(stale.Single().Revision, Is.EqualTo(changed.After!.Revision));

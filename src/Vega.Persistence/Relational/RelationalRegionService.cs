@@ -20,7 +20,8 @@ internal sealed class RelationalRegionService(
     private readonly object cacheSync = new();
     private sealed record CachedRegions(IReadOnlyList<RegionSnapshot> Regions, long LoadedAt, long Generation)
     {
-        internal bool IsFresh => LoadedAt >= 0 && Environment.TickCount64 - LoadedAt < 1000;
+        internal bool IsUsable(bool background) => LoadedAt >= 0 &&
+            Environment.TickCount64 - LoadedAt < (background ? SnapshotTiming.MaximumAgeMs : 1000);
     }
     private readonly Dictionary<WorldId, CachedRegions> regionCache = [];
     private readonly HashSet<WorldId> refreshWorlds = [];
@@ -37,7 +38,10 @@ internal sealed class RelationalRegionService(
         ValidateWorld(worldId);
         ensureReady();
         lock (cacheSync)
-            if (GetEntryLocked(worldId) is { IsFresh: true } cached) return cached.Regions;
+        {
+            var cached = GetEntryLocked(worldId);
+            if (cached.IsUsable(backgroundRefresh)) return cached.Regions;
+        }
         // Explicit administrative reads may refresh; gameplay uses TrySnapshotRegions.
         RefreshWorld(worldId);
         lock (cacheSync) return GetEntryLocked(worldId).Regions;
@@ -50,10 +54,10 @@ internal sealed class RelationalRegionService(
         {
             if (backgroundRefresh)
             {
-                refreshWorlds.Add(worldId);
+                if (refreshWorlds.Add(worldId)) refreshWorker?.Wake();
                 var cached = GetEntryLocked(worldId);
                 snapshot = cached.Regions;
-                return cached.IsFresh;
+                return cached.IsUsable(true);
             }
         }
         snapshot = SnapshotRegions(worldId);
@@ -97,19 +101,22 @@ internal sealed class RelationalRegionService(
         return true;
     }
 
-    internal void RefreshRequestedWorlds()
+    internal bool RefreshRequestedWorlds()
     {
+        bool success = true;
         WorldId[] worlds;
         lock (cacheSync) worlds = refreshWorlds.ToArray();
         foreach (var world in worlds)
             try { RefreshWorld(world); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
+                success = false;
                 System.Diagnostics.Trace.TraceWarning(ServerText("Region snapshot refresh failed: {0}"), ex.Message);
             }
+        return success;
     }
 
-    internal IDisposable StartBackgroundRefresh(WorldId worldId, Func<bool> ready)
+    internal IDisposable StartBackgroundRefresh(WorldId worldId, Func<bool> ready, int period = SnapshotTiming.ReconcileMs)
     {
         ValidateWorld(worldId);
         lock (cacheSync)
@@ -118,7 +125,7 @@ internal sealed class RelationalRegionService(
             GetEntryLocked(worldId);
             refreshWorlds.Add(worldId);
             backgroundRefresh = true;
-            return refreshWorker = new RegionRefresh(this, ready);
+            return refreshWorker = new RegionRefresh(this, ready, period);
         }
     }
 
@@ -141,15 +148,17 @@ internal sealed class RelationalRegionService(
         private readonly CancellationTokenSource stopping = new();
         private readonly Task worker;
         private readonly SemaphoreSlim wake = new(0, 1);
-        internal RegionRefresh(RelationalRegionService owner, Func<bool> ready)
+        internal RegionRefresh(RelationalRegionService owner, Func<bool> ready, int period)
         {
             this.owner = owner;
             worker = Task.Run(async () =>
             {
+                int retry = 0;
                 do
                 {
-                    if (ready()) owner.RefreshRequestedWorlds();
-                    await wake.WaitAsync(TimeSpan.FromMilliseconds(750), stopping.Token).ConfigureAwait(false);
+                    bool success = ready() && owner.RefreshRequestedWorlds();
+                    int delay = SnapshotTiming.NextDelay(ref retry, success, period);
+                    await wake.WaitAsync(delay, stopping.Token).ConfigureAwait(false);
                 } while (!stopping.IsCancellationRequested);
             });
         }
@@ -770,9 +779,10 @@ internal sealed class RelationalRegionService(
         lock (cacheSync)
         {
             var current = GetEntryLocked(worldId);
-            if (!current.IsFresh)
+            if (!current.IsUsable(backgroundRefresh))
             {
                 regionCache[worldId] = current with { LoadedAt = -1, Generation = current.Generation + 1 };
+                refreshWorker?.Wake();
                 return;
             }
             var changed = after ?? before!;
@@ -794,6 +804,7 @@ internal sealed class RelationalRegionService(
         {
             var current = GetEntryLocked(worldId);
             regionCache[worldId] = current with { LoadedAt = -1, Generation = current.Generation + 1 };
+            refreshWorker?.Wake();
         }
     }
 }

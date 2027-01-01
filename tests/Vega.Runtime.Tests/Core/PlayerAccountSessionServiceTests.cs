@@ -131,6 +131,7 @@ public sealed class PlayerAccountSessionServiceTests
         using var permissions = new PlayerSessionAuthorizationService(lifecycle);
         using var sessions = new PlayerAccountSessionService(db.Accounts, db.Authorization, permissions,
             new LocalizationService("en-US"), lifecycle, roleLeases: db.RoleLeases);
+        db.ReconcileMs = 400;
         using var refresh = db.StartAuthorizationRefresh();
         var slot = new PlayerId(1);
         var session = lifecycle.Open(slot);
@@ -177,6 +178,7 @@ public sealed class PlayerAccountSessionServiceTests
         var lifecycle = new FakeLifecycle();
         using var permissions = new PlayerSessionAuthorizationService(lifecycle);
         using var sessions = new PlayerAccountSessionService(local.Accounts, local.Authorization, permissions, new LocalizationService("en-US"), lifecycle);
+        local.ReconcileMs = 400;
         using var refresh = local.StartAuthorizationRefresh();
         var slot = new PlayerId(1);
         var session = lifecycle.Open(slot);

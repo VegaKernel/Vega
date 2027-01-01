@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Vega.Runtime.Tests" />
     <ProjectReference Include="..\Vega.Contracts\Vega.Contracts.csproj" />
   </ItemGroup>
 </Project>

@@ -50,7 +50,7 @@ public sealed class PersistentBanEnforcer : IDisposable
         this.accounts = accounts;
         this.dispatcher = dispatcher;
         time = timeProvider ?? TimeProvider.System;
-        TimeSpan period = interval ?? TimeSpan.FromSeconds(2);
+        TimeSpan period = interval ?? TimeSpan.FromSeconds(10);
         if (period <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
         if (bans is GlobalBanService service) service.RefreshRequested += RequestScan;
         worker = startWorker ? Task.Run(() => RunAsync(period, shutdown.Token)) : Task.CompletedTask;
