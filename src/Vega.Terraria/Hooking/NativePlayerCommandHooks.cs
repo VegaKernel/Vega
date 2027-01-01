@@ -117,7 +117,8 @@ internal sealed class NativePlayerCommandHooks : IDisposable
                 if (dispatcher.CanDispatch(command.Name))
                 {
                     var session = player.SessionId.Value;
-                    if (waiting.ContainsKey(session) || authorization.IsAwaitingRefresh(playerId, session))
+                    if (!IsPublicDiscoveryCommand(command.Name) &&
+                        (waiting.ContainsKey(session) || authorization.IsAwaitingRefresh(playerId, session)))
                         DeferUntilRefresh(player, session, command);
                     else
                         _ = ExecuteAsync(player, command);
@@ -218,6 +219,10 @@ internal sealed class NativePlayerCommandHooks : IDisposable
         // Terraria routes unrecognized IDs to Say. Apply the same chat and moderation rules there.
         return nativeCommand is "Roll" or "RPS" or "Emoji" ? string.Empty : text;
     }
+
+    // Only skip the wait. The dispatcher still checks the active handler's permissions and policies.
+    internal static bool IsPublicDiscoveryCommand(string name) =>
+        name.Equals("help", StringComparison.OrdinalIgnoreCase) || name.Equals("aliases", StringComparison.OrdinalIgnoreCase);
 
     // Never authorize a command against expired rules. Keep at most one pending command per session.
     private void DeferUntilRefresh(PlayerSnapshot player, PlayerSessionId session, ParsedCommandText command)

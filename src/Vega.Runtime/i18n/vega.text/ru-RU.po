@@ -6341,3 +6341,15 @@ msgstr "Создайте аккаунт командой /register <пароль
 
 msgid "Please confirm your login in Telegram."
 msgstr "Подтвердите вход в Telegram."
+
+msgid "Region data is temporarily unavailable. Try clicking again shortly."
+msgstr "Данные регионов временно недоступны. Попробуйте нажать на блок чуть позже."
+
+msgid "SSC read failed. Character restoration will retry."
+msgstr "Не удалось прочитать данные SSC. Vega повторит попытку загрузки персонажа."
+
+msgid "SSC disconnect checkpoint pending for slot {0}. Retrying for up to five minutes."
+msgstr "Персонаж из слота {0} вышел. Vega будет повторять попытки сохранения SSC до пяти минут."
+
+msgid "SSC disconnect checkpoint rejected for slot {0}: {1}."
+msgstr "Хранилище отклонило сохранение SSC при выходе игрока из слота {0}. Код ошибки {1}."

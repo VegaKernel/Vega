@@ -57,6 +57,8 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
     private long invalidationGeneration;
     // Bridge the short interval between a committed login and publication of its online session.
     private readonly Dictionary<AccountId, long> recentLogins = [];
+    private HashSet<AccountId>? pendingLogins;
+    private Task<bool> loginRefresh = Task.FromResult(true);
     private readonly CancellationTokenSource stopping = new();
     private readonly Meter meter = new("Vega.Authorization");
     private readonly Counter<long> failures;
@@ -239,9 +241,37 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         }
     }
 
-    internal void IncludeLogin(AccountSnapshot account)
+    internal async ValueTask<bool> IncludeLoginAsync(AccountSnapshot account)
     {
-        if (!Reload(changedAccount: account)) Wake();
+        Task<bool> batch;
+        lock (publication)
+        {
+            if (stopping.IsCancellationRequested) return false;
+            if (pendingLogins is null)
+            {
+                pendingLogins = [];
+                loginRefresh = RefreshLoginsAsync(pendingLogins, loginRefresh);
+            }
+            pendingLogins.Add(account.Id);
+            batch = loginRefresh;
+        }
+
+        // A failed read must not authenticate using an older view of the same account.
+        return await batch.ConfigureAwait(false) &&
+            Current.ResolveGroup(account.Id, account.GroupName, false, DateTimeOffset.UtcNow) == account.GroupName;
+    }
+
+    private async Task<bool> RefreshLoginsAsync(HashSet<AccountId> batch, Task previous)
+    {
+        // One short window for adjacent commits. During a slow read all later joins share the next one.
+        await Task.Delay(10).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        await previous.ConfigureAwait(false);
+        lock (publication)
+        {
+            pendingLogins = null;
+            if (stopping.IsCancellationRequested) return false;
+        }
+        return Reload(logins: batch);
     }
 
     internal void AfterMutation(AccountSnapshot? changedAccount = null)
@@ -250,7 +280,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         if (!Reload(invalidate: true, changedAccount)) Wake();
     }
 
-    private bool Reload(bool invalidate = false, AccountSnapshot? changedAccount = null)
+    private bool Reload(bool invalidate = false, AccountSnapshot? changedAccount = null, HashSet<AccountId>? logins = null)
     {
         List<AccountChange> changes;
         long start = Stopwatch.GetTimestamp();
@@ -277,8 +307,8 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
                     online ??= [];
                     foreach (var id in latest.AccountIds) online.TryAdd(id, null);
                 }
-                if (changedAccount is not null && !invalidate)
-                    recentLogins[changedAccount.Id] = Environment.TickCount64;
+                if (logins is not null)
+                    foreach (var id in logins) online.TryAdd(id, null);
                 foreach (var (id, since) in recentLogins)
                 {
                     // A slow observer may return a list captured before a concurrent login committed.
@@ -293,8 +323,8 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
                 {
                     if (generation != invalidationGeneration || !next.IsFresh || next.Observed < current.Observed) return false;
                     Publish(next);
-                    if (changedAccount is not null && !invalidate)
-                        recentLogins[changedAccount.Id] = Environment.TickCount64;
+                    if (logins is not null)
+                        foreach (var id in logins) recentLogins[id] = Environment.TickCount64;
                 }
             }
         }
@@ -305,7 +335,7 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         }
         finally { duration.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds); }
         // Session notifications may call back into the database. They run after publication and outside its lock.
-        if (!invalidate && changedAccount is null) accounts.PublishOnlineChanges(changes);
+        if (!invalidate && logins is null) accounts.PublishOnlineChanges(changes);
         return true;
     }
 

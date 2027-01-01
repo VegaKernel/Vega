@@ -427,8 +427,11 @@ public sealed class RegionCommand(IRegionService regions, IPlayerDirectory? play
             }
             if (selection.Lookup is { } lookup)
             {
+                if (!regions.TrySnapshotRegions(player.WorldId, out var snapshot))
+                    return MessageDescriptor.Warning("command.region.snapshot-unavailable")
+                        .WithDefaultText("Region data is temporarily unavailable. Try clicking again shortly.");
                 selections[session] = selection with { Lookup = lookup.Persistent ? lookup : null, Expires = now + SelectionLifetime };
-                var names = regions.SnapshotRegions(player.WorldId).Where(r => r.Contains(point.X, point.Y) &&
+                var names = snapshot.Where(r => r.Contains(point.X, point.Y) &&
                     (lookup.IncludeUnprotected || r.Flags.GetValueOrDefault("protected", true))).OrderByDescending(r => r.Priority)
                     .Select(r => lookup.Priority ? $"{r.Name} (Z:{r.Priority})" : r.Name).ToArray();
                 return names.Length == 0 ? MessageDescriptor.Info("command.region.none-at-point").WithDefaultText("No region at this point.") :

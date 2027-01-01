@@ -138,6 +138,9 @@ msgstr "Accès partagé avec les utilisateurs : {0}."
 msgid "command.region.names-at-point"
 msgstr "Régions à cet emplacement : {0}."
 
+msgid "command.region.snapshot-unavailable"
+msgstr "Les données des régions sont temporairement indisponibles. Réessaie de cliquer sur le bloc dans un instant."
+
 msgid "command.region.none-at-point"
 msgstr "Aucune région à cet emplacement."
 

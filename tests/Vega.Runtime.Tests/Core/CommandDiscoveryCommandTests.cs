@@ -27,6 +27,31 @@ public sealed class CommandDiscoveryCommandTests
         Assert.That(decoded, Is.EqualTo(body));
         Assert.That(NativePlayerCommandHooks.IsCommandInput(decoded), Is.False);
     }
+    [TestCase("HELP")]
+    [TestCase("aliases")]
+    public async Task PublicDiscoveryCanSkipTheRefreshWaitButNotDispatcherPermissions(string name)
+    {
+        Assert.That(NativePlayerCommandHooks.IsPublicDiscoveryCommand(name), Is.True);
+        var guest = new FakePrincipal("guest", false, []);
+        var dispatcher = new CommandDispatcher([new FakeHandler(new("restricted", [], ["server.secure"]))]);
+        using (dispatcher.Register(new HelpCommand(dispatcher)))
+        using (dispatcher.Register(new AliasesCommand(dispatcher)))
+        {
+            var result = await dispatcher.DispatchAsync(Invocation(name, name == "aliases" ? ["help"] : [], guest));
+            Assert.That(result.Status, Is.EqualTo(CommandExecutionStatus.Success));
+        }
+        using var replacement = dispatcher.Register(new FakeHandler(new(name, [], ["server.secure"])));
+        Assert.That((await dispatcher.DispatchAsync(Invocation(name, [], guest))).Status, Is.EqualTo(CommandExecutionStatus.Forbidden));
+    }
+
+    [TestCase("login")]
+    [TestCase("register")]
+    [TestCase("region")]
+    [TestCase("tp")]
+    [TestCase("helpadmin")]
+    public void ProtectedCommandsStillWaitForRefresh(string name) =>
+        Assert.That(NativePlayerCommandHooks.IsPublicDiscoveryCommand(name), Is.False);
+
     [Test]
     public async Task StockHelpCommandIdListsFourLinesPerPageAndClampsToLastPage()
     {

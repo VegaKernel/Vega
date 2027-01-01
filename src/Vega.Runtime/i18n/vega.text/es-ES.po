@@ -6341,3 +6341,15 @@ msgstr "Crea una cuenta con /register <contraseña>."
 
 msgid "Please confirm your login in Telegram."
 msgstr "Confirma tu inicio de sesión en Telegram."
+
+msgid "Region data is temporarily unavailable. Try clicking again shortly."
+msgstr "Los datos de las regiones no están disponibles temporalmente. Vuelve a hacer clic en el bloque en unos instantes."
+
+msgid "SSC read failed. Character restoration will retry."
+msgstr "No se pudieron leer los datos SSC. Se volverá a intentar cargar el personaje."
+
+msgid "SSC disconnect checkpoint pending for slot {0}. Retrying for up to five minutes."
+msgstr "Guardado SSC pendiente tras la desconexión del jugador en la posición {0}. Se reintentará durante un máximo de cinco minutos."
+
+msgid "SSC disconnect checkpoint rejected for slot {0}: {1}."
+msgstr "Se rechazó el guardado SSC al desconectarse el jugador en la posición {0}. Código de error {1}."

@@ -100,6 +100,49 @@ public sealed class RegionCommandCompatibilityTests
     }
 
     [Test]
+    public async Task NameClickConsumesEditAndCanRetryWithoutSqlWhenRegionDataIsUnavailable()
+    {
+        var db = await OpenAsync();
+        var player = new PlayerSnapshot(new(4), "Alice", false, 100, 100, 20, 20, new(160, 320), false, 0)
+        {
+            SessionId = PlayerSessionId.New(), WorldId = Arena,
+            Connection = new(new(4), null, null, ConnectionForwardingProvenance.Direct, ClientPlatformInfo.Unknown, null, ConnectionLoginPhase.FullyConnected)
+        };
+        var fixture = new PlayerFixture(player, new(new(1), "alice", "default", null));
+        var command = new RegionCommand(db.Regions, fixture);
+        var feedback = new List<string?>();
+        var policy = new RegionBuildAuthorizationPolicy(db.Regions, fixture, fixture, fixture, selection: command,
+            correct: (_, _, _, message) => feedback.Add(message?.Key));
+        var hit = new Tile { Action = TileAction.KillTile, TileX = 15, TileY = 18 };
+        Assert.That((await db.Regions.CreateAsync(Arena, "test", 10, 10, 10, 10, 0, null, "Server")).Succeeded, Is.True);
+        using var refresh = db.StartRegionRefresh(Arena);
+        Assert.That(() => db.Regions.TrySnapshotRegions(Arena, out _), Is.True.After(3000, 20));
+        var start = await Dispatch(new CommandDispatcher([command]), new Principal(player.SessionId), Arena, ["name"]);
+        Assert.That(start.Status, Is.EqualTo(CommandExecutionStatus.Success));
+
+        using var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "regions.db")}");
+        connection.Open();
+        using var fault = connection.CreateCommand();
+        fault.CommandText = "ALTER TABLE vega_regions RENAME TO regions_offline;";
+        fault.ExecuteNonQuery();
+        try
+        {
+            db.RequestRegionRefresh();
+            Assert.That(RegionBuildAuthorizationPolicyTests.Process(policy, hit).Kind, Is.EqualTo(PacketDecisionKind.Handled));
+            Assert.That(feedback.Single(), Is.EqualTo("command.region.snapshot-unavailable"));
+        }
+        finally
+        {
+            fault.CommandText = "ALTER TABLE regions_offline RENAME TO vega_regions;";
+            fault.ExecuteNonQuery();
+        }
+        db.RequestRegionRefresh();
+        Assert.That(() => db.Regions.TrySnapshotRegions(Arena, out _), Is.True.After(3000, 20));
+        Assert.That(RegionBuildAuthorizationPolicyTests.Process(policy, hit).Kind, Is.EqualTo(PacketDecisionKind.Handled));
+        Assert.That(feedback.Last(), Is.EqualTo("command.region.names-at-point"));
+    }
+
+    [Test]
     public async Task DistantTileAndWireSelectOnlyValidPointsWithoutAuthorizingEitherEdit()
     {
         var db = await OpenAsync();

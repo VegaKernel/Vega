@@ -66,6 +66,75 @@ public sealed class SqliteVegaDatabaseTests
     }
 
     [Test]
+    public async Task ConcurrentLoginsShareRefreshAndWaitForTheirOwnMembership()
+    {
+        var db = await OpenAsync();
+        var users = new List<AccountSnapshot>();
+        for (int i = 0; i < 5; i++)
+            users.Add((await db.Accounts.CreateAsync($"User{i}", "test strong password", "default", "operator")).After!);
+        using var entered = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        int reads = 0;
+        using var refresh = new AuthorizationSnapshotRefresh(db, () =>
+        {
+            if (Interlocked.Increment(ref reads) == 2) { entered.Set(); resume.Wait(5000); }
+            return OpenWriter();
+        });
+        Task<AccountMutationResult> Login(AccountSnapshot user) =>
+            db.Accounts.RecordLoginAsync(user.Name, DateTimeOffset.UtcNow, user.Revision, user.Name).AsTask();
+        var first = Task.Run(() => Login(users[0]));
+        Task<AccountMutationResult>[] others;
+        try
+        {
+            Assert.That(entered.Wait(2500), Is.True);
+            others = users.Skip(1).Select(Login).ToArray();
+            Assert.That(others.All(t => !t.IsCompleted), Is.True);
+        }
+        finally { resume.Set(); }
+        var results = await Task.WhenAll(others.Append(first)).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.That(results.All(r => r.Succeeded), Is.True);
+        Assert.That(refresh.Current.AccountIds, Is.EquivalentTo(users.Select(u => u.Id)));
+        Assert.That(reads, Is.LessThan(users.Count + 1), "Expected fewer refreshes than login commits.");
+    }
+
+    [Test]
+    public async Task DeletedAccountCannotJoinAfterARefreshThatOtherwiseSucceeded()
+    {
+        var db = await OpenAsync();
+        var user = (await db.Accounts.CreateAsync("Fixture", "test strong password", "default", "operator")).After!;
+        using var refresh = db.StartAuthorizationRefresh();
+        // The login commits, then another server removes this account before the membership query.
+        using var writer = OpenWriter();
+        using var remove = writer.CreateCommand();
+        remove.CommandText = "DELETE FROM vega_accounts WHERE id = @id;";
+        remove.Parameters.AddWithValue("@id", user.Id.Value);
+        int deleted = 0;
+        ((IAccountChangeSource)db.Accounts).AccountChanged += change =>
+        {
+            if (change.Operation == "account.login") deleted = remove.ExecuteNonQuery();
+        };
+        var result = await db.Accounts.RecordLoginAsync(user.Name, DateTimeOffset.UtcNow, user.Revision, user.Name);
+        Assert.That(deleted, Is.EqualTo(1));
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(((AuthorizationSnapshotRefresh)refresh).Current.Available, Is.True);
+    }
+
+    [Test]
+    public async Task LoginCannotUsePreviousSnapshotAfterItsOwnRefreshFails()
+    {
+        var db = await OpenAsync();
+        var user = (await db.Accounts.CreateAsync("Fixture", "test strong password", "default", "operator")).After!;
+        ((IOnlineAccountRefreshSource)db.Accounts).OnlineAccountsRequested += () => [user];
+        bool online = true;
+        using var refresh = new AuthorizationSnapshotRefresh(db,
+            () => online ? OpenWriter() : throw new InvalidOperationException("fixture unavailable"));
+        Assert.That(refresh.Current.AccountIds, Does.Contain(user.Id));
+        online = false;
+        var result = await db.Accounts.RecordLoginAsync(user.Name, DateTimeOffset.UtcNow, user.Revision, user.Name);
+        Assert.That(result.Succeeded, Is.False);
+    }
+
+    [Test]
     public async Task AuthorizationObserverFailureDoesNotPreventRecheckingKnownAccounts()
     {
         var db = await OpenAsync();

@@ -138,6 +138,9 @@ msgstr "Freigegeben für Benutzer: {0}."
 msgid "command.region.names-at-point"
 msgstr "Regionen an dieser Stelle: {0}."
 
+msgid "command.region.snapshot-unavailable"
+msgstr "Die Regionsdaten sind vorübergehend nicht verfügbar. Klicke gleich noch einmal auf den Block."
+
 msgid "command.region.none-at-point"
 msgstr "An dieser Stelle befindet sich keine Region."
 

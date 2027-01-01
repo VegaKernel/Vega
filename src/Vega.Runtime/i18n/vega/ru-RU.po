@@ -18,6 +18,9 @@ msgstr "Ударьте по блоку или проложите провод, �
 msgid "command.region.names-at-point"
 msgstr "Регионы в этой точке: {0}."
 
+msgid "command.region.snapshot-unavailable"
+msgstr "Данные регионов временно недоступны. Попробуйте нажать на блок чуть позже."
+
 msgid "command.region.none-at-point"
 msgstr "В этой точке нет регионов."
 

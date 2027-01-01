@@ -304,12 +304,12 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         string actor,
         CancellationToken cancellationToken = default) => RecordLoginWithConnectionAsync(name, seenAt, expectedRevision, actor, null, null, cancellationToken);
 
-    public ValueTask<AccountMutationResult> RecordLoginWithConnectionAsync(string name, DateTimeOffset seenAt, long expectedRevision,
+    public async ValueTask<AccountMutationResult> RecordLoginWithConnectionAsync(string name, DateTimeOffset seenAt, long expectedRevision,
         string actor, string? ip, string? uuid, CancellationToken cancellationToken = default)
     {
         string? observedIp = System.Net.IPAddress.TryParse(ip, out var address) ? address.ToString() : null;
         string? observedUuid = uuid is { Length: > 0 and <= 255 } && !uuid.Any(char.IsControl) ? uuid : null;
-        return MutateAccountAsync(
+        var result = await MutateAccountAsync(
             name,
             expectedRevision,
             actor,
@@ -337,7 +337,13 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
                 write.AddParameter("@ips", System.Text.Json.JsonSerializer.Serialize(ips));
                 write.AddParameter("@uuid", uuid);
                 await write.ExecuteNonQueryAsync(token).ConfigureAwait(false);
-            });
+            }).ConfigureAwait(false);
+
+        // Release the identity writer before waiting so other commits can share this refresh.
+        if (result.Succeeded && result.After is { } login && Refresh is { } refresh &&
+            !await refresh.IncludeLoginAsync(login).ConfigureAwait(false))
+            return new(false, "account.session-changed", result.Before);
+        return result;
     }
 
     private static string[] ReadIps(object? raw) => raw is string json
@@ -476,9 +482,7 @@ internal sealed class RelationalAccountService(RelationalIdentityStore store)
         store.WriteAsync(write, static result => result.Succeeded,
             result =>
             {
-                if (result.Code == "account.login" && result.After is { } login)
-                    Refresh?.IncludeLogin(login);
-                else if (result.Before is { } before && before.GroupName != result.After?.GroupName)
+                if (result.Before is { } before && before.GroupName != result.After?.GroupName)
                     Refresh?.AfterMutation(result.After ?? before);
                 Publish(AccountChanged, new AccountChange(result.Code, actor, result.Before, result.After));
             }, token);
