@@ -201,7 +201,7 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
             SetEntityState(record, entity, items, dyes);
             objects.Add(new(footprints[(record.X, record.Y)], new TerrariaObjectRegistration(-1, entity: entity).Encode()));
         }
-        return new(tiles, objects.AsReadOnly());
+        return new(tiles, objects.AsReadOnly()) { OmittedItemPrefixes = prepared.OmittedItemPrefixes };
     }
 
     public void Apply()
@@ -356,7 +356,9 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
         return failure;
     }
 
-    private static Item[] Items(SchematicItemStack[] records)
+    internal int OmittedItemPrefixes { get; private set; }
+
+    private Item[] Items(SchematicItemStack[] records)
     {
         var items = new Item[records.Length];
         for (int i = 0; i < records.Length; i++)
@@ -367,9 +369,18 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
             if (record.ItemType <= 0 || record.ItemType >= ItemID.Count || record.Prefix >= PrefixID.Count)
                 throw new SchematicFormatException(GetText("Unsupported native schematic item type or prefix."));
             item.SetDefaults(record.ItemType);
-            if (record.Prefix != 0) item.Prefix(record.Prefix);
-            if (item.type != record.ItemType || item.prefix != record.Prefix || record.Stack <= 0 || record.Stack > item.maxStack)
+            if (item.type != record.ItemType || record.Stack <= 0 || record.Stack > item.maxStack)
                 throw new SchematicFormatException(GetText("Schematic item cannot be represented by native defaults."));
+            // Terraria rerolls a prefix at random if its stats cannot apply. Keep the
+            // unmodified item instead, without changing the stored legacy stack.
+            if (record.Prefix != 0)
+            {
+                if (!item.CanHavePrefixes() || !item.TryGetPrefixStatMultipliersForItem(record.Prefix,
+                        out _, out _, out _, out _, out _, out _, out _, out _, out _, out _))
+                    OmittedItemPrefixes++;
+                else if (!item.Prefix(record.Prefix) || item.prefix != record.Prefix)
+                    throw new SchematicFormatException(GetText("Schematic item cannot be represented by native defaults."));
+            }
             item.stack = record.Stack;
         }
         return items;

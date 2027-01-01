@@ -38,7 +38,11 @@ public sealed record WorldSectionObject(SceneBounds Bounds, string Registration)
     /// A read hint only. Mutations verify the actual registration and reject objects in use.</summary>
     public bool IsEmptyContainerOrSign { get; init; }
 }
-public sealed record WorldSectionImage(SceneTileArea Tiles, IReadOnlyList<WorldSectionObject> Objects);
+public sealed record WorldSectionImage(SceneTileArea Tiles, IReadOnlyList<WorldSectionObject> Objects)
+{
+    /// <summary>Legacy item prefixes omitted when projecting a schematic into native objects.</summary>
+    public int OmittedItemPrefixes { get; init; }
+}
 public sealed record WorldSectionSnapshot(WorldId WorldId, Guid InstanceId, long Revision, SceneBounds Bounds, WorldSectionImage Image);
 public sealed record WorldSectionEditResult(WorldTileMutationStatus Status, WorldSectionSnapshot? Before = null,
     WorldSectionSnapshot? After = null, string? ErrorCode = null);

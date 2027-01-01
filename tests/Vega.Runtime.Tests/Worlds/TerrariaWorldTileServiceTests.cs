@@ -378,6 +378,21 @@ public sealed class TerrariaWorldTileServiceTests
             worldTiles.ConfigureSectionEditing((candidate, area) => authorized && candidate == editor && area == bounds);
             var schematics = new SchematicSnapshotService(worldId, new TerrariaSchematicCapture(dispatcher), dispatcher,
                 placement.Place, authorizePlacement: worldTiles.CanEditSection);
+            var legacy = new SchematicDocument
+            {
+                ContentVersion = Main.curRelease, Width = 2, Height = 2,
+                Tiles = new[] { source[0], source[1], source[bounds.Width], source[bounds.Width + 1] }
+                    .Select(TerrariaSchematicCapture.ToSchematicTile).ToArray(),
+                Chests = [new(0, 0, "Legacy", [new(ItemID.Torch, 4, PrefixID.Legendary), sword])]
+            };
+            var projected = TerrariaSchematicCapture.CreateSection(legacy,
+                SchematicSceneProjection.CreateMaterialization(legacy, 0, 0).Tiles);
+            Assert.That(projected.OmittedItemPrefixes, Is.EqualTo(1));
+            Assert.That(legacy.Chests[0].Items[0].Prefix, Is.EqualTo(PrefixID.Legendary));
+            legacy.Chests[0].Items[0] = new(ItemID.Torch, 4);
+            var canonical = TerrariaSchematicCapture.CreateSection(legacy,
+                SchematicSceneProjection.CreateMaterialization(legacy, 0, 0).Tiles);
+            Assert.That(projected.Objects.Single().Registration, Is.EqualTo(canonical.Objects.Single().Registration));
             byte[] encoded = SchematicBinary.Serialize(Document());
             if (online)
             {

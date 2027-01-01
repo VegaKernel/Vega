@@ -7,7 +7,7 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.Terraria.Worlds;
 
-/// <summary>WorldEdit 3.0/4.0 clipboard and undo files. These formats depend on the native frame-important tile table.</summary>
+/// <summary>WorldEdit clipboard and undo files, including the two unversioned XYWH layouts.</summary>
 public static class WorldEditClipboardReader
 {
     internal const int MaxBytes = 64 * 1024 * 1024;
@@ -15,32 +15,53 @@ public static class WorldEditClipboardReader
 
     public static SchematicDocument Read(ReadOnlyMemory<byte> data, CancellationToken token)
     {
-        const int headerBytes = 24;
-        if (data.Length is < headerBytes + 18 or > MaxBytes) throw new InvalidDataException(GetText("Invalid WorldEdit clipboard length."));
+        if (data.Length is < 18 or > MaxBytes) throw new InvalidDataException(GetText("Invalid WorldEdit clipboard length."));
+        token.ThrowIfCancellationRequested();
         var header = data.Span;
-        int major = BinaryPrimitives.ReadInt32LittleEndian(header);
-        if (major is not (3 or 4) || BinaryPrimitives.ReadInt32LittleEndian(header[4..]) != 0)
-            throw new InvalidDataException(GetText("Expected WorldEdit 3.0 or 4.0."));
-        int width = BinaryPrimitives.ReadInt32LittleEndian(header[16..]);
-        int height = BinaryPrimitives.ReadInt32LittleEndian(header[20..]);
-        if (width is < 1 or > SchematicLimits.MaxWidthTiles || height is < 1 or > SchematicLimits.MaxHeightTiles ||
-            (long)width * height > WorldTileOperationLimits.MaximumTiles)
-            throw new InvalidDataException(GetText("Clipboard dimensions exceed the world edit limit."));
+        // Pre-versioned files either gzip the entire stream or leave XYWH outside it.
+        static bool Gzip(ReadOnlySpan<byte> bytes) => bytes is [0x1f, 0x8b, 8, ..];
+        int offset = Gzip(header) ? 0 : Gzip(header[16..]) ? 16 : 24;
+        int major = offset switch { 0 => 1, 16 => 2, _ => BinaryPrimitives.ReadInt32LittleEndian(header) };
+        if (data.Length < offset + 18 || offset == 24 && (major is not (3 or 4) ||
+            BinaryPrimitives.ReadInt32LittleEndian(header[4..]) != 0 || !Gzip(header[24..])))
+            throw new InvalidDataException(GetText("Invalid WorldEdit clipboard length."));
         int rawLength = BinaryPrimitives.ReadInt32LittleEndian(header[^4..]);
-        if (rawLength < (long)width * height * 8 || rawLength > MaxBytes) throw new InvalidDataException(GetText("Invalid clipboard payload length."));
-        using var compressed = new MemoryStream(data[headerBytes..].ToArray(), writable: false);
+        int start = offset == 0 ? 16 : 0;
+        if (rawLength < start || rawLength > MaxBytes) throw new InvalidDataException(GetText("Invalid clipboard payload length."));
+        using var compressed = new MemoryStream(data[offset..].ToArray(), writable: false);
         using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
         byte[] raw = GC.AllocateUninitializedArray<byte>(rawLength);
         gzip.ReadExactly(raw);
         if (gzip.ReadByte() != -1) throw new InvalidDataException(GetText("Clipboard payload exceeds its declared length."));
-        using var body = new MemoryStream(raw, writable: false);
+        ReadOnlySpan<byte> xywh = offset == 0 ? raw : header[(offset - 16)..];
+        int width = BinaryPrimitives.ReadInt32LittleEndian(xywh[8..]);
+        int height = BinaryPrimitives.ReadInt32LittleEndian(xywh[12..]);
+        if (width is < 1 or > SchematicLimits.MaxWidthTiles || height is < 1 or > SchematicLimits.MaxHeightTiles ||
+            (long)width * height > WorldTileOperationLimits.MaximumTiles)
+            throw new InvalidDataException(GetText("Clipboard dimensions exceed the world edit limit."));
+        try { return ReadBody(raw, start, width, height, major, token); }
+        catch (Exception e) when (major == 1 && e is InvalidDataException or EndOfStreamException or
+            FormatException or OverflowException or DecoderFallbackException)
+        {
+            // Original Terraria 1.3 exports used byte walls. Some forks kept the
+            // compressed header after moving to 16-bit walls.
+            return ReadBody(raw, start, width, height, 2, token);
+        }
+    }
+
+    private static SchematicDocument ReadBody(byte[] raw, int start, int width, int height, int major, CancellationToken token)
+    {
+        int minimum = major switch { 1 => 6, 2 => 7, _ => 8 };
+        if (raw.Length - start < (long)width * height * minimum)
+            throw new InvalidDataException(GetText("Invalid clipboard payload length."));
+        using var body = new MemoryStream(raw, writable: false) { Position = start };
         using var r = new BinaryReader(body, Utf8);
         var tiles = new SchematicTile[width * height];
         var scratch = NativeTileAccess.CreateCodecScratch();
         for (int x = 0; x < width; x++)
         {
             token.ThrowIfCancellationRequested();
-            for (int y = 0; y < height; y++) tiles[y * width + x] = ReadTile(r, scratch);
+            for (int y = 0; y < height; y++) tiles[y * width + x] = ReadTile(r, scratch, major);
         }
 
         int Count(int max)
@@ -104,26 +125,28 @@ public static class WorldEditClipboardReader
         return doc;
     }
 
-    private static SchematicTile ReadTile(BinaryReader reader, global::Terraria.Tile tile)
+    private static SchematicTile ReadTile(BinaryReader reader, global::Terraria.Tile tile, int major)
     {
         tile.sTileHeader = reader.ReadUInt16();
         tile.bTileHeader = reader.ReadByte();
         tile.bTileHeader2 = reader.ReadByte();
-        tile.bTileHeader3 = reader.ReadByte();
+        tile.bTileHeader3 = major >= 3 ? reader.ReadByte() : (byte)0;
         tile.type = 0;
         tile.frameX = tile.frameY = 0;
         if (tile.active())
         {
             tile.type = reader.ReadUInt16();
             if (tile.type >= global::Terraria.Main.tileFrameImportant.Length) throw new InvalidDataException(GetText("Unknown clipboard tile type."));
-            if (global::Terraria.Main.tileFrameImportant[tile.type])
+            if (global::Terraria.Main.tileFrameImportant[tile.type] && !(major == 1 && tile.type == global::Terraria.ID.TileID.WaterCandle))
             {
                 tile.frameX = reader.ReadInt16();
                 tile.frameY = reader.ReadInt16();
             }
         }
-        tile.wall = reader.ReadUInt16();
+        tile.wall = major == 1 ? reader.ReadByte() : reader.ReadUInt16();
         tile.liquid = reader.ReadByte();
+        // Legacy edits could leave a slope on a half block. Preserve its visible half-block shape.
+        if (tile.halfBrick() && tile.slope() is >= 1 and <= 4) tile.slope(0);
         return TerrariaSchematicCapture.ToSchematicTile(TerrariaWorldTileService.Snapshot(tile));
     }
 }

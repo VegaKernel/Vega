@@ -44,6 +44,40 @@ public sealed class WorldEditClipboardTests
         }
     }
 
+    [TestCase(true, true)]
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    public void ImportsUnversionedWorldEdit(bool compressedHeader, bool byteWalls)
+    {
+        using var data = new MemoryStream();
+        static void Header(BinaryWriter w)
+        {
+            w.Write(120); w.Write(51); w.Write(2); w.Write(1);
+        }
+        using var header = new BinaryWriter(data, System.Text.Encoding.UTF8, true);
+        if (!compressedHeader) Header(header);
+        using (var w = new BinaryWriter(new GZipStream(data, CompressionLevel.Fastest, true)))
+        {
+            if (compressedHeader) Header(w);
+            for (int i = 0; i < 2; i++)
+            {
+                w.Write((ushort)0x20); w.Write((byte)0); w.Write((byte)0);
+                w.Write(TileID.Stone);
+                if (byteWalls) w.Write((byte)(10 + i));
+                else w.Write((ushort)(300 + i));
+                w.Write((byte)0);
+            }
+            w.Write(1); w.Write(0); w.Write(0); w.Write("legacy");
+            w.Write(0); w.Write(0);
+        }
+        var imported = WorldEditClipboardReader.Read(data.ToArray(), default);
+        var saved = SchematicBinary.Deserialize(SchematicBinary.Serialize(imported));
+        Assert.That((saved.Width, saved.Height), Is.EqualTo((2, 1)));
+        Assert.That(saved.Tiles[1].Type, Is.EqualTo(TileID.Stone));
+        Assert.That(saved.Tiles[1].Wall, Is.EqualTo(byteWalls ? 11 : 301));
+        Assert.That(saved.Signs.Single(), Is.EqualTo(new SchematicSign(0, 0, "legacy")));
+    }
+
     [TestCase(3)]
     [TestCase(4)]
     public async Task ReadsLegacyColumnOrderAndRegisteredObjects(int version)
@@ -56,7 +90,8 @@ public sealed class WorldEditClipboardTests
             for (int x = 0; x < 5; x++)
             for (int y = 0; y < 2; y++)
             {
-                w.Write((ushort)0); w.Write((byte)0); w.Write((byte)0); w.Write((byte)0);
+                w.Write((ushort)(x == 0 && y == 0 ? 0x1420 : 0)); w.Write((byte)0); w.Write((byte)0); w.Write((byte)0);
+                if (x == 0 && y == 0) w.Write(TileID.Stone);
                 w.Write((ushort)(x + 10 * y)); w.Write((byte)0);
             }
             w.Write(1); w.Write(3); w.Write(0); w.Write("clipboard sign");
@@ -70,6 +105,7 @@ public sealed class WorldEditClipboardTests
         }
         var bytes = data.ToArray();
         var doc = WorldEditClipboardReader.Read(bytes, default);
+        Assert.That(doc.Tiles[0].Shape, Is.EqualTo(1), "Half blocks override stale slope bits in old files.");
         Assert.That(doc.Tiles[8].Wall, Is.EqualTo(13));
         Assert.That(doc.Signs.Single().Text, Is.EqualTo("clipboard sign"));
         Assert.That(doc.Chests.Single().Capacity, Is.EqualTo(version == 4 ? 80 : 40));

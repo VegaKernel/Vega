@@ -99,7 +99,9 @@ public sealed class TerrariaSchematicPlacement(IGameThreadDispatcher dispatcher,
             return new(WorldSchematicPlacementStatus.Applied, created.Count, GetText($"Schematic placed, but client synchronization failed: {ex.Message}"))
                 { NpcsRemoved = displaced.NpcCount, WorldItemsRemoved = displaced.ItemCount };
         }
-        return new(WorldSchematicPlacementStatus.Applied, created.Count)
+        string? warning = objects.OmittedItemPrefixes == 0 ? null :
+            GetText($"Placed items without incompatible prefixes: {objects.OmittedItemPrefixes}.");
+        return new(WorldSchematicPlacementStatus.Applied, created.Count, warning)
             { NpcsRemoved = displaced.NpcCount, WorldItemsRemoved = displaced.ItemCount };
     }
 
