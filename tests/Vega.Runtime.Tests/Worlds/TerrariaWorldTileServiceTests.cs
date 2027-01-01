@@ -608,6 +608,70 @@ public sealed class TerrariaWorldTileServiceTests
         }
     }
 
+    [Test, NonParallelizable]
+    public void LegacySignRepairPreservesTextAndRefusesConflictingRecords()
+    {
+        var grid = Main.tile;
+        var signs = Main.sign;
+        var size = (Main.maxTilesX, Main.maxTilesY);
+        try
+        {
+            Main.maxTilesX = Main.maxTilesY = 8;
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(8, 8));
+            for (int y = 0; y < 2; y++)
+            for (int x = 0; x < 2; x++)
+            {
+                var tile = Main.tile[x + 3, y + 4];
+                tile.active(true);
+                tile.type = y == 0 ? TileID.AnnouncementBox : TileID.Signs;
+                tile.frameX = (short)(144 + 18 * x);
+                tile.frameY = (short)(18 * y);
+            }
+            Main.sign = [new() { x = 3, y = 4, text = "other" }, new() { x = 3, y = 5, text = "rules" },
+                new() { x = 4, y = 5, text = "" }];
+            Assert.That(TerrariaWorldTileService.RestoreLegacySignsOnLoad(), Is.Zero);
+            Assert.That(Main.sign[0].text, Is.EqualTo("other"));
+            Main.sign[0].text = "";
+            Assert.That(TerrariaWorldTileService.RestoreLegacySignsOnLoad(), Is.EqualTo(1));
+            var sign = Main.sign.Single(s => s is not null);
+            Assert.That((sign.x, sign.y, sign.text), Is.EqualTo((3, 4, "rules")));
+            Assert.That(TerrariaWorldTileService.RestoreLegacySignsOnLoad(), Is.Zero);
+        }
+        finally
+        {
+            NativeTileTestGrid.Set(grid);
+            Main.sign = signs;
+            (Main.maxTilesX, Main.maxTilesY) = size;
+        }
+    }
+
+    [Test, NonParallelizable]
+    public void AnnouncementBoxCanHaveAnIntactLowerSignRow()
+    {
+        bool old = Main.tileSign[TileID.AnnouncementBox];
+        try
+        {
+            Main.tileSign[TileID.AnnouncementBox] = true;
+            SchematicTile Part(ushort type, short x, short y) => new(type, 0, x, y, SchematicTileFlags.Active, 0, 0, 0, 0, 0);
+            var doc = new SchematicDocument
+            {
+                ContentVersion = Main.curRelease, Width = 2, Height = 2,
+                Tiles = [Part(TileID.AnnouncementBox, 144, 0), Part(TileID.AnnouncementBox, 162, 0),
+                    Part(TileID.Signs, 144, 18), Part(TileID.Signs, 162, 18)],
+                Signs = [new(0, 0, "rules")]
+            };
+            WorldSectionImage Read() => TerrariaSchematicCapture.CreateSection(doc, SchematicSceneProjection.CreateMaterialization(doc, 0, 0).Tiles);
+            TerrariaSchematicCapture.ValidateObjects(doc);
+            var image = Read();
+            Assert.That(image.Objects, Has.Count.EqualTo(1));
+            Assert.That(image.Tiles[1, 1].TileType, Is.EqualTo(TileID.Signs));
+            doc.Tiles[3] = Part(TileID.AnnouncementBox, 162, 18);
+            Assert.Throws<SchematicFormatException>(() => TerrariaSchematicCapture.ValidateObjects(doc));
+            Assert.Throws<SchematicFormatException>(() => Read());
+        }
+        finally { Main.tileSign[TileID.AnnouncementBox] = old; }
+    }
+
     [TestCase(TileID.ArrowSign)]
     [TestCase(TileID.PaintedArrowSign)]
     [NonParallelizable]

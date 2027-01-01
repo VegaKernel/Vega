@@ -62,7 +62,8 @@ internal sealed class TerrariaSchematicObjects(SceneBounds bounds, Dictionary<(i
         {
             int index = (y + dy) * bounds.Width + x + dx;
             var tile = tiles[x + dx, y + dy];
-            if (covered[index] || !tile.Flags.HasFlag(SceneTileFlags.Active) || tile.TileType != type ||
+            var rowType = TerrariaObjectRegistration.RowType(type, dy, tiles[x, y + dy].TileType);
+            if (covered[index] || !tile.Flags.HasFlag(SceneTileFlags.Active) || tile.TileType != rowType ||
                 tile.FrameX != anchor.FrameX + 18 * dx || tile.FrameY != anchor.FrameY + 18 * dy)
                 throw new SchematicFormatException(GetText("Registered object has overlapping, missing or mismatched native tiles."));
             covered[index] = true;

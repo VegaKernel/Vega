@@ -83,6 +83,9 @@ internal sealed class NativeLifecycleHooks : IDisposable
             return;
         }
 
+        int signs = TerrariaWorldTileService.RestoreLegacySignsOnLoad();
+        if (signs > 0)
+            logger.Log(OperationsLogLevel.Warning, "world", ServerText($"Restored {signs} legacy announcement box registrations."));
         var repair = TerrariaWorldTileService.RestoreMissingContainersOnLoad();
         if (repair.ErrorCode is not null)
             logger.Log(OperationsLogLevel.Error, "world", ServerText($"Container registration failed ({repair.ErrorCode})."));

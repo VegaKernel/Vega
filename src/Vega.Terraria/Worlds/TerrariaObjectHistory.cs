@@ -168,7 +168,8 @@ internal sealed class TerrariaObjectHistory
         {
             var tile = Main.tile[x,y];
             bool objectTile = tile.active() && TerrariaObjectRegistration.IsObject(tile.type);
-            if (objectTile != registered || objectTile && (tile.type != Main.tile[bounds.X,bounds.Y].type ||
+            if (objectTile != registered || objectTile && (tile.type != TerrariaObjectRegistration.RowType(
+                Main.tile[bounds.X,bounds.Y].type, y - bounds.Y, Main.tile[bounds.X,y].type) ||
                 !TryFootprint(x, y, out var actual) || actual != bounds)) return false;
         }
         return true;

@@ -50,6 +50,48 @@ public sealed partial class TerrariaWorldTileService
         RepairRegistrations(new(0, 0, Main.maxTilesX, Main.maxTilesY),
             WorldObjectRepairMode.RegisterMissing, Kind.Chest, onLoad: true);
 
+    // Some legacy announcement boxes store the text on the lower sign row and
+    // empty registrations on other cells. Terraria reads only the top left.
+    internal static int RestoreLegacySignsOnLoad()
+    {
+        var groups = new Dictionary<(int X, int Y), List<int>>();
+        for (int i = 0; i < Main.sign.Length; i++)
+        {
+            if (Main.sign[i] is not { } s || (uint)s.x >= Main.maxTilesX || (uint)s.y >= Main.maxTilesY ||
+                !NativeTileAccess.TryGet(Main.tile, s.x, s.y, out var tile) || !tile.active() ||
+                tile.type is not (TileID.Signs or TileID.AnnouncementBox) ||
+                tile.frameX < 0 || tile.frameY is not (0 or 18)) continue;
+            int x = s.x - tile.frameX / 18 % 2, y = s.y - tile.frameY / 18;
+            if (x < 0 || y < 0 || x + 1 >= Main.maxTilesX || y + 1 >= Main.maxTilesY ||
+                !NativeTileAccess.TryGet(Main.tile, x, y, out var anchor) || anchor.type != TileID.AnnouncementBox ||
+                anchor.frameX < 0 || anchor.frameX % 36 != 0 ||
+                !Part(x, y, TileID.AnnouncementBox, anchor.frameX, 0) ||
+                !Part(x + 1, y, TileID.AnnouncementBox, anchor.frameX + 18, 0) ||
+                !Part(x, y + 1, TileID.Signs, anchor.frameX, 18) ||
+                !Part(x + 1, y + 1, TileID.Signs, anchor.frameX + 18, 18)) continue;
+            if (!groups.TryGetValue((x, y), out var slots)) groups[(x, y)] = slots = [];
+            slots.Add(i);
+        }
+        int changed = 0;
+        foreach (var ((x, y), slots) in groups)
+        {
+            var texts = slots.Select(i => Main.sign[i].text).Where(t => !string.IsNullOrEmpty(t)).Distinct().ToArray();
+            if (texts.Length > 1) continue;
+            var first = Main.sign[slots[0]];
+            if (slots.Count == 1 && first.x == x && first.y == y) continue;
+            first.x = x;
+            first.y = y;
+            first.text = texts.FirstOrDefault() ?? "";
+            foreach (int slot in slots.Skip(1)) Main.sign[slot] = null!;
+            changed++;
+        }
+        return changed;
+
+        static bool Part(int x, int y, ushort type, int fx, int fy) =>
+            NativeTileAccess.TryGet(Main.tile, x, y, out var tile) && tile.active() &&
+            tile.type == type && tile.frameX == fx && tile.frameY == fy;
+    }
+
     private static WorldObjectRepairResult RepairRegistrations(SceneBounds area, WorldObjectRepairMode mode, Kind kind,
         bool onLoad = false)
     {

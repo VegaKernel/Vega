@@ -48,6 +48,11 @@ internal sealed class TerrariaObjectRegistration(int slot, Chest? chest = null, 
             TileID.LogicSensor or TileID.DisplayDoll or TileID.WeaponsRack2 or TileID.HatRack or TileID.FoodPlatter or
             TileID.TeleportationPylon or TileID.DeadCellsDisplayJar or TileID.KiteAnchor or TileID.CritterAnchor);
 
+    // Legacy WorldEdit builds used a complete row of ordinary sign tiles under
+    // an announcement box. Both rows share one Sign record at the upper left.
+    internal static ushort RowType(ushort anchor, int dy, ushort first) =>
+        anchor == TileID.AnnouncementBox && dy == 1 && first == TileID.Signs ? TileID.Signs : anchor;
+
     internal static TerrariaObjectRegistration? Find(int x, int y)
     {
         if (NativeContainerRegistry.TryResolveOrigin(x, y, out int chestId, out var chest))

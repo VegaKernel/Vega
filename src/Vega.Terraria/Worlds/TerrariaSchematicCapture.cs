@@ -88,7 +88,8 @@ public sealed class TerrariaSchematicCapture(IGameThreadDispatcher dispatcher) :
             {
                 int i = (y + dy) * width + x + dx;
                 ref readonly var tile = ref document.Tiles[i];
-                if (covered[i] || !tile.Flags.HasFlag(SchematicTileFlags.Active) || tile.Type != type ||
+                var rowType = TerrariaObjectRegistration.RowType(type, dy, document.Tiles[i - dx].Type);
+                if (covered[i] || !tile.Flags.HasFlag(SchematicTileFlags.Active) || tile.Type != rowType ||
                     tile.FrameX != anchor.FrameX + 18 * dx || tile.FrameY != anchor.FrameY + 18 * dy)
                     throw Incomplete(x, y);
                 covered[i] = true;
