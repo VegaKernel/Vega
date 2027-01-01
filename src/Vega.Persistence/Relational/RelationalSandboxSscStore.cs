@@ -101,8 +101,6 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
         if (Encoding.UTF8.GetByteCount(payload) > MaximumPayloadBytes) return new(SandboxSscWriteStatus.Rejected, ErrorCode: "sandbox.ssc.payload_too_large",
             Message: GetText($"SSC payload exceeds {MaximumPayloadBytes} bytes."));
         var scope = SandboxSscTransferPlan.Scope(world, mode);
-        if (checkpoint && Read(account, scope, mode) is { } snapshot && snapshot.Revision == expected && snapshot.Payload == payload)
-            return new(SandboxSscWriteStatus.Applied, snapshot);
         if (checkpoint)
             return checkpoints.Submit(new(account, scope, payload, expected, now), CommitCheckpoints);
         return Write(tx =>
@@ -121,19 +119,60 @@ internal sealed class RelationalSandboxSscStore(Func<DbConnection> open, Action 
 
     private void CommitCheckpoints(List<SandboxSscCheckpointBatch.Request> batch)
     {
-        // The batch must remain stable if a serializable transaction is retried.
-        if (!sqlite) checkpoints.Gather(batch);
-        // External batches can overlap other processes. Stable key order keeps
-        // same-character requests FIFO and reduces multi-row deadlocks.
-        var ordered = sqlite ? null : batch.OrderBy(item => item.Scope.Value, StringComparer.OrdinalIgnoreCase)
+        // Verify unchanged inventories against live revisions in one read, outside the writer lock.
+        // A reconnect or an external edit must never reuse a session-local "unchanged" result.
+        ensureReady();
+        checkpoints.Gather(batch);
+        try
+        {
+            using var connection = open();
+            checkpoints.Gather(batch);
+            VerifyUnchanged(connection, batch);
+        }
+        catch (DbException ex) { throw new IOException(GetText("SSC persistence is unavailable."), ex); }
+
+        // Keep the changed subset stable across transaction retries, including same-character FIFO.
+        var ordered = batch.Where(item => item.Result is null)
+            .OrderBy(item => item.Scope.Value, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.Account, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (ordered.Length == 0) return;
         Write(tx =>
         {
-            if (sqlite) checkpoints.Gather(batch);
-            foreach (var item in (IEnumerable<SandboxSscCheckpointBatch.Request>?)ordered ?? batch)
+            foreach (var item in ordered)
                 item.Result = ApplySave(tx, item.Account, item.Scope, item.Payload, item.Revision, item.Now, true);
             return true;
         });
+    }
+
+    private static void VerifyUnchanged(DbConnection connection, List<SandboxSscCheckpointBatch.Request> batch)
+    {
+        var requests = new Dictionary<(string, string), SandboxSscCheckpointBatch.Request?>();
+        using var query = connection.CreateCommand();
+        var filters = new List<string>(batch.Count);
+        foreach (var item in batch)
+        {
+            var key = (World: Key(item.Scope.Value), Account: Key(item.Account));
+            if (!requests.TryAdd(key, item))
+            {
+                // An earlier save can change the revision seen by the next. Process both in order.
+                requests[key] = null;
+                continue;
+            }
+            int i = filters.Count;
+            query.AddParameter($"@world{i}", key.World);
+            query.AddParameter($"@account{i}", key.Account);
+            filters.Add($"(world_key=@world{i} AND account_key=@account{i})");
+        }
+        query.CommandText = "SELECT world_key, account_key, revision, payload, updated_ticks, account_id, world_id " +
+            "FROM vega_ssc_characters WHERE " + string.Join(" OR ", filters);
+        using var reader = query.ExecuteReader();
+        while (reader.Read())
+        {
+            var item = requests[(reader.GetString(0), reader.GetString(1))];
+            if (item is null || item.Revision != reader.GetInt64(2) || item.Payload != reader.GetString(3)) continue;
+            item.Result = new(SandboxSscWriteStatus.Applied, new(reader.GetString(5), new(reader.GetString(6)),
+                item.Revision, item.Payload, new DateTimeOffset(reader.GetInt64(4), TimeSpan.Zero)));
+        }
     }
 
     private static SandboxSscWriteResult ApplySave(DbTransaction tx, string account, WorldId scope, string payload, long expected,

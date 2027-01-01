@@ -16,9 +16,9 @@ internal sealed class SscDisconnectCheckpoints(Action completed)
         lock (sync) return Task.WhenAll(writes.Values);
     }
 
-    public TaskCompletionSource<Action?> Reserve(string account)
+    public TaskCompletionSource<Func<Task>?> Reserve(string account)
     {
-        var capture = new TaskCompletionSource<Action?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var capture = new TaskCompletionSource<Func<Task>?>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (sync)
         {
             var previous = writes.GetValueOrDefault(account, Task.CompletedTask);
@@ -29,12 +29,13 @@ internal sealed class SscDisconnectCheckpoints(Action completed)
         return capture;
     }
 
-    private async Task PersistAsync(string account, Task previous, Task<Action?> capture, TaskCompletionSource finished)
+    private async Task PersistAsync(string account, Task previous, Task<Func<Task>?> capture, TaskCompletionSource finished)
     {
         try
         {
             await previous.ConfigureAwait(false);
-            (await capture.ConfigureAwait(false))?.Invoke();
+            if (await capture.ConfigureAwait(false) is { } persist)
+                await persist().ConfigureAwait(false);
         }
         finally
         {

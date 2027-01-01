@@ -1,4 +1,6 @@
 using NUnit.Framework;
+using Microsoft.Data.Sqlite;
+using Vega.Persistence.Relational;
 using Vega.Contracts.Accounts;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Networking;
@@ -294,6 +296,289 @@ public sealed class SandboxSscSessionCoordinatorTests
             Assert.That(store.Read(guest, worldId, SandboxSscMode.Isolated)?.Payload, Is.EqualTo("guest-final"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    private static RelationalSandboxSscStore OpenStore(DirectoryInfo root, Action beforeOpen)
+    {
+        SqliteConnection Open()
+        {
+            var db = new SqliteConnection($"Data Source={Path.Combine(root.FullName, "ssc.db")};Pooling=False");
+            db.Open();
+            return db;
+        }
+
+        using var db = Open();
+        using var schema = db.CreateCommand();
+        schema.CommandText = string.Join("\n", RelationalSandboxSscStore.Schema(false));
+        schema.ExecuteNonQuery();
+        return new(() => { beforeOpen(); return Open(); }, () => { }, sqlite: true);
+    }
+
+    [Test]
+    public async Task AStalledRestoreDoesNotDelayALaterConnection()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-ssc-stalled-");
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            var world = new WorldId("arena");
+            PlayerSnapshot Guest(int slot)
+            {
+                var guest = Player(new(slot), PlayerSessionId.New(), $"guest:{slot}", world);
+                return guest with { Connection = guest.Connection! with { LoginPhase = ConnectionLoginPhase.FullyConnected } };
+            }
+            var first = Guest(7);
+            var next = Guest(8);
+            var directory = new FakePlayers(first);
+            int block = 0;
+            var store = OpenStore(root, () =>
+            {
+                if (Interlocked.Exchange(ref block, 0) == 0) return;
+                entered.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(8))) throw new TimeoutException();
+            });
+            foreach (var slot in new[] { 7, 8 })
+                store.Save($"guest:{slot}", world, SandboxSscMode.Isolated, "saved", 0, DateTimeOffset.UtcNow);
+            block = 1;
+            using var coordinator = new SandboxSscSessionCoordinator(directory, new FakeLifecycle(), new FakeAccounts(),
+                new FakeOperations(), store, new FakeCharacters(), world, SandboxSscMode.Isolated, new RecordingLogger());
+            try
+            {
+                await EventuallyAsync(() => entered.IsSet);
+                directory.Players = [first, next];
+                await EventuallyAsync(() => coordinator.IsCharacterReady(next));
+                Assert.That(coordinator.GetCharacterReadiness(first), Is.EqualTo(SscCharacterReadiness.Restoring));
+            }
+            finally { release.Set(); }
+            await EventuallyAsync(() => coordinator.IsCharacterReady(first));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task PendingReadCannotApplyAfterCloseOrDisposal(bool shutdown)
+    {
+        var root = Directory.CreateTempSubdirectory("vega-ssc-closing-");
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            var world = new WorldId("arena");
+            var pending = Player(new(7), PlayerSessionId.New(), "guest:a", world);
+            var first = pending with { Connection = pending.Connection! with { LoginPhase = ConnectionLoginPhase.FullyConnected } };
+            var directory = new FakePlayers(first);
+            var lifecycle = new FakeLifecycle();
+            var characters = new FakeCharacters();
+            bool block = false;
+            var store = OpenStore(root, () =>
+            {
+                if (!block) return;
+                entered.Set();
+                if (!release.Wait(TimeSpan.FromSeconds(8))) throw new TimeoutException();
+            });
+            store.Save("guest:a", world, SandboxSscMode.Isolated, "saved", 0, DateTimeOffset.UtcNow);
+            block = true;
+            using var coordinator = new SandboxSscSessionCoordinator(directory, lifecycle, new FakeAccounts(),
+                new FakeOperations(), store, characters, world, SandboxSscMode.Isolated, new RecordingLogger());
+            Task? disposal = null;
+            try
+            {
+                await EventuallyAsync(() => entered.IsSet);
+                if (shutdown)
+                {
+                    disposal = Task.Run(coordinator.Dispose);
+                    await EventuallyAsync(() => coordinator.GetCharacterReadiness(first) == SscCharacterReadiness.Unavailable);
+                    Assert.That(disposal.IsCompleted, Is.False);
+                }
+                else
+                {
+                    directory.Players = [];
+                    lifecycle.BeginClose(first.SessionId!.Value, first.Id);
+                    lifecycle.Close(first.SessionId.Value, first.Id);
+                }
+            }
+            finally { release.Set(); }
+            if (disposal is null) coordinator.Dispose();
+            else await disposal.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.That(characters.AppliedPayload, Is.Null);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
+    public async Task ReadAndCheckpointFailuresBackOffAndRestoreOnlyOnce()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-ssc-backoff-");
+        try
+        {
+            var time = new OffsetTimeProvider();
+            var player = Player(new(7), PlayerSessionId.New(), null, WorldId.Primary);
+            var accounts = new FakeAccounts();
+            var characters = new FakeCharacters { CapturePayload = "updated" };
+            var logger = new RecordingLogger();
+            int unavailable = 0, errors = 0;
+            var store = OpenStore(root, () =>
+            {
+                if (Volatile.Read(ref unavailable) == 0) return;
+                Interlocked.Increment(ref errors);
+                throw new Npgsql.NpgsqlException("database unavailable");
+            });
+            store.Save("42", WorldId.Primary, SandboxSscMode.Inherit, "saved", 0, time.GetUtcNow());
+            unavailable = 1;
+            using var coordinator = new SandboxSscSessionCoordinator(new FakePlayers(player), new FakeLifecycle(), accounts,
+                new FakeOperations(), store, characters, WorldId.Primary, SandboxSscMode.Inherit, logger, time, primaryCharacterStore: store);
+            accounts.SetBinding(new(player.Id, player.SessionId!.Value, new AccountId(42), Guid.NewGuid()));
+            await EventuallyAsync(() => Volatile.Read(ref errors) == 1);
+            await Task.Delay(600);
+            Assert.That(coordinator.GetCharacterReadiness(player), Is.EqualTo(SscCharacterReadiness.Restoring));
+            Assert.That(errors, Is.EqualTo(1));
+            Volatile.Write(ref unavailable, 0);
+            time.Advance(TimeSpan.FromSeconds(3));
+            await EventuallyAsync(() => coordinator.IsCharacterReady(player));
+            Assert.That(characters.AppliedPayload, Is.EqualTo("saved"));
+            Assert.That(characters.InitialCount, Is.Zero);
+            Volatile.Write(ref unavailable, 1);
+            time.Advance(TimeSpan.FromSeconds(6));
+            await EventuallyAsync(() => Volatile.Read(ref errors) == 2);
+            await Task.Delay(650);
+            Assert.That(errors, Is.EqualTo(2));
+            Volatile.Write(ref unavailable, 0);
+            time.Advance(TimeSpan.FromSeconds(3));
+            await EventuallyAsync(() => store.Read("42", WorldId.Primary, SandboxSscMode.Inherit)?.Payload == "updated");
+            Assert.That(logger.PrimaryRestores, Is.EqualTo(1));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
+    public void ParallelUnchangedSqlCheckpointsShareReadsAndRejectStaleRevisions()
+    {
+        var root = Directory.CreateTempSubdirectory("vega-ssc-batch-");
+        try
+        {
+            int reads = 0;
+            bool simulateLatency = false;
+            var store = OpenStore(root, () =>
+            {
+                if (!simulateLatency) return;
+                Interlocked.Increment(ref reads);
+                Thread.Sleep(10);
+            });
+            var now = DateTimeOffset.UtcNow;
+            var entries = Enumerable.Range(1, 24).Select(i =>
+                store.Save(i.ToString(), WorldId.Primary, SandboxSscMode.Inherit, $"item-{i}", 0, now).State!).ToArray();
+            simulateLatency = true;
+            var results = entries.AsParallel().WithDegreeOfParallelism(8).Select(s =>
+                store.SaveCheckpoint(s.AccountId, WorldId.Primary, SandboxSscMode.Inherit, s.Payload, s.Revision, now.AddSeconds(5))).ToArray();
+            Assert.That(results.Select(r => r.State), Is.EquivalentTo(entries));
+            Assert.That(reads, Is.LessThan(entries.Length));
+            simulateLatency = false;
+            var first = entries[0];
+            var newer = store.Save(first.AccountId, WorldId.Primary, SandboxSscMode.Inherit, "changed", first.Revision, now).State!;
+            var stale = store.SaveCheckpoint(first.AccountId, WorldId.Primary, SandboxSscMode.Inherit, first.Payload, first.Revision, now);
+            Assert.That(stale.Status, Is.EqualTo(SandboxSscWriteStatus.Conflict));
+            Assert.That(stale.State, Is.EqualTo(newer));
+        }
+        finally { root.Delete(true); }
+    }
+
+    // Periodic polling runs normally. Hold the one-shot retry until the test releases it.
+    private sealed class RetryClock : TimeProvider
+    {
+        private ITimer? retry;
+        private long ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref ticks);
+        public TimeSpan Delay { get; private set; }
+        public bool Waiting => Volatile.Read(ref retry) is not null;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (period != Timeout.InfiniteTimeSpan) return base.CreateTimer(callback, state, dueTime, period);
+            var timer = base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, period);
+            Delay = dueTime;
+            Volatile.Write(ref retry, timer);
+            return timer;
+        }
+        public void Resume()
+        {
+            Interlocked.Add(ref ticks, Delay.Ticks);
+            Interlocked.Exchange(ref retry, null)!.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    [TestCase("recovery")]
+    [TestCase("conflict")]
+    [TestCase("shutdown")]
+    [TestCase("expired")]
+    public async Task DisconnectRetryKeepsAccountOrderAndOriginalRevision(string scenario)
+    {
+        var root = Directory.CreateTempSubdirectory("vega-ssc-final-retry-");
+        try
+        {
+            var world = new WorldId("arena");
+            PlayerSnapshot Guest(int slot, string account)
+            {
+                var guest = Player(new(slot), PlayerSessionId.New(), account, world);
+                return guest with { Connection = guest.Connection! with { LoginPhase = ConnectionLoginPhase.FullyConnected } };
+            }
+            var first = Guest(7, "guest:a");
+            var reconnect = Guest(8, "guest:a");
+            var other = Guest(9, "guest:b");
+            var directory = new FakePlayers(first);
+            var lifecycle = new FakeLifecycle();
+            var clock = new RetryClock();
+            var characters = new FakeCharacters { CapturePayload = "final" };
+            int failNext = 0;
+            var store = OpenStore(root, () =>
+            {
+                if (Interlocked.Exchange(ref failNext, 0) != 0)
+                    throw new Npgsql.NpgsqlException("database unavailable");
+            });
+            var old = store.Save("guest:a", world, SandboxSscMode.Isolated, "old", 0, DateTimeOffset.UtcNow).State!;
+            store.Save("guest:b", world, SandboxSscMode.Isolated, "other", 0, DateTimeOffset.UtcNow);
+            using var coordinator = new SandboxSscSessionCoordinator(directory, lifecycle, new FakeAccounts(), new FakeOperations(),
+                store, characters, world, SandboxSscMode.Isolated, new RecordingLogger(), clock);
+            await EventuallyAsync(() => coordinator.IsCharacterReady(first));
+            Volatile.Write(ref failNext, 1);
+            lifecycle.BeginClose(first.SessionId!.Value, first.Id);
+            directory.Players = [];
+            lifecycle.Close(first.SessionId.Value, first.Id);
+            await EventuallyAsync(() => clock.Waiting);
+            Assert.That(clock.Delay, Is.EqualTo(TimeSpan.FromSeconds(2)));
+            directory.Players = [reconnect, other];
+            await EventuallyAsync(() => coordinator.IsCharacterReady(other));
+            Assert.That(coordinator.IsCharacterReady(reconnect), Is.False);
+            if (scenario == "shutdown")
+            {
+                await Task.Run(coordinator.Dispose).WaitAsync(TimeSpan.FromSeconds(2));
+            }
+            else
+            {
+                if (scenario == "conflict")
+                    store.Save("guest:a", world, SandboxSscMode.Isolated, "newer", old.Revision, DateTimeOffset.UtcNow);
+                if (scenario == "expired")
+                {
+                    foreach (int seconds in new[] { 4, 8, 16, 30, 30, 30, 30, 30, 30, 30, 30, 30 })
+                    {
+                        Volatile.Write(ref failNext, 1);
+                        clock.Resume();
+                        await EventuallyAsync(() => clock.Waiting);
+                        Assert.That(clock.Delay, Is.EqualTo(TimeSpan.FromSeconds(seconds)));
+                    }
+                }
+                clock.Resume();
+                await EventuallyAsync(() => coordinator.IsCharacterReady(reconnect));
+                Assert.That(characters.AppliedPayload, Is.EqualTo(scenario switch
+                {
+                    "conflict" => "newer", "expired" => "old", _ => "final"
+                }));
+            }
+            Assert.That(store.Read("guest:a", world, SandboxSscMode.Isolated)?.Payload,
+                Is.EqualTo(scenario switch { "conflict" => "newer", "expired" => "old", _ => "final" }));
+        }
+        finally { root.Delete(true); }
     }
 
     [Test]

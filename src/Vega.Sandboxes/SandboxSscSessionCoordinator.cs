@@ -28,6 +28,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan CheckpointInterval = TimeSpan.FromSeconds(5);
+    private const int MaxRestores = 8;
 
     private readonly object sync = new();
     private readonly IPlayerDirectory players;
@@ -50,6 +51,9 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     private readonly SscAccountAccess? accountAccess;
     private readonly SandboxTransferAdmissionService? admissions;
     private readonly Task worker;
+    // Owned by the reconciliation worker. A slow restore may occupy one slot, never the game thread.
+    private readonly Dictionary<string, Task> restores = new(StringComparer.OrdinalIgnoreCase);
+    private Task checkpointBatch = Task.CompletedTask;
     private bool disposed;
 
     public SandboxSscSessionCoordinator(
@@ -131,12 +135,26 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
 
     private async Task RunAsync(CancellationToken cancellationToken)
     {
+        try { await ReconcileAsync(cancellationToken).ConfigureAwait(false); }
+        finally { await Task.WhenAll(restores.Values.Append(checkpointBatch)).ConfigureAwait(false); }
+    }
+
+    private async Task ReconcileAsync(CancellationToken cancellationToken)
+    {
         // Periodic reconciliation is a fallback for lifecycle implementations
         // without an authentication event; a successful login wakes it immediately.
         using var timer = timeProvider.CreateTimer(_ => RequestReconciliation(), null, PollInterval, PollInterval);
         while (!cancellationToken.IsCancellationRequested)
         {
             await reconciliation.WaitAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var (account, restore) in restores)
+            {
+                if (!restore.IsCompleted) continue;
+                restores.Remove(account);
+                await restore.ConfigureAwait(false);
+            }
+            bool canCheckpoint = checkpointBatch.IsCompleted;
+            if (canCheckpoint) await checkpointBatch.ConfigureAwait(false);
             PlayerSnapshot[] snapshot = [.. players.SnapshotOnlinePlayers()];
             List<SessionState>? checkpoints = null;
             foreach (PlayerSnapshot player in snapshot)
@@ -171,8 +189,8 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                     accountId = authenticated.AccountId.Value.ToString(CultureInfo.InvariantCulture);
                 }
 
+                if (restores.ContainsKey(accountId)) continue;
                 SessionState session;
-                bool initialize = false;
                 lock (sync)
                 {
                     if (sessions.TryGetValue(sessionId, out var previous) && previous.Binding != binding)
@@ -196,16 +214,18 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                             accountId,
                             timeProvider.GetUtcNow(), binding);
                         sessions.Add(sessionId, session);
-                        initialize = true;
                     }
                 }
 
                 try
                 {
-                    if (initialize)
+                    if (session.PendingRestore)
                     {
-                        using var restoreCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, session.RestoreCancellation.Token);
-                        await InitializeAsync(session, restoreCancellation.Token).ConfigureAwait(false);
+                        if (restores.Count >= MaxRestores || session.RetryAt > timeProvider.GetUtcNow() || session.Closing) continue;
+                        var restore = Task.Run(() => RestoreAsync(session, cancellationToken));
+                        restores.Add(accountId, restore);
+                        _ = restore.ContinueWith(_ => RequestReconciliation(), TaskScheduler.Default);
+                        continue;
                     }
                     else if (session.Delivery is { IsCompleted: true } receipt)
                     {
@@ -218,7 +238,8 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                         }
                         session.Delivery = null;
                     }
-                    else if (session.Initialized && !session.Failed && IsCurrent(session) && CharacterMode(session) != SandboxSscMode.Disabled &&
+                    else if (canCheckpoint && session.Initialized && !session.Failed && IsCurrent(session) &&
+                             CharacterMode(session) != SandboxSscMode.Disabled && session.RetryAt <= timeProvider.GetUtcNow() &&
                              timeProvider.GetUtcNow() - session.LastCheckpoint >= CheckpointInterval)
                         (checkpoints ??= []).Add(session);
                 }
@@ -245,9 +266,9 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             }
             if (checkpoints is not null)
             {
-                await Parallel.ForEachAsync(checkpoints,
+                checkpointBatch = Parallel.ForEachAsync(checkpoints,
                     new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = cancellationToken },
-                    async (session, token) => await CheckpointAsync(session, token).ConfigureAwait(false)).ConfigureAwait(false);
+                    async (session, token) => await CheckpointAsync(session, token).ConfigureAwait(false));
             }
         }
     }
@@ -267,13 +288,52 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         if (primaryCharacterStore is not null) RequestReconciliation();
     }
 
+    private async Task RestoreAsync(SessionState session, CancellationToken token)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, session.RestoreCancellation.Token);
+        session.PendingRestore = false;
+        try
+        {
+            lifetime.Token.ThrowIfCancellationRequested();
+            await InitializeAsync(session, lifetime.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            session.Failed = true;
+            logger.Log(OperationsLogLevel.Error, "sandboxes", ServerText("Character persistence failed; existing persisted state was preserved."), ex,
+                correlationId: session.SessionId.ToString());
+        }
+    }
+
+    // Only retry the initial read. A write or native apply may have succeeded before reporting an error.
+    private bool TryReadForRestore(SessionState session, out SandboxSscStateSnapshot? state)
+    {
+        try
+        {
+            state = CharacterStore(session).Read(session.AccountId, worldId, CharacterMode(session));
+            session.ClearDelay();
+            return IsCurrent(session);
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException)
+        {
+            state = null;
+            session.PendingRestore = true;
+            session.DelayRetry(timeProvider.GetUtcNow());
+            logger.Log(OperationsLogLevel.Warning, "sandboxes", ServerText("SSC read failed. Character restoration will retry."), ex,
+                correlationId: session.SessionId.ToString());
+            return false;
+        }
+    }
+
     private async Task InitializeAsync(SessionState session, CancellationToken cancellationToken)
     {
         // A previous login's final write must finish before this account reads
         // its state. An unrelated account's pending write is not a dependency.
         await finalWrites.Pending(session.AccountId).WaitAsync(cancellationToken).ConfigureAwait(false);
         if (!IsCurrent(session)) return;
-        if (accountAccess is not null && int.TryParse(session.AccountId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int id) && id != 0)
+        if (session.Access is null && accountAccess is not null &&
+            int.TryParse(session.AccountId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int id) && id != 0)
         {
             var access = accountAccess.TryEnterSession(new(id));
             lock (sync)
@@ -286,7 +346,8 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 if (access is null)
                 {
                     // Retry this account on the next wake without delaying unrelated restores.
-                    sessions.Remove(session.SessionId);
+                    session.PendingRestore = true;
+                    session.RetryAt = timeProvider.GetUtcNow() + PollInterval;
                     return;
                 }
                 session.Access = access;
@@ -297,7 +358,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             await InitializePrimaryAsync(session, cancellationToken).ConfigureAwait(false);
             return;
         }
-        if (int.TryParse(session.AccountId, out int numericAccountId) && numericAccountId != 0)
+        if (session.AccountBinding is null && int.TryParse(session.AccountId, out int numericAccountId) && numericAccountId != 0)
         {
             PlayerAccountBinding? authenticated = await accounts.EstablishTrustedTransferBindingAsync(
                 session.Player,
@@ -321,7 +382,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
 
         if (mode != SandboxSscMode.Disabled)
         {
-            SandboxSscStateSnapshot? state = store.Read(session.AccountId, worldId, mode);
+            if (!TryReadForRestore(session, out var state)) return;
             if (state is null)
             {
                 await FailAsync(
@@ -364,7 +425,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     {
         if (!IsCurrent(session) || session.Binding is not { } binding) return;
         ISandboxSscStore persistence = CharacterStore(session);
-        SandboxSscStateSnapshot? state = persistence.Read(session.AccountId, worldId, SandboxSscMode.Inherit);
+        if (!TryReadForRestore(session, out var state)) return;
         if (state is null)
         {
             var initial = await characters.CreateInitialAsync(session.Player, accounts, binding, cancellationToken).ConfigureAwait(false);
@@ -718,9 +779,13 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     private async Task CheckpointAsync(SessionState session, CancellationToken cancellationToken)
     {
         var result = await SaveCurrentAsync(session, null, cancellationToken, checkpoint: true).ConfigureAwait(false);
-        if (!result.Succeeded && result.ErrorCode is not ("ssc.operation_busy" or "ssc.authenticated_session_not_ready" or "sandbox.ssc.revision_conflict"))
+        if (result.Succeeded) session.ClearDelay();
+        else if (result.ErrorCode is not ("ssc.operation_busy" or "ssc.authenticated_session_not_ready" or "sandbox.ssc.revision_conflict"))
+        {
+            session.DelayRetry(timeProvider.GetUtcNow());
             logger.Log(OperationsLogLevel.Warning, "sandboxes", ServerText($"SSC checkpoint failed for slot {session.PlayerId.Slot}: {result.ErrorCode}."),
                 correlationId: session.SessionId.ToString());
+        }
     }
 
     private async ValueTask<SscManagementResult> SaveCurrentAsync(SessionState session, Func<bool>? authorized, CancellationToken cancellationToken,
@@ -773,7 +838,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         return saved.IsSuccess && saved.State is not null ? SscManagementResult.Success : SscManagementResult.Failure(saved.ErrorCode ?? "ssc.save_failed");
     }
 
-    private bool IsCurrent(SessionState session) => !session.Closing &&
+    private bool IsCurrent(SessionState session) => !Volatile.Read(ref disposed) && !session.Closing &&
         players.TryGet(session.PlayerId, out PlayerSnapshot? player) && player?.SessionId == session.SessionId && player.WorldId == worldId &&
         (session.AccountBinding is not { } binding || accounts.TryGetBinding(player, out var current) && current == binding);
 
@@ -796,7 +861,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
     {
         SessionState? session;
         IDisposable? access;
-        TaskCompletionSource<Action?>? checkpoint = null;
+        TaskCompletionSource<Func<Task>?>? checkpoint = null;
         lock (sync)
         {
             if (disposed || !sessions.TryGetValue(sessionId, out session) || session.Closing ||
@@ -809,7 +874,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             if (session.Initialized && !session.Failed && !session.Importing && !session.HandoffRetired && CharacterMode(session) != SandboxSscMode.Disabled)
                 checkpoint = finalWrites.Reserve(session.AccountId);
         }
-        Action? persist = null;
+        Func<Task>? persist = null;
         try
         {
             session.RestoreCancellation.Cancel();
@@ -826,7 +891,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             }
             var result = capture.Result;
             if (result is { Succeeded: true, Payload: { } payload })
-                persist = () => { using (access) PersistClosed(session, payload); };
+                persist = async () => { using (access) await PersistClosedAsync(session, payload).ConfigureAwait(false); };
             else
                 logger.Log(OperationsLogLevel.Warning, "sandboxes",
                     ServerText($"SSC checkpoint failed for slot {session.PlayerId.Slot}: {result.ErrorCode}."),
@@ -844,27 +909,55 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         SessionState? session;
         lock (sync)
         {
-            if (!sessions.Remove(closed.SessionId, out session) || session is null)
-            {
-                return;
-            }
+            if (!sessions.Remove(closed.SessionId, out session) || session is null) return;
+            session.Closing = true;
         }
 
-        session.Closing = true;
         if (session.Player.Connection?.TransferId is Guid id) admissions?.CompleteArrival(id, false);
         session.RestoreCancellation.Cancel();
         session.Access?.Dispose();
     }
 
-    private void PersistClosed(SessionState session, string payload)
+    private static int NextRetrySeconds(int previous) => Math.Clamp(previous * 2, 2, 30);
+
+    private async Task PersistClosedAsync(SessionState session, string payload)
     {
         try
         {
-            SandboxSscWriteResult saved;
+            // Closing prevents new writers. Wait for any active checkpoint, then pin its revision
+            // across retries, including a lost acknowledgement after a successful commit.
+            long revision;
             lock (session.WriteSync)
             {
                 if (session.Failed) return;
-                saved = CharacterStore(session).Save(session.AccountId, worldId, CharacterMode(session), payload, session.Revision, timeProvider.GetUtcNow());
+                revision = session.Revision;
+            }
+            var started = timeProvider.GetTimestamp();
+            var limit = TimeSpan.FromMinutes(5);
+            int seconds = 0;
+            SandboxSscWriteResult saved;
+            while (true)
+            {
+                try
+                {
+                    saved = CharacterStore(session).Save(session.AccountId, worldId, CharacterMode(session), payload,
+                        revision, timeProvider.GetUtcNow());
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or TimeoutException)
+                {
+                    var remaining = limit - timeProvider.GetElapsedTime(started);
+                    if (remaining <= TimeSpan.Zero || stopping.IsCancellationRequested) throw;
+                    if (seconds == 0)
+                        logger.Log(OperationsLogLevel.Warning, "sandboxes",
+                            ServerText($"SSC disconnect checkpoint pending for slot {session.PlayerId.Slot}. Retrying for up to five minutes."),
+                            ex, correlationId: session.SessionId.ToString());
+                    seconds = NextRetrySeconds(seconds);
+                    var delay = TimeSpan.FromSeconds(seconds);
+                    try { await Task.Delay(delay < remaining ? delay : remaining, timeProvider, stopping.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) when (stopping.IsCancellationRequested) { /* One last attempt on shutdown. */ }
+                    if (timeProvider.GetElapsedTime(started) >= limit) throw;
+                }
             }
             if (saved.Status == SandboxSscWriteStatus.Conflict)
             {
@@ -874,6 +967,10 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                     ServerText($"SSC disconnect checkpoint conflicted for slot {session.PlayerId.Slot}; newer persisted state was preserved."),
                     correlationId: session.SessionId.ToString());
             }
+            else if (!saved.IsSuccess)
+                logger.Log(OperationsLogLevel.Error, "sandboxes",
+                    ServerText($"SSC disconnect checkpoint rejected for slot {session.PlayerId.Slot}: {saved.ErrorCode}."),
+                    correlationId: session.SessionId.ToString());
         }
         catch (Exception ex)
         {
@@ -923,6 +1020,19 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         public void SetTransferBinding(PlayerAccountBinding value) => Volatile.Write(ref transferBinding, new(value));
         public long Revision { get; set; }
         public DateTimeOffset LastCheckpoint { get; set; } = now;
+        public bool PendingRestore = true;
+        public DateTimeOffset RetryAt { get; set; }
+        private int retrySeconds;
+        public void DelayRetry(DateTimeOffset now)
+        {
+            retrySeconds = NextRetrySeconds(retrySeconds);
+            RetryAt = now.AddSeconds(retrySeconds);
+        }
+        public void ClearDelay()
+        {
+            retrySeconds = 0;
+            RetryAt = default;
+        }
         public volatile Task<bool>? Delivery;
         private volatile bool initialized;
         public bool Initialized
