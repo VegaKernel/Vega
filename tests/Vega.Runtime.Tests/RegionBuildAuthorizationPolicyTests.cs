@@ -7,6 +7,7 @@ using Vega.Contracts.Networking;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Regions;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Threading;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
@@ -451,6 +452,28 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
         Assert.That(policy.CanEditSection(editor, new(10,10,5,5)), Is.False);
         Assert.That(policy.CanEditSection(editor, new(4,4,2,2)), Is.True);
         Assert.That(policy.CanEditSection(editor with { SessionId = PlayerSessionId.New() }, new(4,4,2,2)), Is.False);
+    }
+
+    [Test]
+    public void TerrainUsesTheCurrentOwnerSessionAndNeverTreatsAnUnavailableSnapshotAsEmpty()
+    {
+        var world = WorldId.Primary;
+        var owner = new PlayerSnapshot(new(4), "Player", false, 100, 100, 20, 20, new(16,16), false, 0)
+            { SessionId = PlayerSessionId.New(), WorldId = world };
+        var region = Region() with { Owner = "alice" };
+        var players = new FakeDirectory(owner);
+        RegionBuildAuthorizationPolicy Policy(bool available) => new(new FakeRegions(region, available),
+            players, new FakeAuthorization([]), new FakeAccountSessions());
+        var policy = Policy(true);
+        var edge = new SceneBounds(9, 9, 2, 2);
+        Assert.That(policy.CanEditTerrain(world, owner, edge), Is.True);
+        Assert.That(policy.CanEditTerrain(world, owner with { SessionId = PlayerSessionId.New() }, edge), Is.False);
+        Assert.That(policy.CanEditTerrain(new("other"), owner, edge), Is.False);
+        Assert.That(policy.CanEditTerrain(world, null, edge), Is.False);
+        Assert.That(policy.CanEditTerrain(world, null, new(8, 8, 2, 2)), Is.True);
+        var unavailable = Policy(false);
+        Assert.That(unavailable.CanEditTerrain(world, owner, edge), Is.False);
+        Assert.That(unavailable.CanEditTerrain(world, null, new(8, 8, 2, 2)), Is.False);
     }
 
     [Test, NonParallelizable]

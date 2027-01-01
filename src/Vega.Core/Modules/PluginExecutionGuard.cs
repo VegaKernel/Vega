@@ -1,6 +1,7 @@
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Operations;
+using Vega.PluginSdk;
 
 namespace Vega.Core.Modules;
 
@@ -106,6 +107,7 @@ internal sealed class PluginExecutionGuard
     {
         if (!TryEnter()) return true;
         try { return callback(argument); }
+        catch (RegionSnapshotUnavailableException) { return false; }
         catch (Exception exception)
         {
             Record(operation, exception);
@@ -178,6 +180,8 @@ internal sealed class PluginExecutionGuard
 
     public void Record(string operation, Exception exception)
     {
+        // A missing host snapshot must not quarantine every region-aware plugin.
+        if (exception is RegionSnapshotUnavailableException) return;
         long count;
         bool trip = false;
         lock (sync)

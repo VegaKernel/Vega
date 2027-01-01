@@ -867,8 +867,8 @@ public sealed partial class PluginSdkWorldContextTests
         var flags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase) { ["build"] = false };
         var legitimate = new RegionSnapshot(1, "home", 0, 0, 10, 10, "Alice")
         { WorldId = world, Members = members, Groups = groups, Flags = flags };
-        var foreign = legitimate with { Id = 2, Name = "foreign", WorldId = new("other") };
-        var service = new RegionReadFixture([legitimate, foreign], legitimate);
+        var foreign = legitimate with { Id = 2, Name = "foreign", WorldId = new("other"), Priority = 10, Width = 20 };
+        var service = new RegionReadFixture([legitimate, foreign]);
         var nativeWorld = new VegaPluginRuntimeServices(world, null, null, null, null, null, null, Regions: service);
         await using var scope = new HotModuleRegistrationScope(
             new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
@@ -898,8 +898,8 @@ public sealed partial class PluginSdkWorldContextTests
         Assert.That(byId.Members.Contains("alice"), Is.True);
         Assert.That(containing[0].Members.Contains("alice"), Is.True);
         Assert.That(containing[0].Flags["build"], Is.False);
-        service.Top = foreign;
-        Assert.That(regions.FindTop(1, 1), Is.Null);
+        Assert.That(top.Id, Is.EqualTo(legitimate.Id));
+        Assert.That(regions.FindTop(10, 1), Is.Null);
     }
 
     [Test]
@@ -910,7 +910,7 @@ public sealed partial class PluginSdkWorldContextTests
         var second = first with { Id = 3 };
         var priority = large with { Id = 4, Priority = 1 };
         var outside = priority with { Id = 5, X = 10 };
-        var service = new RegionReadFixture([large, outside, second, priority, first], priority);
+        var service = new RegionReadFixture([large, outside, second, priority, first]);
         var nativeWorld = new VegaPluginRuntimeServices(WorldId.Primary, null, null, null, null, null, null, Regions: service);
         await using var scope = new HotModuleRegistrationScope(
             new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = nativeWorld },
@@ -921,14 +921,51 @@ public sealed partial class PluginSdkWorldContextTests
         Assert.That(matches.Select(region => region.Id), Is.EqualTo(new[] { 4, 2, 3, 1 }));
     }
 
-    private sealed class RegionReadFixture(IReadOnlyList<RegionSnapshot> snapshots, RegionSnapshot top) : IRegionService
+    [Test]
+    public async Task MissingRegionSnapshotDeniesPoliciesWithoutSqlOrPluginQuarantine()
+    {
+        var home = new RegionSnapshot(1, "home", 0, 0, 10, 10, null);
+        var service = new RegionReadFixture([home]) { Ready = false };
+        var events = new WorldGameplayEventHub();
+        var native = VegaPluginRuntimeServices.Empty with { WorldId = WorldId.Primary, Regions = service };
+        await using var scope = new HotModuleRegistrationScope(
+            new(new NullCommandRegistry(), new NullLogger()) { NativeWorld = native, World = new(Events: events) },
+            new("Plugin.Regions", Path.GetTempPath()));
+        var regions = scope.World.Regions;
+        Assert.Throws<RegionSnapshotUnavailableException>(() => regions.Snapshot());
+        Assert.Throws<RegionSnapshotUnavailableException>(() => regions.FindById(home.Id));
+        Assert.Throws<RegionSnapshotUnavailableException>(() => regions.FindContaining(1, 1));
+        Assert.That((await regions.UpdateAsync(home, new(Width: 11))).Code, Is.EqualTo("region.mutation-unavailable"));
+        scope.WorldEvents.AllowProjectileSync(_ => regions.FindTop(15, 1) is null);
+        bool edited = false;
+        scope.WorldEvents.OnTileInteractionRequested(_ => edited = regions.FindTop(15, 1) is null);
+        for (int i = 0; i < 6; i++)
+        {
+            Assert.That(events.Allows(default(ProjectileSyncRequest)), Is.False);
+            events.Publish(default(PlayerTileInteractionEvent));
+        }
+        Assert.That(edited, Is.False);
+        Assert.That(scope.Faults.Count, Is.Zero);
+        service.Ready = true;
+        Assert.That(events.Allows(default(ProjectileSyncRequest)), Is.True);
+        events.Publish(default(PlayerTileInteractionEvent));
+        Assert.That(edited, Is.True);
+    }
+
+    private sealed class RegionReadFixture(IReadOnlyList<RegionSnapshot> snapshots) : IRegionService
     {
         public WorldId? LastWorld { get; private set; }
-        public RegionSnapshot Top { get; set; } = top;
+        public bool Ready { get; set; } = true;
         public IReadOnlyList<RegionSnapshot> SnapshotRegions() => throw new NotSupportedException();
         public RegionSnapshot? FindTopRegion(int x, int y) => throw new NotSupportedException();
-        public IReadOnlyList<RegionSnapshot> SnapshotRegions(WorldId worldId) { LastWorld = worldId; return snapshots; }
-        public RegionSnapshot? FindTopRegion(WorldId worldId, int x, int y) { LastWorld = worldId; return Top; }
+        public IReadOnlyList<RegionSnapshot> SnapshotRegions(WorldId worldId) => throw new NotSupportedException();
+        public RegionSnapshot? FindTopRegion(WorldId worldId, int x, int y) => throw new NotSupportedException();
+        public bool TrySnapshotRegions(WorldId worldId, out IReadOnlyList<RegionSnapshot> snapshot)
+        {
+            LastWorld = worldId;
+            snapshot = snapshots;
+            return Ready;
+        }
         public ValueTask<RegionMutationResult> CreateAsync(WorldId worldId, string name, int x, int y, int width, int height, int priority, string? owner, string actor, CancellationToken token = default) => throw new NotSupportedException();
         public ValueTask<RegionMutationResult> DeleteAsync(WorldId worldId, string name, long revision, string actor, CancellationToken token = default) => throw new NotSupportedException();
         public ValueTask<RegionMutationResult> UpdateAsync(WorldId worldId, string name, RegionUpdate update, long revision, string actor, CancellationToken token = default) => throw new NotSupportedException();

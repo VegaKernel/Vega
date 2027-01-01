@@ -8,6 +8,8 @@ using Vega.Contracts.Worlds;
 
 namespace Vega.PluginSdk;
 
+internal sealed class RegionSnapshotUnavailableException() : InvalidOperationException("Region data is temporarily unavailable.");
+
 internal static partial class VegaPluginRuntime
 {
     private sealed class PluginRegions(IPluginWorldContext context) : IPluginRegions
@@ -25,16 +27,19 @@ internal static partial class VegaPluginRuntime
 
         public bool IsAvailable => context.WorldServices.Regions is not null;
 
-        private (IRegionService Regions, WorldId World) RequireRegions()
+        private (IReadOnlyList<RegionSnapshot> Snapshot, WorldId World) RequireRegions()
         {
             var current = context.WorldServices;
-            return (current.Regions ?? throw new NotSupportedException("Region snapshots are unavailable in this host."), current.WorldId);
+            var regions = current.Regions ?? throw new NotSupportedException("Region snapshots are unavailable in this host.");
+            // Policies run on the game thread. Missing data cannot mean unprotected terrain.
+            if (!regions.TrySnapshotRegions(current.WorldId, out var snapshot)) throw new RegionSnapshotUnavailableException();
+            return (snapshot, current.WorldId);
         }
 
         public IReadOnlyList<RegionSnapshot> Snapshot()
         {
-            var (regions, world) = RequireRegions();
-            return Array.AsReadOnly(regions.SnapshotRegions(world).Where(region => region.WorldId == world).Select(Detach).ToArray());
+            var (snapshot, world) = RequireRegions();
+            return Array.AsReadOnly(snapshot.Where(region => region.WorldId == world).Select(Detach).ToArray());
         }
 
         public RegionSnapshot? FindByName(string name) =>
@@ -44,8 +49,7 @@ internal static partial class VegaPluginRuntime
 
         private RegionSnapshot? Find(int? id, string? name)
         {
-            var (regions, world) = RequireRegions();
-            var snapshot = regions.SnapshotRegions(world);
+            var (snapshot, world) = RequireRegions();
             for (int i = 0; i < snapshot.Count; i++)
             {
                 var region = snapshot[i];
@@ -57,15 +61,16 @@ internal static partial class VegaPluginRuntime
 
         public RegionSnapshot? FindTop(int tileX, int tileY)
         {
-            var (regions, world) = RequireRegions();
-            RegionSnapshot? region = regions.FindTopRegion(world, tileX, tileY);
-            return region is not null && region.WorldId == world ? Detach(region) : null;
+            var (snapshot, world) = RequireRegions();
+            var region = RegionSnapshot.TopAt(snapshot, tileX, tileY);
+            if (region is not null && region.WorldId != world)
+                region = RegionSnapshot.TopAt(snapshot.Where(r => r.WorldId == world).ToArray(), tileX, tileY);
+            return region is null ? null : Detach(region);
         }
 
         public IReadOnlyList<RegionSnapshot> FindContaining(int tileX, int tileY)
         {
-            var (regions, world) = RequireRegions();
-            var snapshot = regions.SnapshotRegions(world);
+            var (snapshot, world) = RequireRegions();
             List<RegionSnapshot>? matches = null;
             for (int i = 0; i < snapshot.Count; i++)
             {
@@ -127,7 +132,8 @@ internal static partial class VegaPluginRuntime
             if (update.X is not null || update.Y is not null || update.Width is not null || update.Height is not null)
             {
                 // Derive geometry from the trusted current snapshot, not a record fabricated by the plugin.
-                RegionSnapshot? actual = current.Regions.SnapshotRegions(current.WorldId).FirstOrDefault(x =>
+                if (!current.Regions.TrySnapshotRegions(current.WorldId, out var snapshot)) return Unavailable();
+                RegionSnapshot? actual = snapshot.FirstOrDefault(x =>
                     x.WorldId == current.WorldId && x.Id == expected.Id && x.Name.Equals(expected.Name, StringComparison.OrdinalIgnoreCase));
                 if (actual is null) return new(false, "region.identity-conflict");
                 if (actual.Revision != expected.Revision) return new(false, "region.revision-conflict", Detach(actual));
