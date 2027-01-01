@@ -39,6 +39,8 @@ public sealed class OperationsSnapshotProvider(
     IDeploymentBackupService? backups = null,
     WorldId? localWorldId = null) : IOperationsSnapshotProvider
 {
+    public Func<bool>? IncludeModeration { get; init; }
+
     public OperationsSnapshot Capture(
         OperationsLogFilter? logFilter = null,
         OperationsSnapshotExposure exposure = OperationsSnapshotExposure.Redacted)
@@ -96,13 +98,14 @@ public sealed class OperationsSnapshotProvider(
             })
             .ToArray();
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        BanSnapshot[] banSnapshots = bans?.SnapshotActive(now)
+        bool moderation = IncludeModeration?.Invoke() ?? true;
+        BanSnapshot[] banSnapshots = !moderation ? [] : bans?.SnapshotActive(now)
             .Take(200)
             .Select(ban => exposure == OperationsSnapshotExposure.Sensitive
                 ? ban
                 : ban with { Subject = Redact(ban.Subject) })
             .ToArray() ?? [];
-        MuteSnapshot[] muteSnapshots = mutes?.SnapshotActive(now).Take(200).ToArray() ?? [];
+        MuteSnapshot[] muteSnapshots = !moderation ? [] : mutes?.SnapshotActive(now).Take(200).ToArray() ?? [];
 
         TickRateStatisticsSnapshot tickRate = state.TickRate.SampleCount > 0
             ? state.TickRate

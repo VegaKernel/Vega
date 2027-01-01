@@ -229,6 +229,7 @@ internal static partial class RuntimeHost
         var cleanerOptions = world.CleanerOptions;
         var database = identity.Database;
         var clusterTransport = plugins.ClusterTransport;
+        TerminalUiHost? terminalUi = null;
         var snapshots = new OperationsSnapshotProvider(
             "Vega",
             Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown",
@@ -254,7 +255,10 @@ internal static partial class RuntimeHost
             scenes: world.Scenes,
             visibility: world.Visibility,
             backups: operations.Backups,
-            localWorldId: foundation.RuntimeWorldId);
+            localWorldId: foundation.RuntimeWorldId)
+        {
+            IncludeModeration = () => terminalUi?.IsModerationVisible == true
+        };
         var operationsCommands = new OperationsCommandService(
             foundation.CommandDispatcher,
             foundation.Localization,
@@ -268,7 +272,7 @@ internal static partial class RuntimeHost
         var startupProgress = foundation.StartupProgress;
         var rooms = resources.Own(new OperatorRooms(foundation.RuntimeWorldId, world.Visibility, world.WorldSchematics,
             foundation.GameThreadDispatcher, playerBoundary, foundation.Lifecycle));
-        var terminalUi = resources.Own(new TerminalUiHost(
+        terminalUi = resources.Own(new TerminalUiHost(
             snapshots,
             operationsCommands,
             logger,

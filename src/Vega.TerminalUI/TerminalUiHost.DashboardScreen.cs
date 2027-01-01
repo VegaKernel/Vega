@@ -13,6 +13,10 @@ namespace Vega.TerminalUI;
 
 public sealed partial class TerminalUiHost
 {
+    // Only the UI thread reads controls. The background sampler uses the last visible layout.
+    private volatile bool moderationVisible;
+    public bool IsModerationVisible => moderationVisible;
+
     // These controls and subscriptions belong to one language-specific screen.
     internal sealed class DashboardScreen
     {
@@ -329,6 +333,7 @@ public sealed partial class TerminalUiHost
             latest = host.viewModel.Apply(captured);
             if (!latest.Server.IsNetworkReady)
             {
+                host.moderationVisible = false;
                 inspection.Poll(null);
                 var progress = host.startupProgress.Read();
                 progressBar.IsVisible = progress.Fraction.HasValue;
@@ -357,6 +362,7 @@ public sealed partial class TerminalUiHost
                 }
             }
             else { inspection.Poll(null); root.Content = warning; }
+            host.moderationVisible = usable && workspace.View is null && dashboard.Desktop.Visible(TerminalUiLayoutOptions.Moderation);
             UpdateBars(latest);
             dashboard.SetFollowing(host.viewModel.IsFollowing);
             if (currentDialog?.IsOpen == true) currentDialog.Update(latest);

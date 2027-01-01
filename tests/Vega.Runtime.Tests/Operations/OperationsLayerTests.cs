@@ -199,6 +199,8 @@ public sealed class OperationsReadModelTests
             OperationsLogLevel.Information,
             "test",
             "ready"));
+        bool visible = false;
+        var bans = new FixedBans();
         var provider = new OperationsSnapshotProvider(
             "Vega",
             "6.0",
@@ -211,12 +213,18 @@ public sealed class OperationsReadModelTests
             new FixedRuntimeMetrics(),
             new FixedNetworkMetrics(),
             regions: new FixedRegions(),
-            bans: new FixedBans(),
-            mutes: new FixedMutes());
+            bans: bans,
+            mutes: new FixedMutes()) { IncludeModeration = () => visible };
 
+        var hidden = provider.Capture();
+        Assert.That(hidden.Bans, Is.Empty);
+        Assert.That(hidden.Mutes, Is.Empty);
+        Assert.That(bans.Reads, Is.Zero);
+        visible = true;
         OperationsSnapshot snapshot = provider.Capture();
         OperationsSnapshot sensitive = provider.Capture(
             exposure: OperationsSnapshotExposure.Sensitive);
+        Assert.That(bans.Reads, Is.EqualTo(2));
         playerDirectory.Players.Clear();
 
         Assert.Multiple(() =>
@@ -466,7 +474,8 @@ public sealed class OperationsReadModelTests
         public ValueTask<bool> RevokeAsync(GlobalBanRevoked revoked, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<BanSnapshot?> FindActiveBanAsync(BanIdentity identity, CancellationToken cancellationToken = default) => ValueTask.FromResult<BanSnapshot?>(Active);
         public BanSnapshot? FindTicket(long number) => null;
-        public IReadOnlyList<BanSnapshot> SnapshotActive(DateTimeOffset now) => [Active];
+        public int Reads { get; private set; }
+        public IReadOnlyList<BanSnapshot> SnapshotActive(DateTimeOffset now) { Reads++; return [Active]; }
     }
 
     private sealed class FixedMutes : IMuteService
