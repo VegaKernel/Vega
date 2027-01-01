@@ -107,10 +107,11 @@ internal static partial class RuntimeHost
             {
                 var clusterDispatcher = new ClusterMessageDispatcher(new ClusterMessageDeduplicator(retention: TimeSpan.FromMinutes(3)));
                 clusterDispatcher.RegisterEvent(pluginCluster);
-                configuredCluster = new AuthenticatedClusterTransport(clusterOptions, clusterDispatcher);
+                configuredCluster = new AuthenticatedClusterTransport(clusterOptions, clusterDispatcher,
+                    ClusterSecrets.Load(Path.Combine(AppContext.BaseDirectory, "config", "cluster.dpapi")));
             }
         }
-        catch (Exception ex) when (ex is IOException or ArgumentException or InvalidDataException or System.Text.Json.JsonException or System.Net.HttpListenerException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or IOException or ArgumentException or InvalidDataException or System.Text.Json.JsonException or System.Net.HttpListenerException or UnauthorizedAccessException)
         {
             logger.Log(OperationsLogLevel.Critical, "cluster", ServerText("Configured cluster transport could not start. Check cluster.json, local listener and peer token environment variables."));
             return null;
@@ -259,7 +260,7 @@ internal static partial class RuntimeHost
             foundation.Localization,
             foundation.RuntimeWorldId);
         if (OperatingSystem.IsWindows() && !launch.BackendLaunch.IsBackend)
-            resources.Own(DailyShutdownSignals.Connect(operationsCommands, logger));
+            resources.Own(WatchdogSignals.Connect(operationsCommands, logger));
         var startupProgress = foundation.StartupProgress;
         var rooms = resources.Own(new OperatorRooms(foundation.RuntimeWorldId, world.Visibility, world.WorldSchematics,
             foundation.GameThreadDispatcher, playerBoundary, foundation.Lifecycle));

@@ -5,24 +5,22 @@ namespace Vega.Runtime;
 
 /// <summary>Receives fixed operations from the local Windows launcher, independently of terminal focus.</summary>
 [SupportedOSPlatform("windows")]
-internal sealed class DailyShutdownSignals : IDisposable
+internal sealed class WatchdogSignals : IDisposable
 {
     private readonly List<(EventWaitHandle Event, RegisteredWaitHandle Wait)> signals = [];
     private readonly CancellationTokenSource stopping = new();
 
-    internal static DailyShutdownSignals? Connect(IOperationsCommandService commands, IOperationsLogger logger)
+    internal static WatchdogSignals? Connect(IOperationsCommandService commands, IOperationsLogger logger)
     {
-        string? pid = Environment.GetEnvironmentVariable("VEGA_DAILYSHUTDOWN_PID");
-        if (pid is null) return null;
-        string? warning = Environment.GetEnvironmentVariable("VEGA_DAILYSHUTDOWN_WARNING");
-        // A sandbox must never subscribe to the primary server's signals.
-        Environment.SetEnvironmentVariable("VEGA_DAILYSHUTDOWN_PID", null);
-        Environment.SetEnvironmentVariable("VEGA_DAILYSHUTDOWN_WARNING", null);
-        if (!int.TryParse(pid, out int id) || id <= 0 || string.IsNullOrWhiteSpace(warning) ||
-            warning.IndexOfAny(['\r', '\n', '\0']) >= 0)
-            throw new InvalidDataException("Invalid DailyShutdown launch settings.");
+        const string variable = "VEGA_WATCHDOG_WARNING";
+        string? warning = Environment.GetEnvironmentVariable(variable);
+        if (warning is null) return null;
+        Environment.SetEnvironmentVariable(variable, null);
+        if (string.IsNullOrWhiteSpace(warning) || warning.IndexOfAny(['\r', '\n', '\0']) >= 0)
+            throw new InvalidDataException("Invalid Watchdog warning.");
+        int id = Environment.ProcessId;
 
-        var listener = new DailyShutdownSignals();
+        var listener = new WatchdogSignals();
         try
         {
             listener.Register(id, "save", commands, logger);
@@ -40,7 +38,7 @@ internal sealed class DailyShutdownSignals : IDisposable
     private void Register(int pid, string operation, IOperationsCommandService commands, IOperationsLogger logger,
         string? warning = null)
     {
-        var signal = EventWaitHandle.OpenExisting($@"Local\Vega.DailyShutdown.{pid}.{operation}");
+        var signal = EventWaitHandle.OpenExisting($@"Local\Vega.Watchdog.{pid}.{operation}");
         var token = stopping.Token;
         int busy = 0;
         try

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Threading.Channels;
 using NUnit.Framework;
 using Vega.Contracts.Commands;
@@ -7,30 +8,28 @@ using Vega.Operations.Logging;
 namespace Vega.Runtime.Tests.Operations;
 
 [TestFixture, NonParallelizable]
-public sealed class DailyShutdownSignalsTests
+public sealed class WatchdogSignalsTests
 {
     [Test]
     public async Task LauncherSignalsAreConsumedOnceWithoutUsingConsoleInput()
     {
-        if (!OperatingSystem.IsWindows()) Assert.Ignore("Windows launcher");
-        const string parent = "VEGA_DAILYSHUTDOWN_PID", notice = "VEGA_DAILYSHUTDOWN_WARNING";
-        var oldParent = Environment.GetEnvironmentVariable(parent);
+        if (!OperatingSystem.IsWindows()) { Assert.Ignore("Windows launcher"); return; }
+        const string notice = "VEGA_WATCHDOG_WARNING";
         var oldNotice = Environment.GetEnvironmentVariable(notice);
         var commands = new Commands();
         var logger = new StructuredOperationsLogger([]);
-        string prefix = $@"Local\Vega.DailyShutdown.{Environment.ProcessId}.";
+        string prefix = $@"Local\Vega.Watchdog.{Environment.ProcessId}.";
         using var save = new EventWaitHandle(false, EventResetMode.AutoReset, prefix + "save");
         using var off = new EventWaitHandle(false, EventResetMode.AutoReset, prefix + "off");
         using var warning = new EventWaitHandle(false, EventResetMode.AutoReset, prefix + "warning");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         try
         {
-            Environment.SetEnvironmentVariable(parent, Environment.ProcessId.ToString());
             Environment.SetEnvironmentVariable(notice, "Минута до остановки");
             save.Set(); // A tray request can arrive while the world is being prepared.
-            using var listener = DailyShutdownSignals.Connect(commands, logger);
+            using var listener = WatchdogSignals.Connect(commands, logger);
             Assert.That(listener, Is.Not.Null);
-            Assert.That(DailyShutdownSignals.Connect(commands, logger), Is.Null);
+            Assert.That(WatchdogSignals.Connect(commands, logger), Is.Null);
             Assert.That(Environment.GetEnvironmentVariable(notice), Is.Null);
             Assert.That(await commands.ReadAsync(timeout.Token), Is.EqualTo("save"));
             warning.Set();
@@ -41,9 +40,30 @@ public sealed class DailyShutdownSignalsTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable(parent, oldParent);
             Environment.SetEnvironmentVariable(notice, oldNotice);
         }
+    }
+
+    [Test]
+    public void ProtectedPeerKeysAreResolvedWithoutChangingTheProcessEnvironment()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Ignore("Windows DPAPI"); return; }
+        string file = Path.GetTempFileName();
+        const string name = "VEGA_TESTSOURCE_TO_TESTPEER";
+        string? original = Environment.GetEnvironmentVariable(name);
+        try
+        {
+            File.WriteAllBytes(file, ProtectedData.Protect(
+                "{\"VEGA_TESTSOURCE_TO_TESTPEER\":\"test-only\"}"u8.ToArray(), null, DataProtectionScope.CurrentUser));
+            var resolve = ClusterSecrets.Load(file)!;
+            Assert.That(resolve(name), Is.EqualTo("test-only"));
+            Assert.That(resolve("SystemRoot"), Is.EqualTo(Environment.GetEnvironmentVariable("SystemRoot")));
+            Assert.That(Environment.GetEnvironmentVariable(name), Is.EqualTo(original));
+            File.WriteAllBytes(file, [1, 2, 3]);
+            Assert.Throws<CryptographicException>(() => ClusterSecrets.Load(file));
+        }
+        finally { File.Delete(file); }
+        Assert.That(ClusterSecrets.Load(file), Is.Null);
     }
 
     private sealed class Commands : IOperationsCommandService
