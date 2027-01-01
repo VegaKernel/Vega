@@ -133,8 +133,11 @@ internal sealed class NativeGameplayReadinessHooks(
         return false;
     }
 
+    // Only the owning client can complete a pickup. Ghosts skip GrabItems and
+    // server actors have no client to acknowledge a reservation.
     private bool Eligible(int slot, Native.WorldItem item) =>
-        (ServerPlayerActors.IsActorSlot(slot) || IsReady(slot)) && CanSeeItem(slot, item);
+        Native.Main.player[slot] is { active: true, dead: false, ghost: false } &&
+        IsFullyConnected(slot) && !ServerPlayerActors.IsActorSlot(slot) && IsReady(slot) && CanSeeItem(slot, item);
 
     private bool CanSeeItem(int slot, Native.WorldItem item) =>
         !rooms.HasArenas || rooms.CanAccessArea(world, new(slot),
@@ -146,9 +149,14 @@ internal sealed class NativeGameplayReadinessHooks(
         if (payload.IsEmpty) return;
         int index = BinaryPrimitives.ReadUInt16LittleEndian(payload);
         ref var pending = ref releases[index];
-        if (pending.Item == Native.Main.item[index] && pending.Item.timeSinceTheItemHasBeenReservedForSomeone == -1 &&
-            players.TryGet(new(slot), out var player) && player?.SessionId == pending.Session)
-            pending = pending with { ClientReleased = args.PacketId == (byte)PacketTypes.RemoveItemOwner };
+        var item = Native.Main.item[index];
+        if (item.instanced || !players.TryGet(new(slot), out var player) || player?.SessionId is not { } session) return;
+        bool released = args.PacketId == (byte)PacketTypes.RemoveItemOwner;
+        // A voluntary release can precede the first server request.
+        if (released && item.timeSinceTheItemHasBeenReservedForSomeone > 0)
+            pending = new(item, session, tick, ClientReleased: true);
+        else if (pending.Item == item && pending.Session == session)
+            pending = pending with { ClientReleased = released };
     }
 
     // Native ownership is only reconsidered every 300 ticks. Once it requests a release,
@@ -176,8 +184,14 @@ internal sealed class NativeGameplayReadinessHooks(
             if (item.timeSinceTheItemHasBeenReservedForSomeone >= 0)
             {
                 // A player can log out of SSC without leaving the server or moving away.
-                pending = default;
                 if (!Eligible(owner, item)) item.FindOwner(forceAssignToServer: true);
+                else
+                {
+                    if (pending.ClientReleased && pending.Item == item &&
+                        players.TryGet(new(owner), out var current) && current?.SessionId == pending.Session)
+                        Native.NetMessage.TrySendData((int)PacketTypes.ItemOwner, owner, -1, null, index);
+                    pending = default;
+                }
                 continue;
             }
             if (pending.Item != item || unchecked(tick - pending.SentAt) < ReleaseRetryTicks ||
@@ -186,8 +200,12 @@ internal sealed class NativeGameplayReadinessHooks(
             // A client relinquishes ownership locally before replying. Only re-send the
             // owner metadata if we actually saw that reply rejected, never after a silent
             // timeout which might instead mean a pickup. No item data or forced transfer.
-            if (pending.ClientReleased && CanSeeItem(owner, item))
+            if (pending.ClientReleased)
+            {
+                if (!CanSeeItem(owner, item)) continue;
+                pending = pending with { ClientReleased = false };
                 Native.NetMessage.TrySendData((int)PacketTypes.ItemOwner, owner, -1, null, index);
+            }
             Native.NetMessage.TrySendData((int)PacketTypes.RemoveItemOwner, owner, -1, null, index);
         }
     }
@@ -202,13 +220,15 @@ internal sealed class NativeGameplayReadinessHooks(
             drop.timeSinceTheItemHasBeenReservedForSomeone == -1 && args.RemoteClient == drop.playerIndexTheItemIsReservedFor &&
             players.TryGet(new(args.RemoteClient), out var recipient) && recipient?.SessionId is { } session)
         {
-            releases[args.Number] = new(drop, session, tick);
+            ref var pending = ref releases[args.Number];
+            pending = new(drop, session, tick, pending.ClientReleased && pending.Item == drop && pending.Session == session);
             return;
         }
         if (args.MsgType != (int)PacketTypes.ItemOwner || args.Event != HookEvent.Before ||
             args.Result == HookResult.Cancel || args.RemoteClient != -1 || args.IgnoreClient != -1 ||
             !players.IsGameThread || (uint)args.Number >= Native.Main.maxItems ||
             Native.Main.item[args.Number] is not { active: true, instanced: false } item) return;
+        releases[args.Number] = default;
         int owner = item.playerIndexTheItemIsReservedFor;
         if ((uint)owner >= Native.Main.maxPlayers || Eligible(owner, item)) return;
 
@@ -218,9 +238,8 @@ internal sealed class NativeGameplayReadinessHooks(
         try
         {
             for (int i = 0; i < candidates.Length; i++)
-                if (i != owner && Native.Main.player[i] is { active: true, dead: false } player &&
-                    Eligible(i, item))
-                    candidates[i] = player;
+                if (i != owner && Eligible(i, item))
+                    candidates[i] = Native.Main.player[i];
             int next = item.FindOwnerCandidate(candidates, Native.NPC.sWidth);
             if (next != Native.Main.maxPlayers)
             {

@@ -239,8 +239,47 @@ public sealed class NativeItemPickupTests
             Reply(1, PacketTypes.SyncItemDespawn, 0x8f, 1);
             Assert.That(item.active, Is.False);
 
-            // A different item in the same native slot must never inherit a retry.
             room.Dispose();
+            // The nearest visible player must be able to run the client pickup code.
+            Game.player[0].ghost = true;
+            item = Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.DirtBlock)) { whoAmI = index, position = new(500, 500) };
+            item.FindOwner();
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(1), "ghost cannot collect loot");
+            Game.player[0].ghost = false;
+            Native.Netplay.Clients[0].State = 9;
+            item = Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.DirtBlock)) { whoAmI = index, position = new(500, 500) };
+            item.FindOwner();
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(1), "joining client cannot answer a reservation");
+            Native.Netplay.Clients[0].State = 10;
+
+            // A voluntary release can be rejected before the server ever asks for it.
+            item = Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.DirtBlock)) { whoAmI = index, position = new(500, 500) };
+            item.FindOwner();
+            item.timeSinceTheItemHasBeenReservedForSomeone = 12;
+            explicitBlock = true;
+            requests.Clear();
+            Reply(0, PacketTypes.RemoveItemOwner, 0x8f, 1, 0);
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.Zero);
+            Advance(100);
+            Assert.That(requests, Is.EqualTo(new[] { PacketTypes.ItemOwner }), "correct only the existing reservation");
+            requests.Clear();
+            Advance(100);
+            Assert.That(requests, Is.Empty, "do not continually grant ownership");
+
+            item.FindOwner(forceAssignToServer: true);
+            Reply(0, PacketTypes.RemoveItemOwner, 0x8f, 1, 1);
+            requests.Clear();
+            using (rooms.CreateSandbox(WorldId.Primary, "hidden", "test", Guid.NewGuid(), new(30, 30, 10, 10), 2, default))
+            {
+                Advance(200);
+                Assert.That(requests, Does.Not.Contain(PacketTypes.ItemOwner), "respect scene visibility");
+            }
+            requests.Clear();
+            Advance(200);
+            Assert.That(requests, Is.EqualTo(new[] { PacketTypes.ItemOwner, PacketTypes.RemoveItemOwner }),
+                "restore a rejected release once the original owner can see the item again");
+
+            // A different item in the same native slot must never inherit a retry.
             item = Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.DirtBlock)) { whoAmI = index, position = new(500, 500) };
             item.FindOwner();
             item.FindOwner(forceAssignToServer: true);
