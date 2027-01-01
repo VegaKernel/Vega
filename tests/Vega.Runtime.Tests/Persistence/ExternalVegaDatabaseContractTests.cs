@@ -58,6 +58,7 @@ public sealed class ExternalVegaDatabaseContractTests
     {
         IVegaDatabase first = VegaDatabaseFactory.Create(options, baseDirectory);
         await first.InitializeAsync();
+        Assert.That(await VegaDatabaseFactory.CanRestartAsync(options, baseDirectory, CancellationToken.None), Is.True);
         Assert.That(first.Authorization.SnapshotGroups().Select(group => (group.Name, group.ParentName)), Is.EquivalentTo(new (string, string?)[]
         {
             ("guest", null), ("default", "guest"), ("vip", "default"), ("newadmin", "vip"),
@@ -207,6 +208,8 @@ public sealed class ExternalVegaDatabaseContractTests
         await sql.ExecuteNonQueryAsync();
         try
         {
+            await Assert.ThrowsAsync<InvalidDataException>(async () =>
+                await VegaDatabaseFactory.CanRestartAsync(options, baseDirectory, CancellationToken.None));
             var unsupported = VegaDatabaseFactory.Create(options, baseDirectory);
             await Assert.ThrowsAsync<InvalidDataException>(async () => await unsupported.InitializeAsync());
             sql.CommandText = "SELECT version FROM vega_schema_history;";
@@ -318,6 +321,14 @@ public sealed class ExternalVegaDatabaseContractTests
             Task.Run(() => b.Save(unrelated, arena, copied, "other", 0, now)));
         Assert.That(simultaneous.All(result => result.IsSuccess), Is.True);
         Assert.That(simultaneous[0].State!.Revision, Is.EqualTo(recreated.Revision + 1));
+        var checkpoints = await Task.WhenAll(
+            Task.Run(() => a.SaveCheckpoint(account, arena, copied, "new-revision", simultaneous[0].State!.Revision, now)),
+            Task.Run(() => a.SaveCheckpoint(unrelated, arena, copied, "changed", simultaneous[1].State!.Revision, now)));
+        Assert.That(checkpoints[0].State!.Revision, Is.EqualTo(simultaneous[0].State!.Revision));
+        Assert.That(checkpoints[1].State!.Revision, Is.GreaterThan(simultaneous[1].State!.Revision));
+        Assert.That(b.Read(unrelated, arena, copied)!.Payload, Is.EqualTo("changed"));
+        Assert.That(a.SaveCheckpoint(account, arena, copied, "new-revision", recreated.Revision, now).Status,
+            Is.EqualTo(SandboxSscWriteStatus.Conflict));
         Assert.That(a.DeleteWorldState(arena), Is.EqualTo(2));
         Assert.That(b.Read(account, arena, copied), Is.Null);
         Assert.That(b.DeleteWorldState(new("PRIMARY")), Is.Zero);
@@ -382,7 +393,7 @@ public sealed class ExternalVegaDatabaseContractTests
         var other = ban with { BanId = new GlobalBanId(Guid.NewGuid()), Reason = "other fixture" };
         await Assert.ThrowsAsync<InvalidDataException>(async () => await import.ImportBansAsync([ban, ban]));
         Assert.That(await import.ImportBansAsync([ban, other]), Is.EqualTo(2));
-        var tickets = database.GlobalBans.SnapshotActive(now).Where(b => b.BanId == ban.BanId || b.BanId == other.BanId)
+        var tickets = (await database.GlobalBans.SnapshotActiveAsync(now)).Where(b => b.BanId == ban.BanId || b.BanId == other.BanId)
             .Select(b => b.LocalTicketNumber).ToArray();
         Assert.That(tickets, Has.Length.EqualTo(2));
         Assert.That(tickets, Is.Unique);
@@ -391,7 +402,7 @@ public sealed class ExternalVegaDatabaseContractTests
         Assert.That(await database.GlobalBans.ApplyRevokedAsync(new(ban.BanId, "operator", now, 2)), Is.True);
         Assert.That(database.GlobalBans.FindTicket(ticket)?.ExpiresAt, Is.EqualTo(now));
         Assert.That(await import.ImportBansAsync([ban with { Revision = 3 }, other with { Reason = "must not replace", Revision = 3 }]), Is.Zero);
-        var active = database.GlobalBans.SnapshotActive(now);
+        var active = await database.GlobalBans.SnapshotActiveAsync(now);
         Assert.That(active.Any(row => row.BanId == ban.BanId), Is.False);
         Assert.That(active.Single(row => row.BanId == other.BanId).Subject.AdditionalIp, Is.EqualTo("192.0.2.77"));
         Assert.That(active.Single(row => row.BanId == other.BanId).Reason, Is.EqualTo(other.Reason));

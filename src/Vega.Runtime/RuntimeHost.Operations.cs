@@ -18,6 +18,7 @@ using Vega.Core.Operations;
 using Vega.Operations;
 using Vega.Operations.Actions;
 using Vega.Operations.ReadModels;
+using Vega.Persistence;
 using Vega.PluginSdk;
 using Vega.Regions;
 using Vega.Sandboxes;
@@ -260,7 +261,10 @@ internal static partial class RuntimeHost
             foundation.Localization,
             foundation.RuntimeWorldId);
         if (OperatingSystem.IsWindows() && !launch.BackendLaunch.IsBackend)
-            resources.Own(WatchdogSignals.Connect(operationsCommands, logger));
+            resources.Own(WatchdogSignals.Connect(operationsCommands, logger, token =>
+                database.IsReady ? VegaDatabaseFactory.CanRestartAsync(
+                    VegaDatabaseOptionsStore.Load(Path.Combine(AppContext.BaseDirectory, "config", "database.json")),
+                    AppContext.BaseDirectory, token) : ValueTask.FromResult(false)));
         var startupProgress = foundation.StartupProgress;
         var rooms = resources.Own(new OperatorRooms(foundation.RuntimeWorldId, world.Visibility, world.WorldSchematics,
             foundation.GameThreadDispatcher, playerBoundary, foundation.Lifecycle));

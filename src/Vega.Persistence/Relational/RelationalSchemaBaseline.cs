@@ -38,10 +38,8 @@ internal static class RelationalSchemaBaseline
 
     private static string Utf8Binary(string sql, string column) => sql.Replace(column, column + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin", StringComparison.Ordinal);
 
-    internal static async ValueTask<int> InitializeLockedAsync(DbConnection connection, DbTransaction? transaction,
-        IEnumerable<string> sections, bool mysql, CancellationToken token)
+    internal static async ValueTask<bool> HasCurrentSchemaAsync(DbConnection connection, DbTransaction? transaction, CancellationToken token)
     {
-        await ExecuteAsync(connection, transaction, HistoryTableSql, token).ConfigureAwait(false);
         await using (var read = connection.CreateCommand())
         {
             read.Transaction = transaction;
@@ -54,9 +52,17 @@ internal static class RelationalSchemaBaseline
                 bool supported = existing == Version && reader.GetString(1) == Name;
                 if (!supported || await reader.ReadAsync(token).ConfigureAwait(false))
                     throw new InvalidDataException(GetText("This database uses a pre-release or unsupported Vega schema. Its schema and data were not changed. Create a fresh release database or retain the matching development binary to export its data."));
-                return Version;
+                return true;
             }
         }
+        return false;
+    }
+
+    internal static async ValueTask<int> InitializeLockedAsync(DbConnection connection, DbTransaction? transaction,
+        IEnumerable<string> sections, bool mysql, CancellationToken token)
+    {
+        await ExecuteAsync(connection, transaction, HistoryTableSql, token).ConfigureAwait(false);
+        if (await HasCurrentSchemaAsync(connection, transaction, token).ConfigureAwait(false)) return Version;
         foreach (string sql in sections) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
         foreach (string sql in RelationalSandboxSscStore.Schema(mysql)) await ExecuteAsync(connection, transaction, sql, token).ConfigureAwait(false);
         // On MySQL the schema DDL ran under its named lock. Keep the data seed and marker atomic.

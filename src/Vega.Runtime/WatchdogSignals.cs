@@ -10,7 +10,8 @@ internal sealed class WatchdogSignals : IDisposable
     private readonly List<(EventWaitHandle Event, RegisteredWaitHandle Wait)> signals = [];
     private readonly CancellationTokenSource stopping = new();
 
-    internal static WatchdogSignals? Connect(IOperationsCommandService commands, IOperationsLogger logger)
+    internal static WatchdogSignals? Connect(IOperationsCommandService commands, IOperationsLogger logger,
+        Func<CancellationToken, ValueTask<bool>> canRestart)
     {
         const string variable = "VEGA_WATCHDOG_WARNING";
         string? warning = Environment.GetEnvironmentVariable(variable);
@@ -26,6 +27,7 @@ internal sealed class WatchdogSignals : IDisposable
             listener.Register(id, "save", commands, logger);
             listener.Register(id, "off", commands, logger);
             listener.Register(id, "warning", commands, logger, warning);
+            listener.Register(id, "check", commands, logger, canRestart: canRestart);
             return listener;
         }
         catch
@@ -36,7 +38,7 @@ internal sealed class WatchdogSignals : IDisposable
     }
 
     private void Register(int pid, string operation, IOperationsCommandService commands, IOperationsLogger logger,
-        string? warning = null)
+        string? warning = null, Func<CancellationToken, ValueTask<bool>>? canRestart = null)
     {
         var signal = EventWaitHandle.OpenExisting($@"Local\Vega.Watchdog.{pid}.{operation}");
         var token = stopping.Token;
@@ -58,8 +60,31 @@ internal sealed class WatchdogSignals : IDisposable
 
         async Task ExecuteAsync()
         {
+            bool released = false;
             try
             {
+                if (canRestart is not null)
+                {
+                    bool ready = false;
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                    try
+                    {
+                        ready = await canRestart(timeout.Token).AsTask().WaitAsync(timeout.Token).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        // Driver errors can contain connection details.
+                        logger.Log(OperationsLogLevel.Warning, "watchdog", $"Database check failed ({ex.GetType().Name}).");
+                    }
+                    if (token.IsCancellationRequested) return;
+                    string reply = ready && !timeout.IsCancellationRequested ? "ready" : "offline";
+                    using var response = EventWaitHandle.OpenExisting($@"Local\Vega.Watchdog.{pid}.{reply}");
+                    released = true;
+                    Volatile.Write(ref busy, 0);
+                    response.Set();
+                    return;
+                }
                 string text = warning is null ? operation : "broadcast " + warning;
                 for (int i = 0; i < (warning is null ? 1 : 3); i++)
                 {
@@ -73,7 +98,7 @@ internal sealed class WatchdogSignals : IDisposable
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex) { logger.Log(OperationsLogLevel.Error, "watchdog", operation, ex); }
-            finally { Volatile.Write(ref busy, 0); }
+            finally { if (!released) Volatile.Write(ref busy, 0); }
         }
     }
 

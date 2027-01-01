@@ -22,16 +22,31 @@ public sealed class WatchdogSignalsTests
         using var save = new EventWaitHandle(false, EventResetMode.AutoReset, prefix + "save");
         using var off = new EventWaitHandle(false, EventResetMode.AutoReset, prefix + "off");
         using var warning = new EventWaitHandle(false, EventResetMode.AutoReset, prefix + "warning");
+        using var check = new EventWaitHandle(false, EventResetMode.AutoReset, prefix + "check");
+        using var ready = new EventWaitHandle(false, EventResetMode.AutoReset, prefix + "ready");
+        using var offline = new EventWaitHandle(false, EventResetMode.AutoReset, prefix + "offline");
+        int probes = 0;
+        ValueTask<bool> Probe(CancellationToken _) => Interlocked.Increment(ref probes) switch
+        {
+            1 => throw new TimeoutException(),
+            2 => ValueTask.FromResult(false),
+            _ => ValueTask.FromResult(true)
+        };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         try
         {
             Environment.SetEnvironmentVariable(notice, "Минута до остановки");
             save.Set(); // A tray request can arrive while the world is being prepared.
-            using var listener = WatchdogSignals.Connect(commands, logger);
+            using var listener = WatchdogSignals.Connect(commands, logger, Probe);
             Assert.That(listener, Is.Not.Null);
-            Assert.That(WatchdogSignals.Connect(commands, logger), Is.Null);
+            Assert.That(WatchdogSignals.Connect(commands, logger, Probe), Is.Null);
             Assert.That(Environment.GetEnvironmentVariable(notice), Is.Null);
             Assert.That(await commands.ReadAsync(timeout.Token), Is.EqualTo("save"));
+            foreach (var expected in new[] { offline, offline, ready })
+            {
+                check.Set();
+                Assert.That(expected.WaitOne(TimeSpan.FromSeconds(2)), Is.True);
+            }
             warning.Set();
             for (int i = 0; i < 3; i++)
                 Assert.That(await commands.ReadAsync(timeout.Token), Is.EqualTo("broadcast Минута до остановки"));
