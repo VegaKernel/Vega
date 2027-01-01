@@ -503,7 +503,7 @@ public sealed class RuntimeDependencyTests
 
         Assert.Multiple(() =>
         {
-            const string version = "2.0.0-rc.9";
+            const string version = "2.0.0-rc.10";
             const string reference = $"PackageReference Include=\"TerrariaRuntime\" Version=\"{version}\"";
             var package = Path.Combine(repositoryRoot, "packaging", "Vega.Package", "Vega.Package");
             Assert.That(terrariaProject, Does.Contain(reference));
