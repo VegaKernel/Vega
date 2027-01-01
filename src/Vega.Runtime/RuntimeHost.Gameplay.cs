@@ -123,7 +123,8 @@ internal static partial class RuntimeHost
             moderation: [new MuteChatModerationRule(accountSessions, database.Mutes)],
             decorateAccepted: foundation.ModuleRouter,
             chatFormat: launch.ServerConfiguration.Current.ChatFormat,
-            group: player => player.SessionId is { } session ? foundation.PlayerAuthorization.GetChatGroup(player.Id, session) : null);
+            group: player => player.SessionId is { } session ? foundation.PlayerAuthorization.GetChatGroup(player.Id, session) : null)
+            { Rooms = world.Visibility };
         resources.Own(new PlayerChatCommands(commandDispatcher, playerBoundary, playerBoundary, playerBoundary, chat, static team =>
         {
             var colors = global::Terraria.Main.teamColor;

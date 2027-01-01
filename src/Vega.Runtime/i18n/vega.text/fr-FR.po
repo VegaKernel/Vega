@@ -3441,6 +3441,9 @@ msgstr "La surveillance de ServerPlugins a échoué. Redémarrez le serveur pour
 msgid "Session ended or unavailable"
 msgstr "Session terminée ou indisponible"
 
+msgid "Room chat isolation is unavailable."
+msgstr "L’isolation du chat de la salle est indisponible."
+
 msgid "Session-bound visibility is unavailable."
 msgstr "La visibilité liée à la session est indisponible."
 

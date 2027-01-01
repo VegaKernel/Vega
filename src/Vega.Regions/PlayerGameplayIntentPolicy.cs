@@ -179,7 +179,10 @@ public sealed partial class PlayerGameplayIntentPolicy(IPlayerDirectory players,
         {
             case PacketTypes.Tile:
                 var tile = packet.AsTileView();
-                return new(Enum.GetName(tile.Action), Style: tile.Style);
+                return new(Enum.GetName(tile.Action), Style: tile.Style)
+                {
+                    HitOnly = tile.Value == 1 && tile.Action is TileAction.KillTile or TileAction.KillTileNoItem or TileAction.KillTileKeepTileType
+                };
             case PacketTypes.PlaceObject:
                 return new(nameof(PacketTypes.PlaceObject), Style: packet.AsPlaceObjectView().Style);
             case PacketTypes.PlaceChest:

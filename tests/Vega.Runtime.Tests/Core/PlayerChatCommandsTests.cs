@@ -2,15 +2,78 @@ using NUnit.Framework;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 using Vega.Core.Commands;
 using Vega.Core.Messaging;
+using Vega.Core.Scenes;
 
 namespace Vega.Runtime.Tests.Core;
 
 [TestFixture]
 public sealed class PlayerChatCommandsTests
 {
+    [Test]
+    public async Task ArenasScopePlainChatMentionsActionsAndTeamsButKeepWhispersPrivate()
+    {
+        var f = new Fixture();
+        var world = f.Alice.WorldId;
+        var rooms = new SceneVisibilityRuntime();
+        var owner = Guid.NewGuid();
+        var players = new[] { f.Alice, f.Bob, f.OtherTeam };
+        foreach (var p in players)
+            rooms.OpenSession(world, new(p.SessionId!.Value, p.Id, p.Name, DateTimeOffset.UtcNow));
+        var mentions = new List<PlayerSnapshot>();
+        var pipeline = new ChatPipeline(moderation: [f.Moderation],
+            decorateAccepted: new Vega.Modules.Mentions.MentionRenderer((_, _) => true, _ => null, mentions.Add))
+            { Rooms = rooms };
+        var message = new ChatMessageContext(world, f.Alice, "plain", players);
+        Assert.That(pipeline.Process(message).RequiresCustomDelivery, Is.False);
+        using var game = rooms.CreateSandbox(world, "game", "test", owner, new(1,1,30,30), 3, default);
+        using var lobby = rooms.CreateSandbox(world, "lobby", "test", owner, new(31,1,30,30), 3, default);
+        Assert.That(game.TryEnter(SceneSessionObserver.From(f.Alice)), Is.True);
+        Assert.That(game.TryEnter(SceneSessionObserver.From(f.OtherTeam)), Is.True);
+        Assert.That(lobby.TryEnter(SceneSessionObserver.From(f.Bob)), Is.True);
+        Assert.That(pipeline.Process(message).RequiresCustomDelivery, Is.False, "Shared chat is the compatibility default.");
+        game.SharedChat = false;
+        var global = pipeline.Process(message with { Sender = f.Bob });
+        Assert.That(global.RoomLocal, Is.False);
+        Assert.That(global.RequiresCustomDelivery, Is.True);
+        Assert.That(global.Deliveries.Select(d => d.RecipientId), Is.EqualTo(new[] { f.Bob.Id }));
+        lobby.SharedChat = false;
+        var result = pipeline.Process(message);
+        Assert.That(result.RequiresCustomDelivery, Is.True, "Native fallback would broadcast across rooms.");
+        Assert.That(result.Deliveries.Select(d => d.RecipientId), Is.EqualTo(new[] { f.Alice.Id, f.OtherTeam.Id }));
+        PublicChatAcceptedObservation accepted = default;
+        pipeline.Accepted += e => accepted = e;
+        pipeline.ObserveAccepted(message, result);
+        Assert.That(accepted.RoomLocal, Is.True);
+        Assert.That(accepted.Recipients.Select(r => r.SessionId), Is.EqualTo(new[] { f.Alice.SessionId, f.OtherTeam.SessionId }));
+        pipeline.Process(message with { Content = "@Bob @Other" });
+        Assert.That(mentions, Is.EqualTo(new[] { f.OtherTeam }));
+
+        using var commands = f.Start(pipeline);
+        await f.Run(f.Alice, "party", "red");
+        Assert.That(f.Deliveries.Select(d => d.Player), Is.EqualTo(new[] { f.Alice }));
+        f.Deliveries.Clear();
+        await f.Run(f.Alice, "me", "waves");
+        Assert.That(f.Deliveries.Select(d => d.Player), Is.EqualTo(new[] { f.Alice, f.OtherTeam }));
+        f.Deliveries.Clear();
+        await f.Run(f.Alice, "w", "Bob", "hello");
+        Assert.That(f.Deliveries.Select(d => d.Player), Is.EqualTo(new[] { f.Bob, f.Alice }));
+
+        Assert.That(lobby.TryEnter(SceneSessionObserver.From(f.Alice)), Is.True);
+        Assert.That(pipeline.Process(message).Deliveries.Select(d => d.RecipientId), Is.EqualTo(new[] { f.Alice.Id, f.Bob.Id }));
+        game.SharedChat = lobby.SharedChat = true;
+        Assert.That(pipeline.Process(message).Deliveries, Has.Count.EqualTo(3));
+        lobby.SharedChat = false;
+        f.Moderation.Muted = true;
+        Assert.That(pipeline.Process(message).Allowed, Is.False);
+        f.Moderation.Muted = false;
+        rooms.OpenSession(world, new(PlayerSessionId.New(), f.Alice.Id, "new", DateTimeOffset.UtcNow));
+        Assert.That(pipeline.Process(message).Allowed, Is.False);
+    }
+
     [Test]
     public async Task TypedMessagePolicyFiltersChatBodiesAndBothWhisperDeliveries()
     {

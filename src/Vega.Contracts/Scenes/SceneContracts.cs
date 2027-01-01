@@ -397,6 +397,13 @@ public interface IVisibilityLayerLease : IDisposable
 /// reserved rectangle. Native tiles, physics and player positions are not changed by the lease.</summary>
 public interface ISandboxScene : IDisposable
 {
+    /// <summary>True by default. Set to false to keep public chat, emotes and party chat inside
+    /// this room in both directions. Whispers and direct server messages are unaffected.</summary>
+    bool SharedChat
+    {
+        get => true;
+        set { if (!value) throw new NotSupportedException(GetText("Room chat isolation is unavailable.")); }
+    }
     /// <summary>Non-overlapping arena coordinates in this world, in tiles.</summary>
     SceneBounds Bounds { get; }
     /// <summary>Current members. Disconnected sessions are removed automatically.</summary>

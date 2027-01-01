@@ -3441,6 +3441,9 @@ msgstr "Сбой наблюдения за ServerPlugins. Перезапусти
 msgid "Session ended or unavailable"
 msgstr "Сессия завершена или недоступна"
 
+msgid "Room chat isolation is unavailable."
+msgstr "Изоляция чата комнаты недоступна."
+
 msgid "Session-bound visibility is unavailable."
 msgstr "Сессия -bound недоступна."
 

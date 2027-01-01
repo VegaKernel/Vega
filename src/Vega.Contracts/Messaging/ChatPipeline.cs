@@ -71,6 +71,8 @@ public sealed record ChatPipelineResult(
     IReadOnlyList<ChatDelivery> Deliveries,
     string? RejectionReason = null)
 {
+    /// <summary>The sender was in a room with shared chat disabled when the audience was captured.</summary>
+    public bool RoomLocal { get; init; }
     /// <summary>Accepted common text before any recipient-specific rendering.</summary>
     public string? PublicContent { get; init; }
     /// <summary>Common moderated line with sender presentation, before mentions and per-recipient rendering.</summary>
@@ -83,6 +85,8 @@ public readonly record struct ChatRecipientSession(PlayerId PlayerId, PlayerSess
 public readonly record struct PublicChatAcceptedObservation(WorldId WorldId, PlayerId PlayerId,
     PlayerSessionId SessionId, string Content, int RecipientCount, bool RequiresCustomDelivery)
 {
+    /// <summary>When true, keep this message inside the listed sessions. Do not relay it to other worlds.</summary>
+    public bool RoomLocal { get; init; }
     /// <summary>Server-formatted public line suitable for relaying. Excludes all recipient-specific changes.</summary>
     public string? FormattedText { get; init; }
     /// <summary>Effective chat color after presentation hooks. Null when no common color was set.</summary>

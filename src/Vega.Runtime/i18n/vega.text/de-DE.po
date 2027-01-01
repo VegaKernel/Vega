@@ -3441,6 +3441,9 @@ msgstr "Die Überwachung von ServerPlugins ist ausgefallen. Starte den Server ne
 msgid "Session ended or unavailable"
 msgstr "Sitzung beendet oder nicht verfügbar"
 
+msgid "Room chat isolation is unavailable."
+msgstr "Die Isolierung des Raumchats ist nicht verfügbar."
+
 msgid "Session-bound visibility is unavailable."
 msgstr "Sitzungsgebundene Sichtbarkeit ist nicht verfügbar."
 

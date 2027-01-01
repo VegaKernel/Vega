@@ -5,6 +5,7 @@ using Vega.Contracts.Messaging;
 using Vega.Contracts.Players;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Authorization;
+using Vega.Core.Scenes;
 
 namespace Vega.Core.Messaging;
 
@@ -22,6 +23,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
     private readonly IOperationsLogger? logger;
 
     private readonly IChatContentTransform? decorateAccepted;
+    internal SceneVisibilityRuntime? Rooms { get; init; }
 
     public ChatPipeline(
         IEnumerable<IChatContentTransform>? transforms = null,
@@ -46,6 +48,18 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         ArgumentNullException.ThrowIfNull(context);
         string content = context.Content;
         bool changed = context.PreserveContent;
+        bool roomLocal = false;
+        if (Rooms is { HasArenas: true } && context.Kind is ChatMessageKind.Public or ChatMessageKind.Party or ChatMessageKind.Emote)
+        {
+            var audience = Rooms.ChatAudience(context.WorldId, context.Sender, context.Recipients, out roomLocal);
+            if (audience is null) return Reject(GetText("The player has no active session."));
+            if (!ReferenceEquals(audience, context.Recipients))
+            {
+                // Vanilla broadcasts globally, even for unformatted text. Deliver only to these sessions.
+                context = context with { Recipients = audience };
+                changed = true;
+            }
+        }
         if (ApplyPolicies(context, ref content, ref changed) is { } rejection) return rejection;
         foreach (IChatContentTransform transform in transforms)
         {
@@ -70,7 +84,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
             changed |= decorated.Changed;
         }
 
-        return Render(context, content, acceptedText, changed);
+        return Render(context, content, acceptedText, changed, roomLocal);
     }
 
     private static ChatPipelineResult Reject(string reason) => new(false, true, [], reason);
@@ -166,7 +180,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         }
     }
 
-    private ChatPipelineResult Render(ChatMessageContext context, string content, string acceptedText, bool changed)
+    private ChatPipelineResult Render(ChatMessageContext context, string content, string acceptedText, bool changed, bool roomLocal)
     {
         GroupSnapshot? senderGroup = group?.Invoke(context.Sender);
         var style = ResolveStyle(context, senderGroup, acceptedText);
@@ -222,6 +236,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
             Array.AsReadOnly(deliveries))
         {
             PublicContent = acceptedText,
+            RoomLocal = roomLocal,
             // A recipient's delivery can include private translations or mention highlights.
             FormattedText = Accepted is null || context.IsCommandMessage || deliveries.Length == 0 ? null
                 : content == acceptedText && defaultDelivery is not null ? defaultDelivery : FormatDelivery(acceptedText)
@@ -250,7 +265,7 @@ public sealed class ChatPipeline : IChatPipeline, IPublicChatObservations, IPubl
         if (count != recipients.Length) Array.Resize(ref recipients, count);
         var observation = new PublicChatAcceptedObservation(context.WorldId, context.Sender.Id,
             sessionId, content, result.Deliveries.Count, result.RequiresCustomDelivery)
-            { FormattedText = result.FormattedText, Color = color, Recipients = Array.AsReadOnly(recipients) };
+            { FormattedText = result.FormattedText, Color = color, Recipients = Array.AsReadOnly(recipients), RoomLocal = result.RoomLocal };
         foreach (var handler in Delegate.EnumerateInvocationList(handlers))
         {
             try { handler(observation); }

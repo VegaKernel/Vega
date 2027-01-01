@@ -183,6 +183,34 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         }
     }
 
+    private Sandbox? LocalChatRoom(WorldId world, PlayerId player)
+    {
+        if (assignments.TryGetValue((world, new(SceneEntityKind.Player, player.Slot)), out var id)
+            && layers[id].Sandbox is { SharesChat: false } room) return room;
+        return null;
+    }
+
+    internal bool UsesSharedChat(WorldId world, PlayerId player, PlayerSessionId session)
+    {
+        lock (sync) return IsCurrent(world, new(player, session)) && LocalChatRoom(world, player) is null;
+    }
+
+    // Snapshot both sides together. A concurrent move must never address two rooms in one message.
+    internal IReadOnlyList<PlayerSnapshot>? ChatAudience(WorldId world, PlayerSnapshot sender,
+        IReadOnlyList<PlayerSnapshot> candidates, out bool roomLocal)
+    {
+        roomLocal = false;
+        bool Current(PlayerSnapshot p) => p.WorldId == world && p.SessionId is { } id && IsCurrent(world, new(p.Id, id));
+        lock (sync)
+        {
+            if (!arenas.Any(a => a.WorldId == world && !a.Sandbox!.SharesChat)) return candidates;
+            if (!Current(sender)) return null;
+            var room = LocalChatRoom(world, sender.Id);
+            roomLocal = room is not null;
+            return candidates.Where(p => Current(p) && LocalChatRoom(world, p.Id) == room).ToArray();
+        }
+    }
+
     internal async ValueTask<PlayerOperationResult> EnterAsync(ISandboxScene destination, Guid activation,
         PlayerSnapshot player, PlayerPosition spawn, IPlayerNavigation navigation, CancellationToken token, VisibilityLayerId? expectedOrigin = null)
     {
@@ -242,6 +270,12 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         public bool Full => runtime.Get(id).Observers.Count + Reserved >= Capacity;
         public Guid Activation { get; } = activation;
         public SceneBounds Bounds { get; } = bounds;
+        public bool SharesChat { get; private set; } = true;
+        public bool SharedChat
+        {
+            get { lock (runtime.sync) return SharesChat; }
+            set { lock (runtime.sync) { runtime.Get(id); SharesChat = value; } }
+        }
         public int PlayerCount { get { lock (runtime.sync) return runtime.Get(id).Observers.Count; } }
         public bool TryEnter(SceneSessionObserver player)
         {

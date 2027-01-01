@@ -3441,6 +3441,9 @@ msgstr "Ha fallado la supervisión de ServerPlugins. Reinicia el servidor para q
 msgid "Session ended or unavailable"
 msgstr "Sesión terminada o no disponible"
 
+msgid "Room chat isolation is unavailable."
+msgstr "El aislamiento del chat de la sala no está disponible."
+
 msgid "Session-bound visibility is unavailable."
 msgstr "La visibilidad vinculada a sesiones no está disponible."
 

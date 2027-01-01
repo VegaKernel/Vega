@@ -354,6 +354,13 @@ internal sealed partial class HotModuleRegistrationScope : IPluginWorldContext, 
         public IPluginCluster Messages => messages;
         private bool ownsScenes;
 
+        public bool UsesSharedChat(SceneSessionObserver player)
+        {
+            var world = owner.worldServices;
+            return owner.executionGuard.AcceptsCallbacks && (world.Visibility is not Scenes.SceneVisibilityRuntime rooms ||
+                rooms.UsesSharedChat(world.WorldId, player.Player, player.Session));
+        }
+
         public ISandboxScene CreateScene(string name, SceneBounds bounds, int capacity = 255)
         {
             lock (owner.sync)

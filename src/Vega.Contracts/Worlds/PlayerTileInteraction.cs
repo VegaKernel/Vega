@@ -31,7 +31,11 @@ public readonly record struct PlayerTileInteractionEvent(WorldId WorldId, Player
 }
 
 public readonly record struct TileInteractionDetails(string? Action, int? Style = null,
-    byte? PaintColor = null, byte? Coating = null, WiringToolMode? Wiring = null);
+    byte? PaintColor = null, byte? Coating = null, WiringToolMode? Wiring = null)
+{
+    /// <summary>A mining strike which only plays the hit effect. It cannot remove a block.</summary>
+    public bool HitOnly { get; init; }
+}
 
 [Flags]
 public enum WiringToolMode : byte { None = 0, Red = 1, Green = 2, Blue = 4, Yellow = 8, Actuator = 16, Cutter = 32 }
