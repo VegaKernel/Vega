@@ -238,7 +238,7 @@ internal static partial class RuntimeHost
         var logStore = new BoundedOperationsLogStore();
         var liveLogs = new LiveLogFeed(playerBoundary, playerBoundary, playerAuthorization, gameThreadDispatcher);
         playerBoundary.EnteredWorld += liveLogs.OnJoined;
-        JsonFileOperationsLogSink? fileSink = TryCreateFileSink(backendLaunch);
+        FileOperationsLogSink? fileSink = TryCreateFileSink(backendLaunch);
         var sinks = new List<IOperationsLogSink> { logStore, liveLogs };
         if (launch.UiOptions.EffectiveMode == OperationsUiMode.Plain)
         {
@@ -248,6 +248,16 @@ internal static partial class RuntimeHost
         if (fileSink is not null)
         {
             sinks.Add(fileSink);
+            // Keep client addresses out of the general feed, REST and plugin log snapshots.
+            playerBoundary.EnteredWorld += player =>
+            {
+                BanCommand.TryGetIpAddress(player.Connection?.EffectiveEndpoint ?? player.RemoteEndpoint, out var ip);
+                var group = playerAuthorization.GetEffectiveGroupName(player.Id, player.SessionId) ?? "guest";
+                fileSink.Emit(new(0, DateTimeOffset.UtcNow, OperationsLogLevel.Information, "join",
+                    $"{player.Name} [{player.Id.Slot}] ({ip ?? "?"}) [{group}] ({playerBoundary.SnapshotOnlinePlayers().Count}/{(global::Terraria.Main.maxNetPlayers)})"));
+            };
+            playerBoundary.Closed += player => fileSink.Emit(new(0, player.Timestamp, OperationsLogLevel.Information,
+                "leave", $"{player.PlayerName} [{player.PlayerId.Slot}]"));
         }
 
         resources.Own(fileSink);
@@ -274,7 +284,7 @@ internal static partial class RuntimeHost
             World: new(foundation.RuntimeWorldId, foundation.HardmodeStarting, operations.WorldImages,
                 world.WorldMaintenance, world.WorldClock, foundation.ModuleRouter, packetPolicies.CanUseNearbyChest, world.WorldEvents, launch.ServerConfiguration.Current.SpawnDefaults,
                 launch.ServerConfiguration.Current.DisableHardmode, launch.GameplayRules, path => FileWorldResetBackend.ApplyPending(path))
-            { Generation = launch.BackendLaunch.Generation, GeneratedWorldName = launch.BackendLaunch.GeneratedWorldName },
+            { CanChangeTerrain = packetPolicies.CanChangeTerrain, Generation = launch.BackendLaunch.Generation, GeneratedWorldName = launch.BackendLaunch.GeneratedWorldName },
             Network: nativeNetwork,
             Players: new(foundation.PlayerBoundary, foundation.PlayerAuthorization, identity.AccountSessions),
             Commands: new(foundation.CommandDispatcher, identity.Chat, foundation.Localization, foundation.Localization),
@@ -287,7 +297,9 @@ internal static partial class RuntimeHost
                         : null,
                 EarlyJoin: authoritativeCharacters || !launch.BackendLaunch.IsBackend
                     ? admission.SandboxCharacterAdapter : null,
-                JoinInventoryPolicy: packetPolicies.InventoryPolicy));
+                JoinInventoryPolicy: packetPolicies.InventoryPolicy,
+                HoldGuestsAtSpawn: !launch.BackendLaunch.IsBackend && primaryCharacterOptions.HoldGuestsAtSpawn,
+                GuestAccounts: identity.Database.Accounts));
         return TerrariaServerHost.Run(serverArgs, services);
     }
 

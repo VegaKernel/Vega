@@ -18,7 +18,7 @@ if (args.FirstOrDefault() is "--ssc-checkpoints" or "--ssc-admissions")
 if (args.Any(static argument => argument.StartsWith("--vega-backend-", StringComparison.OrdinalIgnoreCase)))
 {
     SandboxBackendLaunchOptions launch = SandboxBackendLaunchOptions.Parse(args);
-    using var lifetime = SandboxParentLifetime.Connect(launch);
+    using var lifetime = await SandboxParentLifetime.ConnectAsync(launch);
     Console.InputEncoding = OperatingSystem.IsWindows() ? System.Text.Encoding.Unicode : System.Text.Encoding.UTF8;
     using var reporter = new SandboxBackendReporter(launch, new ReadyLifecycle(), new ReadyServer(), new EmptyPlayers());
     var stop = new BenchmarkControl();

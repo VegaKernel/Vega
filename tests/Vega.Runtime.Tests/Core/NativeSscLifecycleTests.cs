@@ -198,15 +198,33 @@ public sealed class NativeSscLifecycleTests
             new SscStarterProfile(180, 60, [new(7, ItemID.StoneBlock, 12)]), keepPlayerAppearance: true, allowTeams: false);
         using var coordinator = new SandboxSscSessionCoordinator(boundary, boundary, accounts, boundary, store, adapter,
             WorldId.Primary, SandboxSscMode.Inherit, native.Log, primaryCharacterStore: store);
+        global::Terraria.GameContent.Creative.CreativePowerManager.Initialize();
+        using var hold = new GuestSpawnHold(boundary, accounts, coordinator.IsCharacterReady, native.Dispatcher);
         using var hooks = new NativeSscLifecycleHooks(adapter, boundary, accounts, native.Dispatcher, native.Log, true);
+        hold.Attach();
         boundary.Attach(); hooks.Attach();
+        native.Dispatcher.PollClient = () =>
+        {
+            if (native.Socket.Ack is { } bytes)
+            {
+                native.Socket.Ack = null;
+                Assert.That(hooks.Delivery!.Receive(NativeFixture.Slot, bytes), Is.True);
+                Assert.That(hooks.Delivery.Receive(NativeFixture.Slot, bytes), Is.False);
+            }
+        };
         var player = native.Open(boundary);
         Assert.That(permissions.HasPermission(player.Id, "guest.marker"), Is.True);
+        Assert.That(native.Player.ghost && native.Player.immune, Is.True);
+        native.Player.position.X += 100;
+        hold.Tick(TimeSpan.Zero);
+        Assert.That(native.Player.position.X, Is.EqualTo(global::Terraria.Main.spawnTileX * 16 - native.Player.width / 2));
         Assert.That(native.Player.inventory[7].type, Is.Zero);
         native.Player.hair = 17;
         var registered = accounts.RegisterAsync(player.Id, "alice", "fixture-password", expectedSession: player.SessionId).AsTask().Result;
         Assert.That(registered.Account?.GroupName, Is.EqualTo("members"));
         native.Dispatcher.Until(() => coordinator.IsCharacterReady(player));
+        hold.Tick(TimeSpan.Zero);
+        Assert.That(native.Player.ghost || native.Player.immune, Is.False);
         Assert.That(native.Player.hair, Is.EqualTo(17));
         Assert.That(native.Player.statLife, Is.EqualTo(180));
         Assert.That(native.Player.statMana, Is.EqualTo(60));
@@ -243,6 +261,15 @@ public sealed class NativeSscLifecycleTests
             WorldId.Primary, SandboxSscMode.Inherit, native.Log, primaryCharacterStore: authoritative ? store : null);
         using var hooks = new NativeSscLifecycleHooks(adapter, boundary, accounts, native.Dispatcher, native.Log, authoritative);
         boundary.Attach(); hooks.Attach();
+        native.Dispatcher.PollClient = () =>
+        {
+            if (native.Socket.Ack is { } bytes)
+            {
+                native.Socket.Ack = null;
+                Assert.That(hooks.Delivery!.Receive(NativeFixture.Slot, bytes), Is.True);
+                Assert.That(hooks.Delivery.Receive(NativeFixture.Slot, bytes), Is.False);
+            }
+        };
         var first = native.Open(boundary);
         Assert.That(native.Player.inventory[0].type, Is.EqualTo(authoritative ? 0 : ItemID.StoneBlock));
         Assert.That(native.Player.statLife, Is.EqualTo(authoritative ? 100 : 250));
@@ -379,6 +406,15 @@ public sealed class NativeSscLifecycleTests
         using var coordinator = new SandboxSscSessionCoordinator(boundary, boundary, accounts, boundary, restoreStore, adapter, target, mode, native.Log, admissions: admissions);
         using var hooks = new NativeSscLifecycleHooks(adapter, boundary, accounts, native.Dispatcher, native.Log, mode != SandboxSscMode.Disabled);
         boundary.Attach(); hooks.Attach();
+        native.Dispatcher.PollClient = () =>
+        {
+            if (native.Socket.Ack is { } bytes)
+            {
+                native.Socket.Ack = null;
+                Assert.That(hooks.Delivery!.Receive(NativeFixture.Slot, bytes), Is.True);
+                Assert.That(hooks.Delivery.Receive(NativeFixture.Slot, bytes), Is.False);
+            }
+        };
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
         var confirmation = primary.WaitForArrivalAsync(ticket, timeout.Token).AsTask();
         Assert.That(confirmation.Wait(200), Is.False, "consuming a grant alone is not a successful join");
@@ -457,6 +493,74 @@ public sealed class NativeSscLifecycleTests
         public IReadOnlyList<SandboxStatus> Snapshot() => [];
     }
 
+    [Test]
+    public void OnlyIdenticalCompletedInventoryRelaysAreSuppressed()
+    {
+        using var native = new NativeFixture(false);
+        using var boundary = new TerrariaPlayerBoundary(native.Dispatcher);
+        boundary.Attach();
+        native.Open(boundary);
+        using var hooks = new NativeGameplayEventHooks(WorldId.Primary, new Vega.Core.Events.WorldGameplayEventHub(),
+            native.Dispatcher, native.Log);
+        hooks.Attach();
+        bool Relay(bool direct = false)
+        {
+            var args = new TerrariaRuntime.Hooks.NetMessage.SendDataEventArgs
+            {
+                Event = TerrariaRuntime.HookEvent.Before, MsgType = MessageID.SyncEquipment,
+                RemoteClient = direct ? 1 : -1, IgnoreClient = NativeFixture.Slot, Number = NativeFixture.Slot
+            };
+            if (TerrariaRuntime.Hooks.NetMessage.InvokeSendData(args) == TerrariaRuntime.HookResult.Cancel) return false;
+            args.Event = TerrariaRuntime.HookEvent.After;
+            TerrariaRuntime.Hooks.NetMessage.InvokeSendData(args);
+            return true;
+        }
+        Assert.That(Relay(), Is.True);
+        Assert.That(Relay(), Is.False);
+        native.Player.inventory[0].stack--;
+        Assert.That(Relay(), Is.True);
+        native.Player.inventory[0].stack++;
+        Assert.That(Relay(), Is.True);
+        native.Player.inventory[0].favorited = true;
+        Assert.That(Relay(), Is.True);
+        Assert.That(Relay(direct: true), Is.True);
+        Assert.That(Relay(), Is.True);
+        native.Reconnect(boundary);
+        native.Player.inventory[0].favorited = true;
+        Assert.That(Relay(), Is.True);
+    }
+
+    [Test]
+    public void LifeSyncPreservesDeathAndGrowthButRejectsAStarterSnapshot()
+    {
+        Assert.That(NativeGameplayReadinessHooks.IsStaleLife(400, [3, 100, 0, 100, 0], 0, 5), Is.True);
+        Assert.That(NativeGameplayReadinessHooks.IsStaleLife(400, [3, 0, 0, 144, 1], 0, 5), Is.False);
+        Assert.That(NativeGameplayReadinessHooks.IsStaleLife(400, [3, 0, 0, 149, 1], 0, 5), Is.False);
+        Assert.That(NativeGameplayReadinessHooks.IsStaleLife(400, [3], 0, 5), Is.False);
+        Assert.That(GuestSpawnHold.Block(Multiplicity.Packets.PacketTypes.PlayerUpdate, 0), Is.True);
+        Assert.That(GuestSpawnHold.Block(Multiplicity.Packets.PacketTypes.Teleport, 3), Is.False);
+        Assert.That(GuestSpawnHold.Block(Multiplicity.Packets.PacketTypes.CustomServerAck, 0), Is.False);
+    }
+
+    [Test]
+    public void DeliveryUsesOnlyTheCurrentCompleteMarkerAndExpiresOnce()
+    {
+        var receipt = new SscDelivery.Receipt();
+        receipt.Issue(1);
+        using var bytes = new MemoryStream();
+        using var writer = new BinaryWriter(bytes);
+        writer.Write7BitEncodedInt(receipt.Token);
+        Assert.That(receipt.Matches(bytes.ToArray()), Is.True);
+        Assert.That(receipt.Matches(bytes.ToArray()[..^1]), Is.False);
+        Assert.That(receipt.Matches([.. bytes.ToArray(), 0]), Is.False);
+        Assert.That(receipt.NeedsRetry(5000), Is.False);
+        Assert.That(receipt.NeedsRetry(5001), Is.True);
+        receipt.Issue(5001);
+        Assert.That(receipt.Matches(bytes.ToArray()), Is.False);
+        Assert.That(receipt.NeedsRetry(9900), Is.False);
+        Assert.That(receipt.Expired(10001), Is.True);
+    }
+
     private sealed class NativeFixture : IDisposable
     {
         public const int Slot = 3;
@@ -521,12 +625,14 @@ public sealed class NativeSscLifecycleTests
         public void AssertGameThread() => Assert.That(IsGameThread, Is.True);
         public bool TryPost(string name, Action action) { pending.Enqueue(action); return true; }
         public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
+        public Action? PollClient;
         public void Until(Func<bool> condition)
         {
             long started = Stopwatch.GetTimestamp();
             while (!condition())
             {
                 while (pending.TryDequeue(out var action)) action();
+                PollClient?.Invoke();
                 Assert.That(Stopwatch.GetElapsedTime(started), Is.LessThan(TimeSpan.FromSeconds(10)), "SSC lifecycle did not reach expected state.");
                 Thread.Sleep(5);
             }
@@ -535,6 +641,7 @@ public sealed class NativeSscLifecycleTests
 
     private sealed class RecordingSocket : ISocket
     {
+        public byte[]? Ack;
         public bool FailTransfer { get; set; }
         public HashSet<byte> PacketIds { get; } = [];
         public List<int> BuffTypes { get; } = [];
@@ -551,6 +658,8 @@ public sealed class NativeSscLifecycleTests
             if (FailTransfer && size >= 3 && data[offset + 2] == (byte)Multiplicity.Packets.PacketTypes.Placeholder)
                 throw new IOException("Test transfer send failed.");
             if (size >= 3) PacketIds.Add(data[offset + 2]);
+            if (size > 3 && data[offset + 2] == (byte)Multiplicity.Packets.PacketTypes.CustomServerAck)
+                Ack = data.AsSpan(offset + 3, size - 3).ToArray();
             if (size >= 6 && data[offset + 2] == (byte)Multiplicity.Packets.PacketTypes.PlayerAddBuff)
                 BuffTypes.Add(System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset + 4, 2)));
             if (size >= 12 && data[offset + 2] == MessageID.SyncEquipment)

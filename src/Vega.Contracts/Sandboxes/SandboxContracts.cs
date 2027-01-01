@@ -358,7 +358,12 @@ public sealed record SandboxSscCharacterCaptureResult(
 
 public sealed record SandboxSscCharacterApplyResult(
     bool Succeeded,
-    string? ErrorCode = null);
+    string? ErrorCode = null)
+{
+    /// <summary>For native SSC, confirms delivery to this connection after the last character packet.
+    /// The reconciliation loop must not wait for a slow client before initializing other sessions.</summary>
+    public Task<bool>? Delivery { get; init; }
+}
 
 public interface ISandboxSscCharacterAdapter
 {

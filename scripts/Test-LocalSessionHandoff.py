@@ -82,7 +82,7 @@ def configure(name, **options):
 
 configure('database.json', provider='sqlite', sqlitePath='data/vega.db', connectionString=None)
 configure('sandboxes.json', useDatabaseForSsc=True)
-configure('primary-character-persistence.json', enabled=not args.client_characters, authoritative=not args.client_characters, requireLogin=not args.client_characters, requireCharacterReady=not args.client_characters)
+configure('primary-character-persistence.json', enabled=not args.client_characters, holdGuestsAtSpawn=not args.client_characters, starter={'health': 400, 'mana': 20, 'inventory': []}, authoritative=not args.client_characters, requireLogin=not args.client_characters, requireCharacterReady=not args.client_characters)
 configure('modules.json', enabled=True)
 # The test listens only on localhost and uses an isolated database and account.
 configure('sandboxes.json', backendBindAddress='127.0.0.1')
@@ -96,8 +96,11 @@ def records(f):
  if not f.exists():return []
  result=[]
  for l in read_session_logs(f).decode('utf-8-sig',errors='replace').splitlines():
-  try:result.append(json.loads(l))
-  except ValueError:pass
+  if l.startswith('['):
+   result.append({'Text':l.split('] ',3)[-1], 'Source':l.split('] ',3)[2].lstrip('[') if l.count('] ')>=3 else ''})
+  else:
+   try:result.append(json.loads(l))
+   except ValueError:pass
  return result
 def wait(f,condition,since=0,timeout=40):
  end=time.monotonic()+timeout
@@ -108,6 +111,7 @@ def wait(f,condition,since=0,timeout=40):
   time.sleep(.2)
  raise RuntimeError('timeout '+str(f))
 def contains(s):return lambda r:s in r.get('Text','')
+def joined(name):return lambda r:(r.get('Source')=='join' and r.get('Text','').startswith(name+' [')) or r.get('Text')==name+' has joined.'
 with socket.socket() as s:
  s.bind(('127.0.0.1',0));port=s.getsockname()[1]
 env=os.environ.copy();env['VEGA_DEFAULT_CULTURE']='en-US';env.pop('VEGA_DATABASE_CONNECTION_STRING', None)
@@ -172,7 +176,7 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
   bot=subprocess.Popen([str(args.bot.resolve()),'-s',f'127.0.0.1:{client_port}','-n',name,'-pass','plugin-smoke','-h']+(['-manual-login'] if args.guest else [])+(['-client-character'] if args.verify_client_inventory else []),cwd=root/sub,env=env,stdin=subprocess.PIPE,stdout=f,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
   bots.append(bot)
   if args.client_characters:
-   wait(primary,contains(name+' has joined'),n,20)
+   wait(primary,joined(name),n,20)
    if not args.guest: wait(primary,contains('/login: Success'),n,20)
    if args.verify_client_inventory:
     a=len(records(primary));chat(bot,'/fixture-inventory seed-client')
@@ -247,7 +251,7 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
    else:
     chat(one,'/fixture-transfer')
     wait(backend2,contains('/fixture-transfer: Success'),b)
-   wait(primary,contains('HandoffOne has joined'),a)
+   wait(primary,joined('HandoffOne'),a)
    a=len(records(primary));chat(one,client_check if args.client_characters else '/fixture-inventory check')
    wait(primary,contains('/fixture-inventory: Success'),a)
    verify_guest_permissions(one)
@@ -258,6 +262,11 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
     assert proxy.poll() is None
     for folder,source,target in [(primary,'primary','handoff'),(backend,'handoff','handoff2'),(backend2,'handoff2','primary')]:
      wait(folder,contains(f'Dimensions {source} -> {target} confirmed'),timeout=3)
+   if not args.client_characters:
+    for directory,expected in [(primary,2),(backend,1),(backend2,1)]:
+     receipts=[row['Text'] for row in records(directory) if 'SSC confirmed' in row.get('Text','')]
+     assert len(receipts)==expected and all('HP 400/400.' in line for line in receipts),receipts
+    print('SSC: all four client receipts confirmed 400/400 HP',flush=True)
    if args.guest:
     with sqlite3.connect(server/'data'/'vega.db') as db:
      assert db.execute('SELECT COUNT(*) FROM vega_accounts WHERE name = ?', ('HandoffOne',)).fetchone()[0] == 0
@@ -280,13 +289,13 @@ with (root/'stdout.txt').open('wb') as stdout,(root/'stderr.txt').open('wb') as 
   a,b=len(records(primary)),len(records(backend))
   chat(one,'/fixture-transfer')
   wait(backend,contains('/fixture-transfer: Success'),b)
-  wait(primary,contains('HandoffOne has joined'),a)
+  wait(primary,joined('HandoffOne'),a)
   a=len(records(primary));chat(one,client_check if args.client_characters else '/fixture-inventory check')
   wait(primary,contains('/fixture-inventory: Success'),a)
   a,b=len(records(primary)),len(records(backend))
   chat(two,'/worldtransfer HandoffTwo primary')
   wait(backend,contains('/worldtransfer: Success'),b)
-  wait(primary,contains('HandoffTwo has joined'),a)
+  wait(primary,joined('HandoffTwo'),a)
   for name,bot in [('HandoffOne',one),('HandoffTwo',two)]:
    assert bot.poll() is None
    text=(root/(name+'.txt')).read_text(errors='replace')

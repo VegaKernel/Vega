@@ -12,6 +12,7 @@ namespace Vega.Terraria.Hooking;
 internal sealed class NativeSscLifecycleHooks(TerrariaSandboxSscCharacterAdapter characters, TerrariaPlayerBoundary players,
     IPlayerAccountSessionService accounts, IGameThreadDispatcher dispatcher, IOperationsLogger logger, bool authoritative) : IDisposable
 {
+    internal SscDelivery? Delivery { get; } = authoritative ? new(players, accounts, dispatcher, logger) : null;
     private bool attached;
 
     public void Attach()
@@ -22,6 +23,8 @@ internal sealed class NativeSscLifecycleHooks(TerrariaSandboxSscCharacterAdapter
         Hooks.Netplay.ServerConnectionClosed += characters.ForgetCharacterReceived;
         if (authoritative)
         {
+            characters.ConfirmDelivery = Delivery!.Begin;
+            Hooks.Main.DedicatedTickCompleted += Delivery.Tick;
             Hooks.Netplay.ServerPlayerEnteringWorld += OnEnteringWorld;
             accounts.BindingEnded += OnBindingEnded;
         }
@@ -36,6 +39,9 @@ internal sealed class NativeSscLifecycleHooks(TerrariaSandboxSscCharacterAdapter
         Hooks.Netplay.ServerConnectionClosed -= characters.ForgetCharacterReceived;
         if (authoritative)
         {
+            characters.ConfirmDelivery = null;
+            Hooks.Main.DedicatedTickCompleted -= Delivery!.Tick;
+            Delivery.CancelAll();
             Hooks.Netplay.ServerPlayerEnteringWorld -= OnEnteringWorld;
             accounts.BindingEnded -= OnBindingEnded;
         }
@@ -53,6 +59,7 @@ internal sealed class NativeSscLifecycleHooks(TerrariaSandboxSscCharacterAdapter
         try
         {
             if (!characters.SynchronizePendingJoin(slot, socket)) TerminatePendingCharacter(slot, socket);
+            else Delivery!.Entered(slot, socket);
         }
         catch (Exception ex)
         {

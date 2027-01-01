@@ -1,4 +1,3 @@
-using System.Text.Json;
 using NUnit.Framework;
 using Vega.Contracts.Operations;
 using Vega.Operations.Logging;
@@ -14,19 +13,19 @@ public sealed class CriticalLogPersistenceTests
         var directory = Directory.CreateTempSubdirectory("vega-critical-log-");
         try
         {
-            string log = Path.Combine(directory.FullName, "vega-operations.jsonl");
-            string emergency = Path.ChangeExtension(log, "critical.jsonl");
+            string log = Path.Combine(directory.FullName, "vega-operations.log");
+            string emergency = Path.ChangeExtension(log, "critical.log");
             var normal = new OperationsLogRecord(1, DateTimeOffset.UtcNow, OperationsLogLevel.Information, "fixture", "ordinary", null, null);
             var critical = new OperationsLogRecord(2, DateTimeOffset.UtcNow, OperationsLogLevel.Critical, "fixture", "critical diagnostic", "fixture stack", null);
-            using (var sink = new JsonFileOperationsLogSink(log))
+            using (var sink = new FileOperationsLogSink(log))
             {
                 sink.Emit(normal);
                 Assert.That(File.Exists(emergency), Is.False);
                 sink.Emit(critical);
-                Assert.That(JsonSerializer.Deserialize<OperationsLogRecord>(File.ReadAllText(emergency)), Is.EqualTo(critical));
+                Assert.That(File.ReadAllText(emergency), Does.Contain("[FATAL] [fixture] critical diagnostic | fixture stack"));
             }
-            var records = File.ReadLines(log).Select(line => JsonSerializer.Deserialize<OperationsLogRecord>(line)).ToArray();
-            Assert.That(records, Is.EqualTo(new[] { normal, critical }));
+            var records = File.ReadAllLines(log);
+            Assert.That(records, Is.EqualTo(new[] { normal, critical }.Select(FileOperationsLogSink.Format)));
         }
         finally { directory.Delete(true); }
     }

@@ -1,11 +1,20 @@
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Commands;
 using Vega.Contracts.Players;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Worlds;
 using Vega.Contracts.Operations;
 
 namespace Vega.TerminalUI;
+
+public sealed record OperatorRoomRequest(string Name, SceneBounds Bounds, int Capacity, string? Schematic = null,
+    VisibilityLayerId? Template = null);
+
+public sealed record TerminalRoomActions(
+    Func<OperatorRoomRequest, CancellationToken, ValueTask<string>> Create,
+    Func<VisibilityLayerId, CancellationToken, ValueTask<string>> Close,
+    Func<PlayerSnapshot, VisibilityLayerId?, VisibilityLayerId?, CancellationToken, ValueTask<string>> Move);
 
 public sealed record TerminalUiOperatorServices(IPlayerGodModeOperations Players, ISandboxControlService? Sandboxes,
     Func<SandboxPlayerPresence, WorldId, CancellationToken, ValueTask<SandboxPlayerTransferResult>> MovePlayer,
@@ -13,6 +22,7 @@ public sealed record TerminalUiOperatorServices(IPlayerGodModeOperations Players
     Func<int, int, string>? SaveListenerDefaults, Func<int, string>? ChangeListenerPort, Func<string> GetWorldDirectory)
 {
     public Func<WorldId, Guid, SandboxInspectionRequest, CancellationToken, ValueTask<SandboxInspectionSnapshot?>>? InspectSandbox { get; init; }
+    public TerminalRoomActions? Rooms { get; init; }
     public IWorldBotService? Bots { get; init; }
 }
 

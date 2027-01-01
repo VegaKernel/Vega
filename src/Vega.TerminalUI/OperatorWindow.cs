@@ -18,7 +18,11 @@ internal class OperatorWindow
     internal OperatorWindow(string title, int width = 74)
     {
         Dialog.Style(OperatorTheme.DialogSurface);
-        Dialog.Title = new TextBlock(title);
+        Dialog.Title = new TextBlock(title).Style(OperatorTheme.Caption);
+        Actions.HorizontalAlignment = Align.End;
+        Actions.Spacing = 1;
+        Feedback.Wrap(true);
+        Dialog.TopRightText = new Button("Esc ×") { IsTabStop = false }.Click(Dialog.Close);
         Dialog.Width = width;
         Dialog.Content = new VStack(new ScrollViewer(Body) { HorizontalScrollEnabled = false }, Feedback, Actions);
         Actions.Children.Add(new Button(GetText("Close")).Click(Dialog.Close));
@@ -32,24 +36,48 @@ internal class OperatorWindow
         });
     }
 
-    internal void Show() => Dialog.Show();
+    internal void Show()
+    {
+        Dialog.Show();
+        if (InitialFocus != null) Dialog.App?.Focus(InitialFocus);
+    }
+
+    protected Visual? InitialFocus { get; init; }
     internal virtual void Update(OperationsSnapshot snapshot) { }
 
     protected Grid Field(string label, Visual field)
     {
-        var row = new Grid()
-            .Columns(new ColumnDefinition { Width = GridLength.Fixed(17) }, new ColumnDefinition { Width = GridLength.Star(1) })
-            .Cell(new TextBlock(label), 0, 0)
-            .Cell(field.HorizontalAlignment(Align.Stretch), 0, 1);
+        var row = FieldRow(label, field);
         Body.Children.Add(row);
         return row;
     }
+
+    protected static Grid FieldRow(string label, Visual field) => new Grid()
+            .Columns(new ColumnDefinition { Width = GridLength.Fixed(25) }, new ColumnDefinition { Width = GridLength.Star(1) })
+            .Cell(new TextBlock(label).Wrap(true), 0, 0)
+            .Cell(field.HorizontalAlignment(Align.Stretch), 0, 1);
 
     protected Button ActionButton(string label, Action action)
     {
         var button = new Button(label).Click(() => { if (!Busy) action(); });
         Actions.Children.Insert(Actions.Children.Count - 1, button);
         return button;
+    }
+
+    protected static Grid FileField(TextBox box, string directory, bool schematic) => new Grid()
+        .Columns(new ColumnDefinition { Width = GridLength.Star(1) }, new ColumnDefinition { Width = GridLength.Auto })
+        .Cell(box.HorizontalAlignment(Align.Stretch), 0, 0)
+        .Cell(new Button(GetText("Browse")).Click(() => new WorldFilePicker(directory, box.Text, selected =>
+        {
+            box.Text = selected;
+            box.CaretIndex = selected.Length;
+        }, schematic).Show()), 0, 1);
+
+    protected void PrimaryAction(string label, Action action)
+    {
+        Actions.Children.Clear();
+        Actions.Children.Add(new Button(GetText("Cancel")).Click(Dialog.Close));
+        Actions.Children.Add(new Button(label).Style(OperatorTheme.PrimaryButton).Click(() => { if (!Busy) action(); }));
     }
 
     protected void Submit(Func<Task<string>> operation)

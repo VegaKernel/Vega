@@ -117,13 +117,35 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
             stopping.ThrowIfCancellationRequested();
             foreach (var existing in arenas)
                 if (existing.WorldId == world && existing.Sandbox is { } room && room.Bounds.Intersects(bounds))
-                    throw new InvalidOperationException("Level 1 arena overlaps an active reservation.");
+                    throw new InvalidOperationException(GetText("Level 1 arena overlaps an active reservation."));
             var layer = new LayerState(VisibilityLayerId.New(), world, name, owner, []);
             layer.Sandbox = new(this, layer.Id, activation, bounds, capacity, stopping);
             layers.Add(layer.Id, layer);
             arenas.Add(layer);
             PublishGeometry();
             return layer.Sandbox;
+        }
+    }
+
+    internal SceneBounds? RoomArea(WorldId world, VisibilityLayerId id)
+    {
+        lock (sync)
+            return layers.TryGetValue(id, out var layer) && layer.WorldId == world ? layer.Sandbox?.Bounds : null;
+    }
+
+    internal ISandboxScene? OwnedRoom(VisibilityLayerId id, Guid activation)
+    {
+        lock (sync)
+            return layers.TryGetValue(id, out var layer) && layer.Sandbox?.Activation == activation ? layer.Sandbox : null;
+    }
+
+    internal bool CloseEmptyRoom(VisibilityLayerId id, Guid activation)
+    {
+        lock (sync)
+        {
+            if (OwnedRoom(id, activation) is not Sandbox room || room.PlayerCount != 0 || room.Reserved != 0) return false;
+            RemoveLayer(id);
+            return true;
         }
     }
 
@@ -162,7 +184,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
     }
 
     internal async ValueTask<PlayerOperationResult> EnterAsync(ISandboxScene destination, Guid activation,
-        PlayerSnapshot player, PlayerPosition spawn, IPlayerNavigation navigation, CancellationToken token)
+        PlayerSnapshot player, PlayerPosition spawn, IPlayerNavigation navigation, CancellationToken token, VisibilityLayerId? expectedOrigin = null)
     {
         if (destination is not Sandbox room || room.Activation != activation || player.SessionId is null)
             return PlayerOperationResult.Failed("sandbox.scene.owner");
@@ -180,6 +202,7 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
                 return PlayerOperationResult.Failed("sandbox.scene.invalid_spawn");
             if (assignments.TryGetValue(entity, out previous) && Get(previous).Sandbox?.Activation != activation)
                 return PlayerOperationResult.Failed("sandbox.scene.owner");
+            if (expectedOrigin is { } expected && previous != expected) return PlayerOperationResult.NotFound();
             reserve = previous != room.Id;
             if (reserve && room.Full) return PlayerOperationResult.Failed("sandbox.scene.full");
             if (!entering.Add(key)) return PlayerOperationResult.Failed("sandbox.scene.busy");
@@ -215,7 +238,8 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
         public VisibilityLayerId Id => id;
         public int Reserved { get; set; }
         public bool Stopping => stopping.IsCancellationRequested;
-        public bool Full => runtime.Get(id).Observers.Count + Reserved >= capacity;
+        public int Capacity { get; } = capacity;
+        public bool Full => runtime.Get(id).Observers.Count + Reserved >= Capacity;
         public Guid Activation { get; } = activation;
         public SceneBounds Bounds { get; } = bounds;
         public int PlayerCount { get { lock (runtime.sync) return runtime.Get(id).Observers.Count; } }
@@ -339,7 +363,11 @@ public sealed class SceneVisibilityRuntime : ISceneVisibilityRuntime
                     layer.Name,
                     layer.Owner,
                     new HashSet<PlayerId>(layer.Observers),
-                    new HashSet<SceneEntity>(layer.Entities)))
+                    new HashSet<SceneEntity>(layer.Entities))
+                {
+                    RoomBounds = layer.Sandbox?.Bounds,
+                    RoomCapacity = layer.Sandbox?.Capacity ?? 0
+                })
                 .ToArray());
         }
     }

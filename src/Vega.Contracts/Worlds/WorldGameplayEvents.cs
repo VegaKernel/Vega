@@ -82,6 +82,9 @@ public readonly record struct ProjectileEventSnapshot(WorldId WorldId, int Slot,
     public PlayerSessionId? OwnerSessionId { get; init; }
 }
 public readonly record struct ProjectileSynchronizedEvent(PlayerId Sender, ProjectileEventSnapshot Projectile);
+/// <summary>One actual native terrain change. Missing owner session means the source is unverified.</summary>
+public readonly record struct ProjectileTerrainChangedEvent(ProjectileEventSnapshot Projectile, Guid WorldFileId, PlayerTileCellChange Change);
+
 public readonly record struct ProjectileRemovedEvent(PlayerId Sender, ProjectileEventSnapshot Projectile);
 
 /// <summary>Native falling-block placement and optional accompanying change to the supporting cell.

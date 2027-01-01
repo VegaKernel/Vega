@@ -366,7 +366,12 @@ public sealed record VisibilityLayerSnapshot(
     string Name,
     string Owner,
     IReadOnlySet<PlayerId> Observers,
-    IReadOnlySet<SceneEntity> Entities);
+    IReadOnlySet<SceneEntity> Entities)
+{
+    /// <summary>Only reserved L1 rooms have an area and a player limit. Ordinary visibility layers have neither.</summary>
+    public SceneBounds? RoomBounds { get; init; }
+    public int RoomCapacity { get; init; }
+}
 
 public interface IVisibilityLayerLease : IDisposable
 {

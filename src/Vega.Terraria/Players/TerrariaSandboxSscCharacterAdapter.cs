@@ -20,6 +20,7 @@ public sealed partial class TerrariaSandboxSscCharacterAdapter(IGameThreadDispat
     SscStarterProfile? starter = null, bool keepPlayerAppearance = false, bool allowTeams = true,
     Func<int, bool>? isItemBanned = null) : ISandboxSscCharacterAdapter
 {
+    internal Func<PlayerSnapshot, PlayerAccountBinding?, Task<bool>>? ConfirmDelivery { get; set; }
     public bool SupportsLiveRestore => global::Terraria.Main.ServerSideCharacter;
     private readonly ItemState[] starterInventory = BuildStarterInventory(starter ?? new());
     private const int SchemaVersion = 1;
@@ -185,12 +186,19 @@ public sealed partial class TerrariaSandboxSscCharacterAdapter(IGameThreadDispat
             return ValueTask.FromResult(new SandboxSscCharacterApplyResult(false, "sandbox.ssc.payload_invalid"));
         }
 
+        SandboxSscCharacterApplyResult Restore()
+        {
+            var applied = Apply(playerId, state);
+            if (!applied.Succeeded || expected is null || ConfirmDelivery is null) return applied;
+            return applied with { Delivery = ConfirmDelivery(expected, binding) };
+        }
+
         return DispatchAsync(
             "sandbox.ssc.apply",
             () => expected is not null && accounts is not null && binding is { } accountBinding
-                ? WithBinding(expected, accounts, accountBinding, () => Apply(playerId, state), new SandboxSscCharacterApplyResult(false, "ssc.binding_changed"))
+                ? WithBinding(expected, accounts, accountBinding, Restore, new SandboxSscCharacterApplyResult(false, "ssc.binding_changed"))
                 : expected is null || players?.TryGetSessionPlayer(expected, out _) == true
-                ? Apply(playerId, state) : new SandboxSscCharacterApplyResult(false, "sandbox.ssc.session_changed"),
+                ? Restore() : new SandboxSscCharacterApplyResult(false, "sandbox.ssc.session_changed"),
             cancellationToken,
             new SandboxSscCharacterApplyResult(false, "sandbox.ssc.dispatcher_unavailable"),
             new SandboxSscCharacterApplyResult(false, "sandbox.ssc.cancelled"));
@@ -493,7 +501,7 @@ public sealed partial class TerrariaSandboxSscCharacterAdapter(IGameThreadDispat
         }
     }
 
-    private static void SyncCharacter(global::Terraria.Player player, bool broadcast = true)
+    internal static void SyncCharacter(global::Terraria.Player player, bool broadcast = true)
     {
         SyncInventory(player, broadcast);
         int index = player.whoAmI;

@@ -14,6 +14,7 @@ internal sealed class OperatorDesktop : Panel
     private readonly State<TerminalUiLayoutOptions> layout;
     private string? maximized;
     private string? arranging;
+    private Visual? previousCaption;
     private TerminalUiLayoutOptions? beforeArrangement;
     private (string Name, int X, int Y, bool Title, bool Left, bool Right, bool Bottom)? drag;
 
@@ -27,13 +28,15 @@ internal sealed class OperatorDesktop : Panel
     internal bool Visible(string name) => windows[name].IsVisible;
     internal bool IsWindowEnabled(string name) => maximized == name || Layout.GetWindow(name).Visible;
 
-    internal void Add(string name, string title, Visual content)
+    internal Group Add(string name, string title, Visual content)
     {
         var frame = new Group(title) { Content = content, HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
         frame.Style(OperatorTheme.Panel);
+        frame.TopLeftText!.Style(OperatorTheme.Caption);
         windows.Add(name, frame);
         Children.Add(frame);
         frame.IsVisible = Layout.GetWindow(name).Visible;
+        return frame;
     }
 
     internal bool SetVisible(string name, bool show)
@@ -108,6 +111,7 @@ internal sealed class OperatorDesktop : Panel
             if (!frame.IsVisible) return;
             arranging = windows.First(pair => pair.Value == frame).Key;
             beforeArrangement = Layout;
+            previousCaption = frame.TopRightText;
             frame.TopRightText = new TextBlock(GetText("Arrange"));
             App?.Focus(this);
             return;
@@ -118,7 +122,8 @@ internal sealed class OperatorDesktop : Panel
     {
         if (arranging is null) return;
         var frame = windows[arranging];
-        frame.TopRightText = null;
+        frame.TopRightText = previousCaption;
+        previousCaption = null;
         if (cancel && beforeArrangement != null) layout.Value = beforeArrangement;
         arranging = null;
         beforeArrangement = null;
@@ -155,6 +160,13 @@ internal sealed class OperatorDesktop : Panel
             changed.Offset(dx, dy);
             ApplyTiling(name, frames, changed, true);
         }
+    }
+
+    internal bool Restore()
+    {
+        if (maximized == null) return false;
+        Maximize(maximized);
+        return true;
     }
 
     private void Maximize(string name)

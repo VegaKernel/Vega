@@ -64,6 +64,10 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
                 Process(new RegionBuildAuthorizationPolicy(regions, visitors, building, sessions), tile).Kind;
             void Check(IRegionService regions)
             {
+                var terrain = new RegionBuildAuthorizationPolicy(regions, visitors, building, guest);
+                Assert.That(terrain.CanEditTerrain(world, null, new(15, 15, 1, 1)), Is.False);
+                Assert.That(terrain.CanEditTerrain(world, null, new(9, 9, 2, 2)), Is.False);
+                Assert.That(terrain.CanEditTerrain(world, null, new(20, 19, 1, 1)), Is.True);
                 Assert.That(Try(regions, owner, edit), Is.EqualTo(PacketDecisionKind.Allow));
                 Assert.That(Try(regions, guest, edit), Is.EqualTo(PacketDecisionKind.Reject));
                 Assert.That(Try(regions, visitor, edit), Is.EqualTo(PacketDecisionKind.Reject));
@@ -447,6 +451,68 @@ public sealed partial class RegionBuildAuthorizationPolicyTests
         Assert.That(policy.CanEditSection(editor, new(10,10,5,5)), Is.False);
         Assert.That(policy.CanEditSection(editor, new(4,4,2,2)), Is.True);
         Assert.That(policy.CanEditSection(editor with { SessionId = PlayerSessionId.New() }, new(4,4,2,2)), Is.False);
+    }
+
+    [Test, NonParallelizable]
+    public void NativeProjectileChecksEveryProtectedBlockAndAdjacentWall()
+    {
+        var old = Main.tile;
+        int width = Main.maxTilesX, height = Main.maxTilesY, mode = Main.netMode;
+        try
+        {
+            Main.maxTilesX = Main.maxTilesY = 64;
+            Main.netMode = 2;
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(64, 64));
+            var policy = CreatePolicy(Region() with { X = 29, Y = 29, Width = 3, Height = 3 });
+            int checkedCells = 0;
+            var thread = new TilePolicyThread();
+            using var hooks = new Vega.Terraria.Hooking.NativeGameplayEventHooks(WorldId.Primary, new WorldGameplayEventHub(),
+                thread, new TilePolicyLogger(), canChangeTerrain: (actor, area) =>
+                {
+                    checkedCells++;
+                    return policy.CanEditTerrain(WorldId.Primary, actor, area);
+                });
+            var shot = new global::Terraria.Projectile { owner = 255 };
+            Assert.That(hooks.CanChangeTerrain(shot, 27, 30, 1), Is.True);
+            Assert.That(hooks.CanChangeTerrain(shot, 28, 30, 1), Is.False);
+            Assert.That(hooks.CanChangeTerrain(shot, 30, 30, 0), Is.False);
+            thread.OnThread = false;
+            Assert.That(hooks.CanChangeTerrain(shot, 40, 40, 0), Is.False);
+            thread.OnThread = true;
+            if (typeof(TerrariaRuntime.Hooks).GetEvent("ProjectileTerrainChanging") is null)
+            {
+                Assert.That(Environment.GetEnvironmentVariable("VEGA_REQUIRE_NATIVE_TERRAIN"), Is.Not.EqualTo("1"),
+                    "The candidate must ship with the patched runtime.");
+                return;
+            }
+
+            hooks.Attach();
+            var center = Main.tile[30, 30];
+            center.type = 1;
+            center.active(true);
+            Main.tile[30, 29].wall = 40;
+            checkedCells = 0;
+            shot.ExplodeTiles(new(480, 480), 2, 29, 31, 29, 31, true);
+            Assert.That(checkedCells, Is.GreaterThanOrEqualTo(2));
+            Assert.That(center.active(), Is.True);
+            Assert.That(Main.tile[30, 29].wall, Is.EqualTo(40));
+
+            var kite = typeof(Main).Assembly.GetType("Terraria.GameContent.LeashedEntities.LeashedKite")!;
+            var dummy = (global::Terraria.Projectile)kite.GetField("_dummy", System.Reflection.BindingFlags.Static |
+                System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+            var marker = typeof(global::Terraria.Projectile).GetField("simulatesLeashedKite",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Assert.That(marker.GetValue(dummy), Is.True);
+            Assert.That(marker.GetValue(shot), Is.False);
+            Assert.That(global::Terraria.Collision.SwitchTiles(dummy, default, 1, 1, default, 3), Is.False);
+        }
+        finally
+        {
+            Main.netMode = mode;
+            Main.maxTilesX = width;
+            Main.maxTilesY = height;
+            NativeTileTestGrid.Set(old);
+        }
     }
 
     [Test, NonParallelizable]

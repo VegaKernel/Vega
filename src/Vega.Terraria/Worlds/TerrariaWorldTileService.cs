@@ -320,7 +320,9 @@ public sealed partial class TerrariaWorldTileService : IWorldTileService, IDispo
         (tile.Flags & ~KnownFlags) == 0 &&
         (tile.Slope == 0 || (tile.Flags & SceneTileFlags.HalfBlock) == 0);
 
-    internal static SceneTile Snapshot(NativeTile tile)
+    internal static SceneTile Snapshot(NativeTile tile) => Snapshot(tile.Snapshot());
+
+    internal static SceneTile Snapshot(global::Terraria.TileData tile)
     {
         SceneTileFlags flags = SceneTileFlags.None;
         if (tile.active()) flags |= SceneTileFlags.Active;

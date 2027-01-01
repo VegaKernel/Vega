@@ -6146,3 +6146,195 @@ msgstr "????????? ??????????? ???????????, ????? ????????? ????????? ????? ?? ??
 
 msgid "TCP resets by peer since last report: before first data {0}, after data {1}."
 msgstr "?????? TCP ????????? ???????? ? ???????? ??????. ?? ????????? ?????? ? {0}, ????? ? {1}."
+
+msgid "+ Room L1"
+msgstr "+ Комната L1"
+
+msgid "+ World L2"
+msgstr "+ Мир L2"
+
+msgid "Room L1"
+msgstr "Комната L1"
+
+msgid "World L2"
+msgstr "Мир L2"
+
+msgid "L1 / New room"
+msgstr "L1 / Новая комната"
+
+msgid "L2 / New world"
+msgstr "L2 / Новый мир"
+
+msgid " tiles · 0 disables protection"
+msgstr " тайлов · 0 без защиты"
+
+msgid "Automatic port. Start the world manually."
+msgstr "Порт назначится автоматически. Запуск вручную."
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Choose a playable area at least 4 × 5 tiles, 40 tiles from the map edges."
+msgstr "Выберите участок от 4 × 5 тайлов с отступом 40 тайлов от края мира."
+
+msgid "Clear view"
+msgstr "Очистить вид"
+
+msgid "Close room"
+msgstr "Закрыть комнату"
+
+msgid "Command"
+msgstr "Команда"
+
+msgid "Create room"
+msgstr "Создать комнату"
+
+msgid "Create world"
+msgstr "Создать мир"
+
+msgid "Creating this room overwrites world tiles. Closing it will not undo the paste."
+msgstr "Схема заменит тайлы мира. После закрытия комнаты изменения останутся."
+
+msgid "Drag to another world to transfer."
+msgstr "Перетащите игрока в другой мир."
+
+msgid "Enter a command…"
+msgstr "Введите команду…"
+
+msgid "Enter a room name of up to 48 characters."
+msgstr "Укажите название комнаты до 48 символов."
+
+msgid "Existing area"
+msgstr "Участок мира"
+
+msgid "Filter"
+msgstr "Фильтр"
+
+msgid "KiB/s"
+msgstr "КиБ/с"
+
+msgid "MiB"
+msgstr "МиБ"
+
+msgid "Move the player to the parent world first."
+msgstr "Сначала перенесите игрока в родительский мир."
+
+msgid "Online"
+msgstr "В сети"
+
+msgid "Parent world"
+msgstr "Родительский мир"
+
+msgid "Player"
+msgstr "Игрок"
+
+msgid "Reserves a free area until closed or the server stops. Tiles stay in place."
+msgstr "Участок будет занят до закрытия комнаты или остановки сервера. Тайлы сохранятся."
+
+msgid "Resume"
+msgstr "Продолжить"
+
+msgid "Room name"
+msgstr "Название комнаты"
+
+msgid "Room source"
+msgstr "Основа комнаты"
+
+msgid "SSC characters"
+msgstr "Персонажи SSC"
+
+msgid "Select a .trschem file."
+msgstr "Выберите файл .trschem."
+
+msgid "Separate process with its own clock and saves."
+msgstr "Отдельный процесс со своим временем и сохранением."
+
+msgid "Shares time, physics and resources with the parent world."
+msgstr "Общие время, физика и ресурсы родительского мира."
+
+msgid "Size in tiles"
+msgstr "Размер в тайлах"
+
+msgid "Spawn protection"
+msgstr "Защита спавна"
+
+msgid "online"
+msgstr "в сети"
+
+msgid "pkt/s"
+msgstr "пак./с"
+
+msgid "sec"
+msgstr "с"
+
+msgid "Ⅱ Paused"
+msgstr "Ⅱ Пауза"
+
+msgid "● Live"
+msgstr "● Эфир"
+
+msgid "Room created."
+msgstr "Комната создана."
+
+msgid "The area contains players or the world spawn."
+msgstr "Внутри есть игроки или точка спавна мира."
+
+msgid "Room closed. Tiles are unchanged."
+msgstr "Комната закрыта. Тайлы сохранены."
+
+msgid "Only empty operator rooms can be closed."
+msgstr "Можно закрыть только пустую комнату оператора."
+
+msgid "This room is managed by a plugin."
+msgstr "Комнатой управляет плагин."
+
+msgid "Room not found."
+msgstr "Комната не найдена."
+
+msgid "No free space near the room centre."
+msgstr "В центре комнаты нет свободного места."
+
+msgid "Player transferred."
+msgstr "Игрок перенесён."
+
+msgid "Auto-scroll"
+msgstr "Автопрокрутка"
+
+msgid "Level 1 arena overlaps an active reservation."
+msgstr "Участок пересекается с другой комнатой L1."
+
+msgid "F2 Room L1   F3 World L2   F4 Players\nF5 Follow / pause   F6 Console   F7 Filter\nF10 Menu   Ctrl+P Command   Tab Complete   Esc Back\nCtrl+F5 Arrange windows. Arrows swap, Shift+arrows resize.\nDouble-click a title to maximize. Right-click a row for actions.\nDrag a player to a world or an operator room to move them."
+msgstr "F2 Комната L1   F3 Мир L2   F4 Игроки\nF5 Автопрокрутка или пауза   F6 Консоль   F7 Фильтр\nF10 Меню   Ctrl+P Команда   Tab Дополнить   Esc Назад\nCtrl+F5 Расстановка окон. Стрелки меняют окна местами,\nShift со стрелками меняет размер. Двойной щелчок по заголовку\nразворачивает окно. Правая кнопка открывает меню строки.\nПеретащите игрока на мир или в комнату оператора."
+
+msgid "Room template"
+msgstr "Шаблон комнаты"
+
+msgid "Copies the layout only, without the game mode. World tiles will be replaced permanently."
+msgstr "Копируется планировка без режима игры. Тайлы мира будут заменены без возможности отмены."
+
+msgid "Room templates cannot contain chests or tile entities."
+msgstr "В шаблоне комнаты не должно быть сундуков и объектов с хранимыми данными."
+
+msgid "Use /register <password> to create an account or /login <password> to sign in."
+msgstr "Создайте аккаунт командой /register <пароль> или войдите через /login <пароль>."
+
+msgid "Please wait while your character loads."
+msgstr "Персонаж загружается. Подождите немного."
+
+msgid "Character synchronization timed out. Reconnect."
+msgstr "Не удалось синхронизировать персонажа вовремя. Подключитесь ещё раз."
+
+msgid "Build warning policy failed."
+msgstr "Ошибка при проверке предупреждения о запрете строительства."
+
+msgid "{0} [{1}] SSC confirmed, HP {2}/{3}."
+msgstr "{0} [{1}] подтвердил загрузку персонажа, здоровье {2}/{3}."
+
+msgid "SSC acknowledgement timed out for slot {0}."
+msgstr "Игрок в слоте {0} не подтвердил загрузку персонажа вовремя."
+
+msgid "Use /login <password> to sign in."
+msgstr "Войдите командой /login <пароль>."
+
+msgid "Use /register <password> to create an account."
+msgstr "Создайте аккаунт командой /register <пароль>."

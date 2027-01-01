@@ -1,6 +1,7 @@
 {
   "enabled": false,
   "requireLogin": false,
+  "holdGuestsAtSpawn": false,
   "requireCharacterReady": false,
   "keepPlayerAppearance": false,
   "starter": {

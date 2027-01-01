@@ -50,9 +50,9 @@ public sealed record TerminalUiLayoutOptions(
         120,
         new Dictionary<string, TerminalUiPanelLayout>(StringComparer.OrdinalIgnoreCase)
         {
-            [Logs] = new(true, 0, 0, 64, 100),
-            [Network] = new(true, 64, 0, 36, 25, HeightRows: 8),
-            [Players] = new(true, 64, 0, 36, 100, YRows: 8),
+            [Logs] = new(true, 0, 0, 54, 100),
+            [Network] = new(true, 54, 67, 46, 33),
+            [Players] = new(true, 54, 0, 46, 67),
             [Overview] = new(false, 56, 0, 22, 24),
             [Performance] = new(false, 56, 24, 44, 22),
             [Memory] = new(false, 56, 46, 44, 18),
@@ -199,7 +199,10 @@ public sealed record OperationsMetricSample(
     double InboundKiBPerSecond,
     double OutboundKiBPerSecond,
     double InboundPacketsPerSecond,
-    double OutboundPacketsPerSecond);
+    double OutboundPacketsPerSecond)
+{
+    internal DateTimeOffset SampledAt { get; init; }
+}
 
 public sealed class OperationsMetricHistory
 {
@@ -207,6 +210,7 @@ public sealed class OperationsMetricHistory
     private readonly Queue<OperationsMetricSample> samples;
     private OperationsSnapshot? previous;
     private OperationsMetricSample? latest;
+    internal TimeSpan Duration => samples.Count < 2 ? default : latest!.SampledAt - samples.Peek().SampledAt;
 
     public OperationsMetricHistory(int capacity)
     {
@@ -265,6 +269,7 @@ public sealed class OperationsMetricHistory
             samples.Dequeue();
         }
 
+        sample = sample with { SampledAt = snapshot.Network.SampledAt };
         samples.Enqueue(sample);
         previous = snapshot;
         return latest = sample;

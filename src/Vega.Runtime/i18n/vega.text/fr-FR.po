@@ -6146,3 +6146,195 @@ msgstr "La sauvegarde a ?t? interrompue pour pr?server l?espace libre r?serv?."
 
 msgid "TCP resets by peer since last report: before first data {0}, after data {1}."
 msgstr "Connexions TCP r?initialis?es par le pair depuis le dernier rapport : avant r?ception des donn?es {0}, apr?s {1}."
+
+msgid "+ Room L1"
+msgstr "+ Salle L1"
+
+msgid "+ World L2"
+msgstr "+ Monde L2"
+
+msgid "Room L1"
+msgstr "Salle L1"
+
+msgid "World L2"
+msgstr "Monde L2"
+
+msgid "L1 / New room"
+msgstr "L1 / Nouvelle salle"
+
+msgid "L2 / New world"
+msgstr "L2 / Nouveau monde"
+
+msgid " tiles · 0 disables protection"
+msgstr " blocs · 0 sans protection"
+
+msgid "Automatic port. Start the world manually."
+msgstr "Port attribué automatiquement. Démarrage manuel."
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Choose a playable area at least 4 × 5 tiles, 40 tiles from the map edges."
+msgstr "Choisissez une zone de 4 × 5 blocs au minimum, à 40 blocs des bords."
+
+msgid "Clear view"
+msgstr "Effacer"
+
+msgid "Close room"
+msgstr "Fermer la salle"
+
+msgid "Command"
+msgstr "Commande"
+
+msgid "Create room"
+msgstr "Créer la salle"
+
+msgid "Create world"
+msgstr "Créer le monde"
+
+msgid "Creating this room overwrites world tiles. Closing it will not undo the paste."
+msgstr "Le schéma remplace les blocs du monde. Fermer la salle ne les restaurera pas."
+
+msgid "Drag to another world to transfer."
+msgstr "Déplacez le joueur vers un autre monde."
+
+msgid "Enter a command…"
+msgstr "Saisir une commande…"
+
+msgid "Enter a room name of up to 48 characters."
+msgstr "Saisissez un nom de 48 caractères maximum."
+
+msgid "Existing area"
+msgstr "Zone existante"
+
+msgid "Filter"
+msgstr "Filtre"
+
+msgid "KiB/s"
+msgstr "Kio/s"
+
+msgid "MiB"
+msgstr "Mio"
+
+msgid "Move the player to the parent world first."
+msgstr "Transférez d’abord le joueur dans le monde parent."
+
+msgid "Online"
+msgstr "En ligne"
+
+msgid "Parent world"
+msgstr "Monde parent"
+
+msgid "Player"
+msgstr "Joueur"
+
+msgid "Reserves a free area until closed or the server stops. Tiles stay in place."
+msgstr "La zone reste réservée jusqu’à la fermeture ou l’arrêt du serveur. Les blocs sont conservés."
+
+msgid "Resume"
+msgstr "Reprendre"
+
+msgid "Room name"
+msgstr "Nom de la salle"
+
+msgid "Room source"
+msgstr "Base de la salle"
+
+msgid "SSC characters"
+msgstr "Personnages SSC"
+
+msgid "Select a .trschem file."
+msgstr "Sélectionnez un fichier .trschem."
+
+msgid "Separate process with its own clock and saves."
+msgstr "Processus séparé avec horloge et sauvegardes indépendantes."
+
+msgid "Shares time, physics and resources with the parent world."
+msgstr "Temps, physique et ressources du monde parent partagés."
+
+msgid "Size in tiles"
+msgstr "Dimensions en blocs"
+
+msgid "Spawn protection"
+msgstr "Protection du départ"
+
+msgid "online"
+msgstr "en ligne"
+
+msgid "pkt/s"
+msgstr "paq/s"
+
+msgid "sec"
+msgstr "s"
+
+msgid "Ⅱ Paused"
+msgstr "Ⅱ Pause"
+
+msgid "● Live"
+msgstr "● Direct"
+
+msgid "Room created."
+msgstr "Salle créée."
+
+msgid "The area contains players or the world spawn."
+msgstr "La zone contient des joueurs ou le point d’apparition."
+
+msgid "Room closed. Tiles are unchanged."
+msgstr "Salle fermée. Blocs conservés."
+
+msgid "Only empty operator rooms can be closed."
+msgstr "Seules les salles vides de l’opérateur peuvent être fermées."
+
+msgid "This room is managed by a plugin."
+msgstr "Cette salle est gérée par un plugin."
+
+msgid "Room not found."
+msgstr "Salle introuvable."
+
+msgid "No free space near the room centre."
+msgstr "Pas de place au centre de la salle."
+
+msgid "Player transferred."
+msgstr "Joueur transféré."
+
+msgid "Auto-scroll"
+msgstr "Défilement auto"
+
+msgid "Level 1 arena overlaps an active reservation."
+msgstr "La zone chevauche une autre salle L1."
+
+msgid "F2 Room L1   F3 World L2   F4 Players\nF5 Follow / pause   F6 Console   F7 Filter\nF10 Menu   Ctrl+P Command   Tab Complete   Esc Back\nCtrl+F5 Arrange windows. Arrows swap, Shift+arrows resize.\nDouble-click a title to maximize. Right-click a row for actions.\nDrag a player to a world or an operator room to move them."
+msgstr "F2 Salle L1   F3 Monde L2   F4 Joueurs\nF5 Défilement / pause   F6 Console   F7 Filtre\nF10 Menu   Ctrl+P Commande   Tab Compléter   Esc Retour\nCtrl+F5 Disposition. Flèches pour permuter, Maj+flèches pour redimensionner.\nDouble-clic sur le titre pour agrandir. Clic droit pour les actions.\nDéplacez le joueur vers un monde ou une salle de l’opérateur."
+
+msgid "Room template"
+msgstr "Modèle de salle"
+
+msgid "Copies the layout only, without the game mode. World tiles will be replaced permanently."
+msgstr "Seul le décor est copié, sans le mode de jeu. Les blocs seront remplacés définitivement."
+
+msgid "Room templates cannot contain chests or tile entities."
+msgstr "Le modèle ne peut contenir ni coffres ni entités de tuile."
+
+msgid "Use /register <password> to create an account or /login <password> to sign in."
+msgstr "Créez un compte avec /register <mot de passe> ou connectez-vous avec /login <mot de passe>."
+
+msgid "Please wait while your character loads."
+msgstr "Chargement du personnage en cours. Veuillez patienter."
+
+msgid "Character synchronization timed out. Reconnect."
+msgstr "La synchronisation du personnage a pris trop de temps. Reconnectez-vous."
+
+msgid "Build warning policy failed."
+msgstr "Échec de la vérification de l’avertissement de construction."
+
+msgid "{0} [{1}] SSC confirmed, HP {2}/{3}."
+msgstr "{0} [{1}] a confirmé le chargement du personnage. Vie {2}/{3}."
+
+msgid "SSC acknowledgement timed out for slot {0}."
+msgstr "Le joueur à l’emplacement {0} n’a pas confirmé le chargement à temps."
+
+msgid "Use /login <password> to sign in."
+msgstr "Connectez-vous avec /login <mot de passe>."
+
+msgid "Use /register <password> to create an account."
+msgstr "Créez un compte avec /register <mot de passe>."

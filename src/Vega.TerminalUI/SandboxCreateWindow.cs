@@ -9,14 +9,14 @@ namespace Vega.TerminalUI;
 
 internal sealed class SandboxCreateWindow : OperatorWindow
 {
-    internal SandboxCreateWindow(Func<SandboxCreateRequest, CancellationToken, ValueTask<SandboxOperationResult>> create, CancellationToken stopping, string worldDirectory) : base(GetText("Create sandbox"), 76)
+    internal SandboxCreateWindow(Func<SandboxCreateRequest, CancellationToken, ValueTask<SandboxOperationResult>> create, CancellationToken stopping, string worldDirectory) : base(GetText("L2 / New world"), 76)
     {
         var id = new TextBox();
         var name = new TextBox();
+        InitialFocus = name;
         var world = new TextBox();
         var schematic = new TextBox();
         var origin = new TextBox("100 100");
-        var isolation = new CyclingSelect<string>(["Level 1", "Level 2"], 1);
         var source = new CyclingSelect<string>([GetText("World file"), GetText("Schematic"), GetText("Generate world")], 0);
         var size = new CyclingSelect<string>([GetText("Small"), GetText("Medium"), GetText("Large")], 0);
         var difficulty = new CyclingSelect<string>([GetText("Classic"), GetText("Expert"), GetText("Master"), GetText("Journey")], 0);
@@ -29,39 +29,43 @@ internal sealed class SandboxCreateWindow : OperatorWindow
         var capacity = new TextBox("8");
         var building = new CyclingSelect<string>([GetText("On"), GetText("Off")], 0);
         var radius = new TextBox("0");
-        Field(GetText("World ID"), id);
+        Body.Children.Add(new TextBlock(GetText("Separate process with its own clock and saves.")).Wrap(true).Style(OperatorTheme.Muted));
         Field(GetText("Display name"), name);
-        Field(GetText("Isolation level"), isolation);
+        Field(GetText("World ID"), id);
         Field(GetText("World source"), source);
-        var worldRow = Field(GetText("Source .wld"), new DockLayout { Content = world, Bottom = new Button(GetText("Browse")).Click(() =>
-            new WorldFilePicker(worldDirectory, world.Text, selected => { world.Text = selected; world.CaretIndex = selected.Length; }).Show()) });
-        var schematicRow = Field(GetText("Schematic file"), new DockLayout { Content = schematic, Bottom = new Button(GetText("Browse schematic")).Click(() =>
-            new WorldFilePicker(Path.GetFullPath("schematics"), schematic.Text, selected => { schematic.Text = selected; schematic.CaretIndex = selected.Length; }, schematic: true).Show()) });
-        var originRow = Field(GetText("Tile origin (X Y)"), origin);
-        var sizeRow = Field(GetText("World size"), size);
-        var difficultyRow = Field(GetText("Difficulty"), difficulty);
-        var evilRow = Field(GetText("World evil"), evil);
-        var seedRow = Field(GetText("Seed"), seed);
+        var fields = new VStack();
+        Body.Children.Add(fields);
+        var worldRow = FieldRow(GetText("Source .wld"), FileField(world, worldDirectory, false));
+        var schematicRow = FieldRow(GetText("Schematic file"), FileField(schematic, Path.GetFullPath("schematics"), true));
+        var originRow = FieldRow(GetText("Tile origin (X Y)"), origin);
+        var sizeRow = FieldRow(GetText("World size"), size);
+        var difficultyRow = FieldRow(GetText("Difficulty"), difficulty);
+        var evilRow = FieldRow(GetText("World evil"), evil);
+        var seedRow = FieldRow(GetText("Seed"), seed);
         void RefreshSource()
         {
-            worldRow.IsVisible = source.SelectedIndex == 0;
-            schematicRow.IsVisible = originRow.IsVisible = source.SelectedIndex == 1;
-            sizeRow.IsVisible = difficultyRow.IsVisible = evilRow.IsVisible = seedRow.IsVisible = source.SelectedIndex == 2;
+            // XenoAtom also traverses focusable descendants of hidden rows on Tab.
+            fields.Children.Clear();
+            switch (source.SelectedIndex)
+            {
+                case 0: fields.Children.Add(worldRow); break;
+                case 1: fields.Children.AddRange(schematicRow, originRow); break;
+                case 2: fields.Children.AddRange(sizeRow, difficultyRow, evilRow, seedRow); break;
+            }
             if (source.SelectedIndex != 0 && persistence.SelectedIndex == 2) persistence.SelectedIndex = 0;
         }
         source.SelectionChanged((_, _) => RefreshSource());
         RefreshSource();
-        var persistenceRow = Field(GetText("Persistence"), persistence);
-        var sscRow = Field("SSC", ssc);
+        Field(GetText("Persistence"), persistence);
+        Field(GetText("SSC characters"), ssc);
         Field(GetText("Player capacity"), capacity);
         Field(GetText("Allow building"), building);
-        Field(GetText("Spawn protection radius (0 = off)"), radius);
-        var createButton = ActionButton(GetText("Create"), () =>
+        Field(GetText("Spawn protection"), new HStack(radius.MinWidth(7).MaxWidth(7), new TextBlock(GetText(" tiles · 0 disables protection"))));
+        Body.Children.Add(new TextBlock(GetText("Automatic port. Start the world manually.")).Wrap(true).Style(OperatorTheme.Muted));
+        PrimaryAction(GetText("Create world"), () =>
         {
             if (!int.TryParse(radius.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int tiles) || tiles is < 0 or > BuildProtectionState.MaximumSpawnRadius)
             { Feedback.Text = GetText("Enter a spawn radius from 0 to 1000 tiles."); return; }
-            if (isolation.SelectedIndex == 0)
-            { Feedback.Text = GetText("Level 1 scenes do not support independent world simulation. Select Level 2."); return; }
             if (!int.TryParse(capacity.Text?.Trim(), out int slots) || slots is < 1 or > 255)
             { Feedback.Text = GetText("Enter a capacity from 1 to 255."); return; }
             if (string.IsNullOrWhiteSpace(id.Text) || string.IsNullOrWhiteSpace(name.Text) ||
@@ -95,18 +99,5 @@ internal sealed class SandboxCreateWindow : OperatorWindow
                 return result.Message ?? result.ErrorCode ?? result.Status.ToString();
             });
         });
-        isolation.SelectionChanged((_, _) =>
-        {
-            bool process = isolation.SelectedIndex == 1;
-            int selected = Math.Clamp(source.SelectedIndex, 0, process ? 2 : 1);
-            source.Items.Clear();
-            source.Items.AddRange(process ? [GetText("World file"), GetText("Schematic"), GetText("Generate world")] : [GetText("World file"), GetText("Schematic")]);
-            source.SelectedIndex = selected;
-            persistenceRow.IsVisible = sscRow.IsVisible = process;
-            createButton.IsEnabled = process;
-            Feedback.Text = process ? "" : GetText("Level 1 scenes do not support independent world simulation. Select Level 2.");
-            RefreshSource();
-        });
     }
-
 }

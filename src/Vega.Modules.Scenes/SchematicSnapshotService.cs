@@ -95,8 +95,19 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
     internal ValueTask<WorldSchematicPlacementResult> PlaceFileAsync(string path, int x, int y, CancellationToken cancellationToken) =>
         PlaceCoreAsync(() => SchematicFile.Load(path), x, y, cancellationToken);
 
-    private async ValueTask<WorldSchematicPlacementResult> PlaceCoreAsync(Func<SchematicDocument> load,
-        int x, int y, CancellationToken cancellationToken, PlayerSnapshot? editor = null)
+    /// <summary>Reserve the exact decoded rectangle on the game thread before editing any tiles.
+    /// A failed paste releases the reservation in the same turn.</summary>
+    public ValueTask<WorldSchematicPlacementResult> PlaceRoomAsync(string path, int x, int y,
+        Func<SceneBounds, ISandboxScene> reserve, CancellationToken cancellationToken) =>
+        PlaceCoreAsync(() => SchematicFile.Load(path), x, y, cancellationToken, reserve: reserve);
+
+    public ValueTask<WorldSchematicPlacementResult> CopyRoomAsync(SceneBounds template, int x, int y,
+        Func<SceneBounds, ISandboxScene> reserve, CancellationToken cancellationToken) =>
+        PlaceCoreAsync(null, x, y, cancellationToken, reserve: reserve, template: template);
+
+    private async ValueTask<WorldSchematicPlacementResult> PlaceCoreAsync(Func<SchematicDocument>? load,
+        int x, int y, CancellationToken cancellationToken, PlayerSnapshot? editor = null,
+        Func<SceneBounds, ISandboxScene>? reserve = null, SceneBounds? template = null)
     {
         if (place is null)
             return new(WorldSchematicPlacementStatus.Unavailable, Error: GetText("Native placement is unavailable."));
@@ -104,19 +115,39 @@ public sealed class SchematicSnapshotService(WorldId worldId, ISchematicCaptureS
         if (!SchematicOperations.Gate.Wait(0)) return new(WorldSchematicPlacementStatus.Busy);
         try
         {
+            if (template is { } area)
+            {
+                if ((long)area.Width * area.Height > WorldTileOperationLimits.MaximumTiles)
+                    return new(WorldSchematicPlacementStatus.Invalid, Error: GetText("Schematic exceeds the native region operation limit."));
+                var captured = await CaptureDocumentAsync(new(area.X, area.Y, area.Width, area.Height), cancellationToken,
+                    includeActors: false).ConfigureAwait(false);
+                if (captured is null) return new(WorldSchematicPlacementStatus.Unavailable);
+                if (captured.Chests.Length > 0 || captured.TileEntities.Length > 0)
+                    return new(WorldSchematicPlacementStatus.Invalid, Error: GetText("Room templates cannot contain chests or tile entities."));
+                load = () => captured;
+            }
             var prepared = await Task.Run(() =>
             {
                 // As with other async memory APIs, the caller retains the input until completion.
-                var document = load();
+                var document = load!();
                 if (document.Tiles.Length > WorldTileOperationLimits.MaximumTiles)
                     throw new SchematicFormatException(GetText("Schematic exceeds the native region operation limit."));
                 var projection = SchematicSceneProjection.CreateMaterialization(document, x, y);
                 return (Document: document, projection.Tiles, projection.Bounds);
             }, cancellationToken).ConfigureAwait(false);
-            return await DispatchAsync(() => editor is not null && authorizePlacement?.Invoke(editor, prepared.Bounds) != true
-                    ? new(WorldSchematicPlacementStatus.Invalid, Error: GetText("Editor is not authorized to place the schematic."))
-                    : place(prepared.Document, prepared.Tiles, prepared.Bounds),
-                new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable), cancellationToken).ConfigureAwait(false);
+            return await DispatchAsync(() =>
+            {
+                if (editor is not null && authorizePlacement?.Invoke(editor, prepared.Bounds) != true)
+                    return new(WorldSchematicPlacementStatus.Invalid, Error: GetText("Editor is not authorized to place the schematic."));
+                var room = reserve?.Invoke(prepared.Bounds);
+                try
+                {
+                    var result = place(prepared.Document, prepared.Tiles, prepared.Bounds);
+                    if (result.Status == WorldSchematicPlacementStatus.Applied) room = null;
+                    return result;
+                }
+                finally { room?.Dispose(); }
+            }, new WorldSchematicPlacementResult(WorldSchematicPlacementStatus.Unavailable), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is ArgumentException or SchematicFormatException or OverflowException or IOException or UnauthorizedAccessException)
         { return new(WorldSchematicPlacementStatus.Invalid, Error: ex.Message); }

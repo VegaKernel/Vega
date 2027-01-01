@@ -1,3 +1,4 @@
+using Vega.Contracts.Scenes;
 using static Vega.Contracts.Localization.VegaText;
 using Multiplicity.Packets;
 using TerrariaRuntime;
@@ -15,7 +16,7 @@ namespace Vega.Terraria.Hooking;
 /// <summary>Converts native gameplay notifications to detached, world-local values.</summary>
 internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGameplayEvents events,
     IGameThreadDispatcher dispatcher, IOperationsLogger logger, TerrariaPlayerBoundary? players = null,
-    PersonalNpcLoot? personalLoot = null) : IDisposable
+    PersonalNpcLoot? personalLoot = null, Func<PlayerSnapshot?, SceneBounds, bool>? canChangeTerrain = null) : IDisposable
 {
     private bool attached;
     private int attachmentEpoch;
@@ -47,6 +48,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         AttachPlayerHurtHooks();
         AttachTileChangesHooks();
         AttachFallingBlockHooks();
+        AttachTerrainPolicy();
         Volatile.Write(ref attached, true);
     }
 
@@ -75,6 +77,8 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
         pylonPlacement = null;
         iceRod?.Clear();
         iceRod = null;
+        lastRelay = null;
+        DetachTerrainPolicy();
         DetachFallingBlockHooks();
         ResetPlayerStateObservations();
         previousHardmode = null;
@@ -86,8 +90,41 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
             args.Result &= ~Hooks.NetMessage.PlayerAnnounceResult.SendToPlayer;
     }
 
+    // Compare the actual authoritative state after vanilla commits an inventory update.
+    // Keep only the last completed relay. Any correction, targeted sync or different slot
+    // breaks the sequence. No inbound operation waits for, or is dropped by, this filter.
+    private readonly record struct InventoryRelay(global::Terraria.Net.Sockets.ISocket Socket, int Sender, int Slot, int Type, int Stack, int Prefix, bool Favorite, uint Tick);
+    private InventoryRelay? lastRelay;
+
+    private bool RepeatedRelay(Hooks.NetMessage.SendDataEventArgs args)
+    {
+        int source = args.Number, index = (int)args.Number2;
+        if (args.Result == HookResult.Cancel || args.RemoteClient != -1 || args.IgnoreClient != source ||
+            args.Number3 != 0 || (uint)source >= Main.maxPlayers || (uint)index > 58 ||
+            !NativeGameplayReadinessHooks.IsFullyConnected(source) ||
+            Main.player[source] is not { active: true } player || player.inventory[index] is not { } item)
+        {
+            lastRelay = null;
+            return false;
+        }
+        var state = new InventoryRelay(global::Terraria.Netplay.Clients[source].Socket, source, index, item.type, item.stack, item.prefix, item.favorited, Main.GameUpdateCount);
+        if (args.Event == HookEvent.After) lastRelay = state;
+        else if (args.Event == HookEvent.Before && lastRelay == state)
+        {
+            Networking.NetworkDeliveryMetrics.Coalesced.Add(1);
+            return true;
+        }
+        else lastRelay = null;
+        return false;
+    }
+
     private void OnWorldBroadcast(object? sender, Hooks.NetMessage.SendDataEventArgs args)
     {
+        if (args.MsgType == (int)PacketTypes.PlayerSlot && dispatcher.IsGameThread && RepeatedRelay(args))
+        {
+            args.Result = HookResult.Cancel;
+            return;
+        }
         if (args.Event != HookEvent.Before || args.Result == HookResult.Cancel || args.RemoteClient != -1 ||
             (uint)args.MsgType > byte.MaxValue || (PacketTypes)args.MsgType is PacketTypes.Teleport or
                 PacketTypes.Disconnect or PacketTypes.ContinueConnecting or PacketTypes.Status or PacketTypes.CustomServerAck)
@@ -100,6 +137,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
     private void TickCompleted(TimeSpan duration)
     {
         if (!Volatile.Read(ref attached) || !dispatcher.IsGameThread) return;
+        lastRelay = null;
         if (iceRod is not null)
         {
             try
@@ -258,7 +296,7 @@ internal sealed partial class NativeGameplayEventHooks(WorldId world, IWorldGame
 
     private void ObserveNetworkAllocation(Projectile projectile, global::Terraria.DataStructures.ProjectileKey key)
     {
-        if (players is null || !(events.IceRodPolicy is not null || events.HasSubscribers<ProjectileSynchronizedEvent>() ||
+        if (players is null || !(canChangeTerrain != null || events.IceRodPolicy is not null || events.HasSubscribers<ProjectileSynchronizedEvent>() ||
             events.HasSubscribers<ProjectileRemovedEvent>() || events.HasSubscribers<NpcStrikeCompletedWithSourceEvent>() ||
             events.HasSubscribers<PlayerHurtCompletedEvent>())) return;
         if (Main.tile is not { } grid || (int)key != (int)projectile.key || (uint)projectile.whoAmI >= (uint)Main.projectile.Length ||

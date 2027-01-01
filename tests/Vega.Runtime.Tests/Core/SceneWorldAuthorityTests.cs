@@ -6,6 +6,10 @@ using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
 using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
+using Vega.Contracts.Runtime;
+using Vega.Contracts.Threading;
+using Vega.Operations;
+using Native = Terraria.Main;
 using Vega.Core.Networking;
 using Vega.Core.Scenes;
 
@@ -39,7 +43,13 @@ public sealed class SceneWorldAuthorityTests
         ValueTask<PlayerOperationResult> Move(PlayerSnapshot p) => scenes.EnterAsync(target, activation, p, spawn, navigation, default);
         Assert.That((await scenes.EnterAsync(target, Guid.NewGuid(), a, spawn, navigation, default)).ErrorCode, Is.EqualTo("sandbox.scene.owner"));
         Assert.That((await scenes.EnterAsync(target, activation, a, new(float.NaN, 0), navigation, default)).IsSuccess, Is.False);
+        var row = scenes.SnapshotLayers().Single(l => l.Name == "game");
+        Assert.That((row.RoomBounds, row.RoomCapacity), Is.EqualTo(((SceneBounds?)target.Bounds, 1)));
+        Assert.That(scenes.OwnedRoom(row.Id, Guid.NewGuid()), Is.Null);
+        Assert.That(scenes.CloseEmptyRoom(row.Id, Guid.NewGuid()), Is.False);
+        Assert.That((await scenes.EnterAsync(target, activation, a, spawn, navigation, default, row.Id)).IsSuccess, Is.False);
         var moving = Move(a);
+        Assert.That(scenes.CloseEmptyRoom(row.Id, activation), Is.False, "A seat is still reserved.");
         Assert.That(moving.IsCompleted, Is.False);
         Assert.That((await Move(b)).ErrorCode, Is.EqualTo("sandbox.scene.full"));
         Assert.That(target.TryEnter(SceneSessionObserver.From(b)), Is.False);
@@ -77,6 +87,60 @@ public sealed class SceneWorldAuthorityTests
         public ValueTask<PlayerOperationResult> ToPlayerAsync(PlayerSnapshot p, PlayerSnapshot target, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<PlayerOperationResult> ToWorldSpawnAsync(PlayerSnapshot p, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<PlayerOperationResult> ToHomeAsync(PlayerSnapshot p, CancellationToken token) => throw new NotSupportedException();
+    }
+
+    [Test, NonParallelizable]
+    public async Task OperatorRoomRechecksTheMapAndTransfersOnlyItsOwnLiveSessions()
+    {
+        var old = (Native.maxTilesX, Native.maxTilesY, Native.spawnTileX, Native.spawnTileY, Native.gameMenu, Native.player);
+        var previous = Native.tile;
+        try
+        {
+            Native.maxTilesX = Native.maxTilesY = 240;
+            Native.spawnTileX = Native.spawnTileY = 60;
+            Native.gameMenu = false;
+            Native.player = [];
+            NativeTileTestGrid.Set(NativeTileTestGrid.Create(240, 240));
+            var lifecycle = new RuntimeLifecycleTracker(System.Diagnostics.Stopwatch.GetTimestamp());
+            foreach (var stage in Enum.GetValues<RuntimeLifecycleStage>().Where(s => s <= RuntimeLifecycleStage.NetworkReady))
+                lifecycle.Advance(stage);
+            var navigation = new DelayedNavigation();
+            var visibility = new SceneVisibilityRuntime();
+            using var rooms = new OperatorRooms(Arena, visibility, null!, new InlineThread(), navigation, lifecycle);
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await rooms.CreateAsync(new("spawn", new(50, 50, 20, 20), 1), default));
+            await rooms.CreateAsync(new("course", new(100, 100, 30, 30), 1), default);
+            var room = visibility.SnapshotLayers().Single();
+            var session = new PlayerSessionOpened(PlayerSessionId.New(), Viewer, "guest", DateTimeOffset.UtcNow);
+            visibility.OpenSession(Arena, session);
+            var guest = new PlayerSnapshot(Viewer, "guest", false, 100, 100, 20, 20, default, false, 0)
+                { WorldId = Arena, SessionId = session.SessionId };
+            var entering = rooms.MoveAsync(guest, null, room.Id, default);
+            Assert.That(entering.IsCompleted, Is.False);
+            navigation.Finish(true);
+            await entering;
+            await rooms.CloseAsync(room.Id, default);
+            Assert.That(visibility.SnapshotLayers().Single().Observers, Does.Contain(Viewer));
+            var leaving = rooms.MoveAsync(guest, room.Id, null, default);
+            navigation.Finish(true);
+            await leaving;
+            await rooms.CloseAsync(room.Id, default);
+            Assert.That(visibility.HasArenas, Is.False);
+        }
+        finally
+        {
+            NativeTileTestGrid.Set(previous);
+            (Native.maxTilesX, Native.maxTilesY, Native.spawnTileX, Native.spawnTileY, Native.gameMenu, Native.player) = old;
+        }
+    }
+
+    private sealed class InlineThread : IGameThreadDispatcher
+    {
+        public bool IsGameThreadKnown => true;
+        public bool IsGameThread => true;
+        public void AssertGameThread() { }
+        public bool TryPost(string name, Action action) { action(); return true; }
+        public bool TrySchedule(string name, Func<bool> step) => throw new NotSupportedException();
     }
 
     [Test]

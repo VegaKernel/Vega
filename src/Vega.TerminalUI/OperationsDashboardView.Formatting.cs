@@ -5,6 +5,7 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
 using Vega.Contracts.Regions;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Bans;
 using Vega.Contracts.Moderation;
 using Vega.Contracts.Worlds;
@@ -13,52 +14,123 @@ namespace Vega.TerminalUI;
 
 internal sealed partial class OperationsDashboardView
 {
-    private PlayerListRow[] BuildPlayerRows(OperationsSnapshot snapshot)
+    private PlayerListRow[] BuildPlayerRows(OperationsSnapshot snapshot, int width)
     {
-        var rows = new List<PlayerListRow>();
-        var knownWorlds = new HashSet<WorldId>();
-        IEnumerable<WorldContextSnapshot> contexts = snapshot.WorldContexts
-            .OrderBy(static context => context.Kind == WorldContextKind.Primary ? 0 : 1)
-            .ThenBy(static context => context.DisplayName, StringComparer.OrdinalIgnoreCase);
-
-        var playersByWorld = snapshot.Players.OrderBy(static p => p.Name, StringComparer.OrdinalIgnoreCase).ToLookup(static p => p.WorldId);
-        foreach (WorldContextSnapshot context in contexts)
+        var result = new List<PlayerListRow>();
+        var byWorld = snapshot.Players.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToLookup(p => p.WorldId);
+        var worlds = snapshot.WorldContexts.OrderBy(w => w.Kind).ThenBy(w => w.DisplayName, StringComparer.OrdinalIgnoreCase);
+        var server = snapshot.Server;
+        foreach (var world in worlds)
         {
-            knownWorlds.Add(context.Id);
-            var members = playersByWorld[context.Id];
-            rows.Add(new PlayerListRow(
-                (collapsedWorlds.Contains(context.Id) ? "▶ " : "▼ ") +
-                    RenderWorldHeader(context, context.Sandbox?.OnlinePlayers ?? members.Count(), snapshot.Server.TickRate.Current),
-                null,
-                context));
-            if (collapsedWorlds.Contains(context.Id)) continue;
-            rows.AddRange(members.Select(player => new PlayerListRow($"  {RenderPlayer(player)}", player, null)));
-            if (context.Sandbox is { State: SandboxLifecycleState.Ready } sandbox)
-                rows.AddRange(sandbox.Players.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(p => new PlayerListRow($"  [{p.Id.Slot,3}] {p.Name}", null, null, p)));
+            var sandbox = world.Sandbox;
+            var members = byWorld[world.Id];
+            int count = sandbox?.OnlinePlayers ?? members.Count();
+            int cap = sandbox?.Descriptor.PlayerCapacity ?? server.MaximumPlayers;
+            int port = sandbox?.Descriptor.ListenerPort ?? server.ListenerPort;
+            long bytes = sandbox?.Resources.WorkingSetBytes ?? snapshot.Runtime.Host.WorkingSetBytes;
+            string tps = count == 0 ? "—" : $"{sandbox?.TicksPerSecond ?? server.TickRate.Current:F1}";
+            if (!playersOnly)
+            {
+                string marker = collapsedWorlds.Contains(world.Id) ? "▸ " : sandbox == null ? "◆ " : "L2 ";
+                if (sandbox is { State: not SandboxLifecycleState.Ready }) marker = "○ ";
+                result.Add(new(WorldLine(width, marker + world.DisplayName, $"{count}/{cap}", tps,
+                    port.ToString(), (bytes / 1048576).ToString()), null, world));
+                if (collapsedWorlds.Contains(world.Id)) continue;
+            }
+            HashSet<PlayerId>? seated = null;
+            foreach (var room in snapshot.VisibilityLayers)
+            {
+                if (room.RoomBounds is null || room.WorldId != world.Id) continue;
+                if (!playersOnly)
+                    result.Add(new(WorldLine(width, "├ L1 " + room.Name, $"{room.Observers.Count}/{room.RoomCapacity}",
+                        "", "", "", "↖ " + world.DisplayName), null, null, Room: room));
+                if (room.Observers.Count == 0) continue;
+                seated ??= [];
+                foreach (var player in members)
+                    if (room.Observers.Contains(player.Id) && seated.Add(player.Id))
+                        result.Add(new(PlayerLine(player, room.Name, "    └ "), player, null, Room: room));
+            }
+            foreach (var p in members)
+                if (seated?.Contains(p.Id) != true) result.Add(new(PlayerLine(p, world.DisplayName, "  └ "), p, null));
+            if (sandbox is { State: SandboxLifecycleState.Ready })
+                foreach (var remote in sandbox.Players.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+                    result.Add(new(playersOnly ? $"[{remote.Id.Slot,3}] {remote.Name} · {world.DisplayName}" :
+                        $"  └ {remote.Name}  #{remote.Id.Slot}", null, null, remote));
         }
-
-        foreach (var unknown in playersByWorld.Where(group => !knownWorlds.Contains(group.Key)))
+        foreach (var group in byWorld)
         {
-            var members = unknown;
-            rows.Add(new PlayerListRow(GetText($"◆ {unknown.Key} [UNKNOWN] · {members.Count()}p"), null, null));
-            rows.AddRange(members.Select(player => new PlayerListRow($"  {RenderPlayer(player)}", player, null)));
+            if (snapshot.WorldContexts.Any(w => w.Id == group.Key)) continue;
+            if (!playersOnly) result.Add(new(GetText($"◆ {group.Key} [UNKNOWN] · {group.Count()}p"), null, null));
+            foreach (var p in group) result.Add(new(PlayerLine(p, group.Key.Value, ""), p, null));
         }
+        return result.ToArray();
 
-        return rows.ToArray();
+        string PlayerLine(PlayerSnapshot p, string destination, string prefix) => playersOnly
+            ? $"[{p.Id.Slot,3}] {p.Name} · {destination}" : prefix + (width < 46 ? p.Name + $"  #{p.Id.Slot}" : RenderPlayer(p));
     }
 
-    private static string RenderWorldHeader(WorldContextSnapshot context, int playerCount, double localTps)
+    private static string WorldLine(int width, string name, string count, string tps, string port, string memory, string? parent = null)
     {
-        string kind = context.Kind == WorldContextKind.Primary ? GetText("PRIMARY") : GetText("SANDBOX");
-        string ttl = context.Kind == WorldContextKind.Sandbox && context.TimeToLiveRemaining > TimeSpan.Zero
-            ? GetText($" · ttl {FormatDuration(context.TimeToLiveRemaining)}")
-            : string.Empty;
-        string tps = playerCount == 0 ? "—" : $"{context.Sandbox?.TicksPerSecond ?? localTps:F1}";
-        string backend = context.Sandbox is { } sandbox
-            ? GetText($" · {GetText(sandbox.State.ToString())} · :{sandbox.Descriptor.ListenerPort} · {tps} TPS · {sandbox.Resources.WorkingSetBytes / 1024 / 1024} MiB")
-            : context.Kind == WorldContextKind.Primary ? GetText($" · {tps} TPS") : string.Empty;
-        return $"{context.DisplayName} [{kind}] · {playerCount}p · {GetText(context.SimulationState.ToString())}{backend}{ttl}";
+        // Reserve the list cursor and scrollbar before truncating only the name.
+        int numbers = width >= 44 ? 18 : width >= 34 ? 12 : width >= 26 ? 5 : 0;
+        int nameWidth = Math.Max(4, width - 3 - 8 - numbers);
+        string left = Fit(name, nameWidth).PadRight(nameWidth) + Fit(count, 7).PadLeft(8);
+        if (parent != null) return numbers < 10 ? left : left + Fit(parent, numbers - 1).PadLeft(numbers);
+        return left + (numbers >= 5 ? Fit(tps, 4).PadLeft(5) : "") +
+            (numbers >= 12 ? Fit(port, 6).PadLeft(7) : "") + (numbers >= 18 ? Fit(memory, 5).PadLeft(6) : "");
+    }
+
+    private static string Fit(string text, int cells)
+    {
+        if (cells < 1) return "";
+        if (text.Length <= cells) return text;
+        int end = char.IsLowSurrogate(text[cells - 1]) ? cells - 2 : cells - 1;
+        return text[..Math.Max(0, end)] + "…";
+    }
+
+    private string DetailLine(int line)
+    {
+        _ = rosterRevision.Value;
+        if (latest == null || rows.ElementAtOrDefault(players.SelectedIndex) is not { } row) return "";
+        return Details(row, line, latest);
+    }
+
+    private void ShowDetails(int index)
+    {
+        if (latest == null || rows.ElementAtOrDefault(index) is not { } row) return;
+        if (row.Player != null) PlayerDetailsRequested?.Invoke(row.Player);
+        else OperatorWindow.Message(Details(row, 0, latest), Details(row, 1, latest) + "\n" + Details(row, 2, latest));
+    }
+
+    private static string Details(PlayerListRow row, int line, OperationsSnapshot snapshot)
+    {
+        if (row.Source is { } player)
+            return line switch
+            {
+                0 => player.Name,
+                1 => $"{GetText("World")} {player.WorldId} · #{player.Id.Slot}",
+                _ => row.Player is { } local ? $"{local.Life}/{local.MaxLife} HP · {row.Room?.Name}" : GetText("Drag to another world to transfer.")
+            };
+        if (row.Room is { RoomBounds: { } area } room)
+            return line switch
+            {
+                0 => "L1 " + room.Name,
+                1 => $"{room.Owner} · {room.Observers.Count}/{room.RoomCapacity}",
+                _ => $"X {area.X}  Y {area.Y} · {area.Width} × {area.Height}"
+            };
+        if (row.Context is not { } world) return "";
+        var sandbox = world.Sandbox;
+        var server = snapshot.Server;
+        return line switch
+        {
+            0 => world.DisplayName,
+            1 => $"{GetText("Port")} {sandbox?.Descriptor.ListenerPort ?? server.ListenerPort} · " +
+                 $"{(sandbox?.Resources.WorkingSetBytes ?? snapshot.Runtime.Host.WorkingSetBytes) / 1048576} {GetText("MiB")} · " +
+                 GetText(sandbox?.State.ToString() ?? world.SimulationState.ToString()),
+            _ when sandbox != null => $"{Path.GetFileName(sandbox.Descriptor.InstanceWorldPath)} · SSC {GetText(sandbox.Descriptor.SscMode.ToString())} · {sandbox.OnlinePlayers}/{sandbox.Descriptor.PlayerCapacity}" +
+                (world.TimeToLiveRemaining > TimeSpan.Zero ? $" · TTL {FormatDuration(world.TimeToLiveRemaining)}" : ""),
+            _ => $"{server.WorldName} · {server.OnlinePlayers}/{server.MaximumPlayers} · {FormatDuration(server.Uptime)}"
+        };
     }
 
     private static string RenderRegion(RegionSnapshot region)
@@ -112,16 +184,6 @@ internal sealed partial class OperationsDashboardView
         return text.ToString();
     }
 
-    private static string RenderNetwork(OperationsMetricSample sample, int width)
-    {
-        string inbound = GetText($"IN {sample.InboundPacketsPerSecond:F0} p/s");
-        string outbound = GetText($"OUT {sample.OutboundPacketsPerSecond:F0} p/s");
-        string rates = GetText($"{inbound} {sample.InboundKiBPerSecond:F1} KiB/s  {outbound} {sample.OutboundKiBPerSecond:F1} KiB/s");
-        if (rates.Length <= width) return rates;
-        return $"{GetText("IN")} {NetworkTrafficChartView.FormatScale(sample.InboundPacketsPerSecond)}/s  " +
-            $"{GetText("OUT")} {NetworkTrafficChartView.FormatScale(sample.OutboundPacketsPerSecond)}/s";
-    }
-
     private static string RenderPlayer(PlayerSnapshot player)
     {
         string session = player.ConnectedAt is DateTimeOffset connectedAt
@@ -162,7 +224,8 @@ internal sealed partial class OperationsDashboardView
         string Text,
         PlayerSnapshot? Player,
         WorldContextSnapshot? Context,
-        SandboxPlayerPresence? Remote = null)
+        SandboxPlayerPresence? Remote = null,
+        VisibilityLayerSnapshot? Room = null)
     {
         public SandboxPlayerPresence? Source => Remote ?? (Player is { SessionId: { } id } p
             ? new(p.WorldId, p.Id, id, p.Name) : null);

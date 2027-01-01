@@ -10,6 +10,7 @@ using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Runtime;
 using Vega.Contracts.Sandboxes;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Worlds;
 using Vega.Operations.Logging;
 using Vega.TerminalUI;
@@ -237,8 +238,10 @@ public sealed class TerminalUiInteractionTests
         var filter = new OperationsLogFilter(Limit: 2_000);
         dashboard.Update(state, filter);
         session.Driver.Tick();
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("primary-only").And.Contain("forwarded-copy"));
+        session.Click("Main");
         Assert.That(session.Driver.Screen.ToString(), Does.Contain("primary-only").And.Not.Contain("forwarded-copy"));
-        session.Click("Arena [arena]");
+        session.Click("Arena");
         Assert.That(dashboard.CommandLine.IsEnabled, Is.False);
         var arenaTarget = dashboard.RequestedConsole(filter, true)!;
         Assert.That(arenaTarget.WorldId, Is.EqualTo(arena.Id));
@@ -255,7 +258,7 @@ public sealed class TerminalUiInteractionTests
         session.Driver.Tick();
         Assert.That(session.Driver.Screen.ToString(), Does.Contain("arena-only").And.Contain("arena-new"));
 
-        session.Click("Dungeon [dungeon]");
+        session.Click("Dungeon");
         var dungeonTarget = dashboard.RequestedConsole(filter, true)!;
         dashboard.UpdateRemoteConsole(arenaTarget, arenaLogs, true);
         dashboard.UpdateRemoteConsole(dungeonTarget, new(dungeon.Id, dungeon.Sandbox!.InstanceId!.Value, WorldInspectionKind.Console,
@@ -263,11 +266,11 @@ public sealed class TerminalUiInteractionTests
         session.Driver.Tick();
         Assert.That(session.Driver.Screen.ToString(), Does.Contain("dungeon-only").And.Not.Contain("arena-only"));
 
-        session.Click("Primary world");
+        session.Click("Main");
         session.Driver.Tick();
         Assert.That(dashboard.CommandLine.IsEnabled, Is.True);
         Assert.That(session.Driver.Screen.ToString(), Does.Contain("primary-only").And.Not.Contain("dungeon-only"));
-        session.Click("Arena [arena]");
+        session.Click("Arena");
         var restarted = InspectionSandbox("arena", "Arena", Guid.NewGuid());
         dashboard.Update(state with { WorldContexts = [primary, restarted, dungeon] }, filter);
         dashboard.UpdateRemoteConsole(arenaTarget, arenaLogs, true);
@@ -277,7 +280,7 @@ public sealed class TerminalUiInteractionTests
         dashboard.Update(state with { WorldContexts = [primary, dungeon] }, filter);
         session.Driver.Tick();
         Assert.That(dashboard.CommandLine.IsEnabled, Is.True);
-        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Arena [arena]"));
+        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Arena"));
     }
 
     [Test, NonParallelizable]
@@ -337,7 +340,7 @@ public sealed class TerminalUiInteractionTests
         int opened = 0;
         var command = new TextBox();
         var bar = new MenuBar();
-        foreach (string name in new[] { "Actions", "Details", "Settings", "View", "Help" })
+        foreach (string name in new[] { "Worlds", "Players", "Console", "Settings", "Help" })
             bar.Items.Add(new MenuItem(name).Items(new MenuItem("Runtime settings", () => opened++)));
         using var session = new ScreenSession(new DockLayout(bar, command, null));
         OperatorMenuKeys.Bind(session.Driver.App, bar);
@@ -351,23 +354,100 @@ public sealed class TerminalUiInteractionTests
         Assert.That(opened, Is.EqualTo(2));
     }
 
+    [TestCase(72, 22)]
+    [TestCase(120, 32)]
+    [NonParallelizable]
+    public void DashboardShortcutsRespectModalFocusAndRestoreConsole(int width, int height)
+    {
+        using var terminal = new TerminalInstance(new InMemoryTerminalBackend(new TerminalSize(width, height)));
+        using var lifetime = new CancellationTokenSource();
+        var snapshots = new SequencedSnapshotProvider();
+        var snapshot = snapshots.Capture() with { WorldContexts = [InspectionPrimary()] };
+        using var host = new TerminalUiHost(snapshots, new UnusedOperationsCommands(), new StructuredOperationsLogger([]),
+            layoutPath: Path.Combine(TestContext.CurrentContext.WorkDirectory, "test-tui.json"),
+            operators: new(null!, null, null!, null!, null, null, () => ".")
+            { Rooms = new((_, _) => throw new AssertionException("Unexpected submission"), null!, null!) });
+        var screen = new TerminalUiHost.DashboardScreen(host, lifetime, terminal);
+        screen.BindControls();
+        var driver = new TerminalAppDriver(screen.App);
+        driver.Start();
+        driver.Tick();
+        screen.Refresh(snapshot);
+        driver.Tick();
+        screen.Refresh(snapshot);
+        driver.Tick();
+        Assert.That(driver.Screen.ToString(), Does.Contain(":7777").And.Contain("F6").And.Contain("TPS"));
+        driver.SendKey(TerminalKey.F2);
+        Assert.That(driver.App.FocusedElement, Is.InstanceOf<TextBox>());
+        driver.SendText("Parkour");
+        Assert.That(driver.Screen.ToString(), Does.Contain("Parkour"));
+        driver.SendKey(TerminalKey.Tab); // room source
+        driver.SendKey(TerminalKey.Tab); // X, with no stops in the template or file controls
+        driver.SendText("125");
+        driver.SendKey(TerminalKey.Tab);
+        driver.SendText("230");
+        Assert.That(driver.Screen.ToString(), Does.Contain("125").And.Contain("230"));
+        driver.SendKey(TerminalKey.F7);
+        Assert.That(driver.Screen.ToString(), Does.Contain("L1 / New room").And.Contain("Create room").And.Not.Contain("Log filter"));
+        driver.SendKey(TerminalKey.Escape);
+        driver.SendKey(TerminalKey.F4);
+        Assert.That(driver.Screen.ToString(), Does.Contain("Player  ·  World"));
+        driver.SendKey(TerminalKey.F6);
+        Assert.That(driver.App.FocusedElement, Is.InstanceOf<PromptEditor>());
+        driver.SendKey(TerminalKey.F7);
+        Assert.That(driver.Screen.ToString(), Does.Contain("Log filter"));
+        lifetime.Cancel();
+        driver.Dispose();
+        driver.App.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+
+    [Test, NonParallelizable]
+    public void RosterGroupsOnlyActualRoomsAndDoesNotCountTheSamePlayerTwice()
+    {
+        var player = new PlayerSnapshot(new(3), "Guest", false, 100, 100, 20, 20, default, false, 0)
+            { SessionId = PlayerSessionId.New() };
+        var layer = new VisibilityLayerSnapshot(VisibilityLayerId.New(), WorldId.Primary, "Hidden", "plugin",
+            new HashSet<PlayerId> { player.Id }, new HashSet<SceneEntity>());
+        var room = layer with { Id = VisibilityLayerId.New(), Name = "Parkour", RoomBounds = new(80, 60, 70, 40), RoomCapacity = 8 };
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        using var session = new ScreenSession(dashboard.Desktop, true);
+        dashboard.Update(new SequencedSnapshotProvider().Capture() with
+        {
+            WorldContexts = [InspectionPrimary()], Players = [player], VisibilityLayers = [layer, room]
+        }, new());
+        session.Driver.Tick();
+        string text = session.Driver.Screen.ToString();
+        Assert.That(text, Does.Contain("L1 Parkour").And.Contain("1/8").And.Not.Contain("Hidden"));
+        Assert.That(text.Split("Guest").Length, Is.EqualTo(2));
+        var (x, y) = session.Find("Guest");
+        var (tx, ty) = session.Find("◆ Main");
+        bool moved = false;
+        dashboard.RoomMoveRequested += (source, from, to) => moved = source == player && from == room && to == null;
+        session.Mouse(x, y, TerminalMouseKind.Down);
+        session.Mouse(tx, ty, TerminalMouseKind.Up);
+        Assert.That(moved, Is.True);
+    }
+
     [TestCase(80, 22)]
     [TestCase(123, 48)]
-    public void DesktopKeepsConsoleAndFixedHeightNetworkWhenResized(int width, int height)
+    public void DesktopKeepsTheRosterAboveBothNetworkPlotsWhenResized(int width, int height)
     {
         var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
         using var session = new ScreenSession(dashboard.Desktop);
         session.Driver.Resize(width, height);
+        dashboard.Update(new SequencedSnapshotProvider().Capture(), new());
+        session.Driver.Tick();
         var panels = dashboard.Desktop.Children.OfType<Group>().Where(g => g.IsVisible)
             .ToDictionary(g => ((TextBlock)g.TopLeftText!).Text!);
         Assert.That(panels.Keys, Is.EquivalentTo(new[] { "Console", "Network", "Worlds / Players" }));
-        Assert.That(panels["Console"].Bounds.Width, Is.EqualTo(width * 64 / 100));
+        Assert.That(panels["Console"].Bounds.Width, Is.EqualTo(width * 54 / 100));
         Assert.That(panels["Console"].Bounds.Height, Is.EqualTo(height));
-        Assert.That(panels["Network"].Bounds.Height, Is.EqualTo(8));
-        Assert.That(panels["Worlds / Players"].Bounds.Y, Is.EqualTo(8));
+        Assert.That(panels["Network"].Bounds.Y, Is.EqualTo(height * 67 / 100));
+        Assert.That(panels["Worlds / Players"].Bounds.Y, Is.Zero);
+        Assert.That(panels["Worlds / Players"].Bounds.Bottom, Is.EqualTo(panels["Network"].Bounds.Y));
         Assert.That(dashboard.CommandLine.Bounds.Bottom, Is.LessThanOrEqualTo(height));
-        Assert.That(session.Find("+ Sandbox").X, Is.GreaterThan(width / 2));
-        Assert.That(session.Find("+ Bot").X, Is.GreaterThan(session.Find("+ Sandbox").X));
+        Assert.That(session.Find("L2").X, Is.GreaterThan(width / 2));
+        Assert.That(session.Find("+ Bot").X, Is.GreaterThan(session.Find("L2").X));
     }
 
     [Test]
@@ -483,7 +563,7 @@ public sealed class TerminalUiInteractionTests
         var target = dashboard.Desktop.Layout.GetWindow("players");
         var (x, y) = session.Find("Network");
         session.Mouse(x, y, TerminalMouseKind.Down);
-        session.Mouse(x, y + 9, TerminalMouseKind.Up);
+        session.Mouse(x, session.Find("Worlds / Players").Y, TerminalMouseKind.Up);
         Assert.That(dashboard.Desktop.Layout.GetWindow("network"), Is.EqualTo(target));
         Assert.That(dashboard.Desktop.Layout.GetWindow("players"), Is.EqualTo(start));
         (x, y) = session.Find("Network");
@@ -544,7 +624,7 @@ public sealed class TerminalUiInteractionTests
         using var session = new ScreenSession(chart.View);
         session.Driver.Resize(41, 8);
         session.Driver.Tick();
-        Assert.That(session.Driver.Screen.ToString(), Does.Contain("IN 50").And.Contain("OUT 50k"));
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("↓ IN").And.Contain("↑ OUT").And.Contain("20k KiB/s").And.Contain("≤ 50k KiB/s"));
         AssertPlots();
         session.Driver.Resize(25, 5);
         session.Driver.Tick();
@@ -711,7 +791,7 @@ public sealed class TerminalUiInteractionTests
         var (tx, ty) = session.Find("Second");
         session.Mouse(x, y, TerminalMouseKind.Down);
         session.Mouse(tx, ty, TerminalMouseKind.Up);
-        var (px, py) = session.Find("Main");
+        var (px, py) = session.Find("◆ Main");
         session.Mouse(x, y, TerminalMouseKind.Down);
         session.Mouse(px, py, TerminalMouseKind.Up);
         Assert.That(requests, Is.EqualTo(new[] { (alice, second.Id), (alice, WorldId.Primary) }));
@@ -805,10 +885,10 @@ public sealed class TerminalUiInteractionTests
             return ValueTask.FromResult(new Vega.Contracts.Sandboxes.SandboxOperationResult(Vega.Contracts.Sandboxes.SandboxOperationStatus.Applied));
         }, CancellationToken.None, TestContext.CurrentContext.WorkDirectory).Show();
         using var session = new ScreenSession(dashboard.Desktop);
-        session.Click("+ Sandbox");
+        session.Click("+ World L2");
         void Create()
         {
-            var (x, y) = session.Find("Close");
+            var (x, y) = session.Find("Cancel");
             var line = session.Driver.Screen.ToString().Split('\n')[y];
             session.Driver.Click(line.IndexOf("Create", StringComparison.Ordinal) + 1, y);
         }
@@ -817,7 +897,7 @@ public sealed class TerminalUiInteractionTests
         void Fill(string label, string value)
         {
             var (x, y) = session.Find(label);
-            session.Driver.Click(x + 20, y);
+            session.Driver.Click(x + 26, y);
             session.Driver.SendText(value);
         }
         Fill("World ID", "arena");
@@ -921,20 +1001,40 @@ public sealed class TerminalUiInteractionTests
 
     [Test]
     [NonParallelizable]
-    public void SandboxIsolationSelectionChangesAvailableWorldSources()
+    public void RoomAndWorldDialogsUseSeparateSourcesAndSubmitOnlyTheIntendedAction()
     {
-        var launch = new Button("Open").Click(() => new SandboxCreateWindow((_, _) =>
-            throw new AssertionException("No submission expected"), CancellationToken.None, TestContext.CurrentContext.WorkDirectory).Show());
-        using var session = new ScreenSession(launch);
-        session.Click("Open");
-        session.Click("Level 2");
-        session.Click("Level 1");
-        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("SSC"));
-        session.Click("World file");
-        Assert.That(session.Driver.Screen.ToString(), Does.Not.Contain("Generate world"));
+        var submitted = new TaskCompletionSource<OperatorRoomRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dashboard = new OperationsDashboardView(TerminalUiLayoutOptions.Default);
+        dashboard.RoomCreateRequested += () => new RoomCreateWindow("MiniGames", (request, _) =>
+        {
+            submitted.TrySetResult(request);
+            return ValueTask.FromResult("Created");
+        }, default).Show();
+        dashboard.SandboxCreateRequested += () => new SandboxCreateWindow((_, _) =>
+            throw new AssertionException("No world submission expected"), default, TestContext.CurrentContext.WorkDirectory).Show();
+        using var session = new ScreenSession(dashboard.Desktop, true);
+        session.Click("+ Room L1");
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("MiniGames").And.Not.Contain("SSC"));
+        session.Click("Existing area");
+        session.Click("Schematic");
+        Assert.That(session.Driver.Screen.ToString(), Does.Contain("Schematic file").And.Not.Contain("Generate world"));
+        session.Click("Schematic file");
+        var (px, py) = session.Find("Room source");
+        session.Driver.Click(px + 27, py);
+        session.Click("Existing area");
+        var (x, y) = session.Find("Room name");
+        session.Driver.Click(x + 26, y);
+        session.Driver.SendText("Training");
+        var (left, top) = session.Find("Tile origin");
+        session.Driver.Click(left + 29, top);
+        session.Driver.SendText("125");
+        session.Driver.Click(left + 41, top);
+        session.Driver.SendText("230");
+        session.Click("Create room");
+        Assert.That(submitted.Task.Wait(TimeSpan.FromSeconds(3)), Is.True, session.Driver.Screen.ToString());
+        Assert.That(submitted.Task.Result, Is.EqualTo(new OperatorRoomRequest("Training", new(125, 230, 80, 40), 8)));
         session.Driver.SendKey(TerminalKey.Escape);
-        session.Click("Level 1");
-        session.Click("Level 2");
+        session.Click("+ World L2");
         session.Click("World file");
         session.Click("Generate world");
         Assert.That(session.Driver.Screen.ToString(), Does.Contain("World size").And.Contain("Difficulty").And.Contain("Seed"));

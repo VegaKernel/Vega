@@ -207,6 +207,17 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                         using var restoreCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, session.RestoreCancellation.Token);
                         await InitializeAsync(session, restoreCancellation.Token).ConfigureAwait(false);
                     }
+                    else if (session.Delivery is { IsCompleted: true } receipt)
+                    {
+                        if (!receipt.IsCompletedSuccessfully || !await receipt.ConfigureAwait(false) || !IsCurrent(session))
+                            session.Failed = true;
+                        else
+                        {
+                            session.Initialized = true;
+                            session.LastCheckpoint = timeProvider.GetUtcNow();
+                        }
+                        session.Delivery = null;
+                    }
                     else if (session.Initialized && !session.Failed && IsCurrent(session) && CharacterMode(session) != SandboxSscMode.Disabled &&
                              timeProvider.GetUtcNow() - session.LastCheckpoint >= CheckpointInterval)
                         (checkpoints ??= []).Add(session);
@@ -336,10 +347,11 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             }
 
             session.Revision = state.Revision;
+            session.Delivery = applied.Delivery;
         }
 
         if (!IsCurrent(session)) return;
-        session.Initialized = true;
+        session.Initialized = session.Delivery is null;
         session.LastCheckpoint = timeProvider.GetUtcNow();
         logger.Log(
             OperationsLogLevel.Information,
@@ -381,7 +393,8 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         }
         session.Revision = state.Revision;
         session.LastCheckpoint = timeProvider.GetUtcNow();
-        session.Initialized = true;
+        session.Delivery = applied.Delivery;
+        session.Initialized = session.Delivery is null;
         logger.Log(OperationsLogLevel.Information, "sandboxes", ServerText("Authenticated primary character restored."), correlationId: session.SessionId.ToString());
     }
 
@@ -477,7 +490,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
             if (saved.Revision != session.Revision || !Ready(session) || !authorized())
                 return SscManagementResult.Failure("ssc.command_identity_changed");
             var result = await characters.ApplyAuthenticatedAsync(session.Player, accounts, binding, saved.Payload, token).ConfigureAwait(false);
-            if (!result.Succeeded || !IsCurrent(session))
+            if (!result.Succeeded || result.Delivery is { } delivery && !await delivery.ConfigureAwait(false) || !IsCurrent(session))
             {
                 session.Failed = true;
                 return SscManagementResult.Failure(result.ErrorCode ?? "ssc.import_saved_apply_failed");
@@ -521,7 +534,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 return SscManagementResult.Failure("ssc.import_saved_apply_failed");
             }
             var applied = await characters.ApplyAuthenticatedAsync(session.Player, accounts, binding, joinPayload, cancellationToken).ConfigureAwait(false);
-            if (!applied.Succeeded || !IsCurrent(session))
+            if (!applied.Succeeded || applied.Delivery is { } delivery && !await delivery.ConfigureAwait(false) || !IsCurrent(session))
             {
                 session.Failed = true;
                 return SscManagementResult.Failure("ssc.import_saved_apply_failed");
@@ -561,7 +574,7 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
                 !accounts.TryGetBinding(current, out var actual) || actual != binding)
                 return SscManagementResult.Failure("ssc.import_saved_apply_failed");
             var applied = await characters.ApplyAuthenticatedAsync(current, accounts, binding, payload, token).ConfigureAwait(false);
-            return applied.Succeeded ? SscManagementResult.Success : SscManagementResult.Failure("ssc.import_saved_apply_failed");
+            return applied.Succeeded && (applied.Delivery is null || await applied.Delivery.ConfigureAwait(false)) ? SscManagementResult.Success : SscManagementResult.Failure("ssc.import_saved_apply_failed");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -910,7 +923,13 @@ public sealed class SandboxSscSessionCoordinator : IDisposable
         public void SetTransferBinding(PlayerAccountBinding value) => Volatile.Write(ref transferBinding, new(value));
         public long Revision { get; set; }
         public DateTimeOffset LastCheckpoint { get; set; } = now;
-        public volatile bool Initialized;
+        public volatile Task<bool>? Delivery;
+        private volatile bool initialized;
+        public bool Initialized
+        {
+            get => initialized || Delivery is { IsCompletedSuccessfully: true, Result: true };
+            set => initialized = value;
+        }
         public bool ArrivalReported;
         public volatile bool Failed;
         public volatile bool Closing;

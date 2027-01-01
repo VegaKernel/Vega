@@ -79,6 +79,7 @@ public sealed class WorldGameplayEventHub : IWorldGameplayEvents
         slots[typeof(InboundPacketRate)] = inboundRates;
         slots[typeof(WorldBroadcast)] = broadcasts;
         slots[typeof(PlayerTileChangesCommittedEvent)] = committedTiles;
+        slots[typeof(ProjectileTerrainChangedEvent)] = new EventSlot<ProjectileTerrainChangedEvent>();
         slots[typeof(FallingBlockLandedEvent)] = fallingBlocks;
     }
 

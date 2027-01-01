@@ -33,6 +33,7 @@ public sealed record ServerNetworkOptions
         MaxCallbacksPerPass = OrderedCallbacksPerPass,
         CompletionDrainBatch = OrderedCompletionDrainBatch,
         MeasureQueueAge = OrderedQueueDiagnostics,
+        ObserveCompletedWriteTicks = OrderedQueueDiagnostics ? NetworkDeliveryMetrics.RecordWrite : null,
         MaxBatchRequests = OrderedBatchRequests,
         DeferWriterWake = true,
         ProducerBatching = OrderedBatchRequests > 1,

@@ -50,6 +50,7 @@ public sealed record TerrariaServerHostServices(
         bool DisableHardmode = false,
         WorldGameplayRules? GameplayRules = null, Action<string>? BeforeLocalWorldLoad = null)
     {
+        public Func<PlayerSnapshot?, SceneBounds, bool>? CanChangeTerrain { get; init; }
         public SandboxWorldGeneration? Generation { get; init; }
         public string? GeneratedWorldName { get; init; }
     }
@@ -88,7 +89,8 @@ public sealed record TerrariaServerHostServices(
         bool Authoritative = false,
         Func<PlayerSnapshot, bool>? GameplayReadiness = null,
         TerrariaSandboxSscCharacterAdapter? EarlyJoin = null,
-        IPacketProcessor<PacketView>? JoinInventoryPolicy = null);
+        IPacketProcessor<PacketView>? JoinInventoryPolicy = null,
+        bool HoldGuestsAtSpawn = false, IAccountService? GuestAccounts = null);
 
     internal void Validate()
     {

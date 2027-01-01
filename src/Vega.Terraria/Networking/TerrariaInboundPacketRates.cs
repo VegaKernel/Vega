@@ -21,14 +21,16 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
     private readonly Window?[] connections = new Window[256];
     private long nextGeneration;
     private InventoryPreviews? previews;
+    private SscDelivery? delivery;
     private bool attached;
 
     public long TimestampFrequency => clock.TimestampFrequency;
 
-    internal void Attach(InventoryPreviews? inventoryPreviews = null)
+    internal void Attach(InventoryPreviews? inventoryPreviews = null, SscDelivery? ssc = null)
     {
         if (attached) return;
         previews = inventoryPreviews;
+        delivery = ssc;
         Hooks.Netplay.ServerConnectionActivated += OnActivated;
         Hooks.Netplay.ServerConnectionClosed += OnClosed;
         Hooks.MessageBuffer.GetData += OnReceive;
@@ -43,6 +45,7 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         Hooks.Netplay.ServerConnectionClosed -= OnClosed;
         Array.Clear(connections);
         previews = null;
+        delivery = null;
         attached = false;
     }
 
@@ -69,6 +72,12 @@ public sealed class TerrariaInboundPacketRates(IWorldGameplayEvents events, INet
         if (Find(slot) is not { } window) return;
         var sample = window.Sample(new(slot), args.PacketId, clock, receive: true);
         if (args.Result == HookResult.Cancel) return;
+        if ((PacketTypes)args.PacketId == PacketTypes.CustomServerAck && delivery is not null &&
+            dispatcher.IsGameThread && delivery.Receive(slot, args))
+        {
+            args.Result = HookResult.Cancel;
+            return;
+        }
         if (previews is { Active: true } &&
             (PacketTypes)args.PacketId is PacketTypes.PlayerSlot or PacketTypes.SyncLoadout or PacketTypes.CustomServerAck &&
             dispatcher.IsGameThread && NativeGameplayReadinessHooks.IsFullyConnected(slot))

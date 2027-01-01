@@ -36,6 +36,21 @@ public sealed class RegionBuildAuthorizationPolicy(
             IsAllowed(RegionSnapshot.TopAt(snapshot, origin.X, origin.Y), current, current.Id, TileInteractionAccess.Use);
     }
 
+    // An unowned world effect cannot borrow the permissions of a player currently in the slot.
+    public bool CanEditTerrain(WorldId world, PlayerSnapshot? owner, SceneBounds bounds)
+    {
+        if (owner != null) return owner.WorldId == world && CanEditSection(owner, bounds);
+        if (worldProtection?.AllowsUnownedEdit(bounds) == false || !regions.TrySnapshotRegions(world, out var snapshot))
+            return false;
+        if (snapshot.Count == 0) return true;
+        for (int y = bounds.Y; y < bounds.Bottom; y++)
+        for (int x = bounds.X; x < bounds.Right; x++)
+            if (RegionSnapshot.TopAt(snapshot, x, y) is { } region &&
+                (!region.Flags.TryGetValue("protected", out bool enabled) || enabled) &&
+                (!region.Flags.TryGetValue("build", out bool everyone) || !everyone)) return false;
+        return true;
+    }
+
     public bool CanEditSection(PlayerSnapshot editor, SceneBounds bounds)
     {
         if (editor.SessionId is null || !players.TryGet(editor.Id, out var current) || current?.SessionId != editor.SessionId ||

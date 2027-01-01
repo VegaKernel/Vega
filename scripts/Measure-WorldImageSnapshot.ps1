@@ -39,7 +39,13 @@ function Send-Command($command) {
 function Read-Ops {
     $log = Get-VegaSessionLog (Join-Path $deploy 'logs')
     if (-not $log -or -not (Test-Path -LiteralPath $log)) { return @() }
-    @(Get-Content -LiteralPath $log -ErrorAction SilentlyContinue | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} })
+    $sequence = 0
+    @(Get-Content -LiteralPath $log -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object {
+        $sequence++
+        if ($_ -match '^\[[\d:.]+\] \[\w+\] \[([^\]]+)\] (.*)$') {
+            [pscustomobject]@{ Sequence = $sequence; Source = $Matches[1]; Text = $Matches[2] }
+        } elseif ($log.EndsWith('.jsonl')) { try { $_ | ConvertFrom-Json } catch {} }
+    })
 }
 try {
     if (-not $process.Start()) { throw 'Server did not start.' }

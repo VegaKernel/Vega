@@ -96,9 +96,8 @@ External HTTP/HTTPS cluster peers and Dimensions gameplay routing remain indepen
 The [typed REST administration surface](operations.md#typed-administration) additionally supports managed create, stop, reset and destroy through a separately configured administration token. Source selections are limited to the operator-curated REST template directory; reset/destroy require the exact observed revision and creation time plus confirmation, checked under the operation gate. No external world ownership or arbitrary source path is accepted by REST.
 
 `create-schematic` builds a template for a new managed world ID. In the TUI,
-open `+ Sandbox`, choose `Browse schematic` and enter the destination tile
-coordinates. Leave `Source .wld` empty to generate native terrain, or select
-a base world to place the region on a copy of that world. Automatic generation
+press F3, choose **Schematic**, select the file with **Browse** and enter the destination tile
+coordinates. The TUI generates native terrain for this source. Automatic generation
 uses the smallest vanilla world size that fits the specified rectangle.
 Choose a destination free of registered objects and active entities.
 The supervisor runs a separate native child in a fresh template directory

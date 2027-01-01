@@ -27,6 +27,7 @@ internal sealed class NativeGameplayReadinessHooks(
     private readonly PendingRelease[] releases = new PendingRelease[Native.Main.maxItems];
     private int nextItem;
     private uint tick;
+    private readonly long[] nextLifeCorrection = new long[Native.Main.maxPlayers];
 
     private readonly record struct PendingRelease(Native.WorldItem Item, PlayerSessionId Session, uint SentAt,
         bool ClientReleased = false);
@@ -63,10 +64,34 @@ internal sealed class NativeGameplayReadinessHooks(
         var state = (TerrariaConnectionState)(global::Terraria.Netplay.Clients[slot]?.State ?? 0);
         var packet = (PacketTypes)args.PacketId;
         if (!ShouldApply(state, packet) && !(authoritativeCharacters && ShouldApplyPendingCharacterSync(state, packet))) return;
-        if (IsReady(slot) || (packet is PacketTypes.RemoveItemOwner or PacketTypes.SyncItemDespawn &&
+        if (IsReady(slot))
+        {
+            if (authoritativeCharacters && packet == PacketTypes.PlayerHp && players.IsGameThread &&
+                Native.Main.player[slot] is { active: true } live && IsStaleLife(live.statLifeMax, args.Instance.readBuffer,
+                    args.ReadOffset, args.GetPayloadLength()))
+            {
+                args.Result = HookResult.Cancel;
+                long now = Environment.TickCount64;
+                if (now >= nextLifeCorrection[slot])
+                {
+                    nextLifeCorrection[slot] = now + 1000;
+                    NetworkDeliveryMetrics.LifeCorrections.Add(1);
+                    Native.NetMessage.TrySendData((int)PacketTypes.PlayerHp, slot, -1, null, slot);
+                    logger.Log(OperationsLogLevel.Warning, "ssc", $"Rejected stale max HP for slot {slot}. Server max HP {live.statLifeMax}.");
+                }
+            }
+            return;
+        }
+        if ((packet is PacketTypes.RemoveItemOwner or PacketTypes.SyncItemDespawn &&
             players.IsGameThread && AllowItemRelease(args, slot))) return;
         args.Result = HookResult.Cancel;
     }
+
+    // PlayerHp contains the permanent life maximum, not the buff-adjusted statLifeMax2.
+    // Damage, death and life crystals remain valid. A server reset changes live.statLifeMax first.
+    internal static bool IsStaleLife(int current, byte[] packet, int offset, int length) =>
+        length == 5 && (uint)offset <= (uint)packet.Length && packet.Length - offset >= length &&
+        System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(packet.AsSpan(offset + 3)) < current;
 
     private static ReadOnlySpan<byte> ItemReply(Hooks.MessageBuffer.GetDataEventArgs args, int slot)
     {

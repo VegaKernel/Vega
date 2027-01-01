@@ -4,6 +4,9 @@ using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Input;
+using XenoAtom.Terminal.UI.Text;
+using XenoAtom.Terminal.UI.Styling;
+using Vega.Contracts.Scenes;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Sandboxes;
@@ -14,9 +17,12 @@ namespace Vega.TerminalUI;
 internal sealed partial class OperationsDashboardView
 {
     internal OperatorDesktop Desktop { get; }
-    internal readonly PromptEditor CommandLine = new() { MaxHeight = 1 };
-    internal readonly TextBlock Feedback = new(GetText("Ready. F1 shows keyboard help."));
-    private readonly TextBlock overview = new(), rates = new();
+    internal readonly PromptEditor CommandLine = new() { MaxHeight = 1, PromptMarkup = "❯ ",
+        Placeholder = GetText("Enter a command…") };
+    internal readonly TextBlock Feedback = new() { MaxHeight = 1 };
+    private readonly TextBlock live = new(), period = new();
+    private readonly Button follow = new(GetText("Auto-scroll")), clear = new(GetText("Clear view"));
+    private readonly TextBlock overview = new();
     private readonly TextBlock moduleNotice = new(GetText("Server plugin hot reload is disabled in config/modules.json."));
     private readonly ListBox<string> players = new(), modules = new(), regions = new(), moderation = new();
     private readonly LogControl logs = new() { MaxCapacity = OperationsDashboardViewModel.ConsoleHistory }, chat = new() { MaxCapacity = 200 };
@@ -27,12 +33,19 @@ internal sealed partial class OperationsDashboardView
     private readonly OperationsMetricHistory history;
     private readonly State<IReadOnlyList<OperationsMetricSample>> graphSamples = new(Array.Empty<OperationsMetricSample>());
     private readonly HashSet<WorldId> collapsedWorlds = [];
-    private readonly Button addSandbox, addBot;
+    private readonly Button addRoom, addSandbox, addBot;
+    private readonly TextBlock columns = new();
+    private readonly State<int> rosterRevision = new(0);
+    private readonly VStack roomDetails;
+    private readonly Button mode;
+    private readonly TextBlock roomLabel = new(), worldLabel = new();
+    private bool playersOnly;
     private PlayerListRow[] rows = [];
     private SandboxPlayerPresence? pressed;
+    private VisibilityLayerSnapshot? pressedRoom;
     private bool activateOnRelease;
     private OperationsSnapshot? latest;
-    private OperationsLogRecord? lastLog, lastChat;
+    private OperationsLogRecord? lastLog, lastAll, lastChat;
     private (OperationsLogFilter Filter, bool Chat, bool Logs)? displayedFilter;
     private bool applyingFilter;
 
@@ -40,7 +53,10 @@ internal sealed partial class OperationsDashboardView
     {
         Desktop = new(layout);
         history = new(layout.HistorySamples);
-        addSandbox = new Button(GetText("+ Sandbox")).Click(() => SandboxCreateRequested?.Invoke());
+        roomLabel.Text = GetText("+ Room L1");
+        worldLabel.Text = GetText("+ World L2");
+        addRoom = new Button(roomLabel).Click(() => RoomCreateRequested?.Invoke());
+        addSandbox = new Button(worldLabel).Click(() => SandboxCreateRequested?.Invoke());
         addBot = new Button(GetText("+ Bot")).Click(() => BotManagementRequested?.Invoke());
         Desktop.Add("overview", GetText("Server"), new ScrollViewer(overview));
         Desktop.Add("performance", GetText("TPS / CPU"), Charts(
@@ -49,9 +65,18 @@ internal sealed partial class OperationsDashboardView
         Desktop.Add("memory", GetText("Memory"), Charts(
             Chart(GetText("Working set MiB"), s => s.WorkingSetMiB, Color.Rgb(82, 229, 132)),
             Chart(GetText("GC heap MiB"), s => s.GcHeapMiB, Color.Rgb(87, 223, 226))));
-        Desktop.Add("network", GetText("Network"), new DockLayout(rates, traffic.View, null));
-        var roster = new ScrollViewer(players);
-        Desktop.Add("players", GetText("Worlds / Players"), new DockLayout(new HStack(addSandbox, addBot), roster, null));
+        Desktop.Add("network", GetText("Network"), traffic.View).TopRightText = period.Style(OperatorTheme.Muted);
+        var roster = new ScrollViewer(players) { HorizontalScrollEnabled = false };
+        mode = new Button(GetText("Worlds")).Click(() => ShowPlayers(!playersOnly));
+        var actions = new HStack(mode, addRoom, addSandbox, addBot) { Spacing = 1 };
+        var detailsButton = new Button(GetText("Details")).Click(() => ShowDetails(players.SelectedIndex));
+        var title = new TextBlock(() => DetailLine(0)).Style(OperatorTheme.Caption);
+        roomDetails = new VStack(new Grid()
+            .Columns(new ColumnDefinition { Width = GridLength.Star(1) }, new ColumnDefinition { Width = GridLength.Auto })
+            .Cell(title, 0, 0).Cell(detailsButton, 0, 1),
+            new TextBlock(() => DetailLine(1)) { MaxHeight = 1 }.Style(OperatorTheme.Muted),
+            new TextBlock(() => DetailLine(2)) { MaxHeight = 1 });
+        Desktop.Add("players", GetText("Worlds / Players"), new DockLayout(new VStack(actions, columns.Style(OperatorTheme.Header)), roster, roomDetails));
         Desktop.Add("modules", GetText("Modules"), new DockLayout(null, new ScrollViewer(modules), moduleNotice));
         Desktop.Add("regions", GetText("Regions"), new ScrollViewer(regions));
         Desktop.Add("moderation", GetText("Moderation"), new ScrollViewer(moderation));
@@ -61,10 +86,15 @@ internal sealed partial class OperationsDashboardView
         {
             CommandLine.IsEnabled = consoleTabs.IsPrimary;
             if (!consoleTabs.IsPrimary) Feedback.Text = GetText("Remote console is read-only.");
-            else if (Feedback.Text == GetText("Remote console is read-only.")) Feedback.Text = GetText("Ready. F1 shows keyboard help.");
+            else if (Feedback.Text == GetText("Remote console is read-only.")) Feedback.Text = "";
+            if (latest != null && displayedFilter is { } mode) RefreshConsole(latest, mode.Filter);
         };
-        Desktop.Add("logs", GetText("Console"), new DockLayout(new HStack(logMode, chatMode), consoleTabs.View,
-            new VStack(Feedback, CommandLine)));
+        follow.Click(() => ToggleFollowRequested?.Invoke());
+        clear.Click(() => { (consoleTabs.Active?.Logs ?? LocalLog).Clear(); Feedback.Text = ""; });
+        SetFollowing(true);
+        var tools = new HStack(logMode, chatMode, follow, clear) { Spacing = 1 };
+        Desktop.Add("logs", GetText("Console"), new DockLayout(null, consoleTabs.View,
+            new VStack(Feedback, tools, CommandLine))).TopRightText = live.Style(OperatorTheme.Caption);
         CommandLine.Accepted((_, e) =>
         {
             if (!consoleTabs.IsPrimary) return;
@@ -99,6 +129,19 @@ internal sealed partial class OperationsDashboardView
         });
     }
 
+    internal event Action? ToggleFollowRequested;
+    private LogControl LocalLog => consoleTabs.IsAll ? consoleTabs.All : logs;
+
+    internal void SetFollowing(bool following)
+    {
+        if (live.Text == (following ? GetText("● Live") : GetText("Ⅱ Paused"))) return;
+        live.Text = following ? GetText("● Live") : GetText("Ⅱ Paused");
+        follow.Content = new TextBlock(following ? GetText("Auto-scroll") : GetText("Resume"));
+    }
+
+    internal event Action? RoomCreateRequested;
+    internal event Action<VisibilityLayerSnapshot>? RoomRemoveRequested;
+    internal event Action<PlayerSnapshot, VisibilityLayerSnapshot?, VisibilityLayerSnapshot?>? RoomMoveRequested;
     internal event Action? SandboxCreateRequested;
     internal event Action? BotManagementRequested;
     internal event Action<WorldId, bool>? SandboxStartRequested;
@@ -108,14 +151,19 @@ internal sealed partial class OperationsDashboardView
     internal event Action<PlayerSnapshot, bool>? ModerationRequested;
     internal event Action<PlayerSnapshot>? PlayerDetailsRequested;
     internal event Action<SandboxPlayerPresence, WorldId>? PlayerMoveRequested;
+    internal void EnableRoomCreation(bool enabled) => addRoom.IsEnabled = enabled;
     internal void EnableSandboxCreation(bool enabled) => addSandbox.IsEnabled = enabled;
     internal void EnableBotManagement(bool enabled) => addBot.IsEnabled = enabled;
 
     internal void ShowCommandResult(string result)
     {
         using var reader = new StringReader(result);
-        while (reader.ReadLine() is { } line) logs.AppendLine(line);
-        Feedback.Text = result.Split('\n', 2)[0].TrimEnd('\r');
+        while (reader.ReadLine() is { } line)
+        {
+            logs.AppendLine(line);
+            consoleTabs.All.AppendLine(line);
+        }
+        Feedback.Text = "";
     }
 
     private static Grid Charts(Visual left, Visual right) => new Grid()
@@ -160,6 +208,7 @@ internal sealed partial class OperationsDashboardView
         if (e.Button == TerminalMouseButton.Left)
         {
             pressed = row.Source;
+            pressedRoom = row.Room;
             activateOnRelease = e.ClickCount == 2;
             if (activateOnRelease && row.Context is not null) { activateOnRelease = false; e.Handled = true; Activate(index); }
             return;
@@ -175,6 +224,9 @@ internal sealed partial class OperationsDashboardView
                 new MenuItem(GetText("Restart"), () => SandboxStartRequested?.Invoke(id, true)),
                 MenuItem.Separator(), new MenuItem(GetText("Delete"), () => SandboxDeleteRequested?.Invoke(sandbox))];
         }
+        else if (row.Room is { } room && row.Player is null)
+            items = [new MenuItem(GetText("Details"), () => ShowDetails(index)),
+                new MenuItem(GetText("Close room"), () => RoomRemoveRequested?.Invoke(room)) { IsEnabled = room.Owner == "Vega.TUI" }];
         else if (row.Player is { } player)
             items = [new MenuItem(GetText("Kick"), () => ModerationRequested?.Invoke(player, false)),
                 new MenuItem(GetText("Ban"), () => ModerationRequested?.Invoke(player, true)),
@@ -188,7 +240,9 @@ internal sealed partial class OperationsDashboardView
     {
         if (e.RoutingPhase != RoutingPhase.Preview || e.Button != TerminalMouseButton.Left) return;
         var source = pressed;
+        var origin = pressedRoom;
         pressed = null;
+        pressedRoom = null;
         bool activate = activateOnRelease;
         activateOnRelease = false;
         int index = IndexAt(players, e);
@@ -200,6 +254,22 @@ internal sealed partial class OperationsDashboardView
         }
         if (activate && SameSession(rows[index].Source, source))
         { e.Handled = true; Activate(index); return; }
+        if (rows[index].Room is not null || rows[index].Context?.Kind == WorldContextKind.Primary)
+        {
+            var local = latest.Players.FirstOrDefault(source.Matches);
+            if (local != null && (origin != null || rows[index].Room != null))
+            {
+                if (origin?.Id != rows[index].Room?.Id)
+                    RoomMoveRequested?.Invoke(local, origin, rows[index].Room);
+                e.Handled = true;
+                return;
+            }
+            if (rows[index].Room != null)
+            {
+                Feedback.Text = GetText("Move the player to the parent world first.");
+                return;
+            }
+        }
         WorldId? target = rows[index].Context?.Id ?? rows[index].Source?.WorldId;
         if (target is null || target == source.WorldId) return;
         e.Handled = true;
@@ -221,6 +291,7 @@ internal sealed partial class OperationsDashboardView
     {
         if ((uint)index >= (uint)rows.Length) return;
         if (rows[index].Player is { } player) PlayerDetailsRequested?.Invoke(player);
+        else if (rows[index].Room is not null) ShowDetails(index);
         else if (rows[index].Context is { } world && latest is not null)
         {
             if (!collapsedWorlds.Add(world.Id)) collapsedWorlds.Remove(world.Id);
@@ -231,12 +302,14 @@ internal sealed partial class OperationsDashboardView
     internal void Update(OperationsSnapshot snapshot, OperationsLogFilter filter)
     {
         latest = snapshot;
-        var metric = history.Add(snapshot);
+        history.Add(snapshot);
         if (Desktop.Visible("overview")) overview.Text = RenderOverview(snapshot);
         if (Desktop.Visible("network"))
         {
-            rates.Text = RenderNetwork(metric, traffic.View.Bounds.Width);
-            traffic.SetSamples(history.Samples.Select(s => new NetworkTrafficSample(s.InboundPacketsPerSecond, s.OutboundPacketsPerSecond)).ToArray());
+            var samples = history.Samples;
+            period.Text = $"{history.Duration.TotalSeconds:F0} {GetText("sec")}";
+            traffic.SetSamples(samples.Select(s => new NetworkTrafficSample(s.InboundKiBPerSecond, s.OutboundKiBPerSecond,
+                s.InboundPacketsPerSecond, s.OutboundPacketsPerSecond)).ToArray());
         }
         if (Desktop.Visible("performance") || Desktop.Visible("memory")) graphSamples.Value = history.Samples;
         if (Desktop.Visible("players")) UpdatePlayers(snapshot);
@@ -258,15 +331,29 @@ internal sealed partial class OperationsDashboardView
             consoleTabs.Synchronize(snapshot.WorldContexts);
             if (consoleTabs.Active is { } console && !console.Logs.HasSelection)
                 PrepareRemoteConsole(console, filter);
-        }
-        if (Desktop.Visible("logs") && consoleTabs.IsPrimary && !logs.HasSelection)
-        {
-            var mode = (filter, Chat: chatMode.SelectedIndex == 0, Logs: logMode.SelectedIndex != 0);
-            if (displayedFilter != mode) { logs.Clear(); lastLog = null; displayedFilter = mode; }
-            UpdateFeed(logs, snapshot.Logs, ref lastLog, mode.Chat, mode.Logs, excludeBackendOutput: true);
+            int width = consoleTabs.View.Bounds.Width;
+            follow.IsVisible = width >= 56;
+            chatMode.IsVisible = width >= 71;
+            clear.IsVisible = width >= 39;
+            RefreshConsole(snapshot, filter);
         }
         if (Desktop.Visible("chat") && !chat.HasSelection)
             UpdateFeed(chat, snapshot.Chat, ref lastChat, true, false, chatOnly: true);
+    }
+
+    private void RefreshConsole(OperationsSnapshot snapshot, OperationsLogFilter filter)
+    {
+        if (!consoleTabs.IsPrimary || LocalLog.HasSelection) return;
+        var mode = (filter, Chat: chatMode.SelectedIndex == 0, Logs: logMode.SelectedIndex != 0);
+        if (displayedFilter != mode)
+        {
+            logs.Clear();
+            consoleTabs.All.Clear();
+            lastLog = lastAll = null;
+            displayedFilter = mode;
+        }
+        if (consoleTabs.IsAll) UpdateFeed(consoleTabs.All, snapshot.Logs, ref lastAll, mode.Chat, mode.Logs);
+        else UpdateFeed(logs, snapshot.Logs, ref lastLog, mode.Chat, mode.Logs, excludeBackendOutput: true);
     }
 
     internal void SelectConsole(WorldId world, IReadOnlyList<WorldContextSnapshot> contexts)
@@ -313,14 +400,35 @@ internal sealed partial class OperationsDashboardView
     private void UpdatePlayers(OperationsSnapshot snapshot)
     {
         var previous = rows.ElementAtOrDefault(players.SelectedIndex);
-        rows = BuildPlayerRows(snapshot);
+        int width = players.Bounds.Width;
+        if (width <= 0) width = 48;
+        bool compact = width < 49;
+        roomLabel.Text = compact ? "+ L1" : GetText("+ Room L1");
+        worldLabel.Text = compact ? "+ L2" : GetText("+ World L2");
+        mode.IsVisible = width >= 38;
+        addBot.IsVisible = width >= 21;
+        roomDetails.IsVisible = (players.Parent?.Bounds.Height ?? 0) + (roomDetails.IsVisible ? roomDetails.Bounds.Height : 0) >= 8 && width >= 22;
+        columns.IsVisible = width >= 22;
+        columns.Text = playersOnly ? "  " + GetText("Player") + "  ·  " + GetText("World") :
+            "  " + WorldLine(width, GetText("Name"), GetText("Players"), "TPS", GetText("Port"), GetText("MiB"));
+        rows = BuildPlayerRows(snapshot, width);
         UpdateRows(players, rows.Select(r => r.Text));
         if (previous != null)
         {
             int index = Array.FindIndex(rows, r => previous.Context is { } w ? r.Context?.Id == w.Id :
-                SameSession(previous.Source, r.Source));
+                previous.Source is not null ? SameSession(previous.Source, r.Source) :
+                previous.Room != null && r.Player == null && r.Room?.Id == previous.Room.Id);
             if (index >= 0 && players.SelectedIndex != index) players.SelectedIndex = index;
         }
+        rosterRevision.Value++;
+    }
+
+    internal void ShowPlayers(bool only)
+    {
+        playersOnly = only;
+        mode.Content = new TextBlock(only ? GetText("Players") : GetText("Worlds"));
+        if (latest != null) UpdatePlayers(latest);
+        players.App?.Focus(players);
     }
 
     private static void UpdateRows(ListBox<string> list, IEnumerable<string> source)
@@ -333,6 +441,34 @@ internal sealed partial class OperationsDashboardView
             i++;
         }
         if (list.Items.Count > i) list.Items.RemoveRange(i, list.Items.Count - i);
+    }
+
+    private static void AppendRecord(LogControl control, OperationsLogRecord record, bool chatOnly)
+    {
+        var (source, color) = record.Source switch
+        {
+            "chat" => (GetText("Chat"), Color.Rgb(107, 225, 249)),
+            "commands" => (GetText("Command"), Color.Rgb(146, 189, 246)),
+            "server" or "runtime" => (GetText("Server"), OperatorTheme.Mint),
+            "world" or "sandbox" => (GetText("World"), Color.Rgb(191, 181, 253)),
+            "players" => (GetText("Players"), Color.Rgb(175, 232, 126)),
+            _ => (record.Source, OperatorTheme.Mint)
+        };
+        if (record.Level != OperationsLogLevel.Information)
+        {
+            source = LevelGlyph(record.Level) + " " + source;
+            color = record.Level switch
+            {
+                OperationsLogLevel.Error or OperationsLogLevel.Critical => Color.Rgb(255, 147, 147),
+                OperationsLogLevel.Warning => Color.Rgb(255, 202, 104),
+                _ => OperatorTheme.Subtle
+            };
+        }
+        string text = chatOnly ? $"{record.Timestamp:HH:mm:ss} {record.Text}" : $"{record.Timestamp:HH:mm:ss} {source,-8} {record.Text}";
+        int length = chatOnly || record.Source == "chat" ? text.Length - 9 : source.Length;
+        // Styled spans keep arbitrary player text literal, including bracketed chat tags.
+        control.AppendLine(text, [new StyledRun(0, 8, Style.None.WithForeground(OperatorTheme.Subtle)),
+            new StyledRun(9, length, Style.None.WithForeground(color) | TextStyle.Bold)]);
     }
 
     private static void UpdateFeed(LogControl control, IReadOnlyList<OperationsLogRecord> records,
@@ -350,9 +486,7 @@ internal sealed partial class OperationsDashboardView
             var record = records[i];
             if (excludeBackendOutput && record.Source.StartsWith("sandbox:", StringComparison.Ordinal)) continue;
             if (record.Source.Equals("chat", StringComparison.OrdinalIgnoreCase) ? !showChat : !showLogs) continue;
-            string text = chatOnly ? $"{record.Timestamp:HH:mm:ss} {record.Text}" :
-                $"{record.Timestamp:HH:mm:ss} {LevelGlyph(record.Level)} {record.Source,-14} {record.Text}";
-            control.AppendLine(text);
+            AppendRecord(control, record, chatOnly);
             if (record.Exception is { Length: > 0 } details) control.AppendLine(details);
         }
         previous = records.Count > 0 ? records[^1] : null;

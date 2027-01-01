@@ -1673,6 +1673,48 @@ public sealed partial class PluginSdkWorldContextTests
     }
 
     [Test]
+    public async Task RoomPlacementReservesDecodedAreaBeforeEditingAndReleasesOnFailure()
+    {
+        var dispatcher = new EventGameThread();
+        var world = WorldId.Primary;
+        var visibility = new SceneVisibilityRuntime();
+        var activation = Guid.NewGuid();
+        var status = WorldSchematicPlacementStatus.Failed;
+        int edits = 0;
+        var service = new SchematicSnapshotService(world, new TestSchematicSource(dispatcher), dispatcher,
+            (document, _, bounds) =>
+            {
+                Assert.That(visibility.SnapshotLayers().Single().RoomBounds, Is.EqualTo(bounds));
+                if (edits == 2) Assert.That(document.Npcs.Length + document.WorldItems.Length, Is.Zero);
+                edits++;
+                return new(status);
+            });
+        string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{Guid.NewGuid():N}.trschem");
+        try
+        {
+            await File.WriteAllBytesAsync(path, SchematicBinary.Serialize(new SchematicDocument
+                { ContentVersion = 279, Width = 8, Height = 6, Tiles = new SchematicTile[48] }));
+            ValueTask<WorldSchematicPlacementResult> Place() => service.PlaceRoomAsync(path, 120, 80,
+                area => visibility.CreateSandbox(world, "room", "Vega.TUI", activation, area, 4, default), default);
+            Assert.That((await Place()).Status, Is.EqualTo(WorldSchematicPlacementStatus.Failed));
+            Assert.That(visibility.HasArenas, Is.False);
+            status = WorldSchematicPlacementStatus.Applied;
+            Assert.That((await Place()).Status, Is.EqualTo(status));
+            var room = visibility.SnapshotLayers().Single();
+            Assert.That(room.RoomBounds, Is.EqualTo(new SceneBounds(120, 80, 8, 6)));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await Place());
+            Assert.That(edits, Is.EqualTo(2));
+            Assert.That(visibility.CloseEmptyRoom(room.Id, activation), Is.True);
+            Assert.That(visibility.HasArenas, Is.False);
+            var copy = await service.CopyRoomAsync(new(60, 80, 4, 9), 200, 180,
+                area => visibility.CreateSandbox(world, "copy", "Vega.TUI", activation, area, 3, default), default);
+            Assert.That(copy.Status, Is.EqualTo(WorldSchematicPlacementStatus.Applied));
+            Assert.That(visibility.SnapshotLayers().Single().RoomBounds, Is.EqualTo(new SceneBounds(200, 180, 4, 9)));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
     public async Task PluginSchematicPlacementRevalidatesTheEditorOnTheWorldThread()
     {
         var world = WorldId.Primary;

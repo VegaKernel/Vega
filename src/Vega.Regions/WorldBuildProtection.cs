@@ -6,6 +6,7 @@ using Vega.Contracts.Messaging;
 using Vega.Contracts.Networking;
 using Vega.Contracts.Players;
 using Vega.Contracts.Worlds;
+using Vega.Contracts.Scenes;
 
 namespace Vega.Regions;
 
@@ -48,6 +49,17 @@ public sealed class WorldBuildProtection
             return true;
         }
         finally { writeGate.Release(); }
+    }
+
+    internal bool AllowsUnownedEdit(SceneBounds bounds)
+    {
+        var settings = Current;
+        if (settings.GlobalDisabled) return false;
+        if (!settings.SpawnProtected) return true;
+        if (spawnPosition() is not { } spawn) return false;
+        int radius = settings.SpawnRadius;
+        return bounds.Right <= (long)spawn.X - radius || bounds.X > (long)spawn.X + radius ||
+            bounds.Bottom <= (long)spawn.Y - radius || bounds.Y > (long)spawn.Y + radius;
     }
 
     public PacketProcessingDecision Evaluate(WorldId world, PlayerId player, int startX, int startY, int endX, int endY)

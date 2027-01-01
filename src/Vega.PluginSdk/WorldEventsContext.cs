@@ -175,6 +175,9 @@ public interface IPluginTileEvents
     /// <summary>Observed falling-block placements, including natural falls. Source is present only while the
     /// player session observed at native projectile creation is still current.</summary>
     void OnFallingBlockLanded(Action<FallingBlockLandedEvent> handler);
+
+    /// <summary>Observes actual cells removed or placed by native projectiles. Check OwnerSessionId before attributing an edit.</summary>
+    void OnProjectileTerrainChanged(Action<ProjectileTerrainChangedEvent> handler);
 }
 
 internal interface IPluginWorldEventRegistry : IPluginWorldEvents, IPluginPlayerEvents, IPluginNpcEvents, IPluginRegionEvents, IPluginTileEvents

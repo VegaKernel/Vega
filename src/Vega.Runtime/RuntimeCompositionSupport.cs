@@ -34,14 +34,14 @@ internal static class RuntimeCompositionSupport
         Load(typeof(Vega.Core.Commands.Players.PlaytimeCommand), "vega.playtime");
     }
 
-    internal static JsonFileOperationsLogSink? TryCreateFileSink(SandboxBackendLaunchOptions backendLaunch)
+    internal static FileOperationsLogSink? TryCreateFileSink(SandboxBackendLaunchOptions backendLaunch)
     {
         try
         {
             string directory = backendLaunch.IsBackend
                 ? Path.Combine(AppContext.BaseDirectory, "logs", "sandboxes", backendLaunch.WorldId.Value)
                 : Path.Combine(AppContext.BaseDirectory, "logs");
-            return JsonFileOperationsLogSink.CreateSession(directory);
+            return FileOperationsLogSink.CreateSession(directory);
         }
         catch (Exception ex)
         {

@@ -81,7 +81,7 @@ function Get-TokenFingerprint([string] $token) {
 function Wait-SmokeText([string] $path, [string] $pattern, [int] $seconds = 60) {
     $until = [DateTime]::UtcNow.AddSeconds($seconds)
     while (-not $process.HasExited -and [DateTime]::UtcNow -lt $until) {
-        $file = if ($path.EndsWith('.jsonl')) { $path } elseif (Test-Path -LiteralPath $path -PathType Container) { Get-VegaSessionLog $path } else { $path }
+        $file = if ($path.EndsWith('.jsonl') -or $path.EndsWith('.log')) { $path } elseif (Test-Path -LiteralPath $path -PathType Container) { Get-VegaSessionLog $path } else { $path }
         if ($file -and (Test-Path -LiteralPath $file -PathType Leaf) -and (Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction SilentlyContinue) -match $pattern) { return }
         Start-Sleep -Milliseconds 200
     }

@@ -63,7 +63,7 @@ def run(phase,with_peers):
     for i in range(2):
      name='SoAFixture'+str(i);sub=root/name;sub.mkdir();log=sub/'client.log';handle=log.open('wb');handles.append(handle)
      q=subprocess.Popen([str(bot_path),'-s',f'127.0.0.1:{port}','-n',name,'-pass',passphrase,'-h'],cwd=sub,env=env,stdin=subprocess.PIPE,stdout=handle,stderr=subprocess.STDOUT,creationflags=flags)
-     peers.append((q,log));wait_text(op,name+' has joined',process,30,start);wait_text(log,'joined',q);wait_text(log,'registered and authenticated',q)
+     peers.append((q,log));wait_text(op,'[join] '+name+' [',process,30,start);wait_text(log,'joined',q);wait_text(log,'registered and authenticated',q)
     for i in range(2):
      text=f'SourceSoA fixture ordinary chat {i}';q=peers[i][0];q.stdin.write((' '+text+'\n').encode());q.stdin.flush();wait_text(peers[1-i][1],text,peers[1-i][0])
     for literal in [' /help','   /help   2']:

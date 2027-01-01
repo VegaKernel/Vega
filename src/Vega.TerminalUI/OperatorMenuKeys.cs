@@ -9,14 +9,14 @@ namespace Vega.TerminalUI;
 
 internal static class OperatorMenuKeys
 {
-    // Actions, Details, Settings, View, Help, Configs, Language.
-    private const string TopKeys = "aesvhcl";
-    private static readonly string[] ItemKeys = ["csxbm", "opel", "r", "opmnlugcrd st", "ka", "e", "012345"];
+    // Worlds, Players, Console, Settings, Help.
+    private const string TopKeys = "wpcsh";
+    private static readonly string[] ItemKeys = ["wlns", "pb", "clftm", "re", "ka"];
 
-    private static bool InDialog(Visual? target)
+    internal static bool InDialog(Visual? target, bool includePopups = true)
     {
         for (; target != null; target = target.Parent)
-            if (target is Dialog { IsModal: true }) return true;
+            if (target is Dialog { IsModal: true } || includePopups && target is Popup) return true;
         return false;
     }
 

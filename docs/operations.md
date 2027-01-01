@@ -8,7 +8,7 @@ Once the world is ready, the console title shows the server name, online players
 
 New installations use Russian for server and player messages. Vega includes English, Russian, German, French and Spanish. Set `defaultCulture` in `config/server.json`
 to `en-US`, `ru-RU`, `de-DE`, `fr-FR` or `es-ES` to select the language of Vega diagnostics.
-Open **Language** (Alt+L) to change the terminal interface immediately. Vega saves the choice in `config/tui.json`.
+Open **Settings → Language** to change the terminal interface immediately. Vega saves the choice in `config/tui.json`.
 **Use server language** restores the default from the server configuration.
 Players select their own language with `/lang en`, `/lang ru`, `/lang de`, `/lang fr` or `/lang es`.
 Command names, permissions and structured diagnostic fields keep their original spelling.
@@ -49,7 +49,7 @@ Open **Actions → Modules** (Alt+A, M) and right-click a module to reload or un
 
 Open **Configs → Edit configurations** (Alt+C, E) to edit JSON files. The tree groups server files under **Server** and SDK configurations from `config/plugins/<plugin>/` under **Plugins**. Select a file, then edit it in the right pane. **Save** checks JSON syntax and reports the line and byte position of an error. **Cancel edits** reloads the disk version. Saving updates the file. Apply it through the owning module's reload command or restart, according to that setting.
 
-The console keeps up to 2,000 lines. Command replies remain in the local console history. The structured file `logs/<date-time>.jsonl` includes native stdout and stderr during server startup and plain operation, accepted public chat, and the name and result of dispatched commands. Command arguments are omitted from completion records. Sandbox processes write under `logs/sandboxes/<world>/`.
+The console keeps up to 2,000 lines. Command replies remain in the local console history. The text file `logs/<date-time>.log` includes native stdout and stderr during server startup and plain operation, accepted public chat, and the name and result of dispatched commands. Command arguments are omitted from completion records. Sandbox processes write under `logs/sandboxes/<world>/`.
 
 To move the primary TCP listener to a new port during a session, open **Settings → Runtime settings → Apply port now**.
 Existing player connections continue on their accepted sockets. Vega binds
@@ -58,15 +58,28 @@ used by running sandbox worlds. **Save for restart** stores the startup
 defaults in `config/server.json`. CLI and environment overrides take
 precedence at the next launch.
 
-The default desktop uses TerraRuntime's green terminal palette and three panels. The console takes the left 64% of the workspace, with log and chat selectors above the feed and the command line at the bottom. Network traffic occupies the top eight rows on the right. Worlds and connected players fill the remaining space below it. Use **+ Bot** beside **+ Sandbox** to open bot management for the local world. Enter a name and optionally a tile position, then select **Create**.
+The default dashboard places the console on the left (54%), with worlds and players above two traffic charts on the right. Previously saved layouts stay in place. Use **Console → View → Reset layout** or `:layout reset` to apply the new geometry. Double-click a title to maximize the panel and press Esc to restore it.
 
-Press **F10** or click a heading to open the menu. **Details** focuses a panel and keeps it open on repeated selection. **Settings → Runtime settings** opens the listener and configuration dialog. **Actions** includes saving the world and creating a sandbox. **View** toggles panels, including performance, memory, modules, regions, moderation and chat. Use **View → Reset layout** or `:layout reset` to apply the default to an existing saved desktop.
+| Key | Action |
+| --- | --- |
+| F1 | Show keyboard help |
+| F2 | Reserve a local L1 room |
+| F3 | Create a stopped L2 world |
+| F4 | Show the player list |
+| F5 | Pause or resume the log feed |
+| F6 or Ctrl+P | Focus the local command line |
+| F7 | Filter the log |
+| F10 | Open the main menu |
 
-Under **Details**, select **NPCs**, **Projectiles**, **Dropped items** or **World** to inspect the local simulation. The selected page takes a game-thread snapshot up to once per second. Projectiles are grouped by type and owner, and dropped items by type. Type in **Filter** to narrow the rows. Use **Back** to return to the dashboard, or switch pages directly from **Details**. Plugins can add pages to this menu through the [operator window API](plugin-sdk.md#operator-windows).
+Select **All** to see the local operations feed including any forwarded sandbox records. Select the primary world to exclude forwarded records. A running L2 process has a separate, read-only log tab. **Clear view** clears the visible buffer without deleting log files. **+ Bot** opens local bot management.
+
+Use **Worlds → Details** for inspection pages, **Settings** for the listener, configuration editor and language, and **Console → View** to toggle panels. Right-click a world or player for actions. World names may be shortened on narrow screens. Select a row and open **Details** for the full name.
+
+Under **Worlds → Details**, select **NPCs**, **Projectiles**, **Dropped items** or **World** to inspect the local simulation. The selected page takes a game-thread snapshot up to once per second. Projectiles are grouped by type and owner, and dropped items by type. Type in **Filter** to narrow the rows. Use **Back** to return to the dashboard, or switch pages directly from **Details**. Plugins can add pages to this menu through the [operator window API](plugin-sdk.md#operator-windows).
 
 Vega samples telemetry every 250 ms by default, with at most one background capture in flight. The XenoAtom event loop handles keyboard and mouse input on the UI thread. A completed capture posts its snapshot to that loop and wakes it immediately. Hidden panels skip formatting their rows and logs.
 
-Use **Worlds / Players → + Sandbox → Browse** to select an existing `.wld`. After creation, close the dialog, right-click the sandbox row and choose **Start**. Once the sandbox is ready, drag a connected player onto its row. Direct TCP handoff does not require Dimensions. Both worlds must have matching character ownership (authoritative SSC or client-owned characters) and equal world dimensions. Guests can transfer between client-owned worlds when login is not required; otherwise a signed-in player is required. A guest handoff preserves guest permissions and does not automatically authenticate the connection. Alternatively, a connection through a trusted Dimensions proxy can use proxy routing. The roster also lists players in running Level 2 sandboxes. Drag a player from a sandbox to another ready sandbox or to the primary world; the primary sends a typed operator request to the source backend, and that backend performs the same authenticated transfer. If the roster changes while the mouse is down, the drag retains the original world, slot and player session. Stale sessions cannot be moved. Remote rows do not open primary-world moderation or player-detail dialogs.
+Use **Worlds / Players → + World L2 → Browse** to select an existing `.wld`. After creation, close the dialog, right-click the sandbox row and choose **Start**. Once the sandbox is ready, drag a connected player onto its row. Direct TCP handoff does not require Dimensions. Both worlds must have matching character ownership (authoritative SSC or client-owned characters) and equal world dimensions. Guests can transfer between client-owned worlds when login is not required; otherwise a signed-in player is required. A guest handoff preserves guest permissions and does not automatically authenticate the connection. Alternatively, a connection through a trusted Dimensions proxy can use proxy routing. The roster also lists players in running Level 2 sandboxes. Drag a player from a sandbox to another ready sandbox or to the primary world; the primary sends a typed operator request to the source backend, and that backend performs the same authenticated transfer. If the roster changes while the mouse is down, the drag retains the original world, slot and player session. Stale sessions cannot be moved. Remote rows do not open primary-world moderation or player-detail dialogs.
 
 ### Connecting through a local Dimensions proxy
 
@@ -94,7 +107,7 @@ Layout is loaded from `config/tui.json`. `refreshIntervalMilliseconds` is clampe
 
 On Windows, hiding or minimizing the classic console or a recognized Windows Terminal window pauses periodic dashboard snapshots. Restoring the window refreshes the dashboard on its next configured interval. Visible background windows keep refreshing. Other terminal hosts retain normal sampling when their window visibility is unavailable.
 
-The network window displays incoming and outgoing packet rates in separate, filled charts with a common time window and individually labelled vertical scales. Each graph uses peak aggregation of samples when the history is wider than its plot.
+The network window displays incoming and outgoing throughput (KiB/s) in separate, filled charts with a common time window and individually labelled vertical scales. Each graph preserves peak values when compressing a long history. Its footer shows packet rate and, when space permits, the ceiling in KiB/s. The title shows the elapsed time between the first and last samples.
 
 The current network window intentionally exposes only counters that exist in the operations contract. Packet-type, handler-latency and security-action breakdowns will be added with the packet observability work in Phase 13; the TUI does not fabricate them from unavailable data.
 
@@ -118,9 +131,9 @@ Every dynamic plugin must declare `[ApiVersion(1, 0)]`. A rejected API declarati
 
 An unloadable plugin must register commands through `IHotModuleContext.RegisterCommand` and every hook/resource through `Track` or `RegisterCleanup`. Vega closes the guarded callback boundary, cancels and drains SDK lifetime work, removes tracked registrations in reverse order, calls `StopAsync` and `DisposeAsync`, requests unload of the collectible context and verifies that it was collected. The configured unload deadline bounds waiting for callbacks, cancellation and plugin cleanup; a non-cooperative activation stays degraded and blocks a replacement until retired, but another plugin can still be managed. A static reference or failed cleanup produces `restart required`; Vega does not report a false successful unload. Explicit unload can retry a timed-out activation after its outstanding work finishes. Bundled modules created as `IVegaModule` remain restart-only.
 
-Structured operational events are written independently to the bounded in-memory store, stdout outside headless mode, and `logs/<date-time>.jsonl` when the file sink is available.
+Structured operational events are written independently to the bounded in-memory store, stdout outside headless mode, and `logs/<date-time>.log` when the file sink is available.
 
-JSONL serialization and file writes run on a single background worker. It flushes available records in batches of up to 128, without waiting for a full batch. The file queue holds up to 4,096 records; if full, new records of any level are dropped from the file only, without waiting on the producer. A file write failure disables that sink for the rest of the process. The sink reports overflow or failure to stderr and reports the total dropped or unconfirmed records on shutdown. On orderly shutdown it stops accepting records and waits up to five seconds to drain; a forced exit or stalled disk can leave records unwritten. The in-memory history and console output are separate; this does not change console logging or add file rotation.
+Line formatting and file writes run on a single background worker. It flushes available records in batches of up to 128, without waiting for a full batch. The file queue holds up to 16,384 records; if full, new records of any level are dropped from the file only, without waiting on the producer. A file write failure disables that sink for the rest of the process. The sink reports overflow or failure to stderr and reports the total dropped or unconfirmed records on shutdown. On orderly shutdown it stops accepting records and waits up to five seconds to drain; a forced exit or stalled disk can leave records unwritten. The in-memory history and console output are separate; this does not change console logging or add file rotation.
 
 Optional TPS-independent world time is configured in `config/world-clock.json`. It is disabled by default. When enabled, the primary Terraria world is corrected from a monotonic per-world clock only on the game thread; drift above `correctionThresholdSeconds` is corrected and broadcast, while drift above `reanchorThresholdSeconds` is treated as an explicit time change. The overview exposes phase, predicted time, drift, correction count and re-anchor count.
 
@@ -302,4 +315,14 @@ In `security.json`, `maxDamage` and `maxProjDamage` default to 20000. NPC strike
 
 ## Per-launch file logs
 
-Every launch opens a new UTF-8 JSONL file named `yyyy-MM-dd_HH-mm-ss.fff.jsonl` (a numeric suffix prevents collisions). Sandbox worlds use the same convention in their own log directory. Nullable exception and correlation fields are omitted when absent; quotes, control characters and line breaks are JSON-escaped. A sibling `*.critical.jsonl` is written synchronously for critical events only.
+Every launch opens a new UTF-8 text file named `yyyy-MM-dd_HH-mm-ss.fff.log`. A numeric suffix prevents collisions. Sandbox worlds use their own log directories. Lines use server local time, severity, source and message. Line breaks and control characters are replaced with spaces. Critical events are also persisted synchronously to `*.critical.log`.
+
+The join record contains the client IP resolved by the connection boundary. Only trusted forwarding peers may supply that address. Anyone with access to the file or a download can read it. Restrict filesystem access and grant `vega.operations.logs` only to trusted administrators. The Telegram bot sends the original bytes in a private conversation. Legacy JSONL files remain readable.
+
+## Survival character readiness
+
+Set `holdGuestsAtSpawn` in `config/primary-character-persistence.json` only on a server with SSC enabled. The default is false. Ordinary unbound connections on that server remain at spawn with temporary immunity and no NPC targeting until login and character delivery. Chat and authentication stay available. Account logout restores the hold.
+
+Authoritative SSC uses the client echo of CustomServerAck (165) after synchronizing the character. The marker belongs to a specific connection, character and authentication session. An unanswered marker triggers one resync after five seconds and a disconnect after ten seconds. A stale initial character cannot overwrite a saved character while the acknowledgement is pending. The echo only confirms packet delivery. It does not validate item ownership or prove that a client is trustworthy.
+
+Inventory updates reach native validation and the game thread. Vega suppresses only a consecutive, identical broadcast of an inventory slot in the same tick, after the previous broadcast completed. Direct corrections, different clients and changed values are delivered. Distant player updates keep their existing interest filter.

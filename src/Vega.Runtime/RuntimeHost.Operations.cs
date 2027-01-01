@@ -261,6 +261,8 @@ internal static partial class RuntimeHost
         if (OperatingSystem.IsWindows() && !launch.BackendLaunch.IsBackend)
             resources.Own(DailyShutdownSignals.Connect(operationsCommands, logger));
         var startupProgress = foundation.StartupProgress;
+        var rooms = resources.Own(new OperatorRooms(foundation.RuntimeWorldId, world.Visibility, world.WorldSchematics,
+            foundation.GameThreadDispatcher, playerBoundary, foundation.Lifecycle));
         var terminalUi = resources.Own(new TerminalUiHost(
             snapshots,
             operationsCommands,
@@ -279,6 +281,7 @@ internal static partial class RuntimeHost
                 static () => global::Terraria.Main.WorldPath)
             {
                 InspectSandbox = plugins.SandboxTransport.ReadInspectionAsync,
+                Rooms = new(rooms.CreateAsync, rooms.CloseAsync, rooms.MoveAsync),
                 Bots = bots
             }));
         startupProgress.Attach(() => terminalUi.IsRunning);

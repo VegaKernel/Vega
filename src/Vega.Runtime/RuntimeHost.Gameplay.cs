@@ -1,3 +1,4 @@
+using Vega.Contracts.Scenes;
 using static Vega.Contracts.Localization.VegaText;
 using Vega.Contracts.Sandboxes;
 using Multiplicity.Packets.Views;
@@ -75,6 +76,14 @@ internal static partial class RuntimeHost
             playerBoundary,
             banService,
             database.RoleLeases, launch.ServerConfiguration.Current.UuidLoginEnabled && !launch.BackendLaunch.IsBackend, authentication));
+        accountSessions.BindingEstablished += binding =>
+        {
+            if (playerBoundary.TryGet(binding.PlayerId, out var player) && player?.SessionId == binding.SessionId &&
+                accountSessions.TryGetAccount(binding.PlayerId, out var account) && account?.Id == binding.AccountId &&
+                accountSessions.TryGetBinding(player, out var current) && current == binding)
+                foundation.Logger.Log(OperationsLogLevel.Information, "login",
+                    $"{player.Name} [{player.Id.Slot}] → {account.DisplayName} [{account.GroupName}]");
+        };
         var playtime = resources.Own(new PlayerPlaytimeService(playerBoundary, playerBoundary, playerBoundary,
             accountSessions, database.Playtime, foundation.RuntimeWorldId, foundation.Logger));
         resources.Own(commandDispatcher.Register(new HomeCommand(HomeCommandAction.Set,
@@ -282,7 +291,22 @@ internal static partial class RuntimeHost
             foundation.ModuleRouter,
             intents
         ]);
-        return new(inventoryPolicy, playerPacketPolicies, CanUseNearbyChest);
+        bool CanChangeTerrain(PlayerSnapshot? owner, SceneBounds area)
+        {
+            if (owner is not null)
+            {
+                if (!playerBoundary.TryGetSessionPlayer(owner, out _) ||
+                    !world.Visibility.CanAccessArea(runtimeWorldId, owner.Id, area)) return false;
+            }
+            else if (world.Visibility.HasArenas)
+            {
+                for (int y = area.Y; y < area.Bottom; y++)
+                for (int x = area.X; x < area.Right; x++)
+                    if (world.Visibility.GetArenaAt(runtimeWorldId, x, y) != default) return false;
+            }
+            return regionPolicy.CanEditTerrain(runtimeWorldId, owner, area);
+        }
+        return new(inventoryPolicy, playerPacketPolicies, CanUseNearbyChest, CanChangeTerrain);
     }
 
     private static SandboxPlayerTransferCommand RegisterSandboxCommands(RuntimeResourceScope resources, Foundation foundation, Admission admission, Identity identity,
@@ -386,5 +410,6 @@ internal static partial class RuntimeHost
     private sealed record PacketPolicies(
         PlayerInventorySanityPolicy InventoryPolicy,
         PacketProcessorPipeline<PacketView> PlayerPacketPolicies,
-        Func<PlayerSnapshot, WorldTilePosition, string, bool> CanUseNearbyChest);
+        Func<PlayerSnapshot, WorldTilePosition, string, bool> CanUseNearbyChest,
+        Func<PlayerSnapshot?, SceneBounds, bool> CanChangeTerrain);
 }

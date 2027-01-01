@@ -54,7 +54,7 @@ public static class TerrariaServerHost
         using var nativeLifecycleHooks = new NativeLifecycleHooks(lifecycle, world.SpawnDefaults ?? new(), logger, world.BeforeLocalWorldLoad);
         using var packetRates = services.Network.PacketRates;
         using var gameplayEvents = world.Events is null ? null : new NativeGameplayEventHooks(
-            world.Id, world.Events, gameThreadDispatcher, logger, playerBoundary, world.GameplayRules?.PersonalNpcLoot);
+            world.Id, world.Events, gameThreadDispatcher, logger, playerBoundary, world.GameplayRules?.PersonalNpcLoot, world.CanChangeTerrain);
         using var networkMetricsHooks = new NativeNetworkMetricsHooks(services.Network.Metrics);
         ServerNetworkOptions networkLimits = ServerNetworkOptions.Normalize(services.Network.Options ?? new());
         using var networkBudgetHooks = new NativeNetworkBudgetHooks(networkLimits);
@@ -138,6 +138,8 @@ public static class TerrariaServerHost
             world.Id);
         using var worldClockSynchronizer = new TerrariaWorldClockSynchronizer(world.Clock, logger, world.Id);
 
+        using var guestHold = characters.HoldGuestsAtSpawn && validatedReadiness is not null
+            ? new GuestSpawnHold(playerBoundary, services.Players.Accounts, validatedReadiness, gameThreadDispatcher, characters.GuestAccounts) : null;
         using var sscLifecycleHooks = characters.EarlyJoin is null ? null : new NativeSscLifecycleHooks(
             characters.EarlyJoin, playerBoundary, services.Players.Accounts, gameThreadDispatcher, logger, characters.Authoritative);
 
@@ -165,7 +167,7 @@ public static class TerrariaServerHost
             global::Terraria.Main.ServerSideCharacter = characters.Authoritative;
             if (characters.Authoritative) logger.Log(OperationsLogLevel.Information, "ssc", ServerText("Native server-side character mode enabled."));
 
-            packetRates.Attach(playerBoundary.Previews);
+            packetRates.Attach(playerBoundary.Previews, sscLifecycleHooks?.Delivery);
             nativeLifecycleHooks.Attach();
             gameThreadDispatcher.Attach();
             gameplayEvents?.Attach();
@@ -174,6 +176,7 @@ public static class TerrariaServerHost
             networkBudgetHooks.Attach();
             connectionLifecycleHooks.Attach();
             sscLifecycleHooks?.Attach();
+            guestHold?.Attach();
             orderedTransport.Attach();
             logger.Log(OperationsLogLevel.Information, "network", ServerText("Ordered TCP transport with transferable connections enabled."));
             if (networkLimits.OrderedBatchRequests > 1)
@@ -220,6 +223,7 @@ public static class TerrariaServerHost
         }
         finally
         {
+            guestHold?.Dispose();
             sscLifecycleHooks?.Dispose();
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
