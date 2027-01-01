@@ -47,11 +47,15 @@ internal sealed class PersistenceChangeRelay : IDisposable
         if ((change & SandboxPersistenceChange.Bans) != 0) bans.RequestRefresh();
     }
 
+    // Match the local refresh policy. A new account or metadata update cannot revoke
+    // existing grants. Identify observations by operation, since actors can be players.
+    internal static bool ChangesMembership(AccountChange change) =>
+        change.Operation is not ("account.refreshed" or "account.deleted") &&
+        change.Before is { } before && before.GroupName != change.After?.GroupName;
+
     private void AccountChanged(AccountChange change)
     {
-        // Refresh observations and login metadata must not feed back into the relay.
-        if (change.Actor == "database" || change.Operation == "account.login") return;
-        Mark(SandboxPersistenceChange.Authorization);
+        if (ChangesMembership(change)) Mark(SandboxPersistenceChange.Authorization);
     }
     private void GroupChanged(GroupChange _) => Mark(SandboxPersistenceChange.Authorization);
     private void LeaseChanged(RoleLeaseChange _) => Mark(SandboxPersistenceChange.Authorization);

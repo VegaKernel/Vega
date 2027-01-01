@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using NUnit.Framework;
+using Vega.Contracts.Accounts;
 using Vega.Contracts.Operations;
 using Vega.Contracts.Players;
 using Vega.Contracts.Runtime;
@@ -20,6 +21,26 @@ namespace Vega.Runtime.Tests.Core;
 [TestFixture]
 public sealed class SandboxInspectionTests
 {
+    [Test]
+    public void OnlyCommittedMembershipChangesInvalidateOtherWorlds()
+    {
+        var user = new AccountSnapshot(new AccountId(1), "Fixture", "default", null);
+        var helper = user with { GroupName = "helper" };
+        AccountChange[] changes =
+        [
+            new("account.created", "Fixture", null, user),
+            new("account.login", "Fixture", user, user with { LastSeenUtc = DateTimeOffset.UtcNow }),
+            new("account.culture", "Fixture", user, user with { Culture = "en-US" }),
+            new("account.password", "Fixture", user, user with { Revision = 2 }),
+            new("account.refreshed", "database", user, helper),
+            new("account.deleted", "database", user, null),
+            new("account.group", "database", user, helper),
+            new("account.delete", "Server", helper, null)
+        ];
+        Assert.That(changes.Where(PersistenceChangeRelay.ChangesMembership).Select(change => change.Operation),
+            Is.EqualTo(new[] { "account.group", "account.delete" }));
+    }
+
     [Test]
     public async Task OnlyTheCurrentSandboxCanReadItsParentRoster()
     {

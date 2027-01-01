@@ -257,16 +257,32 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
         if (invalidate) InvalidateCurrent();
         try
         {
-            var online = accounts.GetOnlineAccounts();
+            long captureStarted = Environment.TickCount64;
+            var basis = Volatile.Read(ref current);
+            Dictionary<AccountId, AccountSnapshot?>? online = null;
+            try { online = accounts.GetOnlineAccounts(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Recheck the known IDs against SQL even if a session observer keeps throwing.
+                RecordFailure(ex);
+            }
             lock (sync)
             {
                 if (stopping.IsCancellationRequested) return false;
-                long observed = Environment.TickCount64;
+                var latest = Volatile.Read(ref current);
+                // A concurrent publication can include logins already absent from the short bridge.
+                // Keep their IDs for this read, but always fetch their current rights from SQL.
+                if (online is null || !ReferenceEquals(basis, latest))
+                {
+                    online ??= [];
+                    foreach (var id in latest.AccountIds) online.TryAdd(id, null);
+                }
                 if (changedAccount is not null && !invalidate)
-                    recentLogins[changedAccount.Id] = observed;
+                    recentLogins[changedAccount.Id] = Environment.TickCount64;
                 foreach (var (id, since) in recentLogins)
                 {
-                    if (observed - since >= 1000) recentLogins.Remove(id);
+                    // A slow observer may return a list captured before a concurrent login committed.
+                    if (captureStarted - since >= 1000) recentLogins.Remove(id);
                     else online.TryAdd(id, null);
                 }
                 if (changedAccount is not null) online.TryAdd(changedAccount.Id, null);
@@ -277,6 +293,8 @@ internal sealed class AuthorizationSnapshotRefresh : IDisposable
                 {
                     if (generation != invalidationGeneration || !next.IsFresh || next.Observed < current.Observed) return false;
                     Publish(next);
+                    if (changedAccount is not null && !invalidate)
+                        recentLogins[changedAccount.Id] = Environment.TickCount64;
                 }
             }
         }

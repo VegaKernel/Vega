@@ -66,6 +66,67 @@ public sealed class SqliteVegaDatabaseTests
     }
 
     [Test]
+    public async Task AuthorizationObserverFailureDoesNotPreventRecheckingKnownAccounts()
+    {
+        var db = await OpenAsync();
+        db.ReconcileMs = 200;
+        var group = await db.Authorization.CreateGroupWithPermissionsAsync("helper",
+            new Dictionary<string, PermissionEffect?> { ["fixture.edit"] = PermissionEffect.Grant }, "operator");
+        var account = (await db.Accounts.CreateAsync("Fixture", "test strong password", "helper", "operator")).After!;
+        var external = await OpenAsync();
+        var source = (IOnlineAccountRefreshSource)db.Accounts;
+        source.OnlineAccountsRequested += () => [account];
+        using var refresh = db.StartAuthorizationRefresh();
+        var snapshots = (AuthorizationSnapshotRefresh)refresh;
+        Assert.That(snapshots.Current.HasPermission("helper", "fixture.edit"), Is.True);
+        source.OnlineAccountsRequested += () => throw new InvalidOperationException("broken observer");
+        Assert.That((await external.Authorization.SetPermissionAsync("helper", "fixture.edit", PermissionEffect.Deny,
+            group.After!.Revision, "operator")).Succeeded, Is.True);
+        db.RequestAuthorizationRefresh();
+        Assert.That(() => snapshots.Current.ResolveGroup(account.Id, "guest", false,
+            DateTimeOffset.UtcNow), Is.EqualTo("helper").After(2500, 20));
+        Assert.That(snapshots.Current.HasPermission("helper", "fixture.edit"), Is.False);
+    }
+
+    [Test]
+    public async Task DelayedOnlineListCannotRemoveAConcurrentLogin()
+    {
+        var db = await OpenAsync();
+        var account = (await db.Accounts.CreateAsync("Fixture", "test strong password", "default", "operator")).After!;
+        var other = (await db.Accounts.CreateAsync("Second", "test strong password", "default", "operator")).After!;
+        using var entered = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        var source = (IOnlineAccountRefreshSource)db.Accounts;
+        using var refresh = db.StartAuthorizationRefresh();
+        int reads = 0;
+        source.OnlineAccountsRequested += () =>
+        {
+            int capture = Interlocked.Increment(ref reads);
+            if (capture == 1) { entered.Set(); resume.Wait(5000); }
+            return capture > 2 ? [account] : [];
+        };
+        db.RequestAuthorizationRefresh();
+        var snapshots = (AuthorizationSnapshotRefresh)refresh;
+        AuthorizationSnapshotRefresh.Snapshot login;
+        try
+        {
+            Assert.That(entered.Wait(2500), Is.True);
+            Assert.That((await db.Accounts.RecordLoginAsync(account.Name, DateTimeOffset.UtcNow, account.Revision,
+                account.Name)).Succeeded, Is.True);
+            // The worker captured its list before the login, but finishes after the one-second bridge.
+            await Task.Delay(1100);
+            // A later login already sees the first account in the online list.
+            Assert.That((await db.Accounts.RecordLoginAsync(other.Name, DateTimeOffset.UtcNow, other.Revision,
+                other.Name)).Succeeded, Is.True);
+            login = snapshots.Current;
+        }
+        finally { resume.Set(); }
+        Assert.That(() => snapshots.Current, Is.Not.SameAs(login).After(2500, 20));
+        Assert.That(snapshots.Current.ResolveGroup(account.Id, "guest", false, DateTimeOffset.UtcNow),
+            Is.EqualTo("default"));
+    }
+
+    [Test]
     public async Task StalledSessionObserverDoesNotRequireAPlayerCommandToRecoverOrRevokeGrants()
     {
         var db = await OpenAsync();
