@@ -6356,3 +6356,9 @@ msgstr "SSC-Speicherung beim Verlassen von Platz {0} steht aus. Weitere Versuche
 
 msgid "SSC disconnect checkpoint rejected for slot {0}: {1}."
 msgstr "Die SSC-Speicherung beim Verlassen von Platz {0} wurde abgelehnt. Fehlercode {1}."
+
+msgid "Restored {0} legacy announcement box registrations."
+msgstr "Einträge alter Ankündigungsboxen wiederhergestellt — {0}."
+
+msgid "Placed items without incompatible prefixes: {0}."
+msgstr "Gegenstandsstapel ohne inkompatible Modifikatoren platziert — {0}."

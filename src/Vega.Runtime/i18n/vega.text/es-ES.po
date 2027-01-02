@@ -6356,3 +6356,9 @@ msgstr "Guardado SSC pendiente tras la desconexión del jugador en la posición 
 
 msgid "SSC disconnect checkpoint rejected for slot {0}: {1}."
 msgstr "Se rechazó el guardado SSC al desconectarse el jugador en la posición {0}. Código de error {1}."
+
+msgid "Restored {0} legacy announcement box registrations."
+msgstr "Se restauraron {0} registros de cajas de anuncios antiguas."
+
+msgid "Placed items without incompatible prefixes: {0}."
+msgstr "Se colocaron {0} pilas de objetos sin los modificadores incompatibles."

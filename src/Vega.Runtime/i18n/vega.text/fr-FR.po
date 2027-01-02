@@ -6356,3 +6356,9 @@ msgstr "Sauvegarde SSC en attente après la déconnexion du joueur à la place {
 
 msgid "SSC disconnect checkpoint rejected for slot {0}: {1}."
 msgstr "Sauvegarde SSC refusée à la déconnexion du joueur à la place {0}. Code d’erreur {1}."
+
+msgid "Restored {0} legacy announcement box registrations."
+msgstr "Enregistrements de boîtes d’annonce anciennes restaurés — {0}."
+
+msgid "Placed items without incompatible prefixes: {0}."
+msgstr "Piles d’objets placées sans les modificateurs incompatibles — {0}."
