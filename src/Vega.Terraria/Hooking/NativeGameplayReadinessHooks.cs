@@ -30,7 +30,19 @@ internal sealed class NativeGameplayReadinessHooks(
     private readonly long[] nextLifeCorrection = new long[Native.Main.maxPlayers];
 
     private readonly record struct PendingRelease(Native.WorldItem Item, PlayerSessionId Session, uint SentAt,
-        bool ClientReleased = false);
+        bool ClientReleased = false, int? Stock = null);
+
+    // Only compare matching stacks at assignment and on a timed-out release.
+    private static int Stock(int slot, Native.WorldItem drop)
+    {
+        var player = Native.Main.player[slot];
+        int count = 0;
+        foreach (var item in player.inventory)
+            if (item.type == drop.type) count += item.stack;
+        foreach (var item in player.bank4.item)
+            if (item.type == drop.type) count += item.stack;
+        return count;
+    }
 
     public void Attach()
     {
@@ -190,19 +202,19 @@ internal sealed class NativeGameplayReadinessHooks(
                     if (pending.ClientReleased && pending.Item == item &&
                         players.TryGet(new(owner), out var current) && current?.SessionId == pending.Session)
                         Native.NetMessage.TrySendData((int)PacketTypes.ItemOwner, owner, -1, null, index);
-                    pending = default;
+                    if (pending.ClientReleased) pending = pending with { ClientReleased = false };
                 }
                 continue;
             }
             if (pending.Item != item || unchecked(tick - pending.SentAt) < ReleaseRetryTicks ||
                 !players.TryGet(new(owner), out var player) || player?.SessionId != pending.Session) continue;
 
-            // A client relinquishes ownership locally before replying. Only re-send the
-            // owner metadata if we actually saw that reply rejected, never after a silent
-            // timeout which might instead mean a pickup. No item data or forced transfer.
-            if (pending.ClientReleased)
+            // A client clears its owner before sending 39 and ignores a bare retry.
+            // Replay only metadata to that same owner. Never spawn an item or transfer
+            // it on timeout. A matching inventory gain could be a pickup missing 151.
+            if (!CanSeeItem(owner, item)) continue;
+            if (pending.ClientReleased || pending.Stock is int stock && Eligible(owner, item) && Stock(owner, item) == stock)
             {
-                if (!CanSeeItem(owner, item)) continue;
                 pending = pending with { ClientReleased = false };
                 Native.NetMessage.TrySendData((int)PacketTypes.ItemOwner, owner, -1, null, index);
             }
@@ -221,16 +233,23 @@ internal sealed class NativeGameplayReadinessHooks(
             players.TryGet(new(args.RemoteClient), out var recipient) && recipient?.SessionId is { } session)
         {
             ref var pending = ref releases[args.Number];
-            pending = new(drop, session, tick, pending.ClientReleased && pending.Item == drop && pending.Session == session);
+            pending = pending.Item == drop && pending.Session == session
+                ? pending with { SentAt = tick }
+                : new(drop, session, tick);
             return;
         }
         if (args.MsgType != (int)PacketTypes.ItemOwner || args.Event != HookEvent.Before ||
             args.Result == HookResult.Cancel || args.RemoteClient != -1 || args.IgnoreClient != -1 ||
             !players.IsGameThread || (uint)args.Number >= Native.Main.maxItems ||
-            Native.Main.item[args.Number] is not { active: true, instanced: false } item) return;
+            Native.Main.item[args.Number] is not { active: true, instanced: false } item || item.whoAmI != args.Number) return;
         releases[args.Number] = default;
         int owner = item.playerIndexTheItemIsReservedFor;
-        if ((uint)owner >= Native.Main.maxPlayers || Eligible(owner, item)) return;
+        if ((uint)owner >= Native.Main.maxPlayers) return;
+        if (Eligible(owner, item))
+        {
+            RememberOwner(owner, item);
+            return;
+        }
 
         // Use the original slot numbers and Terraria's distance, inventory and magnet rules.
         // This fallback runs only when the original winner is ineligible.
@@ -250,6 +269,7 @@ internal sealed class NativeGameplayReadinessHooks(
                 if (!reach.Intersects(item.Hitbox) && Native.Wiring.IsHopperInRangeOf(item)) next = Native.Main.maxPlayers;
             }
             item.playerIndexTheItemIsReservedFor = next;
+            if (next != Native.Main.maxPlayers) RememberOwner(next, item);
             if (next == Native.Main.maxPlayers)
             {
                 // Avoid trying the same unready recipient every five ticks.
@@ -258,6 +278,12 @@ internal sealed class NativeGameplayReadinessHooks(
             }
         }
         finally { Array.Clear(candidates); }
+    }
+
+    private void RememberOwner(int owner, Native.WorldItem drop)
+    {
+        if (players.TryGet(new(owner), out var player) && player?.SessionId is { } session)
+            releases[drop.whoAmI] = new(drop, session, tick, Stock: Stock(owner, drop));
     }
 
     internal static bool IsFullyConnected(int slot) => (uint)slot < (uint)global::Terraria.Netplay.Clients.Length &&

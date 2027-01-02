@@ -279,6 +279,33 @@ public sealed class NativeItemPickupTests
             Assert.That(requests, Is.EqualTo(new[] { PacketTypes.ItemOwner, PacketTypes.RemoveItemOwner }),
                 "restore a rejected release once the original owner can see the item again");
 
+            // The client released locally, but the reply did not reach the server.
+            explicitBlock = false;
+            item = Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.DirtBlock)) { whoAmI = index, position = new(500, 500) };
+            item.FindOwner();
+            Advance(300);
+            item.FindOwner(forceAssignToServer: true);
+            requests.Clear();
+            Advance(200);
+            Assert.That(requests, Is.EqualTo(new[] { PacketTypes.ItemOwner, PacketTypes.RemoveItemOwner }));
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.Zero, "no transfer until the current owner replies");
+            Assert.That(corrected, Is.EqualTo(2), "never recreate the item on the client");
+            Reply(0, PacketTypes.RemoveItemOwner, 0x8f, 1, 1);
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.EqualTo(255));
+
+            // A matching stack arrived without its despawn. Do not re-grant this reservation.
+            item.FindOwner();
+            Game.player[0].inventory[1] = new Native.Item(ItemID.DirtBlock);
+            item.FindOwner(forceAssignToServer: true);
+            requests.Clear();
+            Advance(200);
+            Assert.That(requests, Is.EqualTo(new[] { PacketTypes.RemoveItemOwner }));
+            Assert.That(item.playerIndexTheItemIsReservedFor, Is.Zero);
+            Reply(0, PacketTypes.SyncItemDespawn, 0x8f, 1);
+            Advance(300);
+            Assert.That(item.active, Is.False);
+            Assert.That(requests, Has.Count.EqualTo(1));
+
             // A different item in the same native slot must never inherit a retry.
             item = Game.item[index] = new Native.WorldItem(new Native.Item(ItemID.DirtBlock)) { whoAmI = index, position = new(500, 500) };
             item.FindOwner();
