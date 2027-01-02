@@ -213,6 +213,7 @@ public static class TerrariaServerHost
                 global::Terraria.Main.SkipAssemblyLoad = true;
             }
 
+            using var incidentTrace = SurvivalIncidentTrace.Start(orderedTransport, logger);
             LaunchNativeServer(args);
             return 0;
         }
