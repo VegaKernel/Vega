@@ -6356,3 +6356,9 @@ msgstr "Персонаж из слота {0} вышел. Vega будет пов�
 
 msgid "SSC disconnect checkpoint rejected for slot {0}: {1}."
 msgstr "Хранилище отклонило сохранение SSC при выходе игрока из слота {0}. Код ошибки {1}."
+
+msgid "Restored {0} legacy announcement box registrations."
+msgstr "Восстановлено записей старых блоков объявлений — {0}."
+
+msgid "Placed items without incompatible prefixes: {0}."
+msgstr "Число стопок, вставленных без несовместимых модификаторов — {0}."
